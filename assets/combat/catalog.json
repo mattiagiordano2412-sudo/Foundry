@@ -1,0 +1,694 @@
+{
+  "attacks": {
+    "unarmed_jab_left": {
+      "mode": "unarmed",
+      "style": "jab",
+      "hand": 0,
+      "duration": 0.4,
+      "impacts": [
+        [
+          0,
+          0.29,
+          0.49
+        ]
+      ],
+      "damage": 18,
+      "force": 1.9,
+      "links": [
+        "unarmed_cross_right",
+        "unarmed_double_punch"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.28,
+      "link_at": 0.58,
+      "recover_at": 0.55,
+      "wall_interrupt": true,
+      "predecessors": []
+    },
+    "unarmed_jab_right": {
+      "mode": "unarmed",
+      "style": "jab",
+      "hand": 1,
+      "duration": 0.42,
+      "impacts": [
+        [
+          1,
+          0.28,
+          0.5
+        ]
+      ],
+      "damage": 19,
+      "force": 2.1,
+      "links": [
+        "unarmed_cross_left",
+        "unarmed_cross_right"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.28,
+      "link_at": 0.59,
+      "recover_at": 0.56,
+      "wall_interrupt": true,
+      "predecessors": []
+    },
+    "unarmed_cross_left": {
+      "mode": "unarmed",
+      "style": "cross",
+      "hand": 0,
+      "duration": 0.54,
+      "impacts": [
+        [
+          0,
+          0.31,
+          0.54
+        ]
+      ],
+      "damage": 23,
+      "force": 2.6,
+      "links": [
+        "unarmed_uppercut",
+        "unarmed_overhand"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.28,
+      "link_at": 0.63,
+      "recover_at": 0.6,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_jab_right",
+        "unarmed_running_attack"
+      ]
+    },
+    "unarmed_cross_right": {
+      "mode": "unarmed",
+      "style": "cross",
+      "hand": 1,
+      "duration": 0.52,
+      "impacts": [
+        [
+          1,
+          0.3,
+          0.53
+        ]
+      ],
+      "damage": 23,
+      "force": 2.65,
+      "links": [
+        "unarmed_hook_left",
+        "unarmed_hook_right"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.28,
+      "link_at": 0.62,
+      "recover_at": 0.59,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_jab_left",
+        "unarmed_jab_right"
+      ]
+    },
+    "unarmed_hook_left": {
+      "mode": "unarmed",
+      "style": "hook",
+      "hand": 0,
+      "duration": 0.57,
+      "impacts": [
+        [
+          0,
+          0.32,
+          0.58
+        ]
+      ],
+      "damage": 28,
+      "force": 3.15,
+      "links": [
+        "unarmed_overhand"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.33,
+      "link_at": 0.67,
+      "recover_at": 0.64,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_cross_right",
+        "unarmed_running_attack"
+      ]
+    },
+    "unarmed_hook_right": {
+      "mode": "unarmed",
+      "style": "hook",
+      "hand": 1,
+      "duration": 0.56,
+      "impacts": [
+        [
+          1,
+          0.3,
+          0.55
+        ]
+      ],
+      "damage": 28,
+      "force": 3.15,
+      "links": [
+        "unarmed_uppercut"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.33,
+      "link_at": 0.64,
+      "recover_at": 0.61,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_cross_right"
+      ]
+    },
+    "unarmed_uppercut": {
+      "mode": "unarmed",
+      "style": "uppercut",
+      "hand": 1,
+      "duration": 0.66,
+      "impacts": [
+        [
+          1,
+          0.36,
+          0.6
+        ]
+      ],
+      "damage": 34,
+      "force": 3.85,
+      "links": [],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.33,
+      "link_at": 0.69,
+      "recover_at": 0.66,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_cross_left",
+        "unarmed_hook_right",
+        "unarmed_double_punch"
+      ]
+    },
+    "unarmed_double_punch": {
+      "mode": "unarmed",
+      "style": "double",
+      "hand": 0,
+      "duration": 0.64,
+      "impacts": [
+        [
+          0,
+          0.24,
+          0.4
+        ],
+        [
+          1,
+          0.49,
+          0.65
+        ]
+      ],
+      "damage": 17,
+      "force": 2.15,
+      "links": [
+        "unarmed_heavy",
+        "unarmed_uppercut"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.33,
+      "link_at": 0.74,
+      "recover_at": 0.71,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_jab_left"
+      ]
+    },
+    "unarmed_overhand": {
+      "mode": "unarmed",
+      "style": "overhand",
+      "hand": 1,
+      "duration": 0.7,
+      "impacts": [
+        [
+          1,
+          0.35,
+          0.6
+        ]
+      ],
+      "damage": 35,
+      "force": 3.85,
+      "links": [],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.33,
+      "link_at": 0.69,
+      "recover_at": 0.66,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_cross_left",
+        "unarmed_hook_left"
+      ]
+    },
+    "unarmed_heavy": {
+      "mode": "unarmed",
+      "style": "heavy",
+      "hand": 1,
+      "duration": 0.82,
+      "impacts": [
+        [
+          1,
+          0.38,
+          0.63
+        ]
+      ],
+      "damage": 43,
+      "force": 4.55,
+      "links": [],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.33,
+      "link_at": 0.72,
+      "recover_at": 0.69,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_double_punch"
+      ]
+    },
+    "unarmed_running_attack": {
+      "mode": "unarmed",
+      "style": "charge",
+      "hand": 1,
+      "duration": 0.6,
+      "impacts": [
+        [
+          1,
+          0.25,
+          0.57
+        ]
+      ],
+      "damage": 31,
+      "force": 3.35,
+      "links": [
+        "unarmed_hook_left",
+        "unarmed_cross_left"
+      ],
+      "context": "run",
+      "drive": 2.8,
+      "input_open": 0.33,
+      "link_at": 0.66,
+      "recover_at": 0.62,
+      "wall_interrupt": true,
+      "predecessors": []
+    },
+    "unarmed_air_attack": {
+      "mode": "unarmed",
+      "style": "air",
+      "hand": 0,
+      "duration": 0.49,
+      "impacts": [
+        [
+          0,
+          0.25,
+          0.66
+        ]
+      ],
+      "damage": 27,
+      "force": 3.12,
+      "links": [],
+      "context": "air",
+      "drive": 1.2,
+      "input_open": 0.28,
+      "link_at": 0.75,
+      "recover_at": 0.72,
+      "wall_interrupt": true,
+      "predecessors": []
+    },
+    "claw_slash_left": {
+      "mode": "claw",
+      "style": "sweep",
+      "hand": 0,
+      "duration": 0.43,
+      "impacts": [
+        [
+          0,
+          0.24,
+          0.52
+        ]
+      ],
+      "damage": 22,
+      "force": 2.4,
+      "links": [
+        "claw_slash_right",
+        "claw_reverse_slash"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.28,
+      "link_at": 0.61,
+      "recover_at": 0.58,
+      "wall_interrupt": true,
+      "predecessors": []
+    },
+    "claw_slash_right": {
+      "mode": "claw",
+      "style": "sweep",
+      "hand": 1,
+      "duration": 0.45,
+      "impacts": [
+        [
+          1,
+          0.25,
+          0.53
+        ]
+      ],
+      "damage": 23,
+      "force": 2.5,
+      "links": [
+        "claw_diagonal_left",
+        "claw_diagonal_right",
+        "claw_double_slash"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.28,
+      "link_at": 0.62,
+      "recover_at": 0.59,
+      "wall_interrupt": true,
+      "predecessors": [
+        "claw_slash_left",
+        "claw_diagonal_right",
+        "claw_running_attack"
+      ]
+    },
+    "claw_diagonal_left": {
+      "mode": "claw",
+      "style": "diagonal",
+      "hand": 0,
+      "duration": 0.54,
+      "impacts": [
+        [
+          0,
+          0.24,
+          0.57
+        ]
+      ],
+      "damage": 28,
+      "force": 3.05,
+      "links": [
+        "claw_reverse_slash",
+        "claw_double_slash"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.28,
+      "link_at": 0.66,
+      "recover_at": 0.62,
+      "wall_interrupt": true,
+      "predecessors": [
+        "claw_slash_right"
+      ]
+    },
+    "claw_diagonal_right": {
+      "mode": "claw",
+      "style": "diagonal",
+      "hand": 1,
+      "duration": 0.52,
+      "impacts": [
+        [
+          1,
+          0.23,
+          0.55
+        ]
+      ],
+      "damage": 27,
+      "force": 3.0,
+      "links": [
+        "claw_reverse_slash",
+        "claw_slash_right"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.28,
+      "link_at": 0.64,
+      "recover_at": 0.61,
+      "wall_interrupt": true,
+      "predecessors": [
+        "claw_slash_right"
+      ]
+    },
+    "claw_double_slash": {
+      "mode": "claw",
+      "style": "twin",
+      "hand": 0,
+      "duration": 0.64,
+      "impacts": [
+        [
+          2,
+          0.3,
+          0.57
+        ]
+      ],
+      "damage": 34,
+      "force": 3.65,
+      "links": [
+        "claw_combo_finisher"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.33,
+      "link_at": 0.66,
+      "recover_at": 0.62,
+      "wall_interrupt": true,
+      "predecessors": [
+        "claw_slash_right",
+        "claw_diagonal_left",
+        "claw_cross_slash",
+        "claw_reverse_slash"
+      ]
+    },
+    "claw_cross_slash": {
+      "mode": "claw",
+      "style": "shear",
+      "hand": 1,
+      "duration": 0.57,
+      "impacts": [
+        [
+          2,
+          0.28,
+          0.57
+        ]
+      ],
+      "damage": 29,
+      "force": 3.15,
+      "links": [
+        "claw_reverse_slash",
+        "claw_double_slash"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.33,
+      "link_at": 0.66,
+      "recover_at": 0.62,
+      "wall_interrupt": true,
+      "predecessors": [
+        "claw_running_attack"
+      ]
+    },
+    "claw_reverse_slash": {
+      "mode": "claw",
+      "style": "reverse",
+      "hand": 1,
+      "duration": 0.46,
+      "impacts": [
+        [
+          1,
+          0.23,
+          0.53
+        ]
+      ],
+      "damage": 25,
+      "force": 2.82,
+      "links": [
+        "claw_spinning_attack",
+        "claw_double_slash"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.28,
+      "link_at": 0.62,
+      "recover_at": 0.59,
+      "wall_interrupt": true,
+      "predecessors": [
+        "claw_slash_left",
+        "claw_diagonal_left",
+        "claw_diagonal_right",
+        "claw_cross_slash"
+      ]
+    },
+    "claw_spinning_attack": {
+      "mode": "claw",
+      "style": "spin",
+      "hand": 1,
+      "duration": 0.76,
+      "impacts": [
+        [
+          2,
+          0.24,
+          0.71
+        ]
+      ],
+      "damage": 37,
+      "force": 4.15,
+      "links": [],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.33,
+      "link_at": 0.8,
+      "recover_at": 0.78,
+      "wall_interrupt": true,
+      "predecessors": [
+        "claw_reverse_slash"
+      ]
+    },
+    "claw_heavy_attack": {
+      "mode": "claw",
+      "style": "rake",
+      "hand": 0,
+      "duration": 0.82,
+      "impacts": [
+        [
+          2,
+          0.36,
+          0.66
+        ]
+      ],
+      "damage": 44,
+      "force": 4.65,
+      "links": [],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.33,
+      "link_at": 0.75,
+      "recover_at": 0.72,
+      "wall_interrupt": true,
+      "predecessors": []
+    },
+    "claw_running_attack": {
+      "mode": "claw",
+      "style": "pounce",
+      "hand": 0,
+      "duration": 0.57,
+      "impacts": [
+        [
+          2,
+          0.26,
+          0.61
+        ]
+      ],
+      "damage": 31,
+      "force": 3.5,
+      "links": [
+        "claw_slash_right",
+        "claw_cross_slash"
+      ],
+      "context": "run",
+      "drive": 3.2,
+      "input_open": 0.33,
+      "link_at": 0.7,
+      "recover_at": 0.67,
+      "wall_interrupt": true,
+      "predecessors": []
+    },
+    "claw_air_attack": {
+      "mode": "claw",
+      "style": "dive",
+      "hand": 1,
+      "duration": 0.53,
+      "impacts": [
+        [
+          1,
+          0.26,
+          0.67
+        ]
+      ],
+      "damage": 32,
+      "force": 3.65,
+      "links": [],
+      "context": "air",
+      "drive": 1.6,
+      "input_open": 0.28,
+      "link_at": 0.76,
+      "recover_at": 0.73,
+      "wall_interrupt": true,
+      "predecessors": []
+    },
+    "claw_combo_finisher": {
+      "mode": "claw",
+      "style": "finish",
+      "hand": 0,
+      "duration": 0.75,
+      "impacts": [
+        [
+          0,
+          0.27,
+          0.43
+        ],
+        [
+          1,
+          0.5,
+          0.66
+        ]
+      ],
+      "damage": 21,
+      "force": 3.35,
+      "links": [],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.33,
+      "link_at": 0.75,
+      "recover_at": 0.72,
+      "wall_interrupt": true,
+      "predecessors": [
+        "claw_double_slash"
+      ]
+    }
+  },
+  "routes": {
+    "unarmed": [
+      [
+        "jab_left",
+        "cross_right",
+        "hook_left"
+      ],
+      [
+        "jab_right",
+        "cross_left",
+        "uppercut"
+      ],
+      [
+        "jab_left",
+        "double_punch",
+        "heavy"
+      ]
+    ],
+    "claw": [
+      [
+        "slash_left",
+        "slash_right",
+        "diagonal_left"
+      ],
+      [
+        "diagonal_right",
+        "slash_right",
+        "double_slash"
+      ],
+      [
+        "cross_slash",
+        "reverse_slash",
+        "spinning_attack"
+      ]
+    ]
+  }
+}

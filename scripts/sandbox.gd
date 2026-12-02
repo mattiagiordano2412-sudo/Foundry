@@ -1,0 +1,289 @@
+extends Node3D
+
+@export var settings := SandboxTuning.new()
+const HOME := Vector3(0,0.035,-1.7)
+var control := SandboxInput.new()
+var hero := SandboxHero.new()
+var camera := OrbitCamera.new()
+var spawner := DummySpawner.new()
+var hud := SandboxHUD.new()
+var feedback := ImpactFeedback.new()
+var debug := SandboxDebug.new()
+var intelligence := EnemyWorld.new()
+var defeat_time := .0
+var main_light: DirectionalLight3D
+var stage := Node3D.new()
+var commands: Array[String] = []
+var admin := false
+var paused := false
+var show_fps := false
+var show_animation := false
+var admin_enabled := true
+var stage_color := Color("#60717c")
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	admin_enabled = settings.enable_admin and (OS.is_debug_build() or OS.has_feature("editor"))
+	stage.name = "Arena"
+	stage.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(stage)
+	build_arena()
+	if settings.low_power:
+		apply_power_mode()
+	control.name = "Input"
+	add_child(control)
+	hero.name = "Player"
+	hero.position = HOME
+	stage.add_child(hero)
+	hero.setup(control,settings)
+	stage.add_child(camera)
+	camera.setup(hero,control,settings)
+	stage.add_child(intelligence)
+	intelligence.setup(hero,stage)
+	stage.add_child(spawner)
+	spawner.setup(hero,settings,intelligence)
+	stage.add_child(feedback)
+	feedback.setup(camera,settings)
+	stage.add_child(debug)
+	debug.setup(hero,spawner)
+	hud.name = "HUD"
+	add_child(hud)
+	hud.setup(control,admin_enabled,settings.touch_run_toggle,intelligence,settings.max_enemies)
+	hud.command.connect(func(item: String): commands.append(item))
+	hero.stepped.connect(feedback.step)
+	hero.touched_down.connect(feedback.landing)
+	hero.combat.impact.connect(feedback.hit)
+	hero.combat.wall_contact.connect(feedback.wall)
+	hero.combat.trace.connect(debug.trace)
+	hero.claws.metal.connect(func(): feedback.weapon(hero.global_position))
+	spawner.spawned.connect(func(enemy: SandboxDummy): enemy.landed.connect(feedback.fall))
+	intelligence.fired.connect(feedback.pulse)
+	intelligence.impacted.connect(feedback.npc_contact)
+	hero.stepped.connect(func(point: Vector3,load: float): intelligence.sound(&"step",point,lerpf(2.6,6.7,load),hero))
+	hero.touched_down.connect(func(point: Vector3,speed: float): intelligence.sound(&"landing",point,3.8+speed*.28,hero))
+	hero.claws.metal.connect(func(): intelligence.sound(&"claws",hero.global_position,6.2,hero))
+	hero.combat.impact.connect(func(point: Vector3,_heavy: bool,_sharp: bool): intelligence.sound(&"impact",point,6.3,hero))
+	hero.combat.wall_contact.connect(func(point: Vector3,_sharp: bool): intelligence.sound(&"impact",point,4.4,hero))
+	if "--empty" not in OS.get_cmdline_user_args():
+		commands.append("spawn:3")
+
+func _process(_delta: float) -> void:
+	if control.take(&"admin") and admin_enabled:
+		commands.append("admin")
+	if control.take(&"lab") and admin_enabled and get_tree().current_scene==self:
+		commands.append("lab")
+	if control.take(&"pause"):
+		commands.append("pause")
+	hud.refresh(spawner.enemies.size(), hero.claws.state, show_fps, show_animation,
+		hero.graph.current, hero.graph.speed_blend, hero.health,hero.quad_active)
+
+func _physics_process(delta: float) -> void:
+	for cmd in commands:
+		handle(cmd)
+	commands.clear()
+	if hero.health<=0.0 and not paused:
+		defeat_time += delta
+		if defeat_time>.75:
+			reset_player()
+			defeat_time = 0.0
+	if hero.position.y < -3.0:
+		reset_player()
+	hero.camera_yaw = camera.yaw
+
+func handle(cmd: String) -> void:
+	if cmd.begins_with("spawn:"):
+		var parts := cmd.split(":")
+		var archetype := StringName(parts[2]) if parts.size()>2 else &"training"
+		var faction := StringName(parts[3]) if parts.size()>3 else &""
+		spawner.spawn(clampi(int(parts[1]),1,settings.max_enemies),archetype,faction)
+		return
+	var command_type := cmd.get_slice(":",0)
+	if command_type in ["rivals","mixed","difficulty","ai"]:
+		if not admin_enabled:
+			return
+		var setting := cmd.get_slice(":",1)
+		match command_type:
+			"rivals": spawner.rivals(clampi(int(setting),2,settings.max_enemies))
+			"mixed": spawner.mixed(clampi(int(setting),1,settings.max_enemies))
+			"difficulty": intelligence.difficulty = clampi(int(setting),0,3)
+			"ai":
+				var active := cmd.get_slice(":",2)=="1"
+				if setting=="debug_ai":
+					debug.draw_ai = active
+				elif setting=="debug_nav":
+					debug.draw_nav = active
+				elif setting in ["enabled","navigation_only","attacks_enabled","weapons_enabled","fear_enabled","variation_enabled"]:
+					intelligence.set(setting,active)
+		return
+	match cmd:
+		"ai_menu":
+			if admin and admin_enabled:
+				hud.ai_menu_open = not hud.ai_menu_open
+				hud.show_panels(admin,paused)
+			return
+		"damage_lab":
+			enter_lab("res://scenes/damage_lab/damage_lab.tscn")
+			return
+		"lab":
+			enter_lab("res://scenes/combat_lab/combat_lab.tscn")
+			return
+		"admin":
+			if admin_enabled and not paused:
+				admin = not admin
+		"pause":
+			paused = not paused
+			admin = false
+			get_tree().paused = paused
+		"remove": spawner.clear()
+		"reset":
+			spawner.clear()
+			intelligence.reset_events()
+			reset_player()
+			Engine.time_scale = 1.0
+			spawner.infinite = false
+			spawner.physical = true
+			spawner.can_recover = true
+			hud.restore_options()
+		"recenter": reset_player()
+		"restore":
+			for enemy in spawner.enemies:
+				enemy.restore()
+		"infinite": spawner.infinite = not spawner.infinite
+		"recovery": spawner.can_recover = not spawner.can_recover
+		"physical": spawner.physical = not spawner.physical
+		"quarter": Engine.time_scale = 0.25
+		"half": Engine.time_scale = 0.50
+		"normal": Engine.time_scale = 1.0
+		"fps": show_fps = not show_fps
+		"animation": show_animation = not show_animation
+		"hitboxes": debug.draw_hurt = not debug.draw_hurt
+		"colliders": debug.draw_colliders = not debug.draw_colliders
+		"trajectories": debug.draw_paths = not debug.draw_paths
+		"power":
+			settings.low_power = not settings.low_power
+			apply_power_mode()
+			for enemy in spawner.enemies:
+				enemy.low_power = settings.low_power
+	spawner.apply_options()
+	if control.blocked != (paused or admin):
+		control.blocked = paused or admin
+		if control.blocked:
+			hero.combat.clear_intent()
+		control.stick = Vector2.ZERO
+		control.looking = Vector2.ZERO
+		for action in [&"attack", &"jump", &"claws",&"quad"]:
+			control.pending.erase(action)
+		control.focus()
+	hud.show_panels(admin,paused)
+
+func apply_power_mode() -> void:
+	Engine.max_fps = 30 if settings.low_power else 60
+	get_viewport().scaling_3d_scale = .76 if settings.low_power else 1.0
+	main_light.directional_shadow_max_distance = 23.0 if settings.low_power else 36.0
+
+func enter_lab(path: String) -> void:
+	if admin_enabled and get_tree().current_scene==self:
+		get_tree().paused = false
+		control.blocked = true
+		control.cancel_attack()
+		control.focus()
+		get_tree().call_deferred(&"change_scene_to_file",path)
+
+func reset_player() -> void:
+	for enemy in spawner.enemies:
+		if enemy.global_position.distance_squared_to(HOME) < 0.60:
+			spawner.enemies.erase(enemy)
+			intelligence.remove(enemy)
+			spawner.remove_child(enemy)
+			enemy.queue_free()
+			break
+	hero.reset_at(HOME)
+	control.cancel_attack()
+	control.touch_running = false
+	camera.yaw = 0.0
+	camera.pitch = -0.21
+	camera.global_position = HOME + Vector3.UP*1.13
+	camera.look_ahead = Vector3.ZERO
+
+func build_arena() -> void:
+	var world := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var atmosphere := ProceduralSkyMaterial.new()
+	atmosphere.sky_top_color = Color("#70899f")
+	atmosphere.sky_horizon_color = Color("#b4c6ce")
+	atmosphere.ground_horizon_color = Color("#a0b0bb")
+	atmosphere.ground_bottom_color = Color("#65747e")
+	atmosphere.sun_angle_max = 0.0
+	sky.sky_material = atmosphere
+	environment.sky = sky
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_white = 1.55
+	environment.tonemap_exposure = 0.91
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("#dce8f6")
+	environment.ambient_light_energy = 0.46
+	environment.fog_enabled = true
+	environment.fog_light_color = Color("#a4b8c5")
+	environment.fog_density = 0.010
+	world.environment = environment
+	stage.add_child(world)
+	var sun := DirectionalLight3D.new()
+	main_light = sun
+	sun.rotation_degrees = Vector3(-49,-121,0)
+	sun.light_energy = 0.56
+	sun.light_color = Color("#fff4e7")
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 36
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_blur = 1.2
+	sun.shadow_normal_bias = 2.6
+	sun.shadow_bias = 0.18
+	stage.add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-26,95,0)
+	fill.light_energy = 0.23
+	fill.light_color = Color("#c4dfff")
+	stage.add_child(fill)
+	var grid := ShaderMaterial.new()
+	grid.shader = preload("res://assets/arena_grid.gdshader")
+	block("Ground",Vector3(0,-.24,0),Vector3(50,.48,50),0,grid)
+	var outer := surface(Color("#788a96"))
+	for side in [-1,1]:
+		block("Boundary",Vector3(0,.15,side*24.92),Vector3(50,.30,.16),0,outer)
+		block("Boundary",Vector3(side*24.92,.15,0),Vector3(.16,.30,50),0,outer)
+	block("Test wall",Vector3(-8.1,1.37,7.65),Vector3(7.5,2.74,.47))
+	block("Landing platform",Vector3(-10.5,.57,2.3),Vector3(4.5,1.14,3.8))
+	block("Incline",Vector3(-10.5,.474,-1.155),Vector3(3.35,.20,3.40),-.342)
+	for i in 3:
+		block("Step %d" % (i+1),Vector3(-15.3,.16*(i+1),.85+i*.88),Vector3(3.0,.32*(i+1),.88))
+	block("Low slab",Vector3(-5.4,.225,1.5),Vector3(1.63,.45,1.90))
+	block("Collision block",Vector3(-6.1,.64,4.87),Vector3(1.45,1.28,1.40))
+	block("Tall block",Vector3(-13.65,1.12,5.50),Vector3(2.06,2.24,1.85))
+
+func surface(color: Color) -> StandardMaterial3D:
+	var result := StandardMaterial3D.new()
+	result.albedo_color = color
+	result.roughness = 0.84
+	return result
+
+func block(label: String, p: Vector3, size: Vector3, angle := 0.0, custom: Material = null) -> void:
+	var body := StaticBody3D.new()
+	body.name = label
+	body.position = p
+	body.rotation.x = angle
+	body.collision_layer = 1
+	body.collision_mask = 0
+	stage.add_child(body)
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	box.material = custom if custom else surface(stage_color)
+	mesh.mesh = box
+	body.add_child(mesh)
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	body.add_child(collider)

@@ -1,0 +1,48 @@
+"""Configure an isolated Godot export and generate the Xcode project."""
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path)
+    args = parser.parse_args()
+    destination = args.destination.resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    team = os.environ.get("APPLE_TEAM_ID") or "UNSIGNED00"
+    bundle = os.environ.get("IOS_BUNDLE_ID") or "org.sandbox.alpha01"
+    if not re.fullmatch(r"[A-Z0-9]{10}", team):
+        parser.error("APPLE_TEAM_ID must contain 10 uppercase letters or digits")
+    if not re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", bundle):
+        parser.error("IOS_BUNDLE_ID must be a bundle identifier")
+    with tempfile.TemporaryDirectory(prefix="alpha-ios-source-") as work:
+        source = Path(work)
+        for directory in ("assets", "scenes", "scripts"):
+            shutil.copytree(ROOT / directory, source / directory)
+        shutil.copy2(ROOT / "project.godot", source)
+        presets = (ROOT / "export_presets.cfg").read_text()
+        start = presets.index('[preset.1]')
+        end = presets.index('[preset.2]')
+        preset = presets[start:end].replace("[preset.1", "[preset.0")
+        preset = re.sub(r'^application/app_store_team_id=.*$', f'application/app_store_team_id="{team}"', preset, flags=re.M)
+        preset = re.sub(r'^application/bundle_identifier=.*$', f'application/bundle_identifier="{bundle}"', preset, flags=re.M)
+        preset += "application/export_project_only=true\n"
+        (source / "export_presets.cfg").write_text(preset)
+        subprocess.run(["godot", "--headless", "--editor", "--path", work, "--import"], check=True)
+        subprocess.run(["godot", "--headless", "--path", work, "--export-debug", "iOS",
+                        str(destination / "AlphaSandbox.ipa")], check=True)
+    project = destination / "AlphaSandbox.xcodeproj" / "project.pbxproj"
+    pack = destination / "AlphaSandbox.pck"
+    if not project.is_file() or not pack.is_file() or pack.stat().st_size == 0:
+        raise SystemExit("Godot did not generate the Xcode project and game data")
+
+
+if __name__ == "__main__":
+    main()

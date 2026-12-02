@@ -1,0 +1,196 @@
+class_name MotionGraph
+extends Node
+
+const WALK := &"walk_cycle"
+const RUN := &"run_cycle"
+
+const CYCLES := ["idle_neutral", "unarmed_combat_idle", "claw_combat_idle",
+	"walk_cycle", "run_cycle", "hero_quadruped_sprint"]
+var player: AnimationPlayer
+var pose := SecondaryPose.new()
+var skeleton: Skeleton3D
+var tree: AnimationTree
+var guard_blend := 0.0
+var guard_style := 0.0
+var action_source: AnimationNodeAnimation
+var shot: AnimationNodeOneShot
+var upper_only := false
+const UPPER := ["SpineUpper","Chest","Neck","Head","Clavicle_L","Clavicle_R","UpperArm_L","UpperArm_R",
+	"Forearm_L","Forearm_R","Hand_L","Hand_R"]
+var speed_blend := 0.0
+var action_time := 0.0
+var duration := 0.0
+var current: StringName = &""
+var idle_age := 0.0
+var variation_seed := 0
+var gait_phase := 0.0
+var run_mix := 0.0
+var is_hero := false
+var is_npc := false
+var gait_walk: AnimationNodeAnimation
+var gait_run: AnimationNodeAnimation
+const NPC_CYCLES := ["npc_idle","npc_combat_idle","npc_weapon_idle","npc_idle_alert",
+	"npc_walk","npc_run","npc_sprint","npc_backpedal","npc_strafe_left","npc_strafe_right",
+	"npc_patrol","npc_investigate","npc_armed_walk","npc_armed_run","npc_hurt_walk",
+	"npc_brute_walk","npc_runner_run","npc_flee","npc_hands_up"]
+
+func setup(model: Node3D, hero: bool, npc := false) -> void:
+	is_hero = hero
+	is_npc = npc
+	player = model.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	pose.setup(skeleton)
+	for name in CYCLES+NPC_CYCLES:
+		if player.has_animation(name):
+			player.get_animation(name).loop_mode = Animation.LOOP_LINEAR
+	tree = AnimationTree.new()
+	tree.name = "MotionTree"
+	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	tree.root_node = player.root_node
+	add_child(tree)
+	tree.anim_player = tree.get_path_to(player)
+	tree.root_node = tree.get_path_to(player.get_node(player.root_node))
+	var graph := AnimationNodeBlendTree.new()
+	if hero or npc:
+		graph.add_node(&"Neutral",animation(&"npc_idle" if npc else &"idle_neutral"),Vector2(-550,-40))
+		var styles := AnimationNodeBlendSpace1D.new()
+		styles.min_space = 0.0
+		styles.max_space = 1.0
+		styles.sync = true
+		styles.add_blend_point(animation(&"npc_combat_idle" if npc else &"unarmed_combat_idle"),0,-1,&"fists")
+		styles.add_blend_point(animation(&"npc_weapon_idle" if npc else &"claw_combat_idle"),1,-1,&"claws")
+		graph.add_node(&"GuardStyle",styles,Vector2(-530,45))
+		var idles := AnimationNodeBlend2.new()
+		idles.sync = true
+		graph.add_node(&"Idle",idles,Vector2(-340,0))
+		graph.connect_node(&"Idle",0,&"Neutral")
+		graph.connect_node(&"Idle",1,&"GuardStyle")
+		var gait := AnimationNodeBlendSpace1D.new()
+		gait.min_space = 0.0
+		gait.max_space = 1.0
+		gait.sync = true
+		gait_walk = animation(&"npc_walk" if npc else WALK)
+		gait_run = animation(&"npc_run" if npc else RUN)
+		gait.add_blend_point(gait_walk, 0.0, -1, &"walk")
+		gait.add_blend_point(gait_run, 1.0, -1, &"run")
+		graph.add_node(&"Gait", gait, Vector2(-540, 180))
+		graph.add_node(&"Cadence", AnimationNodeTimeScale.new(), Vector2(-340, 180))
+		graph.connect_node(&"Cadence", 0, &"Gait")
+		var locomotion := AnimationNodeBlend2.new()
+		locomotion.sync = true
+		graph.add_node(&"Locomotion", locomotion, Vector2(-130, 15))
+		graph.connect_node(&"Locomotion", 0, &"Idle")
+		graph.connect_node(&"Locomotion", 1, &"Cadence")
+	else:
+		graph.add_node(&"Idle",animation(&"idle_neutral"),Vector2(-380,0))
+	action_source = animation(&"idle_neutral")
+	graph.add_node(&"ActionClip", action_source, Vector2(-170, 230))
+	shot = AnimationNodeOneShot.new()
+	shot.fadein_time = 0.065
+	shot.fadeout_time = 0.12
+	shot.mix_mode = AnimationNodeOneShot.MIX_MODE_BLEND
+	shot.sync = true
+	if hero or npc:
+		var imported := player.get_animation(&"npc_armed_walk" if npc else &"claws_extend_moving")
+		for track in imported.get_track_count():
+			var path := imported.track_get_path(track)
+			if String(path.get_concatenated_subnames()) in UPPER:
+				shot.set_filter_path(path,true)
+	graph.add_node(&"Action", shot, Vector2(90, 40))
+	graph.connect_node(&"Action", 0, &"Locomotion" if hero or npc else &"Idle")
+	graph.connect_node(&"Action", 1, &"ActionClip")
+	graph.connect_node(&"output", 0, &"Action")
+	tree.tree_root = graph
+	tree.active = true
+
+func animation(clip: StringName) -> AnimationNodeAnimation:
+	assert(player.has_animation(clip), "AnimationTree source missing: " + str(clip))
+	var node := AnimationNodeAnimation.new()
+	node.animation = clip
+	return node
+
+func play(clip: StringName, fade_in := 0.065, fade_out := 0.12, upper := false) -> void:
+	assert(player.has_animation(clip), "Animation missing: " + str(clip))
+	var replacing := current != &"" and current != clip and (
+		action_time < duration or player.get_animation(current).loop_mode != Animation.LOOP_NONE)
+	if replacing and not upper:
+		pose.capture_transition(clampf(fade_in*1.25,0.07,0.18))
+	pose.restore_base()
+	upper_only = upper
+	shot.filter_enabled = upper
+	shot.fadein_time = 0.0 if replacing and not upper else fade_in
+	shot.fadeout_time = fade_out
+	action_source.animation = clip
+	duration = player.get_animation(clip).length
+	action_time = 0.0
+	current = clip
+	tree.set("parameters/Action/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	tree.advance(0.0)
+
+func preserve_stride(clip: StringName) -> void:
+	if current==clip and not upper_only:
+		pose.capture_transition(.10,UPPER)
+		upper_only = true
+		shot.filter_enabled = true
+
+
+func four_contact(enabled: bool) -> void:
+	var pace := &"hero_quadruped_sprint" if enabled else RUN
+	if gait_run.animation!=pace and player.has_animation(pace):
+		pose.capture_transition(.17)
+		gait_run.animation = pace
+
+func fade_action() -> void:
+	tree.set("parameters/Action/request",AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+	current = &""
+	upper_only = false
+
+func clear() -> void:
+	current = &""
+	action_time = 0.0
+	duration = 0.0
+	upper_only = false
+	idle_age = 0.0
+	guard_blend = 0.0
+	guard_style = 0.0
+	tree.set("parameters/Action/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+
+func tick(delta: float, speed := 0.0, walk := 2.25, run := 4.85, guard := 0) -> void:
+	if not tree.active:
+		return
+	action_time += delta
+	if speed > 0.14 or (current != &"" and not String(current).begins_with("idle_")):
+		idle_age = 0.0
+	else:
+		idle_age += delta
+	if not is_npc and idle_age > 10.0+variation_seed%8*.76 and current == &"" and guard == 0:
+		play(&"idle_variation_01" if variation_seed%2 == 0 else &"idle_variation_02",0.30,0.44)
+		idle_age = 0.0
+		variation_seed += 1
+	if is_hero or is_npc:
+		if speed > 0.20 and String(current).begins_with("idle_"):
+			tree.set("parameters/Action/request",AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+			current = &""
+		var guard_ease := 1.0-exp(-9.0*delta)
+		if guard>0:
+			guard_style = lerpf(guard_style,float(guard==2),guard_ease)
+		guard_blend = lerpf(guard_blend,float(guard>0),guard_ease)
+		tree.set("parameters/GuardStyle/blend_position",guard_style)
+		tree.set("parameters/Idle/blend_amount",guard_blend)
+		speed_blend = lerpf(speed_blend, speed, 1.0 - exp(-15.0 * delta))
+		run_mix = clampf(inverse_lerp(walk, run, speed_blend), 0.0, 1.0)
+		var gait_speed := lerpf(1.64,2.43,run_mix)
+		var cadence := clampf(speed_blend/gait_speed,0.0,2.05)
+		tree.set("parameters/Gait/blend_position", run_mix)
+		tree.set("parameters/Cadence/scale", cadence)
+		tree.set("parameters/Locomotion/blend_amount", smoothstep(0.14, 1.13, speed_blend))
+	pose.restore_base()
+	tree.advance(delta)
+	if is_hero or is_npc:
+		var cycle_length: float = tree.get("parameters/Gait/walk/current_length")
+		if cycle_length>0.0:
+			var cycle_position: float = tree.get("parameters/Gait/walk/current_position")
+			gait_phase = fposmod(cycle_position/cycle_length,1.0)
+	if current != &"" and action_time >= duration and not player.get_animation(current).loop_mode:
+		current = &""
+		upper_only = false
