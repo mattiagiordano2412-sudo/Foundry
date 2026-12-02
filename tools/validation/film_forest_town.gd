@@ -90,6 +90,7 @@ func run() -> void:
 	control = town.control
 	town.hud.hide()
 	town.intelligence.attacks_enabled = false
+	town.settings.sound = DisplayServer.get_name()!="headless"
 	caption_box()
 	hero.combat.impact.connect(func(_point: Vector3,_heavy: bool,_sharp: bool): contacts += 1; print("HIT ",current_chapter))
 	await frames(4)
@@ -112,4 +113,11 @@ func run() -> void:
 	control.push(&"jump")
 	await frames(67)
 	print("FILM_CONTACTS ",contacts)
+	control.stick = Vector2.ZERO
+	control.touch_running = false
+	town.settings.sound = false
+	for voice: AudioStreamPlayer3D in town.feedback.voices:
+		voice.stop()
+		voice.stream = null
+	await frames(24)
 	quit()

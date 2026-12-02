@@ -40,3 +40,13 @@
 - Test logico aggiuntivo: entrambi i pesanti ferali colpiscono una volta una zona del bersaglio e producono zero impatti a vuoto. Suite Pine Creek: 19 verifiche passate.
 - Prossimo passo esatto: verificare la parità visiva dopo il raggruppamento, misurare di nuovo e rigenerare l’APK sul commit risultante.
 - Validazione del lotto: 19 controlli Pine Creek superati. Ricatturati tutti i punti. Differenza RGB media prima/dopo del distributore <0,05/255 per canale, delle cabine <0,24/255, senza variazioni di layout.
+
+## Consegna Pine Creek 0.6.0-beta.1
+
+- Data UTC: 2026-12-02. Ramo locale forest-town-beta. Commit di gioco e build Android: 05f0cea. La documentazione di consegna è nel commit successivo.
+- Artefatti in /workspace/shared/Pine-Creek-Beta: ZIP dei sorgenti, APK firmato debug, cinque PNG Godot con indice JPG, video Pine-Creek-in-gioco.mp4 e Verifiche-Pine-Creek.txt.
+- Ultime verifiche del gioco: tests/forest_town_test.gd con 19 pass, vecchia arena avviata senza errori, import pulito, APK con firma v2/v3 valida. I log sono riepilogati nel file Verifiche-Pine-Creek.txt.
+- Benchmark finale software, 20 NPC a 960×540: standard 627,78 ms mediani e 358 draw call, ridotto 124,45 ms e 296 draw call. Il batching ha ridotto le draw call. Le misure sono troppo lente per validare i target su dispositivo.
+- Video: 17,97 s, H.264 720p a 30 FPS, AAC, sette contatti, decodifica integrale completata. Le catture finali sono successive ai lotti.
+- Aperti: prestazioni e input su dispositivo mobile fisico, iOS firmato e confronto con le due immagini della Libreria, assenti dall’area di lavoro. Le zone previste dopo Pine Creek restano fuori dalla beta.
+- Prossimo passo esatto: in presenza di un dispositivo Android disponibile, installare l’APK di questa consegna, avviare Pine Creek e ripetere il benchmark con profilo ridotto e normale all’ingresso, sulle pompe e nel North Loop. Verificare Admin, dropdown e spawn con un dito sul joystick. Altrimenti ripartire dallo stesso checkout e profilare ombre e rendering Compatibility senza ricreare la mappa.

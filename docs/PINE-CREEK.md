@@ -34,3 +34,22 @@ godot --path . --script tools/validation/benchmark_forest_town.gd -- --capture -
 - Suite storiche per sandbox, combattimento, soak, IA e salto superate. I 100 sprint con salto hanno misurato carica sostenuta di 1,30 s, 100% di velocità orizzontale conservata allo stacco e almeno 10,60 m/s alla ripresa dello sprint con comando mantenuto.
 - Le prime schermate hanno evidenziato luce troppo chiara, cartelli sproporzionati e superfici piatte. Le revisioni hanno ridotto esposizione e scala dei testi, aggiunto le texture e liberato la vista sul distributore. Le due immagini della Libreria della richiesta precedente non erano disponibili nel checkout cloud. La valutazione ha seguito la descrizione dell’utente.
 - APK debug arm64 e x86_64 firmato e verificato con Android Build Tools 35.0.1. Nessuna prova d’installazione su telefono fisico, misura GPU mobile o esportazione IPA firmata in questa sessione.
+
+## Rendering Cloud
+
+Campionamento grafico a 960 × 540 con 20 NPC, inclusa un’ondata, su OpenGL Compatibility e llvmpipe. Il benchmark registra tempi di fotogramma e draw call dell’intera scena. I cap sono impostazioni, mentre i tempi sono misure.
+
+| Configurazione | Mediana | P95 | Draw call mediane |
+| --- | ---: | ---: | ---: |
+| Standard, prima dei lotti | 602,82 ms | 679,52 ms | 580 |
+| Standard, beta | 627,78 ms | 1014,18 ms | 358 |
+| Ridotta, prima dei lotti | 116,07 ms | 164,48 ms | 343 |
+| Ridotta, beta | 124,45 ms | 185,60 ms | 296 |
+
+I lotti riducono le draw call. Il renderer software resta lento e il campione non dimostra un guadagno di tempo per frame. Il profilo ridotto usa scala 0,76, ombre più corte e un cap di 30 FPS. Le prestazioni su GPU mobile vanno misurate separatamente.
+
+## Riscontri finali
+
+- Il test nativo dei controlli gira su Xvfb. Ha superato 13 controlli inclusi joystick tenuto durante Admin, dropdown, spawn atomico e pausa. Su Pine Creek sono stati eseguiti i drag touch sintetici dell’intero secondo giro.
+- I pesanti ferali con e senza artigli registrano un solo contatto localizzato alla distanza di prova e zero colpi quando il bersaglio è assente.
+- Il video di gioco dura 17,97 s ed è stato decodificato per intero. Mostra navigazione nei lotti, due combo con sette contatti complessivi e sprint con salto. È stato ripreso prima del raggruppamento finale dei modelli, con medesime scene, asset e collisioni. Il Movie Maker ha segnalato risorse audio ancora attive in chiusura. Il file MP4 ha audio AAC e video H.264 validi.
