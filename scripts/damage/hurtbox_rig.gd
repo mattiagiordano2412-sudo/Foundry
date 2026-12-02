@@ -6,7 +6,7 @@ var bones: Array[int] = []
 var areas: Array[Area3D] = []
 var layer := 4
 
-func setup(actor: CharacterBody3D, rig: Skeleton3D, own_layer := 4, sizing := 1.0, width := 1.0) -> void:
+func setup(actor: CharacterBody3D, rig: Skeleton3D, own_layer := 4, sizing := 1.0, width := 1.0, arm_width := 1.0) -> void:
 	skeleton = rig
 	layer = own_layer
 	name = "Hurtboxes"
@@ -21,7 +21,8 @@ func setup(actor: CharacterBody3D, rig: Skeleton3D, own_layer := 4, sizing := 1.
 		area.set_meta(&"region",row[1])
 		var collider := CollisionShape3D.new()
 		var shape := CapsuleShape3D.new()
-		shape.radius = float(row[2])*sizing*width
+		var region := String(row[1])
+		shape.radius = float(row[2])*sizing*width*(arm_width if region.begins_with("arm_") else 1.0)
 		shape.height = maxf(shape.radius*2,float(row[3])*sizing)
 		collider.shape = shape
 		collider.position.y = float(row[4])*sizing

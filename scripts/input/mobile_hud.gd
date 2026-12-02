@@ -39,11 +39,15 @@ var desktop := true
 var run_toggle := true
 var ai_menu: EnemyAdminPanel
 var ai_menu_open := false
+var prior_touch_emulation := false
+var header_mouse: StringName
+var release_emulation := false
 var health := 100.0
 var safe_margin := Vector4(24,22,24,24)
 
-func setup(controls: SandboxInput, privileged: bool, toggle_run: bool, world: EnemyWorld, max_count: int) -> void:
+func setup(controls: SandboxInput, privileged: bool, toggle_run: bool, world: EnemyWorld, max_count: int, aim_assist := .45) -> void:
 	input = controls
+	prior_touch_emulation = Input.emulate_mouse_from_touch
 	desktop = controls.desktop
 	can_admin = privileged
 	run_toggle = toggle_run
@@ -54,13 +58,17 @@ func setup(controls: SandboxInput, privileged: bool, toggle_run: bool, world: En
 	if privileged:
 		ai_menu = EnemyAdminPanel.new()
 		add_child(ai_menu)
-		ai_menu.setup(world,style_box(Color("#142432"),Color("#536977"),16),max_count)
+		ai_menu.setup(world,style_box(Color("#142432"),Color("#536977"),16),max_count,aim_assist)
 		ai_menu.resized.connect(layout)
 		ai_menu.requested.connect(func(action: String): command.emit(action))
 		ai_menu.hide()
 	header_idle = style_box(GLASS,Color(0.75,.85,.92,.4),12)
 	header_active = style_box(Color("#375063"),Color(0.75,.85,.92,.4),12)
 	layout()
+
+func _exit_tree() -> void:
+	if show_admin or in_pause or release_emulation:
+		Input.emulate_mouse_from_touch = prior_touch_emulation
 
 func layout() -> void:
 	if size.x <= 0.0 or menu == null:
@@ -76,6 +84,7 @@ func layout() -> void:
 	joy_home = Vector2(safe_margin.x+88,bottom-91)
 	buttons = {
 		&"attack": [Vector2(right-72,bottom-72),59.0],
+		&"heavy": [Vector2(right-277,bottom-115),35.0],
 		&"claws": [Vector2(right-188,bottom-64),40.0],
 		&"jump": [Vector2(right-72,bottom-194),42.0],
 		&"run": [Vector2(right-180,bottom-162),36.0],
@@ -118,18 +127,28 @@ func restore_options() -> void:
 		(toggles[key] as CheckButton).set_pressed_no_signal(key!="infinite")
 
 func show_panels(admin: bool, paused: bool) -> void:
+	var was_modal := show_admin or in_pause
+	var modal := admin or paused
+	if show_admin!=admin or in_pause!=paused:
+		release_all()
+		header_mouse = &""
+	if was_modal!=modal:
+		# Let Godot route the real touch press and release to the focused popup
+		# window as well as to ordinary panel buttons.
+		release_emulation = not modal and not prior_touch_emulation and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		Input.emulate_mouse_from_touch = modal or prior_touch_emulation or release_emulation
 	show_admin = admin
 	in_pause = paused
 	if not admin:
 		ai_menu_open = false
 	menu.visible = admin and not ai_menu_open
 	if ai_menu!=null:
+		if ai_menu.visible and not (admin and ai_menu_open):
+			ai_menu.close_popups()
 		ai_menu.visible = admin and ai_menu_open
 	pause_menu.visible = paused
 	if paused:
 		pause_menu.position = size*0.5-pause_menu.size*0.5
-	if paused or admin:
-		release_all()
 	queue_redraw()
 
 func release_all() -> void:
@@ -146,21 +165,38 @@ func release_all() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and input:
 		release_all()
+		header_mouse = &""
+		finish_touch_emulation()
+
+func finish_touch_emulation() -> void:
+	if release_emulation:
+		release_emulation = false
+		Input.emulate_mouse_from_touch = prior_touch_emulation
 
 func _input(event: InputEvent) -> void:
 	if input == null or not is_visible_in_tree():
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
-		if header_press(event.position):
+	var modal := show_admin or in_pause
+	if release_emulation and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		finish_touch_emulation()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+		if event.pressed:
+			header_mouse = header_at(event.position) if modal or event.device!=InputEvent.DEVICE_ID_EMULATION else &""
+			if header_mouse!=&"":
+				get_viewport().set_input_as_handled()
+		elif header_mouse!=&"":
+			if header_at(event.position)==header_mouse:
+				command.emit(header_mouse)
+			header_mouse = &""
 			get_viewport().set_input_as_handled()
+	if modal:
+		return
 	if event is InputEventScreenTouch:
 		var id: int = event.index
 		queue_redraw()
 		if not event.pressed:
 			var action: StringName = origins.get(id,&"")
 			var was_running := action == &"run"
-			if action==&"attack":
-				input.attack_button(id,false)
 			origins.erase(id)
 			if was_running and not run_toggle:
 				input.touch_running = &"run" in origins.values()
@@ -173,21 +209,10 @@ func _input(event: InputEvent) -> void:
 				look_id = -1
 				get_viewport().set_input_as_handled()
 			return
-		if header_press(event.position):
+		var header := header_at(event.position)
+		if header!=&"":
+			command.emit(header)
 			get_viewport().set_input_as_handled()
-			return
-		if show_admin or in_pause:
-			# Native Control buttons receive a locally routed click while gameplay touch stays disabled.
-			if menu.visible or pause_menu.visible or (ai_menu!=null and ai_menu.visible):
-				var click := InputEventMouseButton.new()
-				click.button_index = MOUSE_BUTTON_LEFT
-				click.position = event.position
-				click.global_position = event.position
-				click.pressed = true
-				get_viewport().push_input(click,true)
-				click = click.duplicate()
-				click.pressed = false
-				get_viewport().push_input(click,true)
 			return
 		if event.position.distance_to(joy_home) < 103.0 and joy_id == -1:
 			joy_id = id
@@ -198,8 +223,6 @@ func _input(event: InputEvent) -> void:
 				origins[id] = action
 				if action == &"run":
 					input.touch_running = not input.touch_running if run_toggle else true
-				elif action==&"attack":
-					input.attack_button(id,true)
 				else:
 					input.push(action)
 			elif event.position.x > size.x*.39 and look_id == -1:
@@ -214,14 +237,13 @@ func _input(event: InputEvent) -> void:
 			return
 		get_viewport().set_input_as_handled()
 
-func header_press(pos: Vector2) -> bool:
+func header_at(pos: Vector2) -> StringName:
 	for key in at:
 		if key == &"admin" and not can_admin:
 			continue
 		if (at[key] as Rect2).has_point(pos):
-			command.emit(key)
-			return true
-	return false
+			return key
+	return &""
 
 func button_at(pos: Vector2) -> StringName:
 	for key in buttons:
@@ -243,7 +265,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var anchor := Vector2(safe_margin.x,safe_margin.y)
 	draw_rect(Rect2(anchor,Vector2(3,43)),ACCENT)
-	draw_string(font,anchor+Vector2(13,17),"ALPHA 0.4  /  SANDBOX",HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
+	draw_string(font,anchor+Vector2(13,17),"ALPHA 0.5  /  SANDBOX",HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
 	var weapon := ["PUGNI", "ESTRAZIONE", "ARTIGLI", "RETRAZIONE"][state] as String
 	draw_string(font,anchor+Vector2(13,39),"%02d BERSAGLI   ·   %s" % [enemy_count,weapon],HORIZONTAL_ALIGNMENT_LEFT,-1,13,
 		ACCENT if state != ClawRig.State.RETRACTED else INK)
@@ -288,7 +310,7 @@ func _draw() -> void:
 		draw_circle(point,radius,Color(.31,.24,.15,.85) if on else GLASS,true,-1,true)
 		draw_arc(point,radius,0,TAU,64,ACCENT if on else Color(.82,.90,.96,.58),1.8,true)
 		draw_icon(point-Vector2(0,7),key, on)
-		var label: String = {&"attack":"ATTACCO",&"claws":"ARTIGLI",&"jump":"SALTO",&"run":("SPRINT" if quadruped else "CORSA")}[key]
+		var label: String = {&"attack":"ATTACCO",&"heavy":"PESANTE",&"claws":"ARTIGLI",&"jump":"SALTO",&"run":("SPRINT" if quadruped else "CORSA")}[key]
 		center_text(font,label,point+Vector2(0,24 if key == &"attack" else 21),12 if key == &"attack" else 10,INK)
 	if desktop:
 		center_text(font,"WASD   ·   SHIFT   ·   SPAZIO   ·   CLICK   ·   Q   ·   F1   ·   ESC",
@@ -300,7 +322,10 @@ func center_text(font: Font, value: String, p: Vector2, height: int, tint: Color
 
 func draw_icon(pos: Vector2, key: StringName, on: bool) -> void:
 	var color := ACCENT if on else INK
-	if key == &"claws" or (key == &"attack" and state == ClawRig.State.EXTENDED):
+	if key==&"heavy":
+		draw_icon(pos-Vector2(0,5),&"attack",on)
+		draw_line(pos+Vector2(-12,14),pos+Vector2(12,14),color,2.4,true)
+	elif key == &"claws" or (key == &"attack" and state == ClawRig.State.EXTENDED):
 		for i in [-1,1]:
 			var p := pos + Vector2(i*5,0)
 			draw_polyline(PackedVector2Array([p+Vector2(-7,12),p+Vector2(-1,2),p+Vector2(7,-12)]),color,2.4,true)

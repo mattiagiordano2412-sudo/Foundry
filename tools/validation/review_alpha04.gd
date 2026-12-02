@@ -161,6 +161,18 @@ func stress() -> void:
 	arena.control.touch_running = false
 	await frames(34,"brake")
 
+func feral() -> void:
+	actor.position = Vector3(0,.035,-20)
+	await frames(18,"idle")
+	arena.control.stick = Vector2.UP
+	arena.control.touch_running = true
+	await frames(154,"charge")
+	arena.control.push(&"jump")
+	await frames(68,"jump_and_land")
+	arena.control.touch_running = false
+	arena.control.stick = Vector2.ZERO
+	await frames(32,"brake")
+
 func groups() -> void:
 	arena.spawner.rivals(16)
 	arena.camera.yaw = .25
@@ -235,6 +247,7 @@ func run() -> void:
 			await frames(65,"settle")
 			await combo(true)
 		"stress": await stress()
+		"feral": await feral()
 		"groups": await groups()
 		"profiles": await profiles()
 		_: await gait()

@@ -16,7 +16,8 @@
       "force": 1.9,
       "links": [
         "unarmed_cross_right",
-        "unarmed_double_punch"
+        "unarmed_double_punch",
+        "unarmed_heavy_02"
       ],
       "context": "ground",
       "drive": 0,
@@ -24,7 +25,13 @@
       "link_at": 0.58,
       "recover_at": 0.55,
       "wall_interrupt": true,
-      "predecessors": []
+      "predecessors": [
+        "unarmed_heavy",
+        "unarmed_heavy_02",
+        "unarmed_heavy_03",
+        "unarmed_sprint_attack",
+        "unarmed_sprint_heavy"
+      ]
     },
     "unarmed_jab_right": {
       "mode": "unarmed",
@@ -42,7 +49,8 @@
       "force": 2.1,
       "links": [
         "unarmed_cross_left",
-        "unarmed_cross_right"
+        "unarmed_cross_right",
+        "unarmed_heavy_02"
       ],
       "context": "ground",
       "drive": 0,
@@ -50,7 +58,9 @@
       "link_at": 0.59,
       "recover_at": 0.56,
       "wall_interrupt": true,
-      "predecessors": []
+      "predecessors": [
+        "unarmed_alternate_kick"
+      ]
     },
     "unarmed_cross_left": {
       "mode": "unarmed",
@@ -68,7 +78,8 @@
       "force": 2.6,
       "links": [
         "unarmed_uppercut",
-        "unarmed_overhand"
+        "unarmed_overhand",
+        "unarmed_heavy_03"
       ],
       "context": "ground",
       "drive": 0,
@@ -97,7 +108,8 @@
       "force": 2.65,
       "links": [
         "unarmed_hook_left",
-        "unarmed_hook_right"
+        "unarmed_hook_right",
+        "unarmed_heavy_03"
       ],
       "context": "ground",
       "drive": 0,
@@ -125,7 +137,9 @@
       "damage": 28,
       "force": 3.15,
       "links": [
-        "unarmed_overhand"
+        "unarmed_overhand",
+        "unarmed_heavy_03",
+        "unarmed_kick"
       ],
       "context": "ground",
       "drive": 0,
@@ -153,7 +167,9 @@
       "damage": 28,
       "force": 3.15,
       "links": [
-        "unarmed_uppercut"
+        "unarmed_uppercut",
+        "unarmed_heavy_03",
+        "unarmed_alternate_kick"
       ],
       "context": "ground",
       "drive": 0,
@@ -179,7 +195,9 @@
       ],
       "damage": 34,
       "force": 3.85,
-      "links": [],
+      "links": [
+        "unarmed_heavy_03"
+      ],
       "context": "ground",
       "drive": 0,
       "input_open": 0.33,
@@ -213,7 +231,8 @@
       "force": 2.15,
       "links": [
         "unarmed_heavy",
-        "unarmed_uppercut"
+        "unarmed_uppercut",
+        "unarmed_heavy_03"
       ],
       "context": "ground",
       "drive": 0,
@@ -239,7 +258,9 @@
       ],
       "damage": 35,
       "force": 3.85,
-      "links": [],
+      "links": [
+        "unarmed_heavy_03"
+      ],
       "context": "ground",
       "drive": 0,
       "input_open": 0.33,
@@ -265,7 +286,10 @@
       ],
       "damage": 43,
       "force": 4.55,
-      "links": [],
+      "links": [
+        "unarmed_jab_left",
+        "unarmed_heavy_02"
+      ],
       "context": "ground",
       "drive": 0,
       "input_open": 0.33,
@@ -274,7 +298,8 @@
       "wall_interrupt": true,
       "predecessors": [
         "unarmed_double_punch"
-      ]
+      ],
+      "intent": "heavy"
     },
     "unarmed_running_attack": {
       "mode": "unarmed",
@@ -316,14 +341,18 @@
       ],
       "damage": 27,
       "force": 3.12,
-      "links": [],
+      "links": [
+        "unarmed_air_heavy"
+      ],
       "context": "air",
       "drive": 1.2,
       "input_open": 0.28,
       "link_at": 0.75,
       "recover_at": 0.72,
       "wall_interrupt": true,
-      "predecessors": []
+      "predecessors": [
+        "unarmed_air_heavy"
+      ]
     },
     "claw_slash_left": {
       "mode": "claw",
@@ -341,7 +370,8 @@
       "force": 2.4,
       "links": [
         "claw_slash_right",
-        "claw_reverse_slash"
+        "claw_reverse_slash",
+        "claw_heavy_02"
       ],
       "context": "ground",
       "drive": 0,
@@ -349,7 +379,13 @@
       "link_at": 0.61,
       "recover_at": 0.58,
       "wall_interrupt": true,
-      "predecessors": []
+      "predecessors": [
+        "claw_heavy_attack",
+        "claw_heavy_02",
+        "claw_heavy_03",
+        "claw_sprint_attack",
+        "claw_sprint_heavy"
+      ]
     },
     "claw_slash_right": {
       "mode": "claw",
@@ -368,7 +404,8 @@
       "links": [
         "claw_diagonal_left",
         "claw_diagonal_right",
-        "claw_double_slash"
+        "claw_double_slash",
+        "claw_heavy_02"
       ],
       "context": "ground",
       "drive": 0,
@@ -398,7 +435,8 @@
       "force": 3.05,
       "links": [
         "claw_reverse_slash",
-        "claw_double_slash"
+        "claw_double_slash",
+        "claw_heavy_03"
       ],
       "context": "ground",
       "drive": 0,
@@ -426,7 +464,8 @@
       "force": 3.0,
       "links": [
         "claw_reverse_slash",
-        "claw_slash_right"
+        "claw_slash_right",
+        "claw_heavy_03"
       ],
       "context": "ground",
       "drive": 0,
@@ -453,7 +492,8 @@
       "damage": 34,
       "force": 3.65,
       "links": [
-        "claw_combo_finisher"
+        "claw_combo_finisher",
+        "claw_heavy_03"
       ],
       "context": "ground",
       "drive": 0,
@@ -484,7 +524,8 @@
       "force": 3.15,
       "links": [
         "claw_reverse_slash",
-        "claw_double_slash"
+        "claw_double_slash",
+        "claw_heavy_03"
       ],
       "context": "ground",
       "drive": 0,
@@ -512,7 +553,8 @@
       "force": 2.82,
       "links": [
         "claw_spinning_attack",
-        "claw_double_slash"
+        "claw_double_slash",
+        "claw_heavy_03"
       ],
       "context": "ground",
       "drive": 0,
@@ -566,14 +608,18 @@
       ],
       "damage": 44,
       "force": 4.65,
-      "links": [],
+      "links": [
+        "claw_slash_left",
+        "claw_heavy_02"
+      ],
       "context": "ground",
       "drive": 0,
       "input_open": 0.33,
       "link_at": 0.75,
       "recover_at": 0.72,
       "wall_interrupt": true,
-      "predecessors": []
+      "predecessors": [],
+      "intent": "heavy"
     },
     "claw_running_attack": {
       "mode": "claw",
@@ -615,14 +661,18 @@
       ],
       "damage": 32,
       "force": 3.65,
-      "links": [],
+      "links": [
+        "claw_air_heavy"
+      ],
       "context": "air",
       "drive": 1.6,
       "input_open": 0.28,
       "link_at": 0.76,
       "recover_at": 0.73,
       "wall_interrupt": true,
-      "predecessors": []
+      "predecessors": [
+        "claw_air_heavy"
+      ]
     },
     "claw_combo_finisher": {
       "mode": "claw",
@@ -643,7 +693,9 @@
       ],
       "damage": 21,
       "force": 3.35,
-      "links": [],
+      "links": [
+        "claw_heavy_03"
+      ],
       "context": "ground",
       "drive": 0,
       "input_open": 0.33,
@@ -653,6 +705,373 @@
       "predecessors": [
         "claw_double_slash"
       ]
+    },
+    "unarmed_kick": {
+      "mode": "unarmed",
+      "style": "kick",
+      "hand": 1,
+      "duration": 0.56,
+      "impacts": [
+        [
+          1,
+          0.37,
+          0.57
+        ]
+      ],
+      "damage": 23,
+      "force": 2.7,
+      "links": [
+        "unarmed_heavy_03",
+        "unarmed_alternate_kick"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.23,
+      "link_at": 0.65,
+      "recover_at": 0.64,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_hook_left"
+      ],
+      "intent": "light",
+      "limb": "foot"
+    },
+    "unarmed_alternate_kick": {
+      "mode": "unarmed",
+      "style": "kick_high",
+      "hand": 0,
+      "duration": 0.62,
+      "impacts": [
+        [
+          0,
+          0.4,
+          0.61
+        ]
+      ],
+      "damage": 26,
+      "force": 3.0,
+      "links": [
+        "unarmed_heavy_03",
+        "unarmed_jab_right"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.23,
+      "link_at": 0.69,
+      "recover_at": 0.68,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_hook_right",
+        "unarmed_kick"
+      ],
+      "intent": "light",
+      "limb": "foot"
+    },
+    "unarmed_heavy_02": {
+      "mode": "unarmed",
+      "style": "rising",
+      "hand": 1,
+      "duration": 0.73,
+      "impacts": [
+        [
+          1,
+          0.39,
+          0.61
+        ]
+      ],
+      "damage": 35,
+      "force": 4.0,
+      "links": [
+        "unarmed_jab_left",
+        "unarmed_heavy_03"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.23,
+      "link_at": 0.69,
+      "recover_at": 0.68,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_jab_left",
+        "unarmed_jab_right",
+        "unarmed_heavy",
+        "unarmed_sprint_attack"
+      ],
+      "intent": "heavy"
+    },
+    "unarmed_heavy_03": {
+      "mode": "unarmed",
+      "style": "hammer",
+      "hand": 0,
+      "duration": 0.83,
+      "impacts": [
+        [
+          0,
+          0.37,
+          0.49
+        ],
+        [
+          1,
+          0.59,
+          0.7
+        ]
+      ],
+      "damage": 25,
+      "force": 3.55,
+      "links": [
+        "unarmed_jab_left"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.23,
+      "link_at": 0.78,
+      "recover_at": 0.77,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_cross_left",
+        "unarmed_cross_right",
+        "unarmed_hook_left",
+        "unarmed_hook_right",
+        "unarmed_uppercut",
+        "unarmed_double_punch",
+        "unarmed_overhand",
+        "unarmed_kick",
+        "unarmed_alternate_kick",
+        "unarmed_heavy_02",
+        "unarmed_sprint_heavy"
+      ],
+      "intent": "heavy"
+    },
+    "claw_heavy_02": {
+      "mode": "claw",
+      "style": "cleave",
+      "hand": 0,
+      "duration": 0.78,
+      "impacts": [
+        [
+          2,
+          0.38,
+          0.63
+        ]
+      ],
+      "damage": 38,
+      "force": 4.45,
+      "links": [
+        "claw_slash_left",
+        "claw_heavy_03"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.23,
+      "link_at": 0.71,
+      "recover_at": 0.7,
+      "wall_interrupt": true,
+      "predecessors": [
+        "claw_slash_left",
+        "claw_slash_right",
+        "claw_heavy_attack",
+        "claw_sprint_attack"
+      ],
+      "intent": "heavy"
+    },
+    "claw_heavy_03": {
+      "mode": "claw",
+      "style": "riposte",
+      "hand": 1,
+      "duration": 0.76,
+      "impacts": [
+        [
+          1,
+          0.37,
+          0.63
+        ]
+      ],
+      "damage": 38,
+      "force": 4.4,
+      "links": [
+        "claw_slash_left"
+      ],
+      "context": "ground",
+      "drive": 0,
+      "input_open": 0.23,
+      "link_at": 0.71,
+      "recover_at": 0.7,
+      "wall_interrupt": true,
+      "predecessors": [
+        "claw_diagonal_left",
+        "claw_diagonal_right",
+        "claw_double_slash",
+        "claw_cross_slash",
+        "claw_reverse_slash",
+        "claw_combo_finisher",
+        "claw_heavy_02",
+        "claw_sprint_heavy"
+      ],
+      "intent": "heavy"
+    },
+    "unarmed_sprint_attack": {
+      "mode": "unarmed",
+      "style": "shoulder_drive",
+      "hand": 0,
+      "duration": 0.57,
+      "impacts": [
+        [
+          0,
+          0.3,
+          0.55
+        ]
+      ],
+      "damage": 27,
+      "force": 3.22,
+      "links": [
+        "unarmed_jab_left",
+        "unarmed_heavy_02"
+      ],
+      "context": "sprint",
+      "drive": 5.9,
+      "input_open": 0.23,
+      "link_at": 0.63,
+      "recover_at": 0.62,
+      "wall_interrupt": true,
+      "predecessors": [],
+      "intent": "light"
+    },
+    "unarmed_sprint_heavy": {
+      "mode": "unarmed",
+      "style": "hammer",
+      "hand": 0,
+      "duration": 0.81,
+      "impacts": [
+        [
+          2,
+          0.4,
+          0.62
+        ]
+      ],
+      "damage": 43,
+      "force": 5.0,
+      "links": [
+        "unarmed_jab_left",
+        "unarmed_heavy_03"
+      ],
+      "context": "sprint",
+      "drive": 6.3,
+      "input_open": 0.23,
+      "link_at": 0.7,
+      "recover_at": 0.69,
+      "wall_interrupt": true,
+      "predecessors": [],
+      "intent": "heavy"
+    },
+    "claw_sprint_attack": {
+      "mode": "claw",
+      "style": "feral_rake",
+      "hand": 1,
+      "duration": 0.56,
+      "impacts": [
+        [
+          1,
+          0.27,
+          0.54
+        ]
+      ],
+      "damage": 30,
+      "force": 3.4,
+      "links": [
+        "claw_slash_left",
+        "claw_heavy_02"
+      ],
+      "context": "sprint",
+      "drive": 6.3,
+      "input_open": 0.23,
+      "link_at": 0.62,
+      "recover_at": 0.61,
+      "wall_interrupt": true,
+      "predecessors": [],
+      "intent": "light"
+    },
+    "claw_sprint_heavy": {
+      "mode": "claw",
+      "style": "feral_pounce",
+      "hand": 0,
+      "duration": 0.77,
+      "impacts": [
+        [
+          2,
+          0.24,
+          0.53
+        ]
+      ],
+      "damage": 44,
+      "force": 5.3,
+      "links": [
+        "claw_slash_left",
+        "claw_heavy_03"
+      ],
+      "context": "sprint",
+      "drive": 5.5,
+      "input_open": 0.26,
+      "link_at": 0.64,
+      "recover_at": 0.64,
+      "wall_interrupt": true,
+      "predecessors": [],
+      "intent": "heavy"
+    },
+    "unarmed_air_heavy": {
+      "mode": "unarmed",
+      "style": "air_hammer",
+      "hand": 0,
+      "duration": 0.57,
+      "impacts": [
+        [
+          0,
+          0.33,
+          0.62
+        ]
+      ],
+      "damage": 33,
+      "force": 3.89,
+      "links": [
+        "unarmed_air_attack"
+      ],
+      "context": "air",
+      "drive": 0.28,
+      "input_open": 0.23,
+      "link_at": 0.7,
+      "recover_at": 0.69,
+      "wall_interrupt": true,
+      "predecessors": [
+        "unarmed_air_attack"
+      ],
+      "intent": "heavy"
+    },
+    "claw_air_heavy": {
+      "mode": "claw",
+      "style": "air_rake",
+      "hand": 1,
+      "duration": 0.61,
+      "impacts": [
+        [
+          2,
+          0.36,
+          0.63
+        ]
+      ],
+      "damage": 37,
+      "force": 4.15,
+      "links": [
+        "claw_air_attack"
+      ],
+      "context": "air",
+      "drive": 0.34,
+      "input_open": 0.23,
+      "link_at": 0.71,
+      "recover_at": 0.7,
+      "wall_interrupt": true,
+      "predecessors": [
+        "claw_air_attack"
+      ],
+      "intent": "heavy"
     }
   },
   "routes": {

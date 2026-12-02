@@ -24,51 +24,82 @@ func setup(player: SandboxHero, settings: SandboxTuning, environment: EnemyWorld
 
 func spawn(number: int, archetype: StringName = &"training", team: StringName = &"",
 		origin := Vector3.INF, direction := Vector3.ZERO) -> int:
-	var total := 0
 	var center := hero.global_position if origin==Vector3.INF else origin
 	var heading := hero.global_basis.z if direction==Vector3.ZERO else direction
 	var profile: EnemyProfile = intelligence.profiles.get(archetype,intelligence.profiles[&"training"])
-	if enemies.size() >= tuning.max_enemies:
+	var slots := find_slots(mini(number,tuning.max_enemies-enemies.size()),center,heading)
+	for point in slots:
+		spawn_at(point,heading,profile,team)
+	return slots.size()
+
+func spawn_all_types() -> int:
+	var profiles := intelligence.profiles.values()
+	if profiles.is_empty() or profiles.size()+enemies.size()>tuning.max_enemies:
 		return 0
+	var height := 1.70
+	for profile: EnemyProfile in profiles:
+		height = maxf(height,1.69*profile.size)
+	var center := hero.global_position
+	var heading := hero.global_basis.z
+	placement.height = height
+	var slots := find_slots(profiles.size(),center,heading)
+	if slots.size()<profiles.size():
+		slots.append_array(find_slots(profiles.size()-slots.size(),center,-heading,slots))
+	placement.height = 1.70
+	if slots.size()!=profiles.size():
+		return 0
+	for i in profiles.size():
+		spawn_at(slots[i],heading,profiles[i],&"")
+	return slots.size()
+
+func find_slots(number: int, center: Vector3, heading: Vector3,
+		reserved := PackedVector3Array()) -> PackedVector3Array:
+	var slots := PackedVector3Array()
+	var space := get_world_3d().direct_space_state
 	for row in range(8):
 		for step in range(13):
-			if total >= number or enemies.size() >= tuning.max_enemies:
-				return total
+			if slots.size()>=number:
+				return slots
 			var offset := 0.0 if step == 0 else ceilf(step/2.0) * (1 if step%2==1 else -1)
 			var candidate := center+heading*(1.22+row*1.14)+heading.cross(Vector3.UP)*offset*1.09
 			if absf(candidate.x) > 24 or absf(candidate.z) > 24:
 				continue
 			var from := Vector3(candidate.x, maxf(3.0,center.y+1.5), candidate.z)
-			var floor := get_world_3d().direct_space_state.intersect_ray(
+			var floor := space.intersect_ray(
 				PhysicsRayQueryParameters3D.create(from,from-Vector3.UP*5.0,1))
 			if floor.is_empty() or floor.normal.y < 0.88 or absf(floor.position.y-center.y)>0.42:
 				continue
 			candidate = floor.position+Vector3.UP*0.022
-			if too_close(candidate):
+			if too_close(candidate,reserved):
 				continue
-			query.transform.origin = candidate + Vector3.UP*0.88
-			if not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():
+			query.transform.origin = candidate + Vector3.UP*(placement.height*.5+.03)
+			if not space.intersect_shape(query,1).is_empty():
 				continue
-			var enemy := SandboxDummy.new()
-			enemy.name = "Dummy_%03d" % next_id
-			enemy.position = to_local(candidate)
-			enemy.rotation.y = atan2(heading.x,heading.z)+PI
-			add_child(enemy)
-			enemy.setup(next_id,tuning.low_power,profile,intelligence,team)
-			enemy.infinite = infinite
-			enemy.physical = physical
-			enemy.can_recover = can_recover
-			enemies.append(enemy)
-			spawned.emit(enemy)
-			next_id += 1
-			total += 1
-	return total
+			slots.append(candidate)
+	return slots
 
-func too_close(point: Vector3) -> bool:
+func spawn_at(point: Vector3, heading: Vector3, profile: EnemyProfile, team: StringName) -> void:
+	var enemy := SandboxDummy.new()
+	enemy.name = "Dummy_%03d" % next_id
+	enemy.position = to_local(point)
+	enemy.rotation.y = atan2(heading.x,heading.z)+PI
+	add_child(enemy)
+	enemy.setup(next_id,tuning.low_power,profile,intelligence,team)
+	enemy.infinite = infinite
+	enemy.physical = physical
+	enemy.can_recover = can_recover
+	enemies.append(enemy)
+	next_id += 1
+	spawned.emit(enemy)
+
+func too_close(point: Vector3, reserved := PackedVector3Array()) -> bool:
 	if hero.global_position.distance_squared_to(point) < 0.90:
 		return true
 	for enemy in enemies:
 		var other := enemy.ragdoll.bodies[0].global_position if enemy.ragdoll.running else enemy.global_position
+		if other.distance_squared_to(point)<0.80:
+			return true
+	for other in reserved:
 		if other.distance_squared_to(point)<0.80:
 			return true
 	return false

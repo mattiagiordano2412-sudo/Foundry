@@ -134,7 +134,7 @@ for name,(a,b,parent,deform) in specs.items():
         eb.parent=arm.edit_bones[parent]
 bpy.ops.object.mode_set(mode="OBJECT")
 
-def skin(obj, fixed=None):
+def skin(obj, fixed=None, refine=False):
     obj.parent=rig
     mod=obj.modifiers.get("Preserve joint volume")
     if mod is None:
@@ -147,11 +147,15 @@ def skin(obj, fixed=None):
         groups[fixed].add(list(range(len(obj.data.vertices))),1,"REPLACE")
         return
     import numpy as np
-    from skin_weights import point_weights
+    from skin_weights import point_weights, refine_arms
     names = list(groups)
     positions = np.array([vertex.co[:] for vertex in obj.data.vertices])
     edges = np.array([edge.vertices[:] for edge in obj.data.edges])
     weights = point_weights(positions, edges, specs, names)
+    if refine:
+        refine_arms(positions, weights, specs, names)
+        obj.data.vertices.foreach_set("co", positions.ravel())
+        obj.data.update()
     top=np.argsort(weights,axis=1)[:,-4:]
     for v in obj.data.vertices:
         channels=top[v.index]
@@ -160,7 +164,8 @@ def skin(obj, fixed=None):
             w=weights[v.index,i]/total
             if w>.0001:
                 groups[names[i]].add([v.index],w,"REPLACE")
-skin(body)
+body_rest=[vertex.co.copy() for vertex in body.data.vertices]
+skin(body, refine=True)
 
 def surface(x,z,offset):
     depth=.244*sqrt(max(.02,1-(x/.268)**2-((z-1.455)/.261)**2))
@@ -276,6 +281,9 @@ if __name__ == "__main__":
     bpy.ops.wm.save_as_mainfile(filepath=str(SOURCES/"player.blend"))
     for obj in [*hero_face,*blades]:
         bpy.data.objects.remove(obj,do_unlink=True)
+    for vertex, position in zip(body.data.vertices,body_rest):
+        vertex.co=position
+    body.data.update()
     body.data.materials[0]=rust
     activate(body)
     decimate=body.modifiers.new("Enemy triangle budget","DECIMATE")

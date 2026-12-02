@@ -256,6 +256,7 @@ func morale_and_group() -> void:
 
 func sprint() -> void:
 	await renew()
+	actor.position = Vector3(0,.035,-20)
 	arena.control.stick = Vector2.UP
 	arena.control.touch_running = true
 	await frames(21)
@@ -265,20 +266,20 @@ func sprint() -> void:
 	var palm_support := false
 	var measured_contacts := [0,0]
 	var near_floor := [0,0]
-	for i in 78:
+	for i in 167:
 		await frames(1)
 		transition = transition or (actor.graph.quad_mix>.1 and actor.graph.quad_mix<.9)
 		palm_support = palm_support or actor.hand_planted.has(true)
 		if actor.graph.quad_mix>.96:
 			var rig := actor.graph.skeleton
 			for side in 2:
-				var phase := fposmod(actor.graph.gait_phase+.27+.5*side,1.0)
-				if phase>.10 and phase<.27:
+				var phase := fposmod(actor.graph.gait_phase+SandboxHero.HAND_PHASE[side],1.0)
+				if phase>.08 and phase<.22:
 					var center := rig.to_global(rig.get_bone_global_pose(actor.palms[side])*Vector3(0,.075,0))
 					measured_contacts[side] += 1
 					near_floor[side] += int(center.y-actor.global_position.y<.10)
 	expect(actor.quad_active and actor.graph.quad_mix>.96 and transition and palm_support and
-		actor.get_real_velocity().length()>5.5,"normal run automatically blends into four contacts with palm support")
+		actor.get_real_velocity().length()>9.5,"sustained biped sprint leads to four contacts with palm support")
 	expect(measured_contacts[0]>=6 and measured_contacts[1]>=6 and near_floor[0]>=measured_contacts[0]*.78 and
 		near_floor[1]>=measured_contacts[1]*.78,
 		"both palms reach the ground in mid-support (%d/%d and %d/%d)" % [near_floor[0],measured_contacts[0],near_floor[1],measured_contacts[1]])
@@ -286,12 +287,15 @@ func sprint() -> void:
 	await frames(18)
 	expect(not actor.quad_active and actor.graph.quad_mix<.02 and actor.get_real_velocity().length()>1.9,
 		"releasing run returns to biped locomotion while retaining the movement command")
+	await renew()
+	actor.position = Vector3(0,.035,-20)
+	arena.control.stick = Vector2.UP
 	arena.control.touch_running = true
-	await frames(63)
+	await frames(149)
 	arena.control.push(&"jump")
 	await frames(25)
-	expect(not actor.quad_active and actor.airborne and actor.graph.quad_mix<.02,
-		"jump leaves the four-contact sprint and runs the normal airborne motion")
+	expect(actor.quad_active and actor.airborne and actor.air_feral and not actor.hand_planted.has(true),
+		"jump preserves feral momentum while releasing ground supports")
 	await renew()
 	actor.position = Vector3(-8.1,.035,6.45)
 	arena.control.stick = Vector2.UP
@@ -300,16 +304,18 @@ func sprint() -> void:
 	expect(not actor.quad_active and actor.graph.quad_mix<.02 and actor.get_real_velocity().length()<.15,
 		"run held against a wall cannot trigger four contacts")
 	await renew()
-	actor.position = Vector3(-10.5,.036,-7.2)
+	actor.position = Vector3(-10.5,.036,-17.5)
 	arena.control.stick = Vector2.UP
 	arena.control.touch_running = true
 	var palm_on_slope := false
 	var sprint_before_slope := false
-	for i in 106:
+	for i in 234:
 		await frames(1)
 		sprint_before_slope = sprint_before_slope or (actor.quad_active and actor.position.y<.10)
 		if actor.quad_active and actor.is_on_floor() and actor.get_floor_normal().y<.98:
 			palm_on_slope = palm_on_slope or actor.hand_planted.has(true)
+		if actor.position.y>1.10 and actor.position.z>.5:
+			break
 	expect(sprint_before_slope and palm_on_slope and actor.position.y>1.10,
 		"sprint climbs the ramp and keeps a reachable support while on the slope")
 	arena.control.touch_running = false

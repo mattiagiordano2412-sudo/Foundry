@@ -9,6 +9,7 @@ var draw_colliders := false
 var draw_ai := false
 var draw_nav := false
 var draw_protect := false
+var draw_skeleton := false
 var history: Array[Vector4] = []
 var points := PackedVector3Array()
 var contact_shapes: Array[Vector4] = []
@@ -41,13 +42,24 @@ func trace(from: Vector3, to: Vector3, radius: float) -> void:
 
 func _process(_delta: float) -> void:
 	ink.clear_surfaces()
-	if not (draw_paths or draw_hurt or draw_colliders or draw_ai or draw_nav or draw_protect):
+	if not (draw_paths or draw_hurt or draw_colliders or draw_ai or draw_nav or draw_protect or draw_skeleton):
 		return
 	var axes := draw_paths and hero.claws.fraction>.006
-	if history.is_empty() and not (axes or draw_colliders or draw_ai or draw_nav or draw_protect) and (not draw_hurt or (spawner.enemies.is_empty() and contact_shapes.is_empty())):
+	if history.is_empty() and not (axes or draw_colliders or draw_ai or draw_nav or draw_protect or draw_skeleton) and (not draw_hurt or (spawner.enemies.is_empty() and contact_shapes.is_empty())):
 		return
 	ink.surface_begin(Mesh.PRIMITIVE_LINES,material)
 	line(Vector3(0,-10,0),Vector3(0,-9,0),Color.BLACK)
+	if draw_skeleton:
+		var rig := hero.graph.skeleton
+		for i in rig.get_bone_count():
+			var parent := rig.get_bone_parent(i)
+			if parent>=0:
+				line(rig.to_global(rig.get_bone_global_pose(parent).origin),rig.to_global(rig.get_bone_global_pose(i).origin),Color("#74d5ff"))
+		for i in 2:
+			if hero.planted[i]:
+				line(hero.foot_anchors[i],hero.foot_anchors[i]+Vector3.UP*.13,Color("#86ffd1"))
+			if hero.hand_planted[i]:
+				line(hero.hand_anchor[i],hero.hand_anchor[i]+Vector3.UP*.13,Color("#86ffd1"))
 	for i in range(history.size()-1,-1,-1):
 		var origin := history[i]
 		if origin.w < Time.get_ticks_msec():

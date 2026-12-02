@@ -39,6 +39,10 @@ var air_spent := false
 var recovering := false
 var mode_switch_pending := false
 var route_mode := "unarmed"
+var entry_speed := 0.0
+var targets: DummySpawner
+var assisted_target: SandboxDummy
+var queued_heavy := false
 
 func setup(actor: CharacterBody3D, motion: MotionGraph, weapons: ClawRig, settings: SandboxTuning) -> void:
 	body = actor
@@ -77,6 +81,7 @@ func clear_intent() -> void:
 	input_window = 0.0
 	queued = false
 	heavy_intent = false
+	queued_heavy = false
 
 func committed() -> bool:
 	return not active.is_empty() or (recovering and graph.current != &"")
@@ -88,7 +93,8 @@ func request_mode_switch() -> void:
 func phase() -> float:
 	return graph.action_time/maxf(graph.duration,.01)
 
-func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, lateral: float) -> void:
+func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, lateral: float,
+		feral := false, steering := Vector3.ZERO) -> void:
 	paused_for = maxf(0,paused_for-delta)
 	if grounded:
 		air_spent = false
@@ -105,13 +111,15 @@ func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, late
 		var progress := phase()
 		if input_window>0 and progress>=float(active.input_open) and progress<.89 and not mode_switch_pending:
 			queued = true
+			queued_heavy = heavy_intent
 			input_window = 0.0
 		if in_air and active.context!="air":
 			cancel_airborne()
-		elif queued and grounded and progress>=float(active.link_at):
+		elif queued and (grounded or active.context=="air") and progress>=float(active.link_at):
 			var next := next_attack(mode,lateral)
 			if next!=&"":
 				begin(next,true)
+				assisted_target = choose_target(steering) if grounded and active.context=="ground" else null
 		if not active.is_empty() and phase()>=minf(float(active.recover_at)+.13,.97):
 			finish(false)
 	else:
@@ -121,14 +129,17 @@ func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, late
 			route_has_advanced = false
 		if not mode_switch_pending and input_window>0 and claws.stable() and not committed():
 			if in_air and not air_spent:
-				begin(StringName(mode+"_air_attack"),false)
+				begin(StringName(mode+"_air_heavy" if heavy_intent else mode+"_air_attack"),false)
 				air_spent = true
 			elif grounded:
-				var entry := opening_attack(mode,running)
+				var entry := opening_attack(mode,running,feral)
 				begin(entry,false)
+				assisted_target = choose_target(steering) if active.context=="ground" else null
 	input_window = maxf(0,input_window-delta)
 
-func opening_attack(mode: String, running: bool) -> StringName:
+func opening_attack(mode: String, running: bool, feral := false) -> StringName:
+	if feral:
+		return StringName(mode+"_sprint_heavy" if heavy_intent else mode+"_sprint_attack")
 	if heavy_intent:
 		return StringName(mode+("_heavy_attack" if mode=="claw" else "_heavy"))
 	if running:
@@ -137,21 +148,26 @@ func opening_attack(mode: String, running: bool) -> StringName:
 
 func next_attack(mode: String, lateral: float) -> StringName:
 	var options: Array = active.links
-	if chain>=5 or options.is_empty():
+	if chain>=(2 if active.context=="air" else 5) or options.is_empty():
 		return &""
-	var selection := StringName(options[0])
+	if queued_heavy:
+		for option in options:
+			if attacks[option].get("intent","light")=="heavy":
+				return StringName(option)
+		return &""
+	var selection := &""
+	for option in options:
+		if attacks[option].get("intent","light")=="light":
+			selection = StringName(option)
+			break
 	var route: Array = routes[mode][route_index]
-	if route_position+1<route.size():
+	if active.context!="air" and route_position+1<route.size():
 		var planned := StringName(mode+"_"+String(route[route_position+1]))
 		if planned in options:
 			selection = planned
-	if heavy_intent and options.size()>1:
-		for option in options:
-			if String(option).ends_with("_heavy"):
-				return StringName(option)
 	if absf(lateral)>.42 and options.size()>1:
 		for option in options:
-			if StringName(option)!=selection:
+			if StringName(option)!=selection and attacks[option].get("intent","light")=="light":
 				return StringName(option)
 	return selection
 
@@ -165,6 +181,8 @@ func begin(name: StringName, link: bool) -> void:
 		chain = 1
 	active_name = name
 	active = attacks[name]
+	entry_speed = Vector2(body.velocity.x,body.velocity.z).length()
+	assisted_target = null
 	sharp = active.mode=="claw"
 	strike_id += 1
 	route_has_advanced = true
@@ -209,11 +227,44 @@ func motion_velocity(initial: Vector3, desired: Vector3) -> Vector3:
 	var progress := phase()
 	if active.context=="air":
 		var drive := sin(PI*clampf(progress,0,1))*float(active.drive)
-		return initial*.75+body.global_basis.z*drive
-	if active.context=="run":
-		var carry := float(active.drive)*(1.0-smoothstep(.15,.80,progress))
+		return (desired if desired.length_squared()>.08 else initial*.94)+body.global_basis.z*drive
+	if active.context in ["run","sprint"]:
+		var carry := maxf(float(active.drive),entry_speed*.91)*(1.0-smoothstep(.15,.86,progress)*.76)
 		return body.global_basis.z*carry
+	var aim := aim_vector()
+	if aim.length()>.91 and progress<.38:
+		return aim.normalized()*minf((aim.length()-.87)*3.1,1.55)*tuning.aim_assist
+	if active.style in ["jab","sweep"] and progress<.30:
+		return desired.limit_length(.82)*(1.0-smoothstep(.15,.30,progress))
 	return Vector3.ZERO
+
+func aim_vector() -> Vector3:
+	if not is_instance_valid(assisted_target) or assisted_target.health<=0 or assisted_target.ragdoll.running:
+		return Vector3.ZERO
+	return (assisted_target.global_position-body.global_position)*Vector3(1,0,1)
+
+func choose_target(steering: Vector3) -> SandboxDummy:
+	if targets==null or tuning.aim_assist<=0:
+		return null
+	var heading := steering.normalized() if steering.length()>.35 else body.global_basis.z
+	var origin := body.global_position+Vector3.UP*.95
+	var chosen: SandboxDummy
+	var best := 0.0
+	for enemy in targets.enemies:
+		if enemy.health<=0 or enemy.ragdoll.running:
+			continue
+		var step := (enemy.global_position-body.global_position)*Vector3(1,0,1)
+		var alignment := step.normalized().dot(heading)
+		if step.length_squared()>4.0 or alignment<.75:
+			continue
+		var score := alignment-.19*step.length()
+		if score<=best:
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(origin,enemy.global_position+Vector3.UP*.95,1)
+		if body.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			chosen = enemy
+			best = score
+	return chosen
 
 func landmarks() -> PackedVector3Array:
 	var result := PackedVector3Array()
@@ -224,8 +275,9 @@ func landmarks() -> PackedVector3Array:
 				for t in [.10,.32,.54,.76,1.0]:
 					result.append(claws.strike_point(i,t))
 		else:
-			var fist := rig.global_transform*rig.get_bone_global_pose(hands[side])
-			result.append(fist*Vector3(0,.079,0))
+			var bone := rig.find_bone(&"Foot_L" if side==0 else &"Foot_R") if active.get("limb","")=="foot" else hands[side]
+			var limb := rig.global_transform*rig.get_bone_global_pose(bone)
+			result.append(limb*Vector3(0,.083 if active.get("limb","")=="foot" else .079,0))
 	return result
 
 func sample_pose() -> void:

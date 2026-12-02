@@ -5,7 +5,7 @@ const WALK := &"walk_cycle"
 const RUN := &"run_cycle"
 
 const CYCLES := ["idle_neutral", "unarmed_combat_idle", "claw_combat_idle",
-	"walk_cycle", "run_cycle", "hero_quadruped_sprint"]
+	"walk_cycle", "run_cycle", "bipedal_sprint_loop", "hero_quadruped_sprint"]
 var player: AnimationPlayer
 var pose := SecondaryPose.new()
 var skeleton: Skeleton3D
@@ -85,11 +85,17 @@ func setup(model: Node3D, hero: bool, npc := false, archetype: StringName = &"")
 		graph.add_node(&"Gait", gait, Vector2(-540, 180))
 		graph.add_node(&"Cadence", AnimationNodeTimeScale.new(), Vector2(-340, 180))
 		if hero:
+			graph.add_node(&"BipedSprint",animation(&"bipedal_sprint_loop"),Vector2(-550,240))
+			var biped := AnimationNodeBlend2.new()
+			biped.sync = true
+			graph.add_node(&"BipedPace",biped,Vector2(-490,220))
+			graph.connect_node(&"BipedPace",0,&"Gait")
+			graph.connect_node(&"BipedPace",1,&"BipedSprint")
 			graph.add_node(&"FourContact",animation(&"hero_quadruped_sprint"),Vector2(-540,320))
 			var sprint_blend := AnimationNodeBlend2.new()
 			sprint_blend.sync = true
 			graph.add_node(&"Sprint",sprint_blend,Vector2(-440,245))
-			graph.connect_node(&"Sprint",0,&"Gait")
+			graph.connect_node(&"Sprint",0,&"BipedPace")
 			graph.connect_node(&"Sprint",1,&"FourContact")
 			graph.connect_node(&"Cadence",0,&"Sprint")
 		else:
@@ -203,11 +209,12 @@ func tick(delta: float, speed := 0.0, walk := 2.25, run := 4.85, guard := 0, att
 		run_mix = clampf(inverse_lerp(walk, run, speed_blend), 0.0, 1.0)
 		var gait_speed := lerpf(1.50,2.43,run_mix)
 		if is_hero:
-			quad_time = move_toward(quad_time,float(quad_target),delta/(.24 if quad_target else quad_exit_time))
+			tree.set("parameters/BipedPace/blend_amount",smoothstep(run*.97,run+1.12,speed_blend))
+			quad_time = move_toward(quad_time,float(quad_target),delta/(.43 if quad_target else quad_exit_time))
 			quad_mix = smoothstep(0.0,1.0,quad_time)
 			tree.set("parameters/Sprint/blend_amount",quad_mix)
-			gait_speed = lerpf(lerpf(1.50,2.43,run_mix),2.72,quad_mix)
-		var cadence := clampf(speed_blend/gait_speed,0.0,2.3 if is_hero else 2.05)
+			gait_speed = lerpf(lerpf(1.50,2.59,run_mix),3.22,quad_mix)
+		var cadence := clampf(speed_blend/gait_speed,0.0,lerpf(2.45,3.55,quad_mix) if is_hero else 2.05)
 		tree.set("parameters/Gait/blend_position", run_mix)
 		tree.set("parameters/Cadence/scale", cadence)
 		tree.set("parameters/Locomotion/blend_amount", smoothstep(0.14, 1.13, speed_blend))

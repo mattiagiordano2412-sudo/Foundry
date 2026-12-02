@@ -33,6 +33,9 @@ func attack_button(pointer: int, pressed: bool) -> void:
 		push(&"attack")
 
 func consume_attack(delta: float, hold_time: float) -> int:
+	if take(&"heavy"):
+		pending.erase(&"attack")
+		return 2
 	if not attack_pointers.is_empty() and not attack_sent and not blocked:
 		attack_age += delta
 		if attack_age>=hold_time:
@@ -45,6 +48,7 @@ func cancel_attack() -> void:
 	attack_started = false
 	attack_sent = false
 	pending.erase(&"attack")
+	pending.erase(&"heavy")
 
 func push(action: StringName) -> void:
 	pending[action] = true
@@ -77,7 +81,10 @@ func _input(event: InputEvent) -> void:
 	if not blocked:
 		if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			looking += event.screen_relative
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and desktop:
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT and desktop and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+			push(&"heavy")
+			get_viewport().set_input_as_handled()
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and desktop and event.device!=InputEvent.DEVICE_ID_EMULATION:
 			if not event.pressed and attack_pointers.has(-1) and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 				attack_pointers.erase(-1)
 				if attack_pointers.is_empty():

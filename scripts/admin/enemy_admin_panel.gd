@@ -8,7 +8,7 @@ var archetype := OptionButton.new()
 var faction := OptionButton.new()
 var amount := SpinBox.new()
 
-func setup(environment: EnemyWorld, style: StyleBox, max_count: int) -> void:
+func setup(environment: EnemyWorld, style: StyleBox, max_count: int, aim_assist: float) -> void:
 	world = environment
 	add_theme_stylebox_override(&"panel",style)
 	custom_minimum_size = Vector2(448,412)
@@ -46,6 +46,7 @@ func setup(environment: EnemyWorld, style: StyleBox, max_count: int) -> void:
 	action(groups,"Quantità",func(): spawn_count(int(amount.value)))
 	action(groups,"Misti",func(): requested.emit("mixed:%d" % int(amount.value)))
 	action(groups,"Due fazioni",func(): requested.emit("rivals:%d" % int(amount.value)))
+	action(groups,"Spawn All Types",func(): requested.emit("spawn_all_types"))
 	action(spawn_tab,"Damage & Reaction Lab",func(): requested.emit("damage_lab"))
 	var options := column(tabs,"Opzioni")
 	var difficulty := OptionButton.new()
@@ -68,6 +69,19 @@ func setup(environment: EnemyWorld, style: StyleBox, max_count: int) -> void:
 		var setting: String = item[1]
 		control.toggled.connect(func(value: bool): requested.emit("ai:%s:%d" % [setting,int(value)]))
 		toggles.add_child(control)
+	var aim := HBoxContainer.new()
+	options.add_child(aim)
+	var assistance := Label.new()
+	assistance.text = "Assistenza direzionale"
+	aim.add_child(assistance)
+	var slider := HSlider.new()
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.custom_minimum_size.y = 32
+	slider.max_value = 1.0
+	slider.step = .05
+	slider.value = aim_assist
+	slider.value_changed.connect(func(value: float): requested.emit("aim_assist:%f" % value))
+	aim.add_child(slider)
 	var scroll := ScrollContainer.new()
 	scroll.name = "Inspector"
 	tabs.add_child(scroll)
@@ -94,3 +108,7 @@ func action(parent: Control, caption: String, run: Callable) -> void:
 
 func spawn_count(number: int) -> void:
 	requested.emit("spawn:%d:%s:%s" % [number,archetype.get_selected_metadata(),faction.get_selected_metadata()])
+
+func close_popups() -> void:
+	for option in find_children("*","OptionButton",true,false):
+		option.get_popup().hide()

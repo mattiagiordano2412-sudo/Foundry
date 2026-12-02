@@ -1,7 +1,16 @@
 # Changelog
 
+## Alpha 0.5.0 · Combat Overhaul 2.0
+
+- Sprint bipede a 6,10 m/s, transizione ferale dopo 1,30 s di velocità sostenuta, ciclo di galoppo e punta di 10,60 m/s. Lo stato aereo conserva la velocità orizzontale e consente di riprendere il ferale all'atterraggio.
+- Pulsante Pesante, sei pesanti di terra, calci con contatto del piede, pesanti aerei, quattro attacchi contestuali ferali e otto sequenze L/H per modalità. Carica e colpi mantengono sweep e reazioni localizzate.
+- L'admin usa il routing touch nativo durante pausa e pannelli. Aggiunto **Spawn All Types** nella scheda Spawn per generare una formazione con tutti gli archetipi e riservare le posizioni prima di crearli.
+- Il Combat Animation Lab espone sequenze miste, stato del salto, appoggi, velocità e carica dello sprint. [Note e verifiche](docs/COMBAT-OVERHAUL-2.md)
+
 ## Alpha 0.4.1 · Braccia e orientamento delle lame
 
+- Aumentato il volume di braccio e avambraccio del protagonista lungo l’intera sezione. La sagoma si assottiglia gradualmente verso spalla e pugno. Le zone colpibili delle braccia seguono il nuovo spessore. [Confronto della sagoma](docs/previews/alpha-arm/braccia-rotonde.jpg)
+- Raffinata la forma della mesh del protagonista su entrambe le braccia. Il profilo esterno rientra verso il gomito, la transizione fra le articolazioni è distribuita su più superficie e il polso si raccorda al pugno con una rastremazione più morbida. [Confronto ravvicinato](docs/previews/alpha-arm/profilo-braccia.jpg)
 - Coordinati gomito, avambraccio e polso durante preparazione, impatto e recupero. Nei pugni diretti il braccio si estende vicino all’impatto e il polso rimane allineato al carico.
 - Le mosse armate puntano la linea effettiva della lama, tenendo conto dell’asse del socket e della punta curva. Rivisti l’asse discendente dei diagonali, l’apertura del rovescio, l’estensione in aria e la guardia della mano libera.
 - Ricampionate le pose nel file Blender e nel GLB del protagonista. Il preset iOS usa la versione 0.4.1.

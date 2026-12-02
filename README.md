@@ -1,4 +1,6 @@
-# Alpha 0.4 · Revisione delle animazioni
+# Alpha 0.5.0 · Combat Overhaul 2.0
+
+Sprint ferale con continuità del salto, pulsante Pesante e combo L/H. Apri **Admin → IA e fazioni → Spawn** per generare tutti gli archetipi. [Note, misure e confronti](docs/COMBAT-OVERHAUL-2.md)
 
 La patch **0.4.1** corregge la piega tra avambraccio e polso e allinea le lame alle traiettorie dei fendenti. [Confronto di profilo](docs/previews/alpha041/braccio-e-lame.jpg)
 
@@ -22,14 +24,15 @@ Per partire con la mappa vuota aggiungi `-- --empty` al comando di avvio.
 | Corsa | Shift | Corsa, interruttore predefinito |
 | Sprint a quattro appoggi | Tieni Shift e mantieni una corsa veloce in avanti | Attiva Corsa una volta e mantieni il joystick spinto in avanti |
 | Salto | Spazio | Salto |
-| Attacco | Clic sinistro breve o prolungato | Attacco breve o prolungato |
+| Attacco | Clic sinistro | Attacco |
+| Attacco pesante | Clic destro | Pesante |
 | Combat Animation Lab | F2 | Admin → Laboratorio combattimento |
 | Damage & Reaction Lab | F1 → IA e fazioni | Admin → IA e fazioni |
 | Estrazione o retrazione | Q | Artigli |
 | Admin | F1 | Admin |
 | Pausa | Esc | Pulsante Ⅱ |
 
-Avvicinati abbastanza perché la mano o la lama raggiungano il bersaglio. Premi nuovamente **Attacco** durante il gesto per mettere in coda il colpo successivo. Tieni premuto circa 220 ms per un pesante. In corsa e in salto il tocco breve sceglie la mossa dinamica corrispondente. Lo stato degli artigli cambia al termine della transizione. In anteprima web, fai clic sulla superficie di gioco per acquisire il mouse. `touch_run_toggle` in `scripts/tuning.gd` permette di usare Corsa come pulsante da tenere premuto.
+Avvicinati abbastanza perché mano, piede o lama raggiungano il bersaglio. Premi **Attacco** o **Pesante** durante il gesto per mettere in coda il colpo successivo. Su desktop resta disponibile anche la pressione prolungata del clic sinistro. In corsa, nello sprint e in salto i comandi selezionano gli attacchi contestuali. Lo stato degli artigli cambia al termine della transizione. In anteprima web, fai clic sulla superficie di gioco per acquisire il mouse. `touch_run_toggle` in `scripts/tuning.gd` permette di usare Corsa come pulsante da tenere premuto.
 
 ## Build mobile
 
@@ -37,9 +40,9 @@ Installa i template di esportazione della **stessa versione di Godot**. Il prese
 
 ```sh
 mkdir -p build
-godot --headless --path . --export-debug "Android Debug" build/alpha-0.4-debug.apk
-apksigner verify --verbose build/alpha-0.4-debug.apk
-adb install -r build/alpha-0.4-debug.apk
+godot --headless --path . --export-debug "Android Debug" build/alpha-0.5.0-debug.apk
+apksigner verify --verbose build/alpha-0.5.0-debug.apk
+adb install -r build/alpha-0.5.0-debug.apk
 ```
 
 Per iOS apri il progetto su macOS con Xcode e i template Godot. Nel preset **iOS** configura il Team ID Apple e un bundle identifier per il team. Esporta il progetto Xcode e usa **Signing & Capabilities** per scegliere team e provisioning. Compila su un dispositivo oppure archivia da Xcode per produrre un IPA firmato. In Cloud è disponibile il preset. La build iOS richiede gli strumenti Apple e un team autorizzato.
@@ -61,6 +64,8 @@ godot --headless --path . --fixed-fps 60 --script tests/sandbox_test.gd -- --emp
 godot --headless --path . --fixed-fps 60 --script tests/combat_overhaul_test.gd -- --empty
 godot --headless --path . --fixed-fps 60 --script tests/combat_soak_test.gd -- --empty
 godot --headless --path . --fixed-fps 60 --script tests/enemy_ai_test.gd -- --empty
+godot --headless --path . --fixed-fps 60 --script tests/admin_input_test.gd -- --empty
+godot --headless --path . --fixed-fps 60 --script tests/sprint_jump_test.gd -- --empty
 godot --headless --path . --fixed-fps 60 --script tests/combat_soak_test.gd -- --empty --rivals
 python3 tools/validation/validate_assets.py
 blender -b --python-exit-code 1 --python tools/blender/check_source.py

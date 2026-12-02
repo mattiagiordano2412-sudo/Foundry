@@ -12,6 +12,7 @@ var distance := 4.15
 var actual_distance := 4.15
 var shake := 0.0
 var phase := 0.0
+var base_fov := 53.0
 var probe := SphereShape3D.new()
 var collision := PhysicsShapeQueryParameters3D.new()
 
@@ -25,7 +26,8 @@ func setup(subject: Node3D, controls: SandboxInput, tuning: SandboxTuning) -> vo
 	boom = Node3D.new()
 	add_child(boom)
 	camera = Camera3D.new()
-	camera.fov = tuning.camera_fov
+	base_fov = tuning.camera_fov
+	camera.fov = base_fov
 	camera.near = 0.09
 	camera.current = true
 	boom.add_child(camera)
@@ -57,4 +59,7 @@ func _physics_process(delta: float) -> void:
 	camera.position = Vector3(sin(phase) * shake, cos(phase*1.39) * shake * 0.56, -actual_distance)
 	camera.rotation.y = PI
 	if target is SandboxHero:
+		var speed: float = Vector2(target.get_real_velocity().x,target.get_real_velocity().z).length()
+		var feral_fov: float = 6.0*smoothstep(5.8,target.tuning.quad_speed,speed)*target.graph.quad_mix
+		camera.fov = lerpf(camera.fov,base_fov+feral_fov,1.0-exp(-5.4*delta))
 		target.set_camera_visibility(actual_distance > 0.55)

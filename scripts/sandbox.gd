@@ -42,13 +42,14 @@ func _ready() -> void:
 	intelligence.setup(hero,stage)
 	stage.add_child(spawner)
 	spawner.setup(hero,settings,intelligence)
+	hero.combat.targets = spawner
 	stage.add_child(feedback)
 	feedback.setup(camera,settings)
 	stage.add_child(debug)
 	debug.setup(hero,spawner)
 	hud.name = "HUD"
 	add_child(hud)
-	hud.setup(control,admin_enabled,settings.touch_run_toggle,intelligence,settings.max_enemies)
+	hud.setup(control,admin_enabled,settings.touch_run_toggle,intelligence,settings.max_enemies,settings.aim_assist)
 	hud.command.connect(func(item: String): commands.append(item))
 	hero.stepped.connect(feedback.step)
 	hero.touched_down.connect(feedback.landing)
@@ -78,9 +79,11 @@ func _process(_delta: float) -> void:
 		hero.graph.current, hero.graph.speed_blend, hero.health,hero.quad_active)
 
 func _physics_process(delta: float) -> void:
-	for cmd in commands:
-		handle(cmd)
-	commands.clear()
+	if not commands.is_empty():
+		var batch := commands
+		commands = []
+		for cmd in batch:
+			handle(cmd)
 	if hero.health<=0.0 and not paused:
 		defeat_time += delta
 		if defeat_time>.75:
@@ -98,6 +101,10 @@ func handle(cmd: String) -> void:
 		spawner.spawn(clampi(int(parts[1]),1,settings.max_enemies),archetype,faction)
 		return
 	var command_type := cmd.get_slice(":",0)
+	if command_type=="aim_assist":
+		if admin_enabled and admin:
+			settings.aim_assist = clampf(float(cmd.get_slice(":",1)),0.0,1.0)
+		return
 	if command_type in ["rivals","mixed","difficulty","ai"]:
 		if not admin_enabled:
 			return
@@ -116,6 +123,10 @@ func handle(cmd: String) -> void:
 					intelligence.set(setting,active)
 		return
 	match cmd:
+		"spawn_all_types":
+			if admin_enabled and admin:
+				spawner.spawn_all_types()
+			return
 		"ai_menu":
 			if admin and admin_enabled:
 				hud.ai_menu_open = not hud.ai_menu_open
@@ -171,7 +182,8 @@ func handle(cmd: String) -> void:
 			hero.combat.clear_intent()
 		control.stick = Vector2.ZERO
 		control.looking = Vector2.ZERO
-		for action in [&"attack", &"jump", &"claws",&"quad"]:
+		control.cancel_attack()
+		for action in [&"jump", &"claws"]:
 			control.pending.erase(action)
 		control.focus()
 	hud.show_panels(admin,paused)

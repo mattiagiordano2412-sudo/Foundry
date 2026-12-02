@@ -390,7 +390,7 @@ def author(rig, specs, library="player"):
 
     if library=="quad":
         from quad_motion import author_sprint
-        author_sprint(clip,rotate,shift,solve,legs,envelope)
+        author_sprint(clip,rotate,shift,solve,legs,envelope,gait,mix_poses,air)
         bpy.context.scene.frame_set(0)
         return
 

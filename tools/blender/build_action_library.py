@@ -11,7 +11,7 @@ from motions import author
 quad="--quad" in sys.argv
 player=quad or "--player" in sys.argv
 name="player" if player else "enemy"
-prefixes=("hero_quad",) if quad else ("",) if player else (
+prefixes=("hero_quad","bipedal_","feral_","jump_run") if quad else ("",) if player else (
     "npc_", "idle_neutral", "idle_variation_01", "idle_variation_02",
 )
 source=HERE/"sources"/(name+".blend")

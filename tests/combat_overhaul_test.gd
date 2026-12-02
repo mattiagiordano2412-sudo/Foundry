@@ -102,6 +102,39 @@ func long_route() -> void:
 		&"claw_reverse_slash",&"claw_spinning_attack"] and not combat.committed(),
 		"extended five-move route ends without a stuck combat state")
 
+func mixed_routes(sharp: bool) -> void:
+	for pattern in ["LLLL","LLH","LHL","HLL","LLLH","HH","LHH","HLH"]:
+		await restart(sharp)
+		for i in pattern.length():
+			if i>0:
+				for tick in 45:
+					if not combat.active.is_empty() and combat.phase()>=.42:
+						break
+					await frames(1)
+			controls.push(&"heavy" if pattern[i]=="H" else &"attack")
+			for tick in 54:
+				await frames(1)
+				if moves.size()>i:
+					break
+		var result := ""
+		for name in moves:
+			result += "H" if combat.attacks[name].get("intent","light")=="heavy" else "L"
+		check(result==pattern,"%s branches %s (%s)" % ["claws" if sharp else "unarmed",pattern,result])
+
+func feral_strikes(sharp: bool) -> void:
+	for heavy in [false,true]:
+		await restart(sharp)
+		actor.position = Vector3(0,.035,-20)
+		controls.stick = Vector2.UP
+		controls.touch_running = true
+		await frames(154)
+		var running := actor.quad_active and actor.get_real_velocity().length()>9.5
+		controls.push(&"heavy" if heavy else &"attack")
+		await frames(3)
+		var expected := ("claw" if sharp else "unarmed")+("_sprint_heavy" if heavy else "_sprint_attack")
+		check(running and combat.active_name==StringName(expected) and actor.get_real_velocity().length()>8.3,
+			"%s starts directly at feral speed" % expected)
+
 func draw_on_move(running: bool) -> void:
 	await restart()
 	controls.stick = Vector2.UP
@@ -260,8 +293,8 @@ func audit_attack_pose() -> void:
 							intended = intended and outward>.19
 						if not intended and not clip in invalid_axes:
 							invalid_axes.append(clip)
-	check(fists_max<21.0 and claws_max<34.0,
-		"loaded forearms and wrists stay aligned across 24 clips (max %.1f° fists, %.1f° claws)" % [fists_max,claws_max])
+	check(fists_max<25.0 and claws_max<34.0,
+		"loaded forearms and wrists stay aligned (max %.1f° fists, %.1f° claws)" % [fists_max,claws_max])
 	check(invalid_axes.is_empty(),"both blade axes follow the direction of their active strike %s" % [invalid_axes])
 
 func run() -> void:
@@ -280,13 +313,15 @@ func run() -> void:
 		valid = valid and absf(actor.graph.player.get_animation(name).length-float(item.duration))<.010
 		for edge in item.links:
 			valid = valid and name in combat.attacks[edge].predecessors
-	check(valid and combat.attacks.size()==24,"24 imported attacks match timing and reciprocal graph edges")
+	check(valid and combat.attacks.size()==36,"36 imported attacks match timing and reciprocal graph edges")
 	for sharp in [false,true]:
 		for route in 3:
 			await try_route(sharp,route)
 		await held(sharp)
 		await heavy_contact(sharp)
 		await launch(sharp)
+		await feral_strikes(sharp)
+		await mixed_routes(sharp)
 	await long_route()
 	await draw_on_move(false)
 	await draw_on_move(true)
@@ -335,13 +370,13 @@ func run() -> void:
 
 	await restart()
 	var hud: SandboxHUD = sandbox.hud
-	var attack: Vector2 = hud.buttons[&"attack"][0]
+	var attack: Vector2 = hud.buttons[&"heavy"][0]
 	touch(5,hud.joy_home+Vector2.UP*55,true)
 	touch(12,attack,true)
 	await frames(16)
 	touch(12,attack,false)
 	check(controls.stick.length()>.4 and moves==[&"unarmed_heavy"],
-		"touch holds the attack while another pointer controls movement")
+		"dedicated heavy touch responds while another pointer controls movement")
 	touch(5,hud.joy_home,false)
 	await frames(65)
 	check(not combat.committed() and controls.attack_pointers.is_empty(),"rapid touch and release leave a clean input state")

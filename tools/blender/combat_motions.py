@@ -28,6 +28,17 @@ PATHS={
  "pounce":    ((.55,.05,.79),(.34,-.69,1.08),(-.05,-.46,.86)),
  "dive":      ((.48,.06,1.40),(.29,-.50,.84),(-.29,-.41,.54)),
  "finish":    ((.59,.10,1.13),(.15,-.60,1.01),(-.32,-.38,.72)),
+ "kick":      ((.30,-.10,.88),(.27,-.28,.97),(.20,-.26,.86)),
+ "kick_high": ((.34,-.16,.94),(.22,-.27,1.09),(.30,-.22,.81)),
+ "rising":    ((.42,.09,.55),(.12,-.57,.96),(-.17,-.37,1.54)),
+ "hammer":    ((.47,.10,1.52),(.18,-.63,1.02),(-.08,-.54,.71)),
+ "cleave":    ((.65,.10,1.33),(.21,-.65,1.12),(-.24,-.56,.54)),
+ "riposte":   ((-.24,-.27,.71),(.38,-.64,1.00),(.66,-.16,1.33)),
+ "shoulder_drive": ((.30,-.20,.69),(.18,-.72,.92),(-.12,-.56,.81)),
+ "feral_rake":((.53,-.01,.60),(.22,-.67,.88),(-.34,-.41,.63)),
+ "feral_pounce":((.49,.06,.68),(.29,-.61,.94),(-.08,-.49,.69)),
+ "air_hammer":((.36,-.14,1.45),(.16,-.51,1.04),(-.12,-.55,.61)),
+ "air_rake":  ((.52,-.04,1.36),(.26,-.53,.85),(-.18,-.45,.49)),
 }
 # Weight, rotation, reach and spring per move. The four values are intentionally
 # separate from contact timing so they can be tuned in the source independently.
@@ -39,6 +50,11 @@ BODY={
  "twin":(.097,23,.086,.104),"shear":(.075,43,.053,.085),"reverse":(.083,-62,.045,.095),
  "spin":(.098,33,.022,.111),"rake":(.146,26,.101,.150),"pounce":(.116,34,.116,.153),
  "dive":(.079,69,.044,.189),"finish":(.118,72,.084,.144),
+ "kick":(.080,24,.083,.05),"kick_high":(.092,43,.058,.06),
+ "rising":(.164,53,.086,.152),"hammer":(.152,61,.111,.16),
+ "cleave":(.155,35,.10,.138),"riposte":(.098,-76,.073,.12),
+ "shoulder_drive":(.113,48,.129,.15),"feral_rake":(.104,73,.121,.15),
+ "feral_pounce":(.149,28,.125,.18),"air_hammer":(.082,48,.05,.27),"air_rake":(.09,41,.048,.253),
 }
 TOGGLES={"extend":(.46,.43,.40),"retract":(.38,.36,.35)}
 SIDES=(("L",1),("R",-1))
@@ -53,6 +69,11 @@ CLAW_AIMS={
     "pounce":   ((.57,-.39,-.27),(.16,-1,-.15),(-.46,-.86,-.31)),
     "dive":     ((.70,-.31,-.34),(.11,-.70,-.71),(-.39,-.71,-.75)),
     "finish":   ((.71,-.31,.11),(-.18,-.97,-.29),(-.45,-.76,-.56)),
+    "cleave":   ((.62,-.48,.23),(.22,-.93,-.42),(-.17,-.58,-.81)),
+    "riposte":  ((.05,-.89,-.42),(.76,-.72,.06),(.96,-.41,.27)),
+    "feral_rake":((.68,-.46,-.08),(-.34,-.94,.04),(-.65,-.75,-.42)),
+    "feral_pounce":((.62,-.68,-.12),(.23,-.94,-.32),(.18,-.56,-.80)),
+    "air_rake": ((.61,-.51,.22),(.19,-.84,-.56),(-.37,-.57,-.72)),
 }
 STRAIGHT_PUNCHES={"jab","cross","double","heavy","charge"}
 
@@ -111,9 +132,13 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
             chase=max(chase,.89*transfer)
             load+=.21*transfer
         pose_lift=0
+        rush=0.0
+        if data["context"]=="sprint":
+            rush=f(t,(0,1),(.18,.78),(peak,.15),(full,.0),(1,.0))
+            pose_lift=-.16*rush+.036*chase
         if data["context"]=="air":
             pose_lift=.12
-        if kind=="uppercut":
+        if kind in ("uppercut","rising"):
             pose_lift=-.065*load+.11*chase
         signed=primary
         # Send the forward drive through the hips first. A smaller fold at the
@@ -126,13 +151,13 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
         grounded=data["context"]=="ground"
         shift("Pelvis",signed*(-.046*twist+.025*load+.027*transfer),-.023-lunge*settle,
               -.022-drop*load*(.75 if grounded else .89)+pose_lift-.009*chase)
-        rotate("Pelvis",9*core_follow-7*load+3.5*brace, signed*9*twist,-signed*yaw*.46*twist)
+        rotate("Pelvis",9*core_follow-7*load+3.5*brace+44*rush, signed*9*twist,-signed*yaw*.46*twist)
         rotate("SpineLower",10*core_follow+7*load,signed*5*settle,-signed*yaw*.23*twist)
         rotate("SpineUpper",4*core_follow, signed*8*twist,-signed*yaw*.18*twist)
-        rotate("Chest",8*core_follow-6*load, signed*9*settle,-signed*yaw*.19*twist)
+        rotate("Chest",8*core_follow-6*load+29*rush, signed*9*settle,-signed*yaw*.19*twist)
         rotate("Neck",-8*settle,signed*5*chase,signed*yaw*.13*chase)
         look=f(t,(0,0),(ready,.23),(peak,.75),(full,1),(1,.21))
-        rotate("Head",-8*core_follow+9*chase,-signed*9*look,signed*yaw*.28*look)
+        rotate("Head",-8*core_follow+9*chase-63*rush,-signed*9*look,signed*yaw*.28*look)
         feet={}
         drive=f(t,(0,0),(ready,1),(full,1),(1,.21))
         for side,sign in SIDES:
@@ -147,7 +172,7 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
                 fore=.11*drive
                 pitch=-25*max(settle,0)
                 lift+=.038*max(settle,0)
-            if kind in ("charge","pounce"):
+            if kind in ("charge","pounce") or data["context"]=="sprint":
                 fore*=1.33
                 lift+=spring*sin(pi*t)**2*(.32 if lead else .65)
             if data["context"]=="air":
@@ -158,10 +183,15 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
                 lift+=.056*(1+sign*sin(2*pi*t))*sin(pi*t)**2
                 pitch=-21*sin(pi*t)**2
             feet[side]=((sign*(.20+.051*drive),.018+fore,.091+lift),pitch)
+            if sign==primary and data.get("limb")=="foot":
+                snap=f(t,(0,0),(ready,.19),(impact[1],.72),(peak,1),(end,.77),(full,.32),(1,0))
+                chamber=f(t,(0,0),(ready,1),(peak,0),(end,.23),(1,0))
+                feet[side]=((sign*(.201+.13*chamber-.055*snap),.018-.70*snap-.18*chamber,
+                            .091+(.80 if kind=="kick_high" else .58)*snap+.28*chamber),34*snap)
         legs(feet)
         for side,sign in SIDES:
             hand=0 if sign==1 else 1
-            timing=next((x for x in data["impacts"] if x[0] in (hand,2)),None)
+            timing=None if data.get("limb")=="foot" else next((x for x in data["impacts"] if x[0] in (hand,2)),None)
             if timing:
                 a=(timing[1]+timing[2])*.5
                 prepare=max(.13,timing[1]-.096)
@@ -174,6 +204,8 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
                 outside=wind
                 if kind in ("double","finish") and hand!=data["hand"]:
                     outside=(wind[0]+.02,wind[1]+.05,wind[2]-.07)
+                if data["context"]=="sprint":
+                    rest=(.31,-.42,.40+hand*.11)
                 values=[f(t,(0,rest[i]),(prepare,outside[i]),(a,strike[i]),
                            (follow,tail[i]),(1,rest[i]+(tail[i]-rest[i])*.21)) for i in range(3)]
                 if timing[0]==2 and kind!="spin" and hand!=data["hand"]:
@@ -198,7 +230,7 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
                         reach=max(reach,.72*rim)
                 else:
                     punch_x=-.60 if kind=="hook" else -.16
-                    punch_z=.76 if kind=="uppercut" else -.43 if kind in ("overhand","air") else -.08
+                    punch_z=.76 if kind in ("uppercut","rising") else -.52 if kind in ("overhand","air","hammer","air_hammer") else -.08
                     direction=(sign*f(t,(0,.08),(prepare,.44),(a,punch_x),(follow,punch_x),(1,.10)),
                                -.94,f(t,(0,-.33),(prepare,-.13),(a,punch_z),(follow,punch_z),(1,-.39)))
                 solve("UpperArm_"+side,"Forearm_"+side,"Hand_"+side,
@@ -208,8 +240,8 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
             else:
                 # The free arm balances the turn and catches up after the torso.
                 opening=(.068 if sharp else .038)*chase
-                wrist=(sign*((.36 if sharp else .31)+.055*chase+opening),-.24+.085*chase-.023*load,
-                       (.951 if sharp else 1.00)-.149*chase+.028*load+.024*look)
+                wrist=(sign*((.36 if sharp else .31)+.055*chase+opening),-.24+.085*chase-.023*load-.09*rush,
+                       (.951 if sharp else 1.00)-.149*chase+.028*load+.024*look-.43*rush)
                 rotate("Clavicle_"+side,-7*settle,sign*5*chase,sign*6*chase)
                 solve("UpperArm_"+side,"Forearm_"+side,"Hand_"+side,wrist,(sign,.14,-.72),
                       (sign*.31,-.58,-.75),wrist_limit=29 if sharp else 24,blade=sharp)
