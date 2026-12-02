@@ -27,6 +27,7 @@ def main():
         for directory in ("assets", "scenes", "scripts"):
             shutil.copytree(ROOT / directory, source / directory)
         shutil.copy2(ROOT / "project.godot", source)
+        subprocess.run(["python3", str(ROOT / "tools/blender/repair_runtime_arms.py"), str(source / "assets/characters/player.glb")], check=True)
         presets = (ROOT / "export_presets.cfg").read_text()
         start = presets.index('[preset.1]')
         end = presets.index('[preset.2]')
@@ -36,6 +37,9 @@ def main():
         preset += "application/export_project_only=true\n"
         (source / "export_presets.cfg").write_text(preset)
         subprocess.run(["godot", "--headless", "--editor", "--path", work, "--import"], check=True)
+        (source / "tests").mkdir()
+        shutil.copy2(ROOT / "tests/wave_mode_test.gd", source / "tests/wave_mode_test.gd")
+        subprocess.run(["godot", "--headless", "--path", work, "--fixed-fps", "60", "--script", "tests/wave_mode_test.gd", "--", "--empty"], check=True, timeout=120)
         subprocess.run(["godot", "--headless", "--path", work, "--export-debug", "iOS",
                         str(destination / "AlphaSandbox.ipa")], check=True)
     project = destination / "AlphaSandbox.xcodeproj" / "project.pbxproj"
