@@ -107,7 +107,7 @@ func draw_on_move(running: bool) -> void:
 	controls.stick = Vector2.UP
 	controls.touch_running = running
 	await frames(48)
-	var speed := actor.get_real_velocity().length()
+	var speed := actor.tuning.run_speed if running else actor.get_real_velocity().length()
 	var phase := actor.graph.gait_phase
 	var position := actor.position
 	controls.push(&"claws")
@@ -116,9 +116,28 @@ func draw_on_move(running: bool) -> void:
 		"moving deployment uses an upper-body filter")
 	check(actor.get_real_velocity().length()>speed*.96 and actor.position.distance_to(position)>.33
 		and actor.graph.gait_phase!=phase,"deployment preserves movement speed and stride phase")
-	await frames(28)
+	var seated := true
+	var reveal_samples := 0
+	for i in 28:
+		await frames(1)
+		if actor.claws.fraction>.06 and actor.claws.fraction<.94:
+			reveal_samples += 1
+			var rig := actor.claws.skeleton
+			for blade_index in 4:
+				var socket := rig.to_global(rig.get_bone_global_pose(actor.claws.bones[blade_index]).origin)
+				seated = seated and socket.distance_to(actor.claws.strike_point(blade_index,0.0))<.003
+	check(seated and reveal_samples>2,"all four emerging centerlines stay seated in their animated sockets")
 	check(actor.claws.state==ClawRig.State.EXTENDED and actor.claws.blades.size()==4,
 		"moving deployment finishes with exactly four blades")
+	var paired := true
+	for i in [0,2]:
+		var start := actor.claws.strike_point(i,0.0)
+		var tip := actor.claws.strike_point(i,1.0)
+		var other_start := actor.claws.strike_point(i+1,0.0)
+		var other_tip := actor.claws.strike_point(i+1,1.0)
+		paired = paired and absf(start.distance_to(other_start)-.042)<.006 and tip.distance_to(start)>.22
+		paired = paired and (tip-start).angle_to(other_tip-other_start)<.018
+	check(paired,"the two visible blades on each wrist keep parallel axes and socket spacing")
 	controls.push(&"claws")
 	await frames(9)
 	check(actor.graph.upper_only and actor.graph.current==&"claws_retract_moving" and
@@ -151,8 +170,8 @@ func start_stride_during_deployment() -> void:
 		"deployment and stride finish without cancelling one another")
 	controls.stick = Vector2.ZERO
 	await frames(145)
-	check(actor.graph.guard_blend<.002 and actor.graph.guard_style>.95,
-		"claw guard returns to neutral without blending through fists")
+	check(absf(actor.graph.guard_blend-.35)<.02 and actor.graph.guard_style>.95,
+		"claw guard settles into a blade-safe relaxed stance without blending through fists")
 
 
 func stride_out_of_a_miss() -> void:
@@ -196,6 +215,54 @@ func launch(sharp: bool) -> void:
 	await frames(50)
 	check(moves==[air_name] and actor.is_on_floor() and not combat.committed(),
 		"air presses launch one attack and landing returns control")
+
+func audit_attack_pose() -> void:
+	actor.set_physics_process(false)
+	actor.graph.tree.active = false
+	var player := actor.graph.player
+	var rig := actor.graph.skeleton
+	var root_bone := rig.find_bone(&"Root")
+	var joint_names := ["Forearm_","Hand_","Claw1_","Claw2_"]
+	var fists_max := 0.0
+	var claws_max := 0.0
+	var invalid_axes := PackedStringArray()
+	for clip in combat.attacks:
+		var data: Dictionary = combat.attacks[clip]
+		player.play(clip,0.0)
+		for i in 61:
+			var phase := i/60.0
+			player.seek(phase*player.current_animation_length,true)
+			for window in data.impacts:
+				if phase<float(window[1]) or phase>float(window[2]):
+					continue
+				for side in range(2) if window[0]==2 else [int(window[0])]:
+					var suffix := "L" if side==0 else "R"
+					var pose: Array[Transform3D] = []
+					for name: String in joint_names:
+						pose.append(rig.get_bone_global_pose(rig.find_bone(name+suffix)))
+					var forearm := pose[1].origin-pose[0].origin
+					var wrist := rad_to_deg(forearm.angle_to(pose[1].basis.y))
+					if data.mode!="claw":
+						fists_max = maxf(fists_max,wrist)
+						continue
+					claws_max = maxf(claws_max,wrist)
+					var midpoint := (float(window[1])+float(window[2]))*.5
+					if absf(phase-midpoint)>.010:
+						continue
+					var root_inverse := rig.get_bone_global_pose(root_bone).basis.inverse()
+					for blade: Transform3D in [pose[2],pose[3]]:
+						var axis := (root_inverse*blade.basis*Vector3(0,ClawRig.BLADE_LENGTH,ClawRig.BLADE_CURVE)).normalized()
+						var outward := axis.x*(1 if side==0 else -1)
+						var intended := outward>.80 if data.style=="spin" else axis.z>.65
+						if data.style=="diagonal" or data.style=="dive":
+							intended = intended and axis.y<-.12
+						if data.style=="reverse":
+							intended = intended and outward>.19
+						if not intended and not clip in invalid_axes:
+							invalid_axes.append(clip)
+	check(fists_max<21.0 and claws_max<34.0,
+		"loaded forearms and wrists stay aligned across 24 clips (max %.1f° fists, %.1f° claws)" % [fists_max,claws_max])
+	check(invalid_axes.is_empty(),"both blade axes follow the direction of their active strike %s" % [invalid_axes])
 
 func run() -> void:
 	sandbox = load("res://scenes/sandbox/sandbox.tscn").instantiate()
@@ -278,4 +345,5 @@ func run() -> void:
 	touch(5,hud.joy_home,false)
 	await frames(65)
 	check(not combat.committed() and controls.attack_pointers.is_empty(),"rapid touch and release leave a clean input state")
+	audit_attack_pose()
 	quit(0 if failures.is_empty() else 1)

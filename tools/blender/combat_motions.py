@@ -1,6 +1,6 @@
 """Combat poses for the existing cartoon rig. Targets are in metres, Blender -Y forward."""
 import json
-from math import sin, pi
+from math import cos, sin, pi
 from pathlib import Path
 from mathutils import Vector
 
@@ -19,14 +19,14 @@ PATHS={
  "charge":    ((.38,.03,.69),(.19,-.72,.99),(-.11,-.59,.78)),
  "air":       ((.36,-.01,1.24),(.22,-.57,.82),(-.05,-.51,.64)),
  "sweep":     ((.60,.14,.93),(.27,-.55,.94),(-.40,-.36,.91)),
- "diagonal":  ((.50,.025,1.48),(.18,-.56,1.03),(-.34,-.32,.56)),
+ "diagonal":  ((.50,.025,1.48),(.17,-.59,.929),(-.31,-.39,.56)),
  "twin":      ((.63,.045,1.19),(.20,-.61,.93),(-.075,-.45,.59)),
  "shear":     ((-.14,-.29,1.05),(.26,-.59,1.00),(.66,-.16,.94)),
- "reverse":   ((-.32,-.29,.76),(.16,-.58,.88),(.53,.04,1.18)),
+ "reverse":   ((-.29,-.31,.76),(.34,-.61,.91),(.61,-.14,1.13)),
  "spin":      ((.29,-.15,.88),(.61,-.23,1.02),(.54,.18,.90)),
- "rake":      ((.53,.09,1.48),(.26,-.63,1.04),(.09,-.58,.65)),
+ "rake":      ((.53,.09,1.48),(.26,-.66,.974),(.09,-.58,.65)),
  "pounce":    ((.55,.05,.79),(.34,-.69,1.08),(-.05,-.46,.86)),
- "dive":      ((.43,.02,1.51),(.24,-.55,.89),(-.35,-.37,.54)),
+ "dive":      ((.48,.06,1.40),(.29,-.50,.84),(-.29,-.41,.54)),
  "finish":    ((.59,.10,1.13),(.15,-.60,1.01),(-.32,-.38,.72)),
 }
 # Weight, rotation, reach and spring per move. The four values are intentionally
@@ -42,29 +42,49 @@ BODY={
 }
 TOGGLES={"extend":(.46,.43,.40),"retract":(.38,.36,.35)}
 SIDES=(("L",1),("R",-1))
+CLAW_AIMS={
+    "sweep":    ((.74,-.31,-.27),(-.32,-1,-.12),(-.69,-.88,-.43)),
+    "diagonal": ((.68,-.46,.25),(-.32,-.87,-.57),(-.46,-.72,-.72)),
+    "twin":     ((.62,-.51,.21),(.13,-1,-.28),(.20,-.61,-.77)),
+    "shear":    ((.13,-.86,-.38),(.76,-.79,.04),(.96,-.41,-.22)),
+    "reverse":  ((.04,-.87,-.54),(.71,-.82,.16),(.96,-.47,.15)),
+    "spin":     ((.78,-.31,-.17),(.97,-.36,-.10),(.82,-.49,-.28)),
+    "rake":     ((.55,-.49,.33),(.21,-.91,-.44),(.22,-.62,-.78)),
+    "pounce":   ((.57,-.39,-.27),(.16,-1,-.15),(-.46,-.86,-.31)),
+    "dive":     ((.70,-.31,-.34),(.11,-.70,-.71),(-.39,-.71,-.75)),
+    "finish":   ((.71,-.31,.11),(-.18,-.97,-.29),(-.45,-.76,-.56)),
+}
+STRAIGHT_PUNCHES={"jab","cross","double","heavy","charge"}
 
 def author_combat(clip, rotate, shift, solve, legs, curve):
     def f(t,*keys):
         return curve(t,keys)
 
+    def guard_feet(p):
+        legs({side:((sign*(.193+.036*p),.018+sign*.080*p,.092),0) for side,sign in SIDES})
+
     def guard(t, sharp, strength=1):
         # The compact fists and outward claws use different centres of gravity.
         w=sin(2*pi*t)
         p=strength
-        shift("Pelvis",(.042*w+.023)*p,.019*p,(-.036-.076*p+.012*w*p))
-        rotate("Pelvis",4*p,-8*p+4*w*p,-(9 if sharp else 16)*p)
-        rotate("SpineLower",11*p,5*p,(11 if sharp else 14)*p)
+        root_weight=.022*w+.009*cos(4*pi*t-.24)
+        shift("Pelvis",(root_weight+.016)*p,.015*p,-.014-(.054 if sharp else .037)*p+.006*w*p)
+        rotate("Pelvis",4*p,-7*p+3*w*p,-(9 if sharp else 16)*p)
+        rotate("SpineLower",(9 if sharp else 6)*p,5*p,(11 if sharp else 14)*p)
         rotate("SpineUpper",5*p,-4*w*p,-5*p)
         rotate("Chest",(10 if sharp else 2)*p,5*w*p,(3 if sharp else 9)*p)
         rotate("Neck",-9*p,0,-3*p)
-        rotate("Head",-9*p,2.5*w*p,3*p)
-        legs({side:((sign*(.205+.032*p),.018+sign*.076*p,.091),0) for side,sign in SIDES})
+        rotate("Head",-8*p,1.5*sin(2*pi*t-1.10)*p,3*p)
+        guard_feet(p)
         for side,sign in SIDES:
-            wrist=(sign*(.47 if sharp else .27),-.15 if sharp else -.28,.72 if sharp else .99)
-            rest=(sign*.383,-.013,.692)
+            lag=sin(2*pi*t-(.64 if side=="L" else 1.28))
+            wrist=(sign*(.435 if sharp else .267),(-.21 if sharp else -.30)+.031*sign,
+                   (.755 if sharp else 1.015)+.041*sign+.012*lag)
+            rest=(sign*.375,-.033,.708)
             target=Vector(rest).lerp(Vector(wrist),p)
             solve("UpperArm_"+side,"Forearm_"+side,"Hand_"+side,target,
-                  (sign,.13,-.43),(sign*.32,-.37,-1) if sharp else (sign*.11,-.82,-.24))
+                  (sign,.30,-.60),(sign*.24,-.58,-.78) if sharp else (sign*.05,-.90,-.27),
+                  wrist_limit=33 if sharp else 25,blade=sharp)
 
     def move(t, data):
         kind=data["style"]
@@ -98,20 +118,26 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
         signed=primary
         # Send the forward drive through the hips first. A smaller fold at the
         # waist keeps the shoulders over the support and leaves room for the elbow.
-        brace=f(t,(0,0),(ready,.58),(peak,1),(full,.82),(1,.10))
-        shift("Pelvis",signed*(-.041*twist+.028*load+.024*transfer),-.023-lunge*settle,
-              -.043-drop*load+pose_lift)
-        rotate("Pelvis",9*settle-7*load+3.5*brace, signed*9*twist,-signed*yaw*.46*twist)
-        rotate("SpineLower",10*settle+7*load,signed*5*settle,-signed*yaw*.23*twist)
-        rotate("SpineUpper",4*settle, signed*8*twist,-signed*yaw*.18*twist)
-        rotate("Chest",8*settle-6*load, signed*9*settle,-signed*yaw*.19*twist)
+        brace=f(t,(0,0),(ready,.65),(peak,1),(full,.82),(1,.10))
+        torso_pitch={"jab":.72,"double":.73,"hook":.55,"uppercut":-.37,"overhand":1.15,
+                     "heavy":1.14,"charge":1.18,"air":1.08,"sweep":.61,"diagonal":.83,
+                     "reverse":.52,"spin":.09,"dive":1.24}.get(kind,1.0)
+        core_follow=torso_pitch*settle
+        grounded=data["context"]=="ground"
+        shift("Pelvis",signed*(-.046*twist+.025*load+.027*transfer),-.023-lunge*settle,
+              -.022-drop*load*(.75 if grounded else .89)+pose_lift-.009*chase)
+        rotate("Pelvis",9*core_follow-7*load+3.5*brace, signed*9*twist,-signed*yaw*.46*twist)
+        rotate("SpineLower",10*core_follow+7*load,signed*5*settle,-signed*yaw*.23*twist)
+        rotate("SpineUpper",4*core_follow, signed*8*twist,-signed*yaw*.18*twist)
+        rotate("Chest",8*core_follow-6*load, signed*9*settle,-signed*yaw*.19*twist)
         rotate("Neck",-8*settle,signed*5*chase,signed*yaw*.13*chase)
-        rotate("Head",-10*settle+10*chase,-signed*12*chase,signed*yaw*.30*chase)
+        look=f(t,(0,0),(ready,.23),(peak,.75),(full,1),(1,.21))
+        rotate("Head",-8*core_follow+9*chase,-signed*9*look,signed*yaw*.28*look)
         feet={}
         drive=f(t,(0,0),(ready,1),(full,1),(1,.21))
         for side,sign in SIDES:
             lead=sign!=primary
-            lift=sin(pi*drive)**2*(.040 if lead else .007)
+            lift=sin(pi*drive)**2*(.031 if lead else .012)
             if transfer and not lead:
                 lift+=.035*sin(pi*transfer)**2
             pitch=0
@@ -160,27 +186,33 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
                     rim=f(t,(0,.12),(.25,.68),(.39,1),(.67,1),(.85,.30),(1,.14))
                     values=[.36+.245*rim,-.07-.225*rim,.88+.14*rim+sign*.044]
                 rotate("Clavicle_"+side, signed*5*load+16*settle,sign*10*settle,-sign*12*twist)
+                reach=f(t,(0,0),(prepare,.05),(timing[1],.82),(a,1),(timing[2],.80),(follow,.41),(1,0))
                 if sharp:
-                    if kind in ("diagonal","rake","dive"):
-                        direction=(sign*(.31-.60*chase),-.94,-.44-.32*chase)
-                    elif kind=="spin":
-                        direction=(sign,-.28,-.09)
-                    elif kind in ("shear","reverse"):
-                        direction=(sign*(.70+.14*chase),-.84,.18*settle)
-                    else:
-                        direction=(sign*(.35-.74*chase),-.98,-.21-.21*chase)
+                    wind_axis,impact_axis,tail_axis=CLAW_AIMS[kind]
+                    start_axis=(.27,-.63,-.72)
+                    guard_axis=(.24,-.58,-.76)
+                    direction=tuple(f(t,(0,start_axis[i]),(prepare,wind_axis[i]),(a,impact_axis[i]),
+                                      (follow,tail_axis[i]),(1,guard_axis[i]))*(sign if i==0 else 1)
+                                    for i in range(3))
+                    if kind=="spin":
+                        reach=max(reach,.72*rim)
                 else:
-                    direction=(-sign*.11,-.87,.70*chase if kind=="uppercut" else -.18*chase)
+                    punch_x=-.60 if kind=="hook" else -.16
+                    punch_z=.76 if kind=="uppercut" else -.43 if kind in ("overhand","air") else -.08
+                    direction=(sign*f(t,(0,.08),(prepare,.44),(a,punch_x),(follow,punch_x),(1,.10)),
+                               -.94,f(t,(0,-.33),(prepare,-.13),(a,punch_z),(follow,punch_z),(1,-.39)))
                 solve("UpperArm_"+side,"Forearm_"+side,"Hand_"+side,
-                      (sign*values[0],values[1],values[2]),(sign,.10,-.55),direction)
+                      (sign*values[0],values[1],values[2]),(sign,.22,-.42),direction,
+                      wrist_limit=31 if sharp else 24-8*reach,blade=sharp,extension=reach,
+                      impact_reach=.92 if kind in STRAIGHT_PUNCHES else .84)
             else:
                 # The free arm balances the turn and catches up after the torso.
                 opening=(.068 if sharp else .038)*chase
-                wrist=(sign*(.31+.055*chase+opening),-.24+.085*chase-.023*load,
-                       1.00-.149*chase+.028*load)
+                wrist=(sign*((.36 if sharp else .31)+.055*chase+opening),-.24+.085*chase-.023*load,
+                       (.951 if sharp else 1.00)-.149*chase+.028*load+.024*look)
                 rotate("Clavicle_"+side,-7*settle,sign*5*chase,sign*6*chase)
                 solve("UpperArm_"+side,"Forearm_"+side,"Hand_"+side,wrist,(sign,.14,-.72),
-                      (sign*.15,-.64,-.64))
+                      (sign*.31,-.58,-.75),wrist_limit=29 if sharp else 24,blade=sharp)
 
         # The IK targets are authored in the unrotated rig frame. Rotate the
         # resolved pose as a unit so the blades actually sweep with the feet.
@@ -200,17 +232,20 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
             flare=f(t,(0,.88),(.23,1),(.51,.42),(.83,0),(1,0))
             curl=f(t,(0,.08),(.20,.57),(.49,-1),(.71,-.20),(1,0))
         if not moving:
-            guard(t*.23,opening,.39+.41*grip+( .12 if fight else 0))
-        rotate("SpineUpper",7*grip,-6*flare,4*curl)
-        rotate("Chest",9*grip-6*flare,7*flare,(-6 if fight else 3)*curl)
-        rotate("Head",-10*grip-6*flare,5*curl,-3*flare)
+            guard(t*.23,opening,.26+.36*grip+(.18 if fight else 0)+.16*flare)
+        rotate("SpineUpper",5*grip,-3*flare,3*curl)
+        rotate("Chest",7*grip-4*flare,4*flare,(-5 if fight else 3)*curl)
+        rotate("Head",-6*grip-3*flare,3*curl,-2*flare)
         for side,sign in SIDES:
-            offset=1.0 if side=="L" else .79
-            flick=curl if side=="L" else .84*curl+.16*sin(pi*t)
-            rotate("Clavicle_"+side,-6*grip,sign*9*flare,sign*7*flare)
-            rotate("UpperArm_"+side,-23*grip+11*flare,sign*(8*grip+14*flare),sign*22*flare*offset)
-            rotate("Forearm_"+side,-63*grip-16*flare,sign*12*flare,sign*9*grip)
-            rotate("Hand_"+side,23*flick-sign*7*grip,sign*25*flick*offset,sign*8*flare)
+            lead=1.0 if side=="L" else .84
+            flick=curl if side=="L" else .82*curl+.10*sin(pi*t)
+            wrist=(sign*(.369-.038*grip+.092*flare*lead),
+                   -.041-.185*grip-.112*flare+.018*sign,
+                   .707+.127*grip+.071*flare+.021*flick)
+            tip=(sign*(.14+.24*flare+.09*flick),-.39-.41*grip-.44*flare,-.87+.27*grip+.29*flick)
+            rotate("Clavicle_"+side,-4*grip,sign*5*flare,sign*6*flare)
+            solve("UpperArm_"+side,"Forearm_"+side,"Hand_"+side,wrist,(sign,.19,-.60),tip,
+                  wrist_limit=34,blade=True)
 
     def transition(t, sharp, kind):
         if kind=="combat_enter":
@@ -221,12 +256,14 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
             guard(t*.40,sharp,f(t,(0,.90),(.33,.66),(.66,.93),(1,.85)))
             rotate("Chest",9*sin(pi*t),0,4*sin(pi*t))
         elif kind=="missed_attack_recovery":
-            slip=f(t,(0,.40),(.26,1),(.65,.39),(1,0))
-            guard(t*.38,sharp,.72+.20*sin(pi*t))
-            shift("Pelvis",.048*slip,-.031*slip,-.09-.075*slip)
-            rotate("SpineLower",17*slip,8*slip,-16*slip)
-            rotate("Chest",9*slip,-7*slip,7*slip)
-            rotate("Head",-11*slip,4*slip,-8*slip)
+            slip=f(t,(0,.42),(.19,1),(.51,.68),(.78,.15),(1,0))
+            p=.69+.16*sin(pi*t)
+            guard(t*.38,sharp,p)
+            shift("Pelvis",.018+.046*slip,-.032*slip,-.036-.054*slip)
+            rotate("SpineLower",13*slip,7*slip,-12*slip)
+            rotate("Chest",7*slip,-6*slip,6*slip)
+            rotate("Head",-8*slip,4*slip,-6*slip)
+            guard_feet(p)
         else:
             guard(t,sharp,1)
 

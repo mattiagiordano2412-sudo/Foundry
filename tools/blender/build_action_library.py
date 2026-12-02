@@ -1,4 +1,4 @@
-"""Append an Alpha 0.3 action library to the editable rig and export it."""
+"""Rebuild the selected action library on the editable rig and export it."""
 from pathlib import Path
 import sys
 import bpy
@@ -9,18 +9,28 @@ sys.path.insert(0,str(HERE))
 from motions import author
 
 quad="--quad" in sys.argv
-name="player" if quad else "enemy"
-prefix="hero_quad" if quad else "npc_"
+player=quad or "--player" in sys.argv
+name="player" if player else "enemy"
+prefixes=("hero_quad",) if quad else ("",) if player else (
+    "npc_", "idle_neutral", "idle_variation_01", "idle_variation_02",
+)
 source=HERE/"sources"/(name+".blend")
 bpy.ops.wm.open_mainfile(filepath=str(source))
 rig=bpy.data.objects["Rig"]
 for track in list(rig.animation_data.nla_tracks):
-    if track.name.startswith(prefix):
+    if track.name.startswith(prefixes):
         rig.animation_data.nla_tracks.remove(track)
 for action in list(bpy.data.actions):
-    if action.name.startswith(prefix):
+    if action.name.startswith(prefixes):
         bpy.data.actions.remove(action)
-author(rig,{},library="quad" if quad else "npc")
+if quad:
+    author(rig,{},library="quad")
+elif player:
+    author(rig,{},library="player")
+    author(rig,{},library="quad")
+else:
+    author(rig,{},library="idle")
+    author(rig,{},library="npc")
 # Export a runtime rig without the source-only editable controls.
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(source))

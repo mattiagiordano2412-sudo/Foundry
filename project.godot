@@ -1,7 +1,8 @@
 config_version=5
 
 [application]
-config/name="Alpha 0.3 | Enemy AI"
+config/name="Alpha 0.4 | Motion Revision"
+config/version="0.4.1"
 config/icon="res://assets/icon.png"
 run/main_scene="res://scenes/sandbox/sandbox.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")

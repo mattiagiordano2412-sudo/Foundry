@@ -1,5 +1,20 @@
 # Changelog
 
+## Alpha 0.4.1 · Braccia e orientamento delle lame
+
+- Coordinati gomito, avambraccio e polso durante preparazione, impatto e recupero. Nei pugni diretti il braccio si estende vicino all’impatto e il polso rimane allineato al carico.
+- Le mosse armate puntano la linea effettiva della lama, tenendo conto dell’asse del socket e della punta curva. Rivisti l’asse discendente dei diagonali, l’apertura del rovescio, l’estensione in aria e la guardia della mano libera.
+- Ricampionate le pose nel file Blender e nel GLB del protagonista. Il preset iOS usa la versione 0.4.1.
+
+## Alpha 0.4 · Revisione delle animazioni
+
+- Ricostruiti idle, camminata e corsa bipede con appoggi più estesi e fasi distinte di carico e spinta. Riviste preparazione del salto, raccolta in aria e compressione in atterraggio.
+- Aggiunto il passaggio progressivo e automatico dalla corsa allo sprint a quattro appoggi. Usa la velocità effettiva, soglie con isteresi e una finestra della falcata. Mani e piedi seguono il terreno con correzioni a peso variabile.
+- Rielaborati i polsi in estrazione e retrazione, la guardia con lame estratte e l’orientamento durante la locomozione. Il Lab visualizza linea centrale, punta e sweep. Il contatto con gli ostacoli segue la curvatura visibile della lama.
+- Rivisti i 24 attacchi moderni, il passaggio di appoggio fra colpi e il recupero a vuoto. La gestione delle combo usa il catalogo e le finestre esistenti.
+- Aggiunti idle per Brute, Runner, Guard, Gunner e Coward. Rivisti anche postura del Brawler, preparazione dei colpi, schivate e reazioni localizzate. Il rinculo segue l’emissione dell’impulso. Il primo fotogramma di rialzata usa direttamente la posa fisica campionata.
+- Aggiunti confronti video ripetibili e controlli di regressione per l’estensione della gamba, l’appoggio delle mani, l’allineamento delle lame, la mira e la continuità del ragdoll.
+
 ## Alpha 0.3 · Advanced Enemy AI
 
 - Aggiunti NPC attivi con percezione visiva e sonora, memoria finita, Utility AI, NavMesh, morale, energia, personalità configurabili e quattro difficoltà.

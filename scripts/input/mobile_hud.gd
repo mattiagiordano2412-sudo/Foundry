@@ -31,7 +31,6 @@ var heading: Label
 var subheading: Label
 var toggles: Dictionary = {}
 var running_icon := false
-var last_run_tap := -300
 var quadruped := false
 var visible_fps := 0
 var header_idle: StyleBoxFlat
@@ -198,14 +197,7 @@ func _input(event: InputEvent) -> void:
 			if action != &"":
 				origins[id] = action
 				if action == &"run":
-					var now := Time.get_ticks_msec()
-					if now-last_run_tap<290:
-						input.touch_running = true
-						input.push(&"quad")
-						last_run_tap = -300
-					else:
-						input.touch_running = not input.touch_running if run_toggle else true
-						last_run_tap = now
+					input.touch_running = not input.touch_running if run_toggle else true
 				elif action==&"attack":
 					input.attack_button(id,true)
 				else:
@@ -251,7 +243,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var anchor := Vector2(safe_margin.x,safe_margin.y)
 	draw_rect(Rect2(anchor,Vector2(3,43)),ACCENT)
-	draw_string(font,anchor+Vector2(13,17),"ALPHA 0.3  /  SANDBOX",HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
+	draw_string(font,anchor+Vector2(13,17),"ALPHA 0.4  /  SANDBOX",HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
 	var weapon := ["PUGNI", "ESTRAZIONE", "ARTIGLI", "RETRAZIONE"][state] as String
 	draw_string(font,anchor+Vector2(13,39),"%02d BERSAGLI   ·   %s" % [enemy_count,weapon],HORIZONTAL_ALIGNMENT_LEFT,-1,13,
 		ACCENT if state != ClawRig.State.RETRACTED else INK)
@@ -299,7 +291,7 @@ func _draw() -> void:
 		var label: String = {&"attack":"ATTACCO",&"claws":"ARTIGLI",&"jump":"SALTO",&"run":("SPRINT" if quadruped else "CORSA")}[key]
 		center_text(font,label,point+Vector2(0,24 if key == &"attack" else 21),12 if key == &"attack" else 10,INK)
 	if desktop:
-		center_text(font,"WASD   ·   SHIFT   ·   C SPRINT   ·   SPAZIO   ·   CLICK   ·   Q   ·   F1   ·   ESC",
+		center_text(font,"WASD   ·   SHIFT   ·   SPAZIO   ·   CLICK   ·   Q   ·   F1   ·   ESC",
 			Vector2(size.x*.5,size.y-safe_margin.w),12,INK)
 
 func center_text(font: Font, value: String, p: Vector2, height: int, tint: Color) -> void:

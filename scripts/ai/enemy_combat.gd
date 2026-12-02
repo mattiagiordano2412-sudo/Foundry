@@ -127,7 +127,10 @@ func tick(delta: float) -> void:
 func after_pose(delta: float, valid: bool, conscious: bool) -> void:
 	if valid and action in [&"aim",&"fire"] and actor.brain.memory.visible:
 		var aim_at: Vector3 = actor.brain.memory.last_position+Vector3.UP*1.10
-		var amount := .80 if action==&"fire" and elapsed/duration<.46 else .57
+		var phase := elapsed/maxf(.01,duration)
+		var amount := .56+.41*smoothstep(.12,.90,phase)
+		if action==&"fire":
+			amount = lerpf(.97,.49,smoothstep(.455,.68,phase))
 		weapon.match_wrist(aim_at,amount)
 	weapon.sync(conscious)
 	if not busy():

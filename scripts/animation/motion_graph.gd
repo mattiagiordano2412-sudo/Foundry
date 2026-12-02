@@ -25,16 +25,21 @@ var idle_age := 0.0
 var variation_seed := 0
 var gait_phase := 0.0
 var run_mix := 0.0
+var quad_mix := 0.0
+var quad_target := false
+var quad_time := 0.0
+var quad_exit_time := .20
 var is_hero := false
 var is_npc := false
 var gait_walk: AnimationNodeAnimation
 var gait_run: AnimationNodeAnimation
 const NPC_CYCLES := ["npc_idle","npc_combat_idle","npc_weapon_idle","npc_idle_alert",
+	"npc_idle_brute","npc_idle_runner","npc_idle_guard","npc_idle_gunner","npc_idle_coward",
 	"npc_walk","npc_run","npc_sprint","npc_backpedal","npc_strafe_left","npc_strafe_right",
 	"npc_patrol","npc_investigate","npc_armed_walk","npc_armed_run","npc_hurt_walk",
 	"npc_brute_walk","npc_runner_run","npc_flee","npc_hands_up"]
 
-func setup(model: Node3D, hero: bool, npc := false) -> void:
+func setup(model: Node3D, hero: bool, npc := false, archetype: StringName = &"") -> void:
 	is_hero = hero
 	is_npc = npc
 	player = model.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
@@ -52,7 +57,11 @@ func setup(model: Node3D, hero: bool, npc := false) -> void:
 	tree.root_node = tree.get_path_to(player.get_node(player.root_node))
 	var graph := AnimationNodeBlendTree.new()
 	if hero or npc:
-		graph.add_node(&"Neutral",animation(&"npc_idle" if npc else &"idle_neutral"),Vector2(-550,-40))
+		var neutral := &"idle_neutral"
+		if npc:
+			var authored := StringName("npc_idle_"+String(archetype))
+			neutral = authored if player.has_animation(authored) else &"npc_idle"
+		graph.add_node(&"Neutral",animation(neutral),Vector2(-550,-40))
 		var styles := AnimationNodeBlendSpace1D.new()
 		styles.min_space = 0.0
 		styles.max_space = 1.0
@@ -75,7 +84,16 @@ func setup(model: Node3D, hero: bool, npc := false) -> void:
 		gait.add_blend_point(gait_run, 1.0, -1, &"run")
 		graph.add_node(&"Gait", gait, Vector2(-540, 180))
 		graph.add_node(&"Cadence", AnimationNodeTimeScale.new(), Vector2(-340, 180))
-		graph.connect_node(&"Cadence", 0, &"Gait")
+		if hero:
+			graph.add_node(&"FourContact",animation(&"hero_quadruped_sprint"),Vector2(-540,320))
+			var sprint_blend := AnimationNodeBlend2.new()
+			sprint_blend.sync = true
+			graph.add_node(&"Sprint",sprint_blend,Vector2(-440,245))
+			graph.connect_node(&"Sprint",0,&"Gait")
+			graph.connect_node(&"Sprint",1,&"FourContact")
+			graph.connect_node(&"Cadence",0,&"Sprint")
+		else:
+			graph.connect_node(&"Cadence",0,&"Gait")
 		var locomotion := AnimationNodeBlend2.new()
 		locomotion.sync = true
 		graph.add_node(&"Locomotion", locomotion, Vector2(-130, 15))
@@ -134,11 +152,10 @@ func preserve_stride(clip: StringName) -> void:
 		shot.filter_enabled = true
 
 
-func four_contact(enabled: bool) -> void:
-	var pace := &"hero_quadruped_sprint" if enabled else RUN
-	if gait_run.animation!=pace and player.has_animation(pace):
-		pose.capture_transition(.17)
-		gait_run.animation = pace
+func four_contact(active: bool, interrupted := false) -> void:
+	quad_target = active
+	if not active:
+		quad_exit_time = .11 if interrupted else .22
 
 func fade_action() -> void:
 	tree.set("parameters/Action/request",AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
@@ -153,9 +170,14 @@ func clear() -> void:
 	idle_age = 0.0
 	guard_blend = 0.0
 	guard_style = 0.0
+	quad_time = 0.0
+	quad_mix = 0.0
+	quad_target = false
+	if is_hero:
+		tree.set("parameters/Sprint/blend_amount",0.0)
 	tree.set("parameters/Action/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 
-func tick(delta: float, speed := 0.0, walk := 2.25, run := 4.85, guard := 0) -> void:
+func tick(delta: float, speed := 0.0, walk := 2.25, run := 4.85, guard := 0, attention := 1.0) -> void:
 	if not tree.active:
 		return
 	action_time += delta
@@ -174,13 +196,18 @@ func tick(delta: float, speed := 0.0, walk := 2.25, run := 4.85, guard := 0) -> 
 		var guard_ease := 1.0-exp(-9.0*delta)
 		if guard>0:
 			guard_style = lerpf(guard_style,float(guard==2),guard_ease)
-		guard_blend = lerpf(guard_blend,float(guard>0),guard_ease)
+		guard_blend = lerpf(guard_blend,attention if guard>0 else 0.0,guard_ease)
 		tree.set("parameters/GuardStyle/blend_position",guard_style)
 		tree.set("parameters/Idle/blend_amount",guard_blend)
 		speed_blend = lerpf(speed_blend, speed, 1.0 - exp(-15.0 * delta))
 		run_mix = clampf(inverse_lerp(walk, run, speed_blend), 0.0, 1.0)
-		var gait_speed := lerpf(1.64,2.43,run_mix)
-		var cadence := clampf(speed_blend/gait_speed,0.0,2.05)
+		var gait_speed := lerpf(1.50,2.43,run_mix)
+		if is_hero:
+			quad_time = move_toward(quad_time,float(quad_target),delta/(.24 if quad_target else quad_exit_time))
+			quad_mix = smoothstep(0.0,1.0,quad_time)
+			tree.set("parameters/Sprint/blend_amount",quad_mix)
+			gait_speed = lerpf(lerpf(1.50,2.43,run_mix),2.72,quad_mix)
+		var cadence := clampf(speed_blend/gait_speed,0.0,2.3 if is_hero else 2.05)
 		tree.set("parameters/Gait/blend_position", run_mix)
 		tree.set("parameters/Cadence/scale", cadence)
 		tree.set("parameters/Locomotion/blend_amount", smoothstep(0.14, 1.13, speed_blend))

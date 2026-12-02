@@ -36,7 +36,7 @@ def fingerprint(clip,doc,data):
 
 BUDGETS = [
     ("player",8000,15000,89,3),
-    ("enemy",4000,8000,88,3),
+    ("enemy",4000,8000,93,3),
     ("claw",0,300,0,1),
     ("arcade_blaster",0,4000,0,4),
 ]

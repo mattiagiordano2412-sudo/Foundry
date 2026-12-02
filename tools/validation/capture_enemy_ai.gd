@@ -106,7 +106,6 @@ func groups() -> void:
 		await frames(12,false)
 		arena.control.stick = Vector2.UP
 		arena.control.touch_running = true
-		arena.control.push(&"quad")
 		enemy = null
 		await frames(110)
 		section("quadruped-side",-PI*.5,2.95,.77)

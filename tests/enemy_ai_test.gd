@@ -69,13 +69,20 @@ func ranged() -> void:
 	for key in [&"gunner",&"guard_armed"]:
 		await renew()
 		var subject := npc(key,Vector3(.03,0,4.1))
+		var weapon := subject.brain.combat.weapon
+		var shot_angles: Array[float] = []
+		var measure := func(origin: Vector3,end: Vector3,_contact: bool):
+			shot_angles.append(weapon.weapon.global_basis.z.angle_to(end-origin))
+		world.fired.connect(measure)
 		for i in 650:
 			await physics_frame
 			if subject.brain.combat.weapon.reloads>0:
 				break
-		var weapon := subject.brain.combat.weapon
+		world.fired.disconnect(measure)
 		expect(weapon.drawn and weapon.shots>=weapon.profile.magazine and weapon.reloads>=1 and actor.health<100,
 			"%s draws, aims, fires and reloads a bounded magazine" % key)
+		expect(not shot_angles.is_empty() and shot_angles.max()<.14,
+			"%s barrel follows the emitted pulse before recoil" % key)
 	await renew()
 	var gunner := npc(&"gunner",Vector3(.04,0,5.0))
 	var action_seen := false
@@ -251,14 +258,62 @@ func sprint() -> void:
 	await renew()
 	arena.control.stick = Vector2.UP
 	arena.control.touch_running = true
-	arena.control.push(&"quad")
-	await frames(72)
-	expect(actor.quad_active and actor.graph.gait_run.animation==&"hero_quadruped_sprint" and
-		actor.get_real_velocity().length()>5.5,"optional four-contact sprint uses its authored animation")
+	await frames(21)
+	expect(not actor.quad_active and actor.get_real_velocity().length()>2.9,
+		"standard run begins in a biped stride")
+	var transition := false
+	var palm_support := false
+	var measured_contacts := [0,0]
+	var near_floor := [0,0]
+	for i in 78:
+		await frames(1)
+		transition = transition or (actor.graph.quad_mix>.1 and actor.graph.quad_mix<.9)
+		palm_support = palm_support or actor.hand_planted.has(true)
+		if actor.graph.quad_mix>.96:
+			var rig := actor.graph.skeleton
+			for side in 2:
+				var phase := fposmod(actor.graph.gait_phase+.27+.5*side,1.0)
+				if phase>.10 and phase<.27:
+					var center := rig.to_global(rig.get_bone_global_pose(actor.palms[side])*Vector3(0,.075,0))
+					measured_contacts[side] += 1
+					near_floor[side] += int(center.y-actor.global_position.y<.10)
+	expect(actor.quad_active and actor.graph.quad_mix>.96 and transition and palm_support and
+		actor.get_real_velocity().length()>5.5,"normal run automatically blends into four contacts with palm support")
+	expect(measured_contacts[0]>=6 and measured_contacts[1]>=6 and near_floor[0]>=measured_contacts[0]*.78 and
+		near_floor[1]>=measured_contacts[1]*.78,
+		"both palms reach the ground in mid-support (%d/%d and %d/%d)" % [near_floor[0],measured_contacts[0],near_floor[1],measured_contacts[1]])
+	arena.control.touch_running = false
+	await frames(18)
+	expect(not actor.quad_active and actor.graph.quad_mix<.02 and actor.get_real_velocity().length()>1.9,
+		"releasing run returns to biped locomotion while retaining the movement command")
+	arena.control.touch_running = true
+	await frames(63)
 	arena.control.push(&"jump")
 	await frames(25)
-	expect(not actor.quad_active and actor.airborne and actor.graph.gait_run.animation==&"run_cycle",
+	expect(not actor.quad_active and actor.airborne and actor.graph.quad_mix<.02,
 		"jump leaves the four-contact sprint and runs the normal airborne motion")
+	await renew()
+	actor.position = Vector3(-8.1,.035,6.45)
+	arena.control.stick = Vector2.UP
+	arena.control.touch_running = true
+	await frames(100)
+	expect(not actor.quad_active and actor.graph.quad_mix<.02 and actor.get_real_velocity().length()<.15,
+		"run held against a wall cannot trigger four contacts")
+	await renew()
+	actor.position = Vector3(-10.5,.036,-7.2)
+	arena.control.stick = Vector2.UP
+	arena.control.touch_running = true
+	var palm_on_slope := false
+	var sprint_before_slope := false
+	for i in 106:
+		await frames(1)
+		sprint_before_slope = sprint_before_slope or (actor.quad_active and actor.position.y<.10)
+		if actor.quad_active and actor.is_on_floor() and actor.get_floor_normal().y<.98:
+			palm_on_slope = palm_on_slope or actor.hand_planted.has(true)
+	expect(sprint_before_slope and palm_on_slope and actor.position.y>1.10,
+		"sprint climbs the ramp and keeps a reachable support while on the slope")
+	arena.control.touch_running = false
+	arena.control.stick = Vector2.ZERO
 
 func lab_step() -> void:
 	arena.handle("admin")
@@ -306,5 +361,5 @@ func run() -> void:
 	await morale_and_group()
 	await sprint()
 	await lab_step()
-	print("Alpha 0.3 checks ",passes," passes; ",fails.size()," failures ",fails)
+	print("Enemy AI and sprint checks ",passes," passes; ",fails.size()," failures ",fails)
 	quit(0 if fails.is_empty() else 1)

@@ -73,7 +73,7 @@ func setup(id_number: int, reduced := false, setup_profile: EnemyProfile = null,
 	if profile.key!=&"training" or team!=&"":
 		apply_look(faction)
 	add_child(graph)
-	graph.setup(visual,false,profile.key!=&"training")
+	graph.setup(visual,false,profile.key!=&"training",profile.style)
 	for name in [&"Foot_L",&"Foot_R"]:
 		ankles.append(graph.skeleton.find_bone(name))
 	graph.variation_seed = identity
@@ -362,17 +362,8 @@ func try_stand() -> void:
 	var upper := (sternum.origin-hips.origin)
 	var ahead := Vector3(upper.x,0,upper.z).normalized()
 	var back := face_direction.y > 0.0
-	var ray_from := hips.origin + Vector3.UP*0.35
-	var floor := get_world_3d().direct_space_state.intersect_ray(
-		PhysicsRayQueryParameters3D.create(ray_from,ray_from-Vector3.UP*1.8,1))
-	if floor.is_empty() or floor.normal.y < 0.72:
-		return
-	var candidate: Vector3 = floor.position + Vector3.UP*.014
-	var check := PhysicsShapeQueryParameters3D.new()
-	check.shape = collider.shape
-	check.transform.origin = candidate + Vector3.UP*(.88*profile.size)
-	check.collision_mask = 1 | 2
-	if not get_world_3d().direct_space_state.intersect_shape(check,1).is_empty():
+	var candidate := stand_location(hips.origin,ahead)
+	if not candidate.is_finite():
 		return
 	ragdoll.stop()
 	graph.pose.reset()
@@ -393,11 +384,35 @@ func try_stand() -> void:
 	elapsed = 0
 	graph.pose.recovery_mix = 0.0
 	graph.tree.active = true
+	graph.clear()
 	var recovery := &"get_up_back" if back else &"get_up_front"
 	if brain!=null:
 		brain.physical_notice(&"get_up")
 		recovery = &"npc_get_up_slow" if condition.move_capacity<.64 and not back else (&"npc_get_up_back" if back else &"npc_get_up_front")
 	graph.play(recovery,0.0,0.18)
+	# The simulator is already off. Hold the sampled world pose on this same frame.
+	graph.pose.apply(0.0)
+
+func stand_location(hips: Vector3, direction: Vector3) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var check := PhysicsShapeQueryParameters3D.new()
+	check.shape = collider.shape
+	check.collision_mask = 1 | 2
+	check.exclude = [get_rid()]
+	var ray := PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.DOWN,1)
+	var forward := direction if direction.length_squared()>.1 else global_basis.z
+	for i in 9:
+		var offset := Vector3.ZERO if i==0 else forward.rotated(Vector3.UP,(i-1)*TAU/8.0)*.39*profile.size
+		ray.from = hips+offset+Vector3.UP*.35
+		ray.to = ray.from-Vector3.UP*1.8
+		var floor := space.intersect_ray(ray)
+		if floor.is_empty() or floor.normal.y<.72:
+			continue
+		var candidate: Vector3 = floor.position+Vector3.UP*.014
+		check.transform.origin = candidate+Vector3.UP*(.88*profile.size)
+		if space.intersect_shape(check,1).is_empty():
+			return candidate
+	return Vector3.INF
 
 func restore() -> void:
 	health = max_health

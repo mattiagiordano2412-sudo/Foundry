@@ -4,6 +4,11 @@ extends Resource
 @export_group("Movement")
 @export var walk_speed := 2.25
 @export var run_speed := 4.85
+@export var auto_quad := true
+@export var quad_speed := 5.85
+@export var quad_entry_speed := 4.18
+@export var quad_exit_speed := 3.42
+@export var quad_confirmation := .16
 @export var acceleration := 14.0
 @export var braking := 18.0
 @export var gravity := 19.0

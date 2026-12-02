@@ -6,6 +6,7 @@ signal metal
 enum State { RETRACTED, EXTENDING, EXTENDED, RETRACTING }
 const CLIP_CONTEXTS := ["idle","moving","combat"]
 const BLADE_LENGTH := 0.244
+const BLADE_CURVE := .031
 const BLADE: PackedScene = preload("res://assets/characters/claw.glb")
 
 var graph: MotionGraph
@@ -54,6 +55,7 @@ func reset() -> void:
 	wanted = false
 	travel = 0.0
 	fraction = 0.0
+	tips.fill(0.0)
 	for blade in blades:
 		blade.hide()
 
@@ -80,8 +82,11 @@ func tick(delta: float, may_begin: bool, moving: bool, combat_ready: bool) -> vo
 		state = State.EXTENDED if state==State.EXTENDING else State.RETRACTED
 
 func strike_point(blade_index: int, portion: float) -> Vector3:
-	var t := minf(portion,tips[blade_index]/BLADE_LENGTH)
-	return blades[blade_index].to_global(Vector3(0,BLADE_LENGTH*t,.031*t*t))
+	var last := tips[blade_index]/BLADE_LENGTH
+	return blades[blade_index].to_global(centerline(clampf(portion,minf(1.0-fraction,last),last)))
+
+func centerline(t: float) -> Vector3:
+	return Vector3(0,BLADE_LENGTH*t,BLADE_CURVE*t*t)
 
 func blade_blocked(index: int) -> bool:
 	return tips[index]<BLADE_LENGTH-.015
@@ -93,17 +98,24 @@ func sync_pose() -> void:
 		var blade := blades[i]
 		blade.visible = fraction > 0.006
 		if blade.visible:
-			var pose := skeleton.global_transform * skeleton.get_bone_global_pose(bones[i])
-			var socket := pose.origin
-			pose.origin -= pose.basis.y*hidden
+			var pose := (skeleton.global_transform * skeleton.get_bone_global_pose(bones[i])).orthonormalized()
+			var first := hidden/BLADE_LENGTH
+			# Keep the exposed part of the curved centerline rooted in the socket.
+			pose.origin -= pose.basis*centerline(first)
 			blade.global_transform = pose
-			surface_check.from = socket
-			surface_check.to = pose*Vector3(0,BLADE_LENGTH,.031)
-			var obstruction := get_world_3d().direct_space_state.intersect_ray(surface_check)
 			var tip := BLADE_LENGTH+.002
-			if not obstruction.is_empty():
-				var distance: float = (obstruction.position-socket).dot(pose.basis.y.normalized())
-				tip = hidden + maxf(-.002,distance-.008)
+			var middle := lerpf(first,1.0,.5)
+			var space := get_world_3d().direct_space_state
+			surface_check.from = pose*centerline(first)
+			for sample in [middle,1.0]:
+				surface_check.to = pose*centerline(sample)
+				var obstruction := space.intersect_ray(surface_check)
+				if not obstruction.is_empty():
+					tip = clampf((pose.affine_inverse()*Vector3(obstruction.position)).y-.006,hidden-.002,BLADE_LENGTH)
+					break
+				surface_check.from = surface_check.to
 			tips[i] = clampf(tip,0,BLADE_LENGTH)
 			finishes[i].set_shader_parameter(&"hidden_length",hidden)
 			finishes[i].set_shader_parameter(&"visible_tip",tip)
+		else:
+			tips[i] = 0.0

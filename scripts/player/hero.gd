@@ -29,15 +29,18 @@ var planted: Array[bool] = [false,false]
 var turn_speed := 0.0
 var support_impact := Vector2i(-1,-1)
 var support_point := Vector3.ZERO
+var support_ankle := -1
 var harm := HurtboxRig.new()
 var health := 100.0
 var condition := LocalCondition.new()
 var last_hit := -1
-var quad_requested := false
+var sprint_charge := 0.0
+var sprint_recover := 0.0
 var quad_active := false
 var palms: Array[int] = []
 var hand_anchor: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var hand_planted: Array[bool] = [false,false]
+var palm_ray := PhysicsRayQueryParameters3D.new()
 
 func attack_telegraph() -> bool:
 	return not combat.active.is_empty() and combat.phase()<.53
@@ -89,6 +92,7 @@ func setup(input: SandboxInput, settings: SandboxTuning) -> void:
 	add_child(harm)
 	harm.setup(self,graph.skeleton,16)
 	foot_ray.collision_mask = 1
+	palm_ray.collision_mask = 1
 
 func on_claw_motion(clip: StringName) -> void:
 	graph.play(clip,.065,.09,String(clip).ends_with("_moving"))
@@ -101,15 +105,7 @@ func _physics_process(delta: float) -> void:
 	var command := controls.move_vector()
 	var running := controls.running()
 	var grounded := is_on_floor()
-	if controls.take(&"quad"):
-		quad_requested = not quad_requested
-	var next_quad := (quad_requested and running and command.length()>.45 and grounded and
-		not combat.committed() and not airborne and takeoff<0 and jump_window<=0 and claws.stable())
-	if next_quad!=quad_active:
-		change_quad(next_quad)
-	var wanted_speed := 5.85 if quad_active else (tuning.run_speed if running else tuning.walk_speed)
-	var local := Vector3(-command.x,0,-command.y)
-	var desired := local.rotated(Vector3.UP,camera_yaw)*wanted_speed
+	var local := Vector3(-command.x,0,-command.y).rotated(Vector3.UP,camera_yaw)
 	ground_memory = tuning.coyote_time if grounded else maxf(0,ground_memory-delta)
 	if controls.take(&"jump"):
 		jump_window = tuning.jump_buffer
@@ -123,9 +119,13 @@ func _physics_process(delta: float) -> void:
 			var prefix := "claw_" if claws.state==ClawRig.State.EXTENDED else "unarmed_"
 			graph.play(StringName(prefix+"combat_enter"),.055,.085)
 			idle_guard = 1.45
-	if quad_active and (attack_request>0 or jump_window>0 or not claws.stable() or
-		claws.wanted!=(claws.state==ClawRig.State.EXTENDED)):
-		change_quad(false)
+	var quad_interrupted := (attack_request>0 or not controls.attack_pointers.is_empty() or jump_window>0 or
+		not claws.stable() or claws.wanted!=(claws.state==ClawRig.State.EXTENDED) or combat.committed())
+	update_sprint(delta,local,running,grounded,quad_interrupted)
+	var pace := tuning.walk_speed
+	if running:
+		pace = lerpf(tuning.run_speed,tuning.quad_speed,graph.quad_mix)
+	var desired := local*pace
 	if attack_request>0:
 		combat.buffer(attack_request==2)
 	var horizontal := Vector2(velocity.x,velocity.z).length()
@@ -224,6 +224,13 @@ func _physics_process(delta: float) -> void:
 	if locked or airborne:
 		lean *= .40
 		weight *= .28
+	elif graph.quad_mix>.0:
+		lean.x *= lerpf(1.0,.38,graph.quad_mix)
+		lean.z *= lerpf(1.0,1.35,graph.quad_mix)
+	if quad_active and graph.quad_time<.68:
+		var transfer := smoothstep(.02,.31,graph.quad_time)*(1.0-smoothstep(.33,.68,graph.quad_time))
+		lean.x -= .16*transfer
+		weight.z += .026*transfer
 	if locked:
 		idle_guard = 1.8
 	elif idle_guard>0:
@@ -232,13 +239,15 @@ func _physics_process(delta: float) -> void:
 			var prefix := "claw_" if claws.state==ClawRig.State.EXTENDED else "unarmed_"
 			graph.play(StringName(prefix+"combat_exit"),.09,.12)
 	var animation_delta := delta if combat.paused_for <= 0.0 else 0.0
-	graph.tick(animation_delta, speed, tuning.walk_speed, tuning.run_speed,
-		(2 if claws.state==ClawRig.State.EXTENDED else 1) if idle_guard>0 else 0)
+	var armed := claws.state==ClawRig.State.EXTENDED
+	graph.tick(animation_delta,speed,tuning.walk_speed,tuning.run_speed,
+		2 if armed else 1 if idle_guard>0 else 0, .35 if armed and idle_guard<=0 else 1.0)
 	graph.pose.drive(animation_delta,lean,weight)
 	graph.pose.apply(animation_delta)
 	terrain_follow(animation_delta,speed,not airborne and is_on_floor())
 	graph.pose.place_feet()
-	if quad_active and is_on_floor() and graph.current==&"" and speed>3.1:
+	aim_claws_in_stride(speed)
+	if graph.quad_mix>.40 and is_on_floor() and not quad_interrupted and graph.current==&"" and speed>3.1:
 		plant_sprinting_hands()
 	else:
 		hand_planted.fill(false)
@@ -250,12 +259,15 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 	var rig := graph.skeleton
 	var gait_visible := graph.current==&"" or graph.upper_only or String(graph.current).begins_with("idle_")
 	var mix := graph.run_mix
-	var duty := lerpf(.56,.43,mix)
+	var duty := lerpf(lerpf(.56,.43,mix),.46,graph.quad_mix)
 	var rig_inverse := rig.global_basis.inverse()
 	var local_up := (rig_inverse*Vector3.UP).normalized()
 	var support := -1
 	var impact_index := 0
 	var attack_grip := 0.0
+	var carried_support := -1
+	var carried_grip := 0.0
+	var carried_point := support_point
 	if grounded and combat.active.get("context","")=="ground" and combat.active.get("style","")!="spin":
 		var progress := combat.phase()
 		var windows: Array = combat.active.impacts
@@ -264,6 +276,9 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 		var window: Array = windows[impact_index]
 		var opens := float(window[1])
 		var closes := float(window[2])
+		if combat.chain>1 and support_impact.x==combat.strike_id-1:
+			carried_support = support_ankle
+			carried_grip = .76*(1.0-smoothstep(.03,opens-.12,progress))
 		if progress>=opens-.14:
 			# The opposing leg receives the weight. A second strike can transfer
 			# support, and the rear foot remains free to perform the authored roll.
@@ -314,33 +329,85 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 			if support_impact!=now:
 				support_impact = now
 				support_point = point
+				support_ankle = i
 			var near_floor := 1.0-smoothstep(.145,.235,point.y-global_position.y)
 			correction += ((support_point-point)*Vector3(1,0,1)).limit_length(.13)*attack_grip*near_floor
+		elif i==carried_support:
+			var point := rig.to_global(rig.get_bone_global_pose(ankles[i]).origin)
+			var near_floor := 1.0-smoothstep(.14,.20,point.y-global_position.y)
+			correction += ((carried_point-point)*Vector3(1,0,1)).limit_length(.085)*carried_grip*near_floor
 		var local_target := rig_inverse*correction
 		var ease := 1.0-exp(-(45.0 if planted[i] else 30.0)*delta)
 		graph.pose.feet[i] = graph.pose.feet[i].lerp(local_target,ease)
 		graph.pose.foot_tilts[i] = graph.pose.foot_tilts[i].slerp(tilt,ease)
 
-func change_quad(active: bool) -> void:
-	quad_active = active and graph.player.has_animation(&"hero_quadruped_sprint")
-	graph.four_contact(quad_active)
+func aim_claws_in_stride(speed: float) -> void:
+	if claws.state!=ClawRig.State.EXTENDED or combat.committed():
+		return
+	var label := String(graph.current)
+	if not label.is_empty() and not (label.begins_with("walk_") or label.begins_with("run_") or label.begins_with("jump_")):
+		return
+	var moving := smoothstep(.44,1.55,speed)
+	if moving<.001:
+		return
+	for i in 2:
+		var side := 1.0 if i==0 else -1.0
+		var cycle := fposmod(graph.gait_phase+.27+.5*i,1.0)
+		var hand_contact := 1.0-smoothstep(.36,.57,cycle)
+		var plant := smoothstep(.32,.89,graph.quad_mix)*hand_contact
+		var stride_axis := Vector3(side*.22,-.86,.46).normalized()
+		var plant_axis := Vector3(side*.14,-.07,.98).normalized()
+		var axis := stride_axis.slerp(plant_axis,plant)
+		graph.pose.align_axis(palms[i],axis,moving*lerpf(.29,.80,plant))
+
+func update_sprint(delta: float, command: Vector3, running: bool, grounded: bool, interrupted: bool) -> void:
+	sprint_recover = maxf(0.0,sprint_recover-delta)
+	var eligible := tuning.auto_quad and running and command.length()>.83 and grounded and not airborne and takeoff<0
+	var actual := get_real_velocity()*Vector3(1,0,1)
+	var forward := actual.dot(global_basis.z)
+	var heading := command.normalized().dot(global_basis.z)
+	if interrupted or not eligible or heading<.58 or (quad_active and forward<tuning.quad_exit_speed):
+		if quad_active:
+			quad_active = false
+			graph.four_contact(false,interrupted or not grounded)
+			sprint_recover = .19
+		sprint_charge = 0.0
+		return
+	if quad_active:
+		return
+	if forward<tuning.quad_entry_speed or heading<.89 or sprint_recover>0.0 or graph.current!=&"":
+		sprint_charge = 0.0
+		return
+	sprint_charge += delta
+	var step := fposmod(graph.gait_phase,.5)
+	if sprint_charge>=tuning.quad_confirmation and (step<.16 or sprint_charge>tuning.quad_confirmation+.20):
+		quad_active = true
+		graph.four_contact(true)
 
 func plant_sprinting_hands() -> void:
 	var rig := graph.skeleton
 	for i in 2:
 		var cycle := fposmod(graph.gait_phase+.27+.5*i,1.0)
 		var wrist := rig.get_bone_global_pose(palms[i])
-		var point := rig.to_global(wrist.origin)
-		var on_ground := cycle<.46 and point.y-global_position.y<.28
+		var palm := rig.to_global(wrist*Vector3(0,.075,0))
+		var on_ground := cycle<.44 and palm.y-global_position.y<.22
 		if on_ground:
-			if not hand_planted[i]:
-				hand_anchor[i] = point
-			var weight := smoothstep(.01,.08,cycle)*(1-smoothstep(.35,.46,cycle))
-			var slide := ((hand_anchor[i]-point)*Vector3(1,0,1)).limit_length(.135)*weight
-			if slide.length_squared()>.000012:
-				graph.pose.solve_limb(graph.pose.joints["UpperArm_"+("L" if i==0 else "R")],
-					graph.pose.joints["Forearm_"+("L" if i==0 else "R")],palms[i],
-					wrist.origin+rig.global_basis.inverse()*slide,Vector3.RIGHT if i==0 else Vector3.LEFT)
+			palm_ray.from = palm+Vector3.UP*.18
+			palm_ray.to = palm-Vector3.UP*.28
+			var contact := get_world_3d().direct_space_state.intersect_ray(palm_ray)
+			if not contact.is_empty():
+				if not hand_planted[i]:
+					hand_anchor[i] = contact.position
+				var weight := smoothstep(.02,.095,cycle)*(1-smoothstep(.32,.44,cycle))*smoothstep(.38,.84,graph.quad_mix)
+				var target := hand_anchor[i]+Vector3(contact.normal)*.048
+				var slide := (target-palm).limit_length(.16)*weight
+				if slide.length_squared()>.000012:
+					var side := "L" if i==0 else "R"
+					graph.pose.solve_limb(graph.pose.joints["UpperArm_"+side],
+						graph.pose.joints["Forearm_"+side],palms[i],
+						wrist.origin+rig.global_basis.inverse()*slide,Vector3.RIGHT if i==0 else Vector3.LEFT)
+			else:
+				on_ground = false
 		hand_planted[i] = on_ground
 
 func set_camera_visibility(visible_from_camera: bool) -> void:
@@ -349,8 +416,9 @@ func set_camera_visibility(visible_from_camera: bool) -> void:
 
 func reset_at(point: Vector3) -> void:
 	position = point
-	quad_requested = false
-	change_quad(false)
+	sprint_charge = 0.0
+	sprint_recover = 0.0
+	quad_active = false
 	hand_planted.fill(false)
 	health = 100.0
 	last_hit = -1
@@ -370,6 +438,7 @@ func reset_at(point: Vector3) -> void:
 	planted.fill(false)
 	turn_speed = 0.0
 	support_impact = Vector2i(-1,-1)
+	support_ankle = -1
 	graph.pose.reset()
 	graph.clear()
 	graph.speed_blend = 0

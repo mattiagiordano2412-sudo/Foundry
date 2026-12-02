@@ -1,4 +1,4 @@
-"""Authored beats and contact targets for the Alpha 0.3 shared NPC rig."""
+"""Authored beats and contact targets for the shared NPC rig."""
 from math import sin, cos, pi
 from mathutils import Vector
 
@@ -32,7 +32,7 @@ def author_npc(clip, rotate, shift, solve, legs, curve, idle, gait, fall, recove
 
     def stance(t, depth=.55, width=.04, lean=0.0, asym=1.0):
         weight=sin(t*2*pi)
-        shift("Pelvis",.028*weight,.018*asym,-.047-.075*depth+.011*weight)
+        shift("Pelvis",.019*weight,.014*asym,-.023-.059*depth+.006*weight)
         rotate("Pelvis",4*depth,-6*asym,-8*asym)
         rotate("SpineLower",11*depth+lean,-2*weight,5*asym)
         rotate("SpineUpper",3*depth,4*weight,2*asym)
@@ -82,7 +82,7 @@ def author_npc(clip, rotate, shift, solve, legs, curve, idle, gait, fall, recove
         if name in ("patrol","investigate","flee"):
             rotate("Head",-5 if name=="flee" else 8,4*sin(2*pi*t),14*sin(2*pi*t-.40))
         if name=="brute_walk":
-            shift("Pelvis",.048*cos(2*pi*t),-.02,-.095+.025*cos(4*pi*t))
+            rotate("SpineLower",9,4*cos(2*pi*t),-5*sin(2*pi*t))
             rotate("Chest",11,-8*sin(2*pi*t),5*sin(2*pi*t))
             for side,sign in SIDES:
                 rotate("UpperArm_"+side,-16+sign*20*cos(2*pi*t),sign*8,sign*10)
@@ -112,7 +112,7 @@ def author_npc(clip, rotate, shift, solve, legs, curve, idle, gait, fall, recove
         rounded=kind in ("hook","brute","heavy")
         twist= (-primary)*(31+19*rounded)*(thrust-.56*coil)
         shift("Pelvis",primary*(.031*coil-.048*thrust),-.068*thrust,
-              -.082-.082*kick*max(coil,0)+.039*thrust)
+              -.033-.061*kick*max(coil,0)+.023*thrust)
         rotate("Pelvis",7*thrust-6*coil,primary*8*coil,twist*.46)
         rotate("SpineLower",12*thrust+7*coil,-primary*5*thrust,twist*.26)
         rotate("SpineUpper",7*thrust,-primary*11*tail,twist*.23)
@@ -121,8 +121,10 @@ def author_npc(clip, rotate, shift, solve, legs, curve, idle, gait, fall, recove
         feet={}
         for arm,sign in SIDES:
             lead=sign!=primary
-            feet[arm]=((sign*(.21+.047*rounded),.017+(-.17 if lead else .12)*kick,
-                        .091+(.006 if lead else .037)*max(thrust,0)),0 if lead else -24*max(thrust,0))
+            set_step=f(t,(0,.24),(wind,1),(end,1),(.98,.35),(1,.24))
+            feet[arm]=((sign*(.207+.032*rounded),.017+(-.138 if lead else .093)*kick*set_step,
+                        .091+(.006 if lead else .038)*max(thrust,0)+.024*sin(pi*set_step)**2),
+                       0 if lead else -24*max(thrust,0))
         legs(feet)
         drawx=.51 if rounded else .35
         drawy=.12 if rounded else -.02
@@ -166,6 +168,8 @@ def author_npc(clip, rotate, shift, solve, legs, curve, idle, gait, fall, recove
             lateral=(1 if state.endswith("left") else -1 if state.endswith("right") else 0)
             shift("Pelvis",lateral*.13*accent,.13*accent if state=="dodge_back" else .015,-.09-.105*accent)
             rotate("Chest",12 if state=="block" else 7,lateral*25*accent,0)
+            legs({side:((sign*.238+lateral*.09*accent,.018+sign*.058+.075*accent*(state=="dodge_back"),
+                         .091+.034*accent*(sign==lateral)),0) for side,sign in SIDES})
             hands({side:((sign*(.26+.083*accent),-.24-.07*accent,1.02+.26*accent),
                           (sign*.17,-.37,.91)) for side,sign in SIDES})
 
@@ -177,7 +181,7 @@ def author_npc(clip, rotate, shift, solve, legs, curve, idle, gait, fall, recove
             shield=.94
         drop={"head":.033,"shoulder":.071,"arm":.054,"torso":.138,"leg":.145}[zone]
         stance(t,.71,.043,0,side)
-        shift("Pelvis",side*.053*rise,.080*rise,-.064-drop*rise)
+        shift("Pelvis",side*.053*rise,.069*rise,-.028-drop*rise)
         rotate("Pelvis",13*rise,side*9*rise,-side*11*rise)
         rotate("SpineLower",26*rise if zone=="torso" else 8*rise,side*12*rise,13*side*rise)
         rotate("Chest",(-17 if zone=="head" else 6)*rise,side*18*rise,side*20*rise)
@@ -194,9 +198,10 @@ def author_npc(clip, rotate, shift, solve, legs, curve, idle, gait, fall, recove
                 current.z -= .085*rise
             poses[limb]=(current,(-sign*.10,-.66,-.48))
         hands(poses)
-        if zone=="leg":
-            legs({limb:((sign*.23,.015+sign*side*.17*rise,.091+(.095 if sign==side else 0)*rise),
-                        -15*rise if sign==side else 2) for limb,sign in SIDES})
+        leg=zone=="leg"
+        legs({limb:((sign*.227,.015+sign*side*(.17*rise if leg else .057),
+                     .091+(.095 if leg and sign==side else 0)*rise),
+                    -15*rise if leg and sign==side else 0) for limb,sign in SIDES})
 
     def lose_balance(t,kind):
         accent=f(t,(0,.0),(.24,.74),(.49,1),(.78,.68),(1,.12))
@@ -229,14 +234,31 @@ def author_npc(clip, rotate, shift, solve, legs, curve, idle, gait, fall, recove
     def add(name,duration,pose):
         clip("npc_"+name,duration,pose)
 
-    def neutral(t):
-        idle(t)
-        breath=sin(t*2*pi)
-        rotate("Clavicle_R",4.0+2.6*breath,-2,3.8)
-        rotate("Neck",-3.5*breath,1.9*sin(t*2*pi-.50),3.7)
-        rotate("Head",-3*breath,3*sin(t*2*pi-.71),3.8*sin(t*2*pi+.19))
+    def neutral(t,style):
+        weight=sin(2*pi*t)
+        breath=sin(t*2*pi-.63)
+        scan=f(t,(0,0),(.17,0),(.31,1),(.49,1),(.68,-.46),(.82,-.46),(1,0))
+        depth,width,lean,asym,look={
+            "brawler":(.26,.021,1.2,.51,3),"brute":(.39,.072,-3,-.24,2),
+            "runner":(.40,.004,6,.83,4),"guard":(.17,.032,.6,-.26,13),
+            "gunner":(.20,.016,-.9,-.72,7),"coward":(.48,.006,5,-.32,20),
+        }[style]
+        if style=="brawler":
+            idle(t)
+        stance(t,depth,width,lean,asym)
+        rotate("Chest",3*depth+1.6*breath,-1.7*weight,4*asym+.13*look*scan)
+        rotate("Neck",-1.6*breath,1.3*sin(2*pi*t-1.04),.21*look*scan)
+        rotate("Head",-lean*.46-.8*breath,1.4*sin(2*pi*t-1.28),look*scan)
+        arms={"brawler":(.390,.72,.10),"brute":(.444,.70,.09),"runner":(.344,.82,.22),
+              "guard":(.375,.73,.11),"gunner":(.360,.74,.12),"coward":(.331,.81,.19)}
+        width,height,reach=arms[style]
+        hands({side:((sign*(width+.009*weight),-reach+.056*sign*asym,
+                      height+.034*sign*asym+.007*sin(2*pi*t-sign*.54)),
+                     (sign*.11,-.39-.22*depth,-.83)) for side,sign in SIDES})
 
-    add("idle",2.53,neutral)
+    add("idle",2.53,lambda t:neutral(t,"brawler"))
+    for style,duration in (("brute",3.1),("runner",1.84),("guard",2.84),("gunner",2.68),("coward",2.19)):
+        add("idle_"+style,duration,lambda t:neutral(t,style))
     for name in WALKING:
         add(name,.72,lambda t:walk(t,name))
     add("turn",.48,lambda t:gait(t*.5,False,.53*sin(pi*t),(.50,-.8),35*sin(pi*t)))

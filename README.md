@@ -1,6 +1,8 @@
-# Alpha 0.3 · Advanced Enemy AI
+# Alpha 0.4 · Revisione delle animazioni
 
-Sandbox 3D in terza persona per Godot 4.7.2. Include movimento analogico, salto fisico, due moveset con branching, attacchi pesanti, in corsa e in volo, quattro artigli retrattili e bersagli passivi con ragdoll. La scena si apre con tre bersagli passivi. Per provare gli NPC attivi, apri **Admin → IA e fazioni**. La voce **Due fazioni** genera due gruppi che si affrontano autonomamente. [Guida Alpha 0.3](docs/ALPHA-03.md)
+La patch **0.4.1** corregge la piega tra avambraccio e polso e allinea le lame alle traiettorie dei fendenti. [Confronto di profilo](docs/previews/alpha041/braccio-e-lame.jpg)
+
+Sandbox 3D in terza persona per Godot 4.7.2. Include movimento analogico, salto fisico, due moveset con branching, quattro artigli retrattili e bersagli passivi con ragdoll. La corsa passa automaticamente da due a quattro appoggi. La scena si apre con tre bersagli passivi. Per provare gli NPC attivi, apri **Admin → IA e fazioni**. **Due fazioni** genera due gruppi che si affrontano autonomamente. [Revisione Alpha 0.4](docs/ALPHA-04.md) · [Guida IA](docs/ALPHA-03.md)
 
 ## Avvio
 
@@ -18,7 +20,7 @@ Per partire con la mappa vuota aggiungi `-- --empty` al comando di avvio.
 | Movimento | WASD | Joystick sinistro |
 | Telecamera | Mouse | Trascinamento nella zona destra libera |
 | Corsa | Shift | Corsa, interruttore predefinito |
-| Sprint a quattro appoggi | C alterna lo stile di corsa | Due tocchi rapidi su Corsa |
+| Sprint a quattro appoggi | Tieni Shift e mantieni una corsa veloce in avanti | Attiva Corsa una volta e mantieni il joystick spinto in avanti |
 | Salto | Spazio | Salto |
 | Attacco | Clic sinistro breve o prolungato | Attacco breve o prolungato |
 | Combat Animation Lab | F2 | Admin → Laboratorio combattimento |
@@ -35,9 +37,9 @@ Installa i template di esportazione della **stessa versione di Godot**. Il prese
 
 ```sh
 mkdir -p build
-godot --headless --path . --export-debug "Android Debug" build/alpha-0.3-debug.apk
-apksigner verify --verbose build/alpha-0.3-debug.apk
-adb install -r build/alpha-0.3-debug.apk
+godot --headless --path . --export-debug "Android Debug" build/alpha-0.4-debug.apk
+apksigner verify --verbose build/alpha-0.4-debug.apk
+adb install -r build/alpha-0.4-debug.apk
 ```
 
 Per iOS apri il progetto su macOS con Xcode e i template Godot. Nel preset **iOS** configura il Team ID Apple e un bundle identifier per il team. Esporta il progetto Xcode e usa **Signing & Capabilities** per scegliere team e provisioning. Compila su un dispositivo oppure archivia da Xcode per produrre un IPA firmato. In Cloud è disponibile il preset. La build iOS richiede gli strumenti Apple e un team autorizzato.
@@ -75,11 +77,11 @@ python3 tools/validation/build_audio.py
 blender -b --python-exit-code 1 --python tools/blender/render_review.py -- --technical
 ```
 
-Dopo aver rigenerato i sorgenti base, esegui questi comandi per aggiungere le librerie Alpha 0.3.
+Dopo aver rigenerato i sorgenti base, esegui questi comandi per ricostruire le librerie Alpha 0.4.
 
 ```sh
 blender -b --python-exit-code 1 --python tools/blender/build_action_library.py
-blender -b --python-exit-code 1 --python tools/blender/build_action_library.py -- --quad
+blender -b --python-exit-code 1 --python tools/blender/build_action_library.py -- --player
 blender -b --python-exit-code 1 --python tools/blender/build_arcade_blaster.py
 blender -b --python-exit-code 1 --python tools/blender/render_icon.py
 ```

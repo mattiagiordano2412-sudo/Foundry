@@ -43,7 +43,8 @@ func _process(_delta: float) -> void:
 	ink.clear_surfaces()
 	if not (draw_paths or draw_hurt or draw_colliders or draw_ai or draw_nav or draw_protect):
 		return
-	if history.is_empty() and not (draw_colliders or draw_ai or draw_nav or draw_protect) and (not draw_hurt or (spawner.enemies.is_empty() and contact_shapes.is_empty())):
+	var axes := draw_paths and hero.claws.fraction>.006
+	if history.is_empty() and not (axes or draw_colliders or draw_ai or draw_nav or draw_protect) and (not draw_hurt or (spawner.enemies.is_empty() and contact_shapes.is_empty())):
 		return
 	ink.surface_begin(Mesh.PRIMITIVE_LINES,material)
 	line(Vector3(0,-10,0),Vector3(0,-9,0),Color.BLACK)
@@ -55,6 +56,14 @@ func _process(_delta: float) -> void:
 			continue
 		if draw_paths:
 			line(Vector3(origin.x,origin.y,origin.z),points[i],Color("#ffd491"))
+	if axes:
+		for i in hero.claws.blades.size():
+			var blade := hero.claws.blades[i]
+			var base := hero.claws.strike_point(i,0.0)
+			var tip := hero.claws.strike_point(i,1.0)
+			var color := Color("#76e2ff") if i<2 else Color("#d9b4ff")
+			line(base,tip,color)
+			line(tip-blade.global_basis.x*.013,tip+blade.global_basis.x*.013,color)
 	if draw_colliders:
 		for node in get_parent().find_children("*","CollisionShape3D",true,false):
 			var collision := node as CollisionShape3D

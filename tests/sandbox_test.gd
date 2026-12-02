@@ -38,6 +38,8 @@ func move(dir: Vector2, ticks: int, run_mode := false) -> float:
 
 func evaluate_gait(running: bool) -> float:
 	sandbox.reset_player()
+	var sprint_enabled := hero.tuning.auto_quad
+	hero.tuning.auto_quad = false
 	await frames(9)
 	controls.stick = Vector2.UP
 	controls.touch_running = running
@@ -45,6 +47,9 @@ func evaluate_gait(running: bool) -> float:
 	var rig := hero.graph.skeleton
 	var hip := rig.find_bone(&"Pelvis")
 	var feet := [rig.find_bone(&"Foot_L"),rig.find_bone(&"Foot_R")]
+	var knees := [rig.find_bone(&"Shin_L"),rig.find_bone(&"Shin_R")]
+	var thighs := [rig.find_bone(&"Thigh_L"),rig.find_bone(&"Thigh_R")]
+	var support_angles: Array[float] = []
 	var lowest := Vector2(INF,INF)
 	var highest := Vector2(-INF,-INF)
 	var pelvis_range := Vector2(INF,-INF)
@@ -66,12 +71,17 @@ func evaluate_gait(running: bool) -> float:
 			var old_point: Vector3 = old[foot]
 			var portion := fposmod(hero.graph.gait_phase+foot*.5,1.0)/(.43 if running else .56)
 			var support := portion>.17 and portion<.68
+			if not running and portion>.32 and portion<.68:
+				var knee := rig.get_bone_global_pose(knees[foot]).origin
+				var thigh := rig.get_bone_global_pose(thighs[foot]).origin
+				support_angles.append(rad_to_deg((thigh-knee).angle_to(local-knee)))
 			if support and old_support[foot]:
 				drift += Vector2(world.x-old_point.x,world.z-old_point.z).length()*60.0
 				samples += 1
 			old_support[foot] = support
 			old[foot] = world
 	controls.touch_running = false
+	hero.tuning.auto_quad = sprint_enabled
 	await settle()
 	var label := "run" if running else "walk"
 	var amplitude := highest-lowest
@@ -79,6 +89,10 @@ func evaluate_gait(running: bool) -> float:
 	var mean_drift := drift/maxi(1,samples)
 	expect(samples > 15 and mean_drift<.48,"%s stays planted in mid-stance (%.3f m/s)" % [label,mean_drift])
 	expect(ground_steps-contacts_before >= 2,"%s emits repeated grounded contacts" % label)
+	if not support_angles.is_empty():
+		support_angles.sort()
+		var middle := support_angles[support_angles.size()/2]
+		expect(middle>140.0 and middle<173.0,"support knee remains extended and unlocked (%.1f° median)" % middle)
 	return pelvis_range.y-pelvis_range.x
 
 func touch(index: int, position: Vector2, pressed: bool) -> void:
@@ -259,6 +273,7 @@ func run() -> void:
 
 	target.restore()
 	target.infinite = true
+	target.can_recover = false
 	target.position = Vector3(3,.035,4)
 	await frames(14)
 	target.receive_hit(90,Vector3(.4,.2,4.7),target.position+Vector3.UP*1.24,9001)
@@ -274,8 +289,25 @@ func run() -> void:
 			if not part.position.is_finite() or part.position.distance_to(root_position)>1.40:
 				grouped = false
 		expect(grouped,"all ragdoll joints remain with the body")
-	await frames(230)
+	await frames(145)
+	if target.ragdoll.running:
+		var physical_pose := target.ragdoll.bone_world()
+		var rig := target.graph.skeleton
+		target.try_stand()
+		var pose_matches := not target.ragdoll.running
+		for joint in [&"Pelvis",&"Head",&"Hand_L",&"Foot_R"]:
+			var index := rig.find_bone(joint)
+			var current := rig.global_transform*rig.get_bone_global_pose(index)
+			pose_matches = pose_matches and current.origin.distance_to(physical_pose[index].origin)<.025
+		expect(pose_matches,"first animated recovery frame matches the sampled world-space ragdoll")
+	else:
+		expect(false,"first animated recovery frame matches the sampled world-space ragdoll")
+	target.can_recover = true
+	await frames(85)
 	expect(not target.ragdoll.running and target.state == SandboxDummy.State.IDLE,"ragdoll settles, aligns and recovers")
+	var near_wall := target.stand_location(Vector3(-8.10,.32,7.27),Vector3.FORWARD)
+	expect(near_wall.is_finite() and near_wall.z<7.10 and near_wall.distance_to(Vector3(-8.10,.014,7.27))<.42,
+		"ragdoll recovery can fit the standing capsule beside an obstacle with a small shift")
 	spawner.clear()
 	sandbox.reset_player()
 	await frames(12)
