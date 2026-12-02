@@ -32,7 +32,7 @@ if [[ "${SIGNED_BUILD:-false}" == true ]]; then
   "$plist" -c 'Print :ProvisionedDevices:0' "$work/profile.plist" >/dev/null
   uuid=$("$plist" -c 'Print :UUID' "$work/profile.plist")
   profile_name=$("$plist" -c 'Print :Name' "$work/profile.plist")
-  profile_dir="$HOME/Library/MobileDevice/Provisioning Profiles"
+  profile_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
   mkdir -p "$profile_dir"
   profile="$profile_dir/$uuid.mobileprovision"
   cp "$work/profile.mobileprovision" "$profile"
