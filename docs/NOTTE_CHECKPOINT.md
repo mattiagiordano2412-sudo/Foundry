@@ -25,3 +25,10 @@
 - Verificati ondate 2→4, rimozione/reset, touch sintetico Joystick+Admin, otto archetipi e cambio mappa verso arena.
 - Regressioni eseguite: sandbox, combattimento, soak, IA e 100 sprint+salti. Conservazione orizzontale allo stacco 100%, velocità massima osservata 10,34 m/s. Log in /tmp/forest-reg-*.log e /tmp/forest-tour-pass2.log.
 - Prossimo passo: rifinitura finale, misure su GL Compatibility grafico, catture definitive, import da archivio pulito ed export Android.
+
+## Verifiche finali in corso
+
+- Ramo forest-town-beta, milestone confermata 2ca7214.
+- Lavoro dopo il commit: appoggio dei piedi sfumato a bassa velocità, posa di ricognizione NPC, collisioni sui rilievi, texture mipmapped, ripresa e benchmark grafico.
+- Ultima suite completa confermata: /tmp/forest-tour-pass2.log. La suite va rieseguita dopo gli ultimi ritocchi.
+- Prossimo passo esatto: eseguire import, suite, benchmark in Xvfb e registrazioni; correggere eventuali regressioni prima di esportare.

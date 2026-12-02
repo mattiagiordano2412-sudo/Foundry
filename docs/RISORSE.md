@@ -17,3 +17,8 @@
 ## Alpha 0.3
 
 Il blaster a impulsi, il suono sintetizzato del blaster, l'icona e le 71 nuove azioni sono originali del progetto. Anche l'accessorio del Gunner e le pose dei personaggi usano sorgenti Blender in `tools/blender/sources`. I materiali tecnici citati nella [guida Alpha 0.3](ALPHA-03.md) sono riferimenti di produzione.
+
+
+## Pine Creek
+
+Il kit ambientale è originale. Le raccolte modificabili sono in `tools/blender/sources/forest_town.blend`. Le parti esportate in GLB si trovano in `assets/environment/forest_town`. L’atlante diffuse di asfalto, legno, terra e prato è stato creato con ImageGen per la beta. Il sorgente e la preparazione dei tile sono nel repository. Le insegne riportano nomi fittizi e usano il font dell’interfaccia Godot.

@@ -301,6 +301,8 @@ func search_for_contact(delta: float) -> Vector3:
 		if EnemyNavigation.planar(p-lost_position).length_squared() > .58 and not navigation.arrived_near(p,lost_position):
 			return lost_position
 		search_step = 1
+		graph.play(&"npc_look_around",.13,.14)
+		graph.preserve_stride(&"npc_look_around")
 	var wait := .52 if profile.style==&"runner" else .85 if profile.style==&"brute" else .72
 	search_time += delta
 	if search_time > wait*2.9:
@@ -337,7 +339,8 @@ func stride(delta: float, ankles: Array[int], speed: float) -> void:
 	for i in 2:
 		var contact := fposmod(graph.gait_phase+.5*i,1.0)
 		var duty := lerpf(.56,.43,graph.run_mix)
-		var stance := actor.is_on_floor() and speed>.63 and contact<duty and (graph.current==&"" or graph.upper_only)
+		var stance := actor.is_on_floor() and contact<duty and (graph.current==&"" or graph.upper_only)
+		stance = stance and speed>(.46 if planted[i] else .63)
 		var ankle := skeleton.to_global(skeleton.get_bone_global_pose(ankles[i]).origin)
 		var corrected := Vector3.ZERO
 		var tilt := Quaternion.IDENTITY
@@ -346,7 +349,8 @@ func stride(delta: float, ankles: Array[int], speed: float) -> void:
 				foot_anchors[i] = ankle
 				world.sound(&"step",ankle,2.4 if speed<2.5 else 4.7,actor)
 			var weight := smoothstep(.01,.17,contact/duty)*(1-smoothstep(.71,1.,contact/duty))
-			var slide := EnemyNavigation.planar(foot_anchors[i]-ankle).limit_length(.165)*weight
+			var slow_catch := smoothstep(.44,.95,speed)
+			var slide := EnemyNavigation.planar(foot_anchors[i]-ankle).limit_length(.165)*weight*slow_catch
 			if slope:
 				var planar_offset := EnemyNavigation.planar(ankle-actor.global_position)
 				slide.y = clampf(-floor.dot(planar_offset)/floor.y,-.115,.115)*weight

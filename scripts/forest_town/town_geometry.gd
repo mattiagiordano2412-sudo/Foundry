@@ -25,9 +25,10 @@ func build(reduced: bool) -> DirectionalLight3D:
 	shape(terrain_collision,Vector3(0,-.34,0),Vector3(80,.68,94))
 	palette.grass = material("#c1c8b3", "grass")
 	palette.road = material("#e2e8eb", "asphalt")
-	palette.path = material("#dad0b6", "trail")
+	palette.path = material("#c2b9a2", "trail")
 	palette.shoulder = material("#878770")
 	palette.concrete = material("#aba899")
+	palette.service = material("#787a6d", "asphalt")
 	palette.gravel = material("#9b917a", "trail")
 	palette.paint = material("#e2c480")
 	palette.cream = material("#d8d1b3")
@@ -79,7 +80,8 @@ func connect_paths() -> void:
 func service_station() -> void:
 	var forecourt := Vector2(12,-18.5)
 	pad("Forecourt aggregate",forecourt,Vector2(17,17),.014,palette.concrete)
-	pad("Service siding",Vector2(24.3,-19),Vector2(4.0,11.0),.014,palette.shoulder)
+	pad("Service siding",Vector2(23.95,-19),Vector2(3.88,11.0),.014,palette.concrete)
+	pad("Service access",Vector2(21.3,-10.65),Vector2(7.5,2.4),.017,palette.service)
 	pad("South driveway",Vector2(5,-25.1),Vector2(6.6,4.0),.017,palette.road)
 	pad("North driveway",Vector2(5,-11.7),Vector2(6.6,4.0),.017,palette.road)
 	pad("Station refuge",Vector2(4.9,-18.3),Vector2(2.18,7.7),.018,palette.grass)
@@ -127,10 +129,13 @@ func cabins() -> void:
 	strip("Cabin lane",cornered([Vector2(-3.86,4.7),Vector2(-13.1,4.2),Vector2(-20.7,4.4),Vector2(-26,3.8),Vector2(-29.3,4.7)]),2.45,.025,palette.path)
 	strip("Lower cabin lane",PackedVector2Array([Vector2(-3.86,-14),Vector2(-9.0,-13),Vector2(-12.8,-12.3)]),2.38,.025,palette.path)
 	strip("Clearing spur",PackedVector2Array([Vector2(-24.6,19.5),Vector2(-27.2,21.0)]),1.9,.024,palette.path)
-	pad("Gravel clearing",Vector2(-27.15,21.45),Vector2(3.0,3.26),.023,palette.gravel)
+	clearing(Vector2(-27.45,21.48),Vector2(2.00,1.88))
 	item("bench",Vector3(-27.5,0,22.03),PI,Vector3(1.71,.89,.53))
 	item("bin",Vector3(-24.6,0,19.65),0,Vector3(.61,.79,.60))
 	item("stump",Vector3(-23.3,0,18.3),0,Vector3(.67,.47,.67))
+	model("road_sign",Vector3(-26.92,0,19.05),PI*.71,Vector3(.65,.46,.70))
+	collision_box("Trail sign footing",Vector3(-26.92,.58,19.05),Vector3(1.37,1.16,.22),PI*.71)
+	text_sign("NORTH LOOP",Vector3(-26.77,1.13,18.94),PI*.71,.0064,Color("#fff0bc"))
 	item("rock",Vector3(-25.8,0,22.72),.6,Vector3(1.79,.9,1.31))
 	item("bench",Vector3(-9.5,0,-7.8),.28,Vector3(1.71,.89,.53))
 	item("pickup",Vector3(-9.22,0,-15.58),-.15,Vector3(1.88,1.54,3.64))
@@ -151,22 +156,27 @@ func cabin(key: String, point: Vector3, yaw: float, dimensions: Vector3, branch:
 func plant_forest() -> void:
 	for x in [-39.4,39.4]:
 		collision_box("Rocky tree line",Vector3(x,1.4,0),Vector3(1.5,2.8,94))
+		for z in [-24.0,-9.6,6.1,19.5,34.1]:
+			model("fence",Vector3(x-signf(x)*.76,0,z),PI*.5,Vector3(1.5,.88,1))
 	for z in [-46.0,46.0]:
 		collision_box("Woodland bank",Vector3(0,1.4,z),Vector3(80,2.8,1.5))
 	for i in range(-3,4):
 		var x := i*12.7
 		for side in [-1,1]:
 			var z: float = side*(46.8+rng.randf_range(-.5,2.2))
-			model("mound",Vector3(x,-.20,z),rng.randf_range(-.44,.44),Vector3(1.15,1.05,1))
+			if i==0:
+				# Keep the visual road and the closure flat. The central ridge sits behind it.
+				z += side*8.9
+			embankment(Vector3(x,-.34,z),rng.randf_range(-.44,.44),Vector3(1.15,1.09,1))
 	for i in range(-3,4):
 		for side in [-1,1]:
-			model("mound",Vector3(side*41.7,-.23,i*13.8),PI*.5,Vector3(1.08,1.32,1))
+			embankment(Vector3(side*41.7,-.24,i*13.8),PI*.5,Vector3(1.08,1.31,1))
 	for row in range(23):
 		for column in range(22):
 			var x := -49.0+column*4.6+rng.randf_range(-1.78,1.78)
 			var z := -52.0+row*4.65+rng.randf_range(-1.70,1.70)
 			var p := Vector2(x,z)
-			if not tree_lot(p) or rng.randf()<.20:
+			if not tree_lot(p) or rng.randf()<.14:
 				continue
 			var key: String = ["pine_a","pine_b","pine_c"][rng.randi_range(0,2)]
 			var scale_factor := rng.randf_range(.73,1.28)
@@ -206,13 +216,43 @@ func plant_forest() -> void:
 				stand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(stand)
 
+func embankment(p: Vector3,yaw: float,stretch: Vector3) -> void:
+	model("mound",p,yaw,stretch)
+	var faces: PackedVector3Array = model_mesh("mound").get_faces()
+	for i in faces.size():
+		faces[i] = faces[i]*stretch
+	var earth := ConcavePolygonShape3D.new()
+	earth.set_faces(faces)
+	var body := StaticBody3D.new()
+	body.name = "Embankment terrain"
+	body.position = p
+	body.rotation.y = yaw
+	add_child(body)
+	var collider := CollisionShape3D.new()
+	collider.shape = earth
+	body.add_child(collider)
+
+func clearing(center: Vector2, dimensions: Vector2) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 20:
+		for index in [-1,i,i+1]:
+			var p := center
+			if index>=0:
+				var angle := TAU*float(index)/20.0
+				p += Vector2(cos(angle),sin(angle))*dimensions*(1.0+.12*sin(3*angle))
+			tool.set_normal(Vector3.UP)
+			tool.set_uv(p)
+			tool.add_vertex(Vector3(p.x,.024,p.y))
+	add_surface("Gravel clearing",tool,palette.gravel)
+
 func perimeter_height(p: Vector2) -> float:
 	return clampf(maxf(absf(p.x)-38.0,absf(p.y)-44.0)*.20,0,1.40)
 
 func tree_lot(p: Vector2) -> bool:
 	if absf(p.x)>39 or absf(p.y)>45:
 		return true
-	if absf(p.x)<5.35 or Rect2(3.2,-28.3,23.2,22).has_point(p):
+	if absf(p.x)<5.35 or Rect2(3.2,-32.8,24.7,26.5).has_point(p):
 		return false
 	if Rect2(-20,-23,14,31).has_point(p) or Rect2(-22,7,10,12).has_point(p):
 		return false

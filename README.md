@@ -1,14 +1,18 @@
-# Alpha 0.5.0 · Combat Overhaul 2.0
+# Pine Creek · Beta 0.6.0-beta.1
+
+Pine Creek è la nuova scena di avvio di Alpha Sandbox. Dalla strada segui il piazzale del distributore, i vialetti delle cabine e il North Loop per tornare allo spawn. Tre NPC abitano il quartiere. **Admin → Avvia / ferma ondate** attiva gli scontri progressivi. **Pausa → Vai all’arena di prova** apre la sandbox precedente con i suoi bersagli e strumenti.
+
+[Guida della beta e verifiche](docs/PINE-CREEK.md) · [Changelog](CHANGELOG.md) · [Checkpoint della sessione](docs/NOTTE_CHECKPOINT.md)
 
 Sprint ferale con continuità del salto, pulsante Pesante e combo L/H. Apri **Admin → IA e fazioni → Spawn** per generare tutti gli archetipi. [Note, misure e confronti](docs/COMBAT-OVERHAUL-2.md)
 
 La patch **0.4.1** corregge la piega tra avambraccio e polso e allinea le lame alle traiettorie dei fendenti. [Confronto di profilo](docs/previews/alpha041/braccio-e-lame.jpg)
 
-Sandbox 3D in terza persona per Godot 4.7.2. Include movimento analogico, salto fisico, due moveset con branching, quattro artigli retrattili e bersagli passivi con ragdoll. La corsa passa automaticamente da due a quattro appoggi. La scena si apre con tre bersagli passivi. Per provare gli NPC attivi, apri **Admin → IA e fazioni**. **Due fazioni** genera due gruppi che si affrontano autonomamente. [Revisione Alpha 0.4](docs/ALPHA-04.md) · [Guida IA](docs/ALPHA-03.md)
+Sandbox 3D in terza persona per Godot 4.7.2. Include movimento analogico, salto fisico, due moveset con branching, quattro artigli retrattili e bersagli passivi con ragdoll. La corsa passa automaticamente da due a quattro appoggi. L’arena di prova si apre con tre bersagli passivi. Per provare gli NPC attivi, apri **Admin → IA e fazioni**. **Due fazioni** genera due gruppi che si affrontano autonomamente. [Revisione Alpha 0.4](docs/ALPHA-04.md) · [Guida IA](docs/ALPHA-03.md)
 
 ## Avvio
 
-Apri `project.godot` con Godot 4.7.2, attendi l’importazione e premi **F6** dalla scena `Sandbox` oppure **F5** da qualsiasi scena. Da terminale, nella radice:
+Apri `project.godot` con Godot 4.7.2, attendi l’importazione e premi **F5** per entrare a Pine Creek. Premi **F6** dalla scena `Sandbox` per aprire direttamente l’arena. Esegui questi comandi dalla radice del progetto.
 
 ```sh
 godot --headless --editor --path . --import
@@ -40,9 +44,9 @@ Installa i template di esportazione della **stessa versione di Godot**. Il prese
 
 ```sh
 mkdir -p build
-godot --headless --path . --export-debug "Android Debug" build/alpha-0.5.0-debug.apk
-apksigner verify --verbose build/alpha-0.5.0-debug.apk
-adb install -r build/alpha-0.5.0-debug.apk
+godot --headless --path . --export-debug "Android Debug" build/pine-creek-0.6.0-beta.1-debug.apk
+apksigner verify --verbose build/pine-creek-0.6.0-beta.1-debug.apk
+adb install -r build/pine-creek-0.6.0-beta.1-debug.apk
 ```
 
 Per iOS apri il progetto su macOS con Xcode e i template Godot. Nel preset **iOS** configura il Team ID Apple e un bundle identifier per il team. Esporta il progetto Xcode e usa **Signing & Capabilities** per scegliere team e provisioning. Compila su un dispositivo oppure archivia da Xcode per produrre un IPA firmato. In Cloud è disponibile il preset. La build iOS richiede gli strumenti Apple e un team autorizzato.
@@ -60,6 +64,7 @@ Per iOS apri il progetto su macOS con Xcode e i template Godot. Nel preset **iOS
 
 ```sh
 godot --headless --editor --path . --import
+godot --headless --path . --fixed-fps 60 --script tests/forest_town_test.gd -- --empty
 godot --headless --path . --fixed-fps 60 --script tests/sandbox_test.gd -- --empty
 godot --headless --path . --fixed-fps 60 --script tests/combat_overhaul_test.gd -- --empty
 godot --headless --path . --fixed-fps 60 --script tests/combat_soak_test.gd -- --empty

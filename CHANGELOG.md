@@ -1,5 +1,13 @@
 # Changelog
 
+## Pine Creek · 0.6.0-beta.1
+
+- Aggiunta una cittadina forestale con strada, distributore a due accessi, tre cabine, bosco e circuito pedonale. La pausa collega la beta alla vecchia arena.
+- Aggiunti kit Blender, 21 GLB e quattro tile diffuse originali con mipmap. La scena usa istanze per gli alberi e il sottobosco e regola ombre e risoluzione nei profili grafici.
+- La navmesh segue gli ingombri della cittadina. Gli NPC cercano dall’ultima posizione vista, si separano negli spazi stretti e usano una posa di ricognizione. Gli appoggi sfumano al rallentamento.
+- Aggiunte ondate da 2, 4, 6 e fino a 8 avversari sul pannello Admin di Pine Creek. Lo spawn rispetta gli ingombri e il limite globale.
+- Aggiunti un test dell’anello con NPC e touch simulato, regressioni delle collisioni ad alta velocità e strumenti per la cattura e il benchmark grafico.
+
 ## Alpha 0.5.0 · Combat Overhaul 2.0
 
 - Sprint bipede a 6,10 m/s, transizione ferale dopo 1,30 s di velocità sostenuta, ciclo di galoppo e punta di 10,60 m/s. Lo stato aereo conserva la velocità orizzontale e consente di riprendere il ferale all'atterraggio.

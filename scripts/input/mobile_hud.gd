@@ -46,7 +46,7 @@ var health := 100.0
 var map_heading := "ALPHA 0.5  /  SANDBOX"
 var wave_status := ""
 var development_content: VBoxContainer
-var pause_content: VBoxContainer
+var alternate_map_title := "Vai alla cittadina"
 var safe_margin := Vector4(24,22,24,24)
 
 func setup(controls: SandboxInput, privileged: bool, toggle_run: bool, world: EnemyWorld, max_count: int, aim_assist := .45) -> void:
@@ -397,13 +397,12 @@ func build_panels() -> void:
 	pause_menu.add_theme_stylebox_override(&"panel",style_box(Color("#142432"),Color("#536977"),16))
 	add_child(pause_menu)
 	var box := VBoxContainer.new()
-	pause_content = box
 	pause_menu.add_child(box)
 	subheading = label("Sandbox in pausa",24)
 	subheading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(subheading)
 	row(box,[["Riprendi","pause"]])
-	row(box,[["Vai alla cittadina","change_map"]])
+	row(box,[[alternate_map_title,"change_map"]])
 	pause_menu.hide()
 
 func label(value: String, height: int, color := INK) -> Label:

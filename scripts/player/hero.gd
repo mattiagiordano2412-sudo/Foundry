@@ -329,7 +329,7 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 					if tilt_angle>.01:
 						tilt = Quaternion.IDENTITY.slerp(Quaternion(local_up,normal),
 							contact_weight*stance_weight*minf(1.0,deg_to_rad(14.0)/tilt_angle))
-			var stance := phase<duty and gait_visible and speed>.68
+			var stance := phase<duty and gait_visible and speed>(.51 if planted[i] else .68)
 			if stance and not planted[i]:
 				foot_anchors[i] = point
 				if phase < .13 and not contact.is_empty():
@@ -342,7 +342,7 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 				# Keep the middle of stance planted. Release progressively as the work
 				# transfers to the toes, and let very sharp pivots take a fresh step.
 				var grip := smoothstep(.02,.16,portion)*(1.0-smoothstep(.72,1.0,portion))
-				grip *= 1.0-smoothstep(2.4,8.0,absf(turn_speed))*.79
+				grip *= smoothstep(.48,.97,speed)*(1.0-smoothstep(2.4,8.0,absf(turn_speed))*.79)
 				correction += slide.limit_length(.20)*grip
 		else:
 			planted[i] = false

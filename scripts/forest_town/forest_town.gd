@@ -10,11 +10,11 @@ func _ready() -> void:
 	spawn_limit = Rect2(-39,-45,78,90)
 	initial_training = 0
 	alternative_scene = "res://scenes/sandbox/sandbox.tscn"
-	super._ready()
 	hud.map_heading = "PINE CREEK  /  BETA"
+	hud.alternate_map_title = "Vai all’arena di prova"
+	super._ready()
+	apply_town_render_profile()
 	hud.subheading.text = "Pine Creek in pausa"
-	var map_button := hud.pause_content.get_child(2).get_child(0) as Button
-	map_button.text = "Vai all’arena di prova"
 	if admin_enabled:
 		hud.row(hud.development_content,[["Avvia / ferma ondate","town_waves"]])
 	waves.spawner = spawner
@@ -54,6 +54,8 @@ func handle(cmd: String) -> void:
 		"reset","remove":
 			waves.stop()
 	super.handle(cmd)
+	if cmd=="power":
+		apply_town_render_profile()
 	if cmd=="reset" and "--empty" not in OS.get_cmdline_user_args():
 		populate()
 
@@ -61,3 +63,17 @@ func populate() -> void:
 	spawner.spawn(1,&"guard",&"guard",Vector3(7,0,-12.1),Vector3.BACK)
 	spawner.spawn(1,&"coward",&"civilian",Vector3(-11.5,0,-11),Vector3.BACK)
 	spawner.spawn(1,&"guard_armed",&"guard",Vector3(-21,0,24),Vector3.RIGHT)
+
+func apply_town_render_profile() -> void:
+	# The town draws a larger landscape than the arena. Use a smaller atlas
+	# and one cascade in the reduced profile to keep shadow fill bounded.
+	RenderingServer.directional_shadow_atlas_set_size(1024 if settings.low_power else 2048,true)
+	main_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if settings.low_power else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if settings.low_power else Viewport.MSAA_2X
+
+func _exit_tree() -> void:
+	var shadow_size := int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size"))
+	RenderingServer.directional_shadow_atlas_set_size(shadow_size,true)
+	get_viewport().msaa_3d = int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")) as Viewport.MSAA
+	get_viewport().scaling_3d_scale = 1.0
+	Engine.max_fps = 0

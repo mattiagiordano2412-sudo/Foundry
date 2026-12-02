@@ -5,6 +5,7 @@ var hero: SandboxHero
 var control: SandboxInput
 var failures := PackedStringArray()
 var walking_distance := 0.0
+var tour_touch := false
 
 const TOUR := [
 	Vector2(1,-25),Vector2(8.7,-25),Vector2(7.5,-22.3),
@@ -35,7 +36,12 @@ func go_to(goal: Vector2, tick_budget := 900) -> bool:
 		if heading.length()<.40:
 			return true
 		var local := Vector3(heading.x,0,heading.y).rotated(Vector3.UP,-town.camera.yaw)
-		control.stick = -Vector2(local.x,local.z).normalized()*minf(1.0,heading.length()+.46)
+		var analog := -Vector2(local.x,local.z).normalized()*minf(1.0,heading.length()+.46)
+		if tour_touch:
+			if i%3==0:
+				drag_joystick(analog)
+		else:
+			control.stick = analog
 		await physics_frame
 		walking_distance += Vector2(hero.position.x,hero.position.z).distance_to(place)
 	return false
@@ -48,13 +54,26 @@ func touch(point: Vector2, index: int, pressed: bool) -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
+func drag_joystick(analog: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = 4
+	event.position = town.hud.joy_home+analog.normalized()*61.0*(.13+.87*analog.length())
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
 func part_route(npc: bool) -> void:
 	town.reset_player()
 	if npc:
 		town.handle("town_occupants")
 		town.settings.low_power = true
 		town.apply_power_mode()
-		town.spawner.apply_options()
+		town.apply_town_render_profile()
+		for enemy: SandboxDummy in town.spawner.enemies:
+			enemy.low_power = true
+		control.desktop = false
+		town.hud.desktop = false
+		tour_touch = true
+		touch(town.hud.joy_home,4,true)
 	await frames(9)
 	var success := true
 	for marker in TOUR:
@@ -64,8 +83,11 @@ func part_route(npc: bool) -> void:
 			success = false
 			break
 	control.stick = Vector2.ZERO
+	if tour_touch:
+		touch(town.hud.joy_home,4,false)
+		tour_touch = false
 	check(success and hero.position.distance_to(town.home)<.6,
-		"road, forecourt, cabin lane, woodland loop and return (%s)"%("NPC, low power" if npc else "empty"))
+		"road, forecourt, cabin lane, woodland loop and return (%s)"%("NPC, low power and touch drag" if npc else "empty"))
 	print("WALKED_METRES %.2f" % walking_distance)
 
 func route_ai() -> void:
@@ -78,7 +100,6 @@ func route_ai() -> void:
 	check(route.size()>=4 and route[-1].distance_to(point)<.82
 		and not town.intelligence.clear_sight(left+Vector3.UP,point+Vector3.UP),
 		"connected navmesh routes around solid cabin, with no visibility through it")
-	var agent_navigation := EnemyNavigation.new()
 	town.spawner.spawn_at(left,Vector3.LEFT,town.intelligence.profiles[&"brawler"],&"hostile")
 	var enemy: SandboxDummy = town.spawner.enemies[0]
 	var memory := enemy.brain.memory
@@ -94,6 +115,29 @@ func route_ai() -> void:
 	check(enemy.brain.lost_position.distance_to(point)<.20 or not is_instance_valid(memory.target),
 		"occluded target search uses last confirmed position")
 	town.spawner.clear()
+
+func collision_course() -> void:
+	town.spawner.clear()
+	hero.reset_at(Vector3(0,.035,27.0))
+	town.camera.yaw = 0.0
+	control.touch_running = true
+	control.stick = Vector2.UP
+	var sprint_peak := 0.0
+	await frames(9)
+	for i in 280:
+		await physics_frame
+		sprint_peak = maxf(sprint_peak,EnemyNavigation.planar(hero.get_real_velocity()).length())
+	control.stick = Vector2.ZERO
+	control.touch_running = false
+	check(hero.global_position.z<44.3 and is_finite(hero.position.y)
+		and hero.is_on_floor() and sprint_peak>6.0,"road closure stops a high speed sprint without passing through (%s, peak %.2f)" % [hero.position,sprint_peak])
+	town.reset_player()
+	hero.reset_at(Vector3(15.55,.035,-20.3))
+	town.camera.yaw = -PI*.5
+	town.camera.global_position = hero.position+Vector3.UP*1.13
+	await frames(35)
+	check(town.camera.actual_distance>.5 and town.camera.actual_distance<2.0,
+		"third person camera remains valid beside market wall")
 
 func waves_test() -> void:
 	town.reset_player()
@@ -140,6 +184,7 @@ func run() -> void:
 	touch(admin.get_center(),2,false)
 	town.handle("admin")
 	await route_ai()
+	await collision_course()
 	town.reset_player()
 	await frames(7)
 	town.admin = true
