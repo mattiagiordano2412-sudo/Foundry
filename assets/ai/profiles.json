@@ -1,0 +1,13 @@
+{
+  "traits": ["aggression","courage","caution","impulsivity","discipline","cooperation","reaction","flight","resilience","tolerance"],
+  "profiles": {
+    "training": {"name":"Training Dummy","faction":"neutral","style":"training","color":"ac5147","speed":0,"mass":1,"health":100,"sight":0,"traits":[0,0.5,0.5,0,0,0,0,0,0.5,0.5]},
+    "brawler":  {"name":"Brawler","faction":"hostile","style":"brawler","color":"bc5e4d","speed":2.55,"mass":1.1,"health":110,"sight":13,"traits":[0.83,0.71,0.43,0.62,0.58,0.53,0.67,0.24,0.52,0.67]},
+    "gunner":   {"name":"Gunner","faction":"hostile","style":"gunner","color":"d0a151","speed":2.30,"mass":1,"health":95,"sight":17,"armed":true,"magazine":4,"accuracy":0.74,"range":10.5,"traits":[0.65,0.64,0.78,0.28,0.76,0.63,0.63,0.28,0.63,0.48]},
+    "brute":    {"name":"Brute","faction":"hostile","style":"brute","color":"79527c","speed":1.65,"mass":2.1,"scale":1.18,"width":1.12,"health":175,"sight":11.5,"traits":[0.88,0.86,0.20,0.41,0.55,0.37,0.44,0.12,0.82,0.88]},
+    "runner":   {"name":"Runner","faction":"hostile","style":"runner","color":"c67b4c","speed":3.55,"mass":0.79,"scale":0.96,"width":0.96,"health":88,"sight":13.5,"traits":[0.64,0.60,0.55,0.80,0.41,0.59,0.90,0.48,0.47,0.42]},
+    "coward":   {"name":"Coward","faction":"civilian","style":"coward","color":"9cba7a","speed":2.80,"mass":0.87,"scale":0.97,"health":85,"sight":12,"traits":[0.22,0.24,0.81,0.79,0.28,0.44,0.66,0.89,0.20,0.25]},
+    "guard":    {"name":"Guard","faction":"guard","style":"guard","color":"6094b6","speed":2.45,"mass":1.1,"health":116,"sight":15,"patrol":true,"traits":[0.56,0.73,0.79,0.22,0.88,0.88,0.73,0.21,0.76,0.70]},
+    "guard_armed":{"name":"Guard armato","faction":"guard","style":"guard","color":"546f9b","speed":2.30,"mass":1.12,"health":116,"sight":16.5,"patrol":true,"armed":true,"magazine":5,"accuracy":0.82,"range":11.5,"traits":[0.61,0.76,0.80,0.23,0.91,0.87,0.74,0.20,0.76,0.70]}
+  }
+}

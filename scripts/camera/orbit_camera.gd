@@ -1,0 +1,65 @@
+class_name OrbitCamera
+extends Node3D
+
+var target: Node3D
+var input: SandboxInput
+var yaw := 0.0
+var look_ahead := Vector3.ZERO
+var pitch := -0.21
+var boom: Node3D
+var camera: Camera3D
+var distance := 4.15
+var actual_distance := 4.15
+var shake := 0.0
+var phase := 0.0
+var base_fov := 53.0
+var probe := SphereShape3D.new()
+var collision := PhysicsShapeQueryParameters3D.new()
+
+func setup(subject: Node3D, controls: SandboxInput, tuning: SandboxTuning) -> void:
+	process_physics_priority = 1
+	target = subject
+	input = controls
+	distance = tuning.camera_distance
+	actual_distance = distance
+	position = target.position + Vector3.UP * 1.14
+	boom = Node3D.new()
+	add_child(boom)
+	camera = Camera3D.new()
+	base_fov = tuning.camera_fov
+	camera.fov = base_fov
+	camera.near = 0.09
+	camera.current = true
+	boom.add_child(camera)
+	probe.radius = 0.19
+	collision.collision_mask = 1
+	collision.shape = probe
+
+func _physics_process(delta: float) -> void:
+	var look := input.take_look()
+	yaw = wrapf(yaw - look.x * 0.0031, -PI, PI)
+	pitch = clampf(pitch - look.y * 0.0028, -0.93, 0.44)
+	var lead := Vector3.ZERO
+	if target is CharacterBody3D:
+		var movement: Vector3 = target.get_real_velocity()
+		lead = Vector3(movement.x,0,movement.z)*.052
+	look_ahead = look_ahead.lerp(lead,1.0-exp(-7.0*delta))
+	var focus := target.global_position+Vector3.UP*1.13+look_ahead
+	global_position = global_position.lerp(focus,1.0-exp(-15.0*delta))
+	rotation.y = yaw
+	boom.rotation.x = -pitch
+	var arm := -boom.global_basis.z * distance
+	collision.transform.origin = global_position
+	collision.motion = arm
+	var safe := get_world_3d().direct_space_state.cast_motion(collision)
+	var desired := distance if safe.size() == 0 else maxf(0.135, distance * safe[0] - 0.035)
+	actual_distance = minf(desired, lerpf(actual_distance, desired, 1.0-exp(-8.0*delta)))
+	shake = move_toward(shake, 0.0, delta * 0.18)
+	phase += delta * 69
+	camera.position = Vector3(sin(phase) * shake, cos(phase*1.39) * shake * 0.56, -actual_distance)
+	camera.rotation.y = PI
+	if target is SandboxHero:
+		var speed: float = Vector2(target.get_real_velocity().x,target.get_real_velocity().z).length()
+		var feral_fov: float = 6.0*smoothstep(5.8,target.tuning.quad_speed,speed)*target.graph.quad_mix
+		camera.fov = lerpf(camera.fov,base_fov+feral_fov,1.0-exp(-5.4*delta))
+		target.set_camera_visibility(actual_distance > 0.55)
