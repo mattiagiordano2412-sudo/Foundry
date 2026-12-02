@@ -32,6 +32,10 @@ var has_panicked := false
 var can_taunt_at := 0.0
 var next_call_at := 0.0
 var fresh_target := false
+var search_step := 0
+var search_time := 0.0
+var search_heading := Vector3.BACK
+var lost_position := Vector3.INF
 var foot_anchors: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var planted: Array[bool] = [false,false]
 
@@ -103,11 +107,19 @@ func tick(delta: float) -> Vector3:
 	if sense_left<=0.0:
 		sense_left = perceptive_tick
 		var recognized_before := memory.visible
+		var last_confirmed := memory.last_position
 		perception.sense(actor,world,profile,memory,difficulty_reaction*(1.23-float(traits.reaction)*.49),perceptive_tick)
 		if world.fear_enabled and perception.alarm>.0:
 			morale.shock(perception.alarm,traits)
 		if memory.visible and not recognized_before:
 			fresh_target = true
+			search_step = 0
+			lost_position = Vector3.INF
+		elif recognized_before and not memory.visible:
+			lost_position = last_confirmed
+			search_heading = facing
+			search_step = 0
+			search_time = 0.0
 		if memory.visible and profile.patrol and now>=next_call_at:
 			world.sound(&"call",memory.last_position,8.0,actor)
 			next_call_at = now+2.35
@@ -218,7 +230,7 @@ func move_for_state(delta: float, known: bool, heard: bool, last: Vector3, offse
 	match state:
 		&"patrol":
 			destination = patrol_points[patrol_index]
-			if actor.global_position.distance_squared_to(destination)<.40:
+			if actor.global_position.distance_squared_to(destination)<.40 or navigation.arrived_near(actor.global_position,destination):
 				patrol_index = (patrol_index+1)%patrol_points.size()
 			gait_key = &"npc_patrol"
 			speed *= .61
@@ -233,7 +245,12 @@ func move_for_state(delta: float, known: bool, heard: bool, last: Vector3, offse
 		&"chase":
 			destination = last
 			speed *= 1.19
-			if distance>4.5 and profile.style not in [&"brute",&"runner"]:
+			if not memory.visible and lost_position != Vector3.INF:
+				destination = search_for_contact(delta)
+				if search_step>0:
+					speed *= .61
+					gait_key = &"npc_investigate"
+			if distance>4.5 and profile.style not in [&"brute",&"runner"] and search_step==0:
 				fast_key = &"npc_sprint"
 		&"approach":
 			var radius := 5.3 if profile.armed and combat.weapon.drawn and not combat.weapon.lost else .78
@@ -247,8 +264,7 @@ func move_for_state(delta: float, known: bool, heard: bool, last: Vector3, offse
 		&"retreat",&"flee":
 			var perpendicular := Vector3(-focus.z,0,focus.x)*(1.0 if actor.get_instance_id()%2==0 else -1.0)
 			destination = actor.global_position-focus*(4.6 if state==&"flee" else 2.0)+perpendicular*.94
-			destination.x = clampf(destination.x,-23.4,23.4)
-			destination.z = clampf(destination.z,-23.4,23.4)
+			destination = world.constrain(destination)
 			if state==&"flee":
 				fast_key = &"npc_flee"
 				speed *= 1.48
@@ -278,6 +294,29 @@ func move_for_state(delta: float, known: bool, heard: bool, last: Vector3, offse
 			gait_key = &"npc_strafe_right" if cross<0 else &"npc_strafe_left"
 			fast_key = gait_key
 	return velocity
+
+func search_for_contact(delta: float) -> Vector3:
+	var p := actor.global_position
+	if search_step==0:
+		if EnemyNavigation.planar(p-lost_position).length_squared() > .58 and not navigation.arrived_near(p,lost_position):
+			return lost_position
+		search_step = 1
+	var wait := .52 if profile.style==&"runner" else .85 if profile.style==&"brute" else .72
+	search_time += delta
+	if search_time > wait*2.9:
+		memory.target = null
+		memory.heard_until = -INF
+		lost_position = Vector3.INF
+		search_step = 0
+		return p
+	var side := 1.0 if actor.identity%2==0 else -1.0
+	if search_time < wait:
+		facing = search_heading.rotated(Vector3.UP,side*.88)
+		return p
+	search_step = 2
+	var depth := 2.45 if profile.style==&"runner" else 1.26 if profile.style==&"brute" else 1.82
+	return world.constrain(lost_position+search_heading*depth+
+		search_heading.cross(Vector3.UP)*side*.85)
 
 func assign_gait() -> void:
 	if graph.gait_walk.animation!=gait_key:

@@ -22,6 +22,7 @@ var event_id := 1000000
 var simulation_time := 0.0
 var region: NavigationRegion3D
 var navigation_ready := false
+var playable_bounds := Rect2(-23.4,-23.4,46.8,46.8)
 var enabled := true
 var navigation_only := false
 var attacks_enabled := true
@@ -68,13 +69,13 @@ func make_navigation(arena: Node3D) -> void:
 			var highest := -INF
 			for vertex in polygon:
 				highest = maxf(highest,vertices[vertex].y)
-			if highest <= .28:
+			if highest <= mesh.cell_height*2.0:
 				floor_polygons.append(polygon)
 		mesh.clear_polygons()
 		for polygon in floor_polygons:
 			mesh.add_polygon(polygon)
 	region = NavigationRegion3D.new()
-	region.name = "ArenaNavigation"
+	region.name = "WalkableGround"
 	region.navigation_mesh = mesh
 	add_child(region)
 	navigation_ready = mesh.get_polygon_count()>0
@@ -117,6 +118,11 @@ func route(from: Vector3, to: Vector3) -> PackedVector3Array:
 	if not navigation_ready or NavigationServer3D.map_get_iteration_id(map)==0:
 		return PackedVector3Array([from,to]) if clear_sight(from+Vector3.UP*.65,to+Vector3.UP*.65) else PackedVector3Array()
 	return NavigationServer3D.map_get_path(map,from,to,true)
+
+func constrain(point: Vector3) -> Vector3:
+	var border := playable_bounds.grow(-.56)
+	return Vector3(clampf(point.x,border.position.x,border.end.x),point.y,
+		clampf(point.z,border.position.y,border.end.y))
 
 func next_event() -> int:
 	event_id += 1

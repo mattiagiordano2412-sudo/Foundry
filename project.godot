@@ -1,10 +1,10 @@
 config_version=5
 
 [application]
-config/name="Alpha Sandbox | Combat Overhaul 2.0"
-config/version="0.5.0"
+config/name="Alpha Sandbox | Pine Creek"
+config/version="0.6.0-beta.1"
 config/icon="res://assets/icon.png"
-run/main_scene="res://scenes/sandbox/sandbox.tscn"
+run/main_scene="res://scenes/forest_town/forest_town.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [display]

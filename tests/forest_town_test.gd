@@ -1,0 +1,162 @@
+extends SceneTree
+
+var town: Node
+var hero: SandboxHero
+var control: SandboxInput
+var failures := PackedStringArray()
+var walking_distance := 0.0
+
+const TOUR := [
+	Vector2(1,-25),Vector2(8.7,-25),Vector2(7.5,-22.3),
+	Vector2(7.5,-15.0),Vector2(8.0,-12.35),Vector2(0,-12.35),
+	Vector2(-9.0,-12.4),Vector2(-12.9,-12.35),Vector2(-17.7,-12.2),
+	Vector2(-19.9,-14.5),Vector2(-20.6,-17.7),Vector2(-23.6,-21.0),
+	Vector2(-27.9,-15),Vector2(-30.8,-7),Vector2(-29.7,2),Vector2(-27.1,10.2),
+	Vector2(-25.0,18.1),Vector2(-20.0,25),Vector2(-14.0,28),Vector2(-8.8,29.8),
+	Vector2(0,30),Vector2(0,-20),Vector2(1,-36),
+]
+
+func _initialize() -> void:
+	call_deferred(&"run")
+
+func frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+func check(result: bool, label: String) -> void:
+	print(("PASS " if result else "FAIL ")+label)
+	if not result:
+		failures.append(label)
+
+func go_to(goal: Vector2, tick_budget := 900) -> bool:
+	for i in tick_budget:
+		var place := Vector2(hero.position.x,hero.position.z)
+		var heading := goal-place
+		if heading.length()<.40:
+			return true
+		var local := Vector3(heading.x,0,heading.y).rotated(Vector3.UP,-town.camera.yaw)
+		control.stick = -Vector2(local.x,local.z).normalized()*minf(1.0,heading.length()+.46)
+		await physics_frame
+		walking_distance += Vector2(hero.position.x,hero.position.z).distance_to(place)
+	return false
+
+func touch(point: Vector2, index: int, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = point
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func part_route(npc: bool) -> void:
+	town.reset_player()
+	if npc:
+		town.handle("town_occupants")
+		town.settings.low_power = true
+		town.apply_power_mode()
+		town.spawner.apply_options()
+	await frames(9)
+	var success := true
+	for marker in TOUR:
+		var reached := await go_to(marker,2400 if marker.y==-20 else 850)
+		if not reached:
+			check(false,"tour reached %s (actual %s)"%[marker,hero.position])
+			success = false
+			break
+	control.stick = Vector2.ZERO
+	check(success and hero.position.distance_to(town.home)<.6,
+		"road, forecourt, cabin lane, woodland loop and return (%s)"%("NPC, low power" if npc else "empty"))
+	print("WALKED_METRES %.2f" % walking_distance)
+
+func route_ai() -> void:
+	town.spawner.clear()
+	hero.reset_at(Vector3(-13.8,.035,-1.7))
+	await frames(7)
+	var left := Vector3(-23.3,.03,-1.7)
+	var point := Vector3(-13.9,.03,-1.7)
+	var route: PackedVector3Array = town.intelligence.route(left,point)
+	check(route.size()>=4 and route[-1].distance_to(point)<.82
+		and not town.intelligence.clear_sight(left+Vector3.UP,point+Vector3.UP),
+		"connected navmesh routes around solid cabin, with no visibility through it")
+	var agent_navigation := EnemyNavigation.new()
+	town.spawner.spawn_at(left,Vector3.LEFT,town.intelligence.profiles[&"brawler"],&"hostile")
+	var enemy: SandboxDummy = town.spawner.enemies[0]
+	var memory := enemy.brain.memory
+	enemy.brain.sense_left = 100.0
+	memory.remember_sight(hero,town.intelligence.simulation_time)
+	memory.visible = false
+	enemy.brain.lost_position = point
+	enemy.brain.search_heading = Vector3.RIGHT
+	var starting_position := enemy.global_position
+	await frames(320)
+	check(enemy.global_position.distance_to(starting_position)>2.0 and enemy.is_on_floor(),
+		"brawler advances to last known position around obstacle")
+	check(enemy.brain.lost_position.distance_to(point)<.20 or not is_instance_valid(memory.target),
+		"occluded target search uses last confirmed position")
+	town.spawner.clear()
+
+func waves_test() -> void:
+	town.reset_player()
+	town.admin = true
+	town.handle("town_waves")
+	town.admin = false
+	await frames(100)
+	check(town.waves.number==1 and town.waves.members.size()==2,"first wave is two opponents")
+	for member: SandboxDummy in town.waves.members:
+		member.receive_hit(999,Vector3(0,0,2.2),member.global_position+Vector3.UP,town.intelligence.next_event())
+	await frames(128)
+	check(town.waves.number==2 and town.waves.members.size()==4 and town.spawner.enemies.size()==4,
+		"after the last defeat, next wave spawns four and retires the previous bodies")
+	town.handle("reset")
+	check(not town.waves.active and town.waves.number==0 and town.spawner.enemies.is_empty(),"reset cancels the wave and clears enemies")
+
+func run() -> void:
+	root.size = Vector2i(1280,720)
+	change_scene_to_file("res://scenes/forest_town/forest_town.tscn")
+	await scene_changed
+	town = current_scene
+	hero = town.hero
+	control = town.control
+	town.settings.sound = false
+	town.settings.effects = false
+	town.intelligence.attacks_enabled = false
+	await frames(12)
+	check(town.intelligence.navigation_ready and town.intelligence.region.navigation_mesh.get_polygon_count()>30,
+		"town navigation baked from collision shapes")
+	await part_route(false)
+	await part_route(true)
+	control.desktop = false
+	town.hud.desktop = false
+	town.reset_player()
+	var joystick: Vector2 = town.hud.joy_home+Vector2.UP*55
+	touch(joystick,1,true)
+	await frames(40)
+	check(hero.position.distance_to(town.home)>.65,"simulated touch moves in the town")
+	var admin: Rect2 = town.hud.at[&"admin"]
+	touch(admin.get_center(),2,true)
+	await frames(4)
+	check(town.admin and control.blocked and control.stick==Vector2.ZERO,"admin while holding touch joystick")
+	touch(joystick,1,false)
+	touch(admin.get_center(),2,false)
+	town.handle("admin")
+	await route_ai()
+	town.reset_player()
+	await frames(7)
+	town.admin = true
+	town.handle("spawn_all_types")
+	var keys := {}
+	var separate := true
+	for enemy: SandboxDummy in town.spawner.enemies:
+		keys[enemy.profile.key] = true
+		for other: SandboxDummy in town.spawner.enemies:
+			if enemy!=other and enemy.position.distance_squared_to(other.position)<.79:
+				separate = false
+	check(keys.size()==8 and separate,"town spawns eight different types without overlaps outside the old arena bounds")
+	town.spawner.clear()
+	await waves_test()
+	town.handle("pause")
+	town.handle("change_map")
+	await scene_changed
+	check(current_scene.scene_file_path=="res://scenes/sandbox/sandbox.tscn" and not paused,
+		"pause switches to the still-playable original arena")
+	quit(0 if failures.is_empty() else 1)

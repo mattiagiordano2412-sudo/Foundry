@@ -16,3 +16,12 @@
 - La scena ha avviato il controller originale e il percorso di base. Prime catture Godot in /tmp/forest-first, ottenute con Xvfb/llvmpipe.
 - Revisione visiva: eccesso di luminosità, cartelli sovradimensionati, terreno senza dettaglio. Le due immagini della Libreria non sono sul filesystem di questa sessione.
 - Prossimo passo: testare l'anello col controller, applicare le texture, rifinire la luce e collegare navigazione, NPC e ondate.
+
+## Milestone 2 – Circuito completo, IA e ondate
+
+- Baseline della sezione: abda55e. Il secondo passaggio ha aggiunto materiali ImageGen corretti per la ripetizione, luce meno chiara, cartelli ridimensionati e un collegamento pedonale aggirando la cabina.
+- Ultimo comando verificato: godot --headless --path . --fixed-fps 60 --script tests/forest_town_test.gd -- --empty.
+- Due giri tramite controller: 203,68 m senza NPC e 203,67 m con NPC a profilo ridotto. Navmesh e percorso attorno alla cabina verificati. Il filtro dei tetti iniziale scartava anche il suolo rasterizzato a +0,32 m; ora conserva la fascia corretta.
+- Verificati ondate 2→4, rimozione/reset, touch sintetico Joystick+Admin, otto archetipi e cambio mappa verso arena.
+- Regressioni eseguite: sandbox, combattimento, soak, IA e 100 sprint+salti. Conservazione orizzontale allo stacco 100%, velocità massima osservata 10,34 m/s. Log in /tmp/forest-reg-*.log e /tmp/forest-tour-pass2.log.
+- Prossimo passo: rifinitura finale, misure su GL Compatibility grafico, catture definitive, import da archivio pulito ed export Android.

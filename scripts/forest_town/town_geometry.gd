@@ -7,11 +7,12 @@ const LOOP := [
 	Vector2(-30,2), Vector2(-27,10), Vector2(-25,18),
 	Vector2(-20,25), Vector2(-14,28), Vector2(-9,30), Vector2(-3.7,30),
 ]
-const LIMIT := Vector2(40,47)
 var catalog := {}
+var wood_surfaces := {}
 var palette := {}
 var terrain_collision: StaticBody3D
 var trees := {}
+var walking_strips: Array[PackedVector2Array] = []
 var rng := RandomNumberGenerator.new()
 var low_power := false
 
@@ -22,11 +23,12 @@ func build(reduced: bool) -> DirectionalLight3D:
 	terrain_collision.name = "LandAndTrunks"
 	add_child(terrain_collision)
 	shape(terrain_collision,Vector3(0,-.34,0),Vector3(80,.68,94))
-	palette.grass = material("#6b7953", "grass")
-	palette.road = material("#535753", "asphalt")
-	palette.path = material("#b5a078", "trail")
+	palette.grass = material("#c1c8b3", "grass")
+	palette.road = material("#e2e8eb", "asphalt")
+	palette.path = material("#dad0b6", "trail")
 	palette.shoulder = material("#878770")
-	palette.concrete = material("#929187")
+	palette.concrete = material("#aba899")
+	palette.gravel = material("#9b917a", "trail")
 	palette.paint = material("#e2c480")
 	palette.cream = material("#d8d1b3")
 	palette.rock = material("#696a58")
@@ -44,7 +46,7 @@ func material(html: String, tile := "") -> StandardMaterial3D:
 	result.roughness = .93
 	if not tile.is_empty() and ResourceLoader.exists(KIT + tile + ".png"):
 		result.albedo_texture = load(KIT + tile + ".png")
-		result.uv1_scale = Vector3(.66,.66,1)
+		result.uv1_scale = Vector3(.37,.37,1) if tile=="grass" else Vector3(.72,.72,1)
 	return result
 
 func road_z() -> PackedVector2Array:
@@ -69,11 +71,10 @@ func connect_paths() -> void:
 		item("road_sign",Vector3(-5.3,0,z+2.6),PI if z>0 else 0,Vector3(.34,2.4,.36))
 	var park_sign := Vector3(-5.35,0,-33.5)
 	item("road_sign",park_sign,PI,Vector3(1.8,2.5,.29))
-	text_sign("PINE CREEK", park_sign+Vector3(0,2.53,-.25),PI,.014,Color("#fff0bc"))
+	text_sign("PINE CREEK", park_sign+Vector3(0,2.53,-.25),PI,.011,Color("#fff0bc"))
 	text_sign("COUNTY ROAD",park_sign+Vector3(0,2.30,-.26),PI,.007,Color("#e6d9a8"))
-	for i in range(-10,11):
-		if i%2==0:
-			item("lamp",Vector3(5.1,0,i*4.1),0,Vector3(.31,3.65,.31))
+	for z in [-32.2,-23.9,-12.8,5.6,21.8,36.4]:
+		item("lamp",Vector3(5.1,0,z),0,Vector3(.31,3.65,.31))
 
 func service_station() -> void:
 	var forecourt := Vector2(12,-18.5)
@@ -90,7 +91,7 @@ func service_station() -> void:
 	var market_pos := Vector3(19.2,0,-19.2)
 	item("market",market_pos,rotation_y,Vector3(8.82,3.15,5.44))
 	var fascia := market_pos+Vector3(-2.955,2.78,0)
-	text_sign("PINE CREEK  MART",fascia,rotation_y,.030,Color("#194138"))
+	text_sign("PINE CREEK  MART",fascia,rotation_y,.018,Color("#194138"))
 	var canopy_pos := Vector3(10,0,-19.4)
 	model("canopy",canopy_pos,rotation_y)
 	for x in [-3.75,3.75]:
@@ -102,7 +103,7 @@ func service_station() -> void:
 		var pump := canopy_pos+Vector3(x,0,0).rotated(Vector3.UP,rotation_y)
 		item("pump",pump,rotation_y,Vector3(.79,1.62,.65))
 	var canopy_brand := canopy_pos+Vector3(-2.821,3.673,0)
-	text_sign("P I N E   F U E L",canopy_brand,rotation_y,.017,Color("#fff0bf"))
+	text_sign("P I N E   F U E L",canopy_brand,rotation_y,.011,Color("#fff0bf"))
 	for z in [-13.82,-11.47,-9.12]:
 		pad("Bay line",Vector2(17.2,z),Vector2(4.65,.075),.026,palette.cream)
 	pad("Parking bay head",Vector2(19.52,-11.47),Vector2(.083,4.7),.026,palette.cream)
@@ -113,29 +114,33 @@ func service_station() -> void:
 	item("woodpile",Vector3(23,0,-22.83),PI/2,Vector3(1.22,.69,.79))
 	for z in [-24.6,-21.76,-18.92,-16.08,-13.24]:
 		item("fence",Vector3(25.0,0,z),PI/2,Vector3(2.84,1.12,.18))
-	var fuel_sign := Vector3(4.99,0,-20.40)
-	item("road_sign",fuel_sign,-.30,Vector3(1.92,2.65,.33))
-	text_sign("PINE FUEL",fuel_sign+Vector3(-.07,2.51,.25),-.30,.014,Color("#fff1c4"))
+	var fuel_sign := Vector3(5.02,0,-20.40)
+	var sign_turn := PI + .42
+	item("road_sign",fuel_sign,sign_turn,Vector3(1.92,2.65,.33))
+	text_sign("PINE FUEL",fuel_sign+Vector3(0,2.51,.254).rotated(Vector3.UP,sign_turn),sign_turn,.011,Color("#fff1c4"))
 
 func cabins() -> void:
-	cabin("cabin_a",Vector3(-14.6,0,-17.3),0.50,Vector3(6.19,2.83,5.26),Vector2(-21,-22),"01")
-	cabin("cabin_b",Vector3(-18.1,0,-1.7),-1.42,Vector3(5.44,2.72,5.00),Vector2(-29,-3),"02")
-	cabin("cabin_c",Vector3(-16.7,0,13.3),-1.22,Vector3(6.19,2.78,5.26),Vector2(-26,12),"03")
-	strip("Cabin lane",PackedVector2Array([Vector2(-3.86,1),Vector2(-10.2,1.2),Vector2(-13.1,-.55)]),2.45,.025,palette.path)
-	strip("Lower cabin lane",PackedVector2Array([Vector2(-3.86,-14),Vector2(-9.0,-13),Vector2(-12.15,-13.3)]),2.38,.025,palette.path)
-	item("bench",Vector3(-26.1,0,20.0),-1.14,Vector3(1.71,.89,.53))
+	cabin("cabin_a",Vector3(-14.6,0,-17.3),0.50,Vector3(6.19,2.83,5.26),[Vector2(-15.3,-12.1),Vector2(-19.1,-13.0),
+		Vector2(-20.0,-17.2),Vector2(-23.3,-21.0)],"01")
+	cabin("cabin_b",Vector3(-18.1,0,-1.7),-1.42,Vector3(5.44,2.72,5.00),[Vector2(-30.8,-3.0)],"02")
+	cabin("cabin_c",Vector3(-16.7,0,13.3),-1.22,Vector3(6.19,2.78,5.26),[Vector2(-26.1,13.3)],"03")
+	strip("Cabin lane",cornered([Vector2(-3.86,4.7),Vector2(-13.1,4.2),Vector2(-20.7,4.4),Vector2(-26,3.8),Vector2(-29.3,4.7)]),2.45,.025,palette.path)
+	strip("Lower cabin lane",PackedVector2Array([Vector2(-3.86,-14),Vector2(-9.0,-13),Vector2(-12.8,-12.3)]),2.38,.025,palette.path)
+	strip("Clearing spur",PackedVector2Array([Vector2(-24.6,19.5),Vector2(-27.2,21.0)]),1.9,.024,palette.path)
+	pad("Gravel clearing",Vector2(-27.15,21.45),Vector2(3.0,3.26),.023,palette.gravel)
+	item("bench",Vector3(-27.5,0,22.03),PI,Vector3(1.71,.89,.53))
 	item("bin",Vector3(-24.6,0,19.65),0,Vector3(.61,.79,.60))
 	item("stump",Vector3(-23.3,0,18.3),0,Vector3(.67,.47,.67))
 	item("rock",Vector3(-25.8,0,22.72),.6,Vector3(1.79,.9,1.31))
-	item("bench",Vector3(-9.5,0,-9.4),.28,Vector3(1.71,.89,.53))
+	item("bench",Vector3(-9.5,0,-7.8),.28,Vector3(1.71,.89,.53))
 	item("pickup",Vector3(-9.22,0,-15.58),-.15,Vector3(1.88,1.54,3.64))
 
-func cabin(key: String, point: Vector3, yaw: float, dimensions: Vector3, join: Vector2, plaque: String) -> void:
+func cabin(key: String, point: Vector3, yaw: float, dimensions: Vector3, branch: Array, plaque: String) -> void:
 	item(key,point,yaw,dimensions)
 	var front := Vector3(0,0,dimensions.z*.5+1.93).rotated(Vector3.UP,yaw)+point
 	collision_box("Porch foundation",front-Vector3(0,0,1.22).rotated(Vector3.UP,yaw)+Vector3.UP*.11,Vector3(dimensions.x,.22,1.18),yaw)
 	var near := front + Vector3(0,0,1.15).rotated(Vector3.UP,yaw)
-	strip("Porch path "+plaque,cornered([Vector2(front.x,front.z),Vector2(near.x,near.z),join]),1.46,.027,palette.path)
+	strip("Porch path "+plaque,cornered([Vector2(front.x,front.z),Vector2(near.x,near.z)]+branch),1.46,.027,palette.path)
 	var post := near + Vector3(1.04,0,0).rotated(Vector3.UP,yaw)
 	item("mailbox",post,yaw,Vector3(.34,1.21,.55))
 	var number := post + Vector3(0,.96,.27).rotated(Vector3.UP,yaw)
@@ -165,7 +170,7 @@ func plant_forest() -> void:
 				continue
 			var key: String = ["pine_a","pine_b","pine_c"][rng.randi_range(0,2)]
 			var scale_factor := rng.randf_range(.73,1.28)
-			var position_3d := Vector3(x,0,z)
+			var position_3d := Vector3(x,perimeter_height(p),z)
 			var stretch := Vector3(scale_factor,scale_factor*rng.randf_range(.93,1.22),scale_factor)
 			batch(key,position_3d,rng.randf_range(-PI,PI),stretch)
 			if absf(x)<39 and absf(z)<45:
@@ -201,6 +206,9 @@ func plant_forest() -> void:
 				stand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(stand)
 
+func perimeter_height(p: Vector2) -> float:
+	return clampf(maxf(absf(p.x)-38.0,absf(p.y)-44.0)*.20,0,1.40)
+
 func tree_lot(p: Vector2) -> bool:
 	if absf(p.x)>39 or absf(p.y)>45:
 		return true
@@ -208,9 +216,10 @@ func tree_lot(p: Vector2) -> bool:
 		return false
 	if Rect2(-20,-23,14,31).has_point(p) or Rect2(-22,7,10,12).has_point(p):
 		return false
-	for i in range(1,LOOP.size()):
-		if Geometry2D.get_closest_point_to_segment(p,LOOP[i-1],LOOP[i]).distance_squared_to(p)<11.2:
-			return false
+	for path in walking_strips:
+		for i in range(1,path.size()):
+			if Geometry2D.get_closest_point_to_segment(p,path[i-1],path[i]).distance_squared_to(p)<10.3:
+				return false
 	return true
 
 func batch(key: String,p: Vector3,yaw: float,stretch: Vector3) -> void:
@@ -224,7 +233,16 @@ func model_mesh(key: String) -> Mesh:
 		var scene: PackedScene = load(KIT+key+".glb")
 		var asset := scene.instantiate()
 		var instance := asset.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
-		catalog[key] = instance.mesh
+		var mesh := instance.mesh
+		for index in mesh.get_surface_count():
+			var surface := mesh.surface_get_material(index) as StandardMaterial3D
+			if surface and surface.resource_name in ["Cedar","Cedar light","Walnut","Bark"]:
+				if not wood_surfaces.has(surface.resource_name):
+					var timber := surface.duplicate() as StandardMaterial3D
+					timber.albedo_texture = preload("res://assets/environment/forest_town/wood.png")
+					wood_surfaces[surface.resource_name] = timber
+				mesh.surface_set_material(index,wood_surfaces[surface.resource_name])
+		catalog[key] = mesh
 		asset.free()
 	return catalog[key]
 
@@ -266,6 +284,8 @@ func pad(label: String,center: Vector2,dimensions: Vector2,height: float,mat: Ma
 	add_surface(label,tool,mat)
 
 func strip(label: String,points: PackedVector2Array,width: float,height: float,mat: Material) -> void:
+	if mat==palette.path:
+		walking_strips.append(points)
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var tangent := (points[1]-points[0]).normalized()
@@ -324,40 +344,41 @@ func light_set() -> DirectionalLight3D:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
 	var atmosphere := ProceduralSkyMaterial.new()
-	atmosphere.sky_top_color = Color("#628b9f")
-	atmosphere.sky_horizon_color = Color("#d5d4af")
-	atmosphere.ground_horizon_color = Color("#d5d4af")
+	atmosphere.sky_top_color = Color("#587e9d")
+	atmosphere.sky_horizon_color = Color("#bac9c6")
+	atmosphere.ground_horizon_color = Color("#bac9c6")
 	atmosphere.ground_bottom_color = Color("#71836b")
 	atmosphere.sun_angle_max = 0.0
+	atmosphere.sky_curve = .125
 	var sky := Sky.new()
 	sky.sky_material = atmosphere
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#d8e9f4")
-	environment.ambient_light_energy = .41
+	environment.ambient_light_energy = .37
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 1.03
-	environment.tonemap_white = 1.70
+	environment.tonemap_exposure = .82
+	environment.tonemap_white = 1.32
 	environment.fog_enabled = true
-	environment.fog_light_color = Color("#bdc6a9")
-	environment.fog_density = .006
+	environment.fog_light_color = Color("#b0c4c0")
+	environment.fog_density = .007
 	world.environment = environment
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-44,-136,0)
-	sun.light_energy = .83
+	sun.rotation_degrees = Vector3(-51,-134,0)
+	sun.light_energy = .63
 	sun.light_color = Color("#ffe4b9")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 36
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.shadow_blur = 1.42
+	sun.shadow_blur = 1.65
 	sun.shadow_normal_bias = 1.6
 	sun.shadow_bias = .11
 	add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-20,75,0)
-	fill.light_energy = .20
+	fill.light_energy = .13
 	fill.light_color = Color("#c2e0fc")
 	add_child(fill)
 	return sun

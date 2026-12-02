@@ -2,7 +2,7 @@
 Run from the Godot project root with Blender 4.3:
   blender -b --python tools/blender/build_forest_town.py
 """
-from math import cos, pi, sin
+from math import atan2, cos, pi, sin
 from pathlib import Path
 from random import Random
 
@@ -140,7 +140,7 @@ def gable(width, depth, eaves, ridge, mat):
 
 
 def roof_panels(width, depth, eaves, ridge, mat):
-    angle = __import__("math").atan2(ridge-eaves,width*.5)
+    angle = atan2(ridge-eaves,width*.5)
     length = (width*.5)/(cos(angle))
     for side in (-1,1):
         for i in range(7):

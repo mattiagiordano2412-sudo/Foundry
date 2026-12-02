@@ -111,12 +111,16 @@ func apply_options() -> void:
 		enemy.physical = physical
 		enemy.can_recover = can_recover
 
-func clear() -> void:
-	for enemy in enemies:
+func despawn(enemy: SandboxDummy) -> void:
+	if enemies.has(enemy):
+		enemies.erase(enemy)
 		intelligence.remove(enemy)
 		remove_child(enemy)
 		enemy.queue_free()
-	enemies.clear()
+
+func clear() -> void:
+	while not enemies.is_empty():
+		despawn(enemies.back())
 
 func rivals(count: int) -> int:
 	var total := 0

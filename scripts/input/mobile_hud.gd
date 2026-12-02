@@ -43,6 +43,10 @@ var prior_touch_emulation := false
 var header_mouse: StringName
 var release_emulation := false
 var health := 100.0
+var map_heading := "ALPHA 0.5  /  SANDBOX"
+var wave_status := ""
+var development_content: VBoxContainer
+var pause_content: VBoxContainer
 var safe_margin := Vector4(24,22,24,24)
 
 func setup(controls: SandboxInput, privileged: bool, toggle_run: bool, world: EnemyWorld, max_count: int, aim_assist := .45) -> void:
@@ -265,7 +269,9 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var anchor := Vector2(safe_margin.x,safe_margin.y)
 	draw_rect(Rect2(anchor,Vector2(3,43)),ACCENT)
-	draw_string(font,anchor+Vector2(13,17),"ALPHA 0.5  /  SANDBOX",HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
+	if not wave_status.is_empty():
+		draw_string(font,anchor+Vector2(13,69),wave_status,HORIZONTAL_ALIGNMENT_LEFT,-1,14,ACCENT)
+	draw_string(font,anchor+Vector2(13,17),map_heading,HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
 	var weapon := ["PUGNI", "ESTRAZIONE", "ARTIGLI", "RETRAZIONE"][state] as String
 	draw_string(font,anchor+Vector2(13,39),"%02d BERSAGLI   ·   %s" % [enemy_count,weapon],HORIZONTAL_ALIGNMENT_LEFT,-1,13,
 		ACCENT if state != ClawRig.State.RETRACTED else INK)
@@ -288,7 +294,7 @@ func _draw() -> void:
 		draw_rect(Rect2(anchor+Vector2(13,49),Vector2(174,5)),Color("#233440"))
 		draw_rect(Rect2(anchor+Vector2(13,49),Vector2(174*health/100.0,5)),Color("#e79a77"))
 	if fps or animations:
-		var line := 73.0
+		var line := 73.0 if wave_status.is_empty() else 92.0
 		if fps:
 			draw_string(font,anchor+Vector2(13,line),"%d FPS  ·  60 Hz fisica" % visible_fps,HORIZONTAL_ALIGNMENT_LEFT,-1,15,ACCENT)
 			line += 23.0
@@ -359,6 +365,7 @@ func build_panels() -> void:
 	menu.add_theme_stylebox_override(&"panel",style_box(Color("#142432"),Color("#536977"),16))
 	add_child(menu)
 	var content := VBoxContainer.new()
+	development_content = content
 	content.add_theme_constant_override(&"separation",7)
 	menu.add_child(content)
 	heading = label("Pannello di sviluppo",22)
@@ -390,11 +397,13 @@ func build_panels() -> void:
 	pause_menu.add_theme_stylebox_override(&"panel",style_box(Color("#142432"),Color("#536977"),16))
 	add_child(pause_menu)
 	var box := VBoxContainer.new()
+	pause_content = box
 	pause_menu.add_child(box)
 	subheading = label("Sandbox in pausa",24)
 	subheading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(subheading)
 	row(box,[["Riprendi","pause"]])
+	row(box,[["Vai alla cittadina","change_map"]])
 	pause_menu.hide()
 
 func label(value: String, height: int, color := INK) -> Label:

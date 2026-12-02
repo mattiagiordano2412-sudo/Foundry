@@ -6,6 +6,7 @@ var home := HOME
 var home_yaw := 0.0
 var spawn_limit := Rect2(-24, -24, 48, 48)
 var initial_training := 3
+var alternative_scene := "res://scenes/forest_town/forest_town.tscn"
 var control := SandboxInput.new()
 var hero := SandboxHero.new()
 var camera := OrbitCamera.new()
@@ -50,6 +51,7 @@ func _ready() -> void:
 	spawner.setup(hero,settings,intelligence)
 	spawner.bounds = spawn_limit
 	hero.combat.targets = spawner
+	intelligence.playable_bounds = spawn_limit
 	stage.add_child(feedback)
 	feedback.setup(camera,settings)
 	stage.add_child(debug)
@@ -101,6 +103,12 @@ func _physics_process(delta: float) -> void:
 	hero.camera_yaw = camera.yaw
 
 func handle(cmd: String) -> void:
+	if cmd=="change_map":
+		if paused and get_tree().current_scene==self:
+			get_tree().paused = false
+			Engine.time_scale = 1.0
+			get_tree().call_deferred(&"change_scene_to_file",alternative_scene)
+		return
 	if cmd.begins_with("spawn:"):
 		var parts := cmd.split(":")
 		var archetype := StringName(parts[2]) if parts.size()>2 else &"training"
@@ -211,10 +219,7 @@ func enter_lab(path: String) -> void:
 func reset_player() -> void:
 	for enemy in spawner.enemies:
 		if enemy.global_position.distance_squared_to(home) < 0.60:
-			spawner.enemies.erase(enemy)
-			intelligence.remove(enemy)
-			spawner.remove_child(enemy)
-			enemy.queue_free()
+			spawner.despawn(enemy)
 			break
 	hero.reset_at(home)
 	hero.rotation.y = home_yaw
