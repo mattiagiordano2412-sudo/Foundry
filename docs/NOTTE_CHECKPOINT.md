@@ -32,3 +32,11 @@
 - Lavoro dopo il commit: appoggio dei piedi sfumato a bassa velocità, posa di ricognizione NPC, collisioni sui rilievi, texture mipmapped, ripresa e benchmark grafico.
 - Ultima suite completa confermata: /tmp/forest-tour-pass2.log. La suite va rieseguita dopo gli ultimi ritocchi.
 - Prossimo passo esatto: eseguire import, suite, benchmark in Xvfb e registrazioni; correggere eventuali regressioni prima di esportare.
+
+## Passaggio di prestazioni
+
+- Baseline grafica con ondate e 20 NPC, Godot Compatibility su llvmpipe. Il profilo standard ha misurato 602,82 ms mediani a 960×540 e 580 draw call. È un benchmark software, senza GPU mobile.
+- Introdotti lotti statici da 18 m per materiale per diminuire le draw call. I collider e i GLB sorgente restano indipendenti.
+- Test logico aggiuntivo: entrambi i pesanti ferali colpiscono una volta una zona del bersaglio e producono zero impatti a vuoto. Suite Pine Creek: 19 verifiche passate.
+- Prossimo passo esatto: verificare la parità visiva dopo il raggruppamento, misurare di nuovo e rigenerare l’APK sul commit risultante.
+- Validazione del lotto: 19 controlli Pine Creek superati. Ricatturati tutti i punti. Differenza RGB media prima/dopo del distributore <0,05/255 per canale, delle cabine <0,24/255, senza variazioni di layout.

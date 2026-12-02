@@ -139,6 +139,44 @@ func collision_course() -> void:
 	check(town.camera.actual_distance>.5 and town.camera.actual_distance<2.0,
 		"third person camera remains valid beside market wall")
 
+func feral_contacts() -> void:
+	town.spawner.clear()
+	town.intelligence.enabled = false
+	for sharp in [false,true]:
+		for target_present in [false,true]:
+			town.spawner.clear()
+			hero.reset_at(Vector3(-.6,.035,-30))
+			town.camera.yaw = 0.0
+			control.stick = Vector2.ZERO
+			control.touch_running = false
+			if sharp:
+				control.push(&"claws")
+				await frames(34)
+			control.stick = Vector2.UP
+			control.touch_running = true
+			await frames(154)
+			var enemy: SandboxDummy
+			if target_present:
+				var profile: EnemyProfile = town.intelligence.profiles[&"training"]
+				town.spawner.spawn_at(hero.global_position+Vector3(0,0,2.35),Vector3.BACK,profile,&"neutral")
+				enemy = town.spawner.enemies.back()
+			var impacts := [0]
+			var count := func(_p: Vector3,_heavy: bool,_sharp: bool): impacts[0] += 1
+			hero.combat.impact.connect(count)
+			control.push(&"heavy")
+			await frames(3)
+			var clip := &"claw_sprint_heavy" if sharp else &"unarmed_sprint_heavy"
+			var selected := hero.combat.active_name==clip
+			await frames(51)
+			hero.combat.impact.disconnect(count)
+			var valid: bool = impacts[0]==int(target_present)
+			if target_present:
+				valid = valid and not enemy.last_contact_zone.is_empty()
+			check(selected and valid,"%s %s" % [clip,"has one localized impact" if target_present else "misses without a phantom impact"])
+	town.intelligence.enabled = true
+	town.spawner.clear()
+	town.reset_player()
+
 func waves_test() -> void:
 	town.reset_player()
 	town.admin = true
@@ -185,6 +223,7 @@ func run() -> void:
 	town.handle("admin")
 	await route_ai()
 	await collision_course()
+	await feral_contacts()
 	town.reset_player()
 	await frames(7)
 	town.admin = true

@@ -1,6 +1,7 @@
 extends Node3D
 
 const KIT := "res://assets/environment/forest_town/"
+const PROP_CELL := 18.0
 const LOOP := [
 	Vector2(-3.7,-30.0), Vector2(-10,-29), Vector2(-16,-25),
 	Vector2(-23,-21), Vector2(-28,-15), Vector2(-31,-7),
@@ -8,6 +9,7 @@ const LOOP := [
 	Vector2(-20,25), Vector2(-14,28), Vector2(-9,30), Vector2(-3.7,30),
 ]
 var catalog := {}
+var prop_cells := {}
 var wood_surfaces := {}
 var palette := {}
 var terrain_collision: StaticBody3D
@@ -39,6 +41,7 @@ func build(reduced: bool) -> DirectionalLight3D:
 	service_station()
 	cabins()
 	plant_forest()
+	build_prop_cells()
 	return light_set()
 
 func material(html: String, tile := "") -> StandardMaterial3D:
@@ -287,13 +290,37 @@ func model_mesh(key: String) -> Mesh:
 	return catalog[key]
 
 func model(key: String,p: Vector3,yaw: float,stretch := Vector3.ONE) -> void:
-	var instance := MeshInstance3D.new()
-	instance.name = key.capitalize()
-	instance.mesh = model_mesh(key)
-	instance.position = p
-	instance.rotation.y = yaw
-	instance.scale = stretch
-	add_child(instance)
+	var cell := Vector2i(floori(p.x/PROP_CELL),floori(p.z/PROP_CELL))
+	if not prop_cells.has(cell):
+		prop_cells[cell] = []
+	var origin := Vector3(cell.x*PROP_CELL,0,cell.y*PROP_CELL)
+	var transform_in_cell := Transform3D(Basis.from_scale(stretch).rotated(Vector3.UP,yaw),p-origin)
+	prop_cells[cell].append([model_mesh(key),transform_in_cell])
+
+func build_prop_cells() -> void:
+	for cell: Vector2i in prop_cells:
+		var tools := {}
+		for entry: Array in prop_cells[cell]:
+			var source: Mesh = entry[0]
+			for i in source.get_surface_count():
+				var mat := source.surface_get_material(i)
+				var key: String = mat.resource_name
+				if not tools.has(key):
+					var surface := SurfaceTool.new()
+					surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+					surface.set_material(mat)
+					tools[key] = surface
+				var surface: SurfaceTool = tools[key]
+				surface.append_from(source,i,entry[1])
+		var mesh := ArrayMesh.new()
+		for surface: SurfaceTool in tools.values():
+			surface.commit(mesh)
+		var instance := MeshInstance3D.new()
+		instance.name = "Static props %d %d" % [cell.x,cell.y]
+		instance.position = Vector3(cell.x*PROP_CELL,0,cell.y*PROP_CELL)
+		instance.mesh = mesh
+		add_child(instance)
+	prop_cells.clear()
 
 func item(key: String,p: Vector3,yaw: float,dimensions: Vector3) -> void:
 	model(key,p,yaw)
