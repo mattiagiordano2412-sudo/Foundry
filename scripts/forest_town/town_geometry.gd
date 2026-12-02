@@ -1,0 +1,363 @@
+extends Node3D
+
+const KIT := "res://assets/environment/forest_town/"
+const LOOP := [
+	Vector2(-3.7,-30.0), Vector2(-10,-29), Vector2(-16,-25),
+	Vector2(-23,-21), Vector2(-28,-15), Vector2(-31,-7),
+	Vector2(-30,2), Vector2(-27,10), Vector2(-25,18),
+	Vector2(-20,25), Vector2(-14,28), Vector2(-9,30), Vector2(-3.7,30),
+]
+const LIMIT := Vector2(40,47)
+var catalog := {}
+var palette := {}
+var terrain_collision: StaticBody3D
+var trees := {}
+var rng := RandomNumberGenerator.new()
+var low_power := false
+
+func build(reduced: bool) -> DirectionalLight3D:
+	low_power = reduced
+	rng.seed = 623190
+	terrain_collision = StaticBody3D.new()
+	terrain_collision.name = "LandAndTrunks"
+	add_child(terrain_collision)
+	shape(terrain_collision,Vector3(0,-.34,0),Vector3(80,.68,94))
+	palette.grass = material("#6b7953", "grass")
+	palette.road = material("#535753", "asphalt")
+	palette.path = material("#b5a078", "trail")
+	palette.shoulder = material("#878770")
+	palette.concrete = material("#929187")
+	palette.paint = material("#e2c480")
+	palette.cream = material("#d8d1b3")
+	palette.rock = material("#696a58")
+	palette.rubber = material("#343e38")
+	pad("Forest floor",Vector2.ZERO,Vector2(120,130),0.0,palette.grass)
+	connect_paths()
+	service_station()
+	cabins()
+	plant_forest()
+	return light_set()
+
+func material(html: String, tile := "") -> StandardMaterial3D:
+	var result := StandardMaterial3D.new()
+	result.albedo_color = Color(html)
+	result.roughness = .93
+	if not tile.is_empty() and ResourceLoader.exists(KIT + tile + ".png"):
+		result.albedo_texture = load(KIT + tile + ".png")
+		result.uv1_scale = Vector3(.66,.66,1)
+	return result
+
+func road_z() -> PackedVector2Array:
+	return PackedVector2Array([Vector2(0,-46),Vector2(0,39),Vector2(.5,46)])
+
+func connect_paths() -> void:
+	strip("Gravel road verge",road_z(),9.36,.007,palette.shoulder)
+	strip("County Road",road_z(),7.28,.012,palette.road)
+	for x in [-3.35,3.35]:
+		pad("White edge stripe",Vector2(x,-2.5),Vector2(.07,83),.016,palette.cream)
+	var paint_st := SurfaceTool.new()
+	paint_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for z in range(-42,45,5):
+		quad(paint_st,Vector2(-.06,z),Vector2(.06,z),Vector2(.06,z+2.25),Vector2(-.06,z+2.25),.018)
+	add_surface("Broken center stripe",paint_st,palette.paint)
+	strip("Loop soft edge",cornered(LOOP),3.12,.019,palette.shoulder)
+	strip("Woodland loop",cornered(LOOP),2.65,.022,palette.path)
+	for z in [-44.4,44.4]:
+		for x in [-3.0,0.0,3.0]:
+			model("fence",Vector3(x,0,z),0,Vector3(1.13,1,1))
+		collision_box("County Road closed",Vector3(0,.66,z),Vector3(9.4,1.32,.37))
+		item("road_sign",Vector3(-5.3,0,z+2.6),PI if z>0 else 0,Vector3(.34,2.4,.36))
+	var park_sign := Vector3(-5.35,0,-33.5)
+	item("road_sign",park_sign,PI,Vector3(1.8,2.5,.29))
+	text_sign("PINE CREEK", park_sign+Vector3(0,2.53,-.25),PI,.014,Color("#fff0bc"))
+	text_sign("COUNTY ROAD",park_sign+Vector3(0,2.30,-.26),PI,.007,Color("#e6d9a8"))
+	for i in range(-10,11):
+		if i%2==0:
+			item("lamp",Vector3(5.1,0,i*4.1),0,Vector3(.31,3.65,.31))
+
+func service_station() -> void:
+	var forecourt := Vector2(12,-18.5)
+	pad("Forecourt aggregate",forecourt,Vector2(17,17),.014,palette.concrete)
+	pad("Service siding",Vector2(24.3,-19),Vector2(4.0,11.0),.014,palette.shoulder)
+	pad("South driveway",Vector2(5,-25.1),Vector2(6.6,4.0),.017,palette.road)
+	pad("North driveway",Vector2(5,-11.7),Vector2(6.6,4.0),.017,palette.road)
+	pad("Station refuge",Vector2(4.9,-18.3),Vector2(2.18,7.7),.018,palette.grass)
+	for x in [4.1,5.7]:
+		pad("Refuge curb",Vector2(x,-18.3),Vector2(.15,7.7),.026,palette.cream)
+	for z in [-22.11,-14.49]:
+		pad("Refuge curb end",Vector2(4.9,z),Vector2(1.76,.14),.026,palette.cream)
+	var rotation_y := -PI/2
+	var market_pos := Vector3(19.2,0,-19.2)
+	item("market",market_pos,rotation_y,Vector3(8.82,3.15,5.44))
+	var fascia := market_pos+Vector3(-2.955,2.78,0)
+	text_sign("PINE CREEK  MART",fascia,rotation_y,.030,Color("#194138"))
+	var canopy_pos := Vector3(10,0,-19.4)
+	model("canopy",canopy_pos,rotation_y)
+	for x in [-3.75,3.75]:
+		for z in [-1.88,1.88]:
+			var post := Vector3(x,1.84,z).rotated(Vector3.UP,rotation_y)+canopy_pos
+			collision_box("Canopy post",post,Vector3(.48,3.68,.48))
+	collision_box("Canopy overhead",canopy_pos+Vector3(0,3.79,0),Vector3(5.57,.61,9.23))
+	for x in [-1.92,1.92]:
+		var pump := canopy_pos+Vector3(x,0,0).rotated(Vector3.UP,rotation_y)
+		item("pump",pump,rotation_y,Vector3(.79,1.62,.65))
+	var canopy_brand := canopy_pos+Vector3(-2.821,3.673,0)
+	text_sign("P I N E   F U E L",canopy_brand,rotation_y,.017,Color("#fff0bf"))
+	for z in [-13.82,-11.47,-9.12]:
+		pad("Bay line",Vector2(17.2,z),Vector2(4.65,.075),.026,palette.cream)
+	pad("Parking bay head",Vector2(19.52,-11.47),Vector2(.083,4.7),.026,palette.cream)
+	item("pickup",Vector3(17.50,0,-12.49),PI/2,Vector3(1.88,1.54,3.64))
+	item("bin",Vector3(16.02,0,-22.34),rotation_y,Vector3(.61,.79,.60))
+	item("bench",Vector3(15.27,0,-17.38),PI/2,Vector3(1.70,.96,.53))
+	item("bin",Vector3(22.84,0,-20.4),PI/2,Vector3(.61,.79,.60))
+	item("woodpile",Vector3(23,0,-22.83),PI/2,Vector3(1.22,.69,.79))
+	for z in [-24.6,-21.76,-18.92,-16.08,-13.24]:
+		item("fence",Vector3(25.0,0,z),PI/2,Vector3(2.84,1.12,.18))
+	var fuel_sign := Vector3(4.99,0,-20.40)
+	item("road_sign",fuel_sign,-.30,Vector3(1.92,2.65,.33))
+	text_sign("PINE FUEL",fuel_sign+Vector3(-.07,2.51,.25),-.30,.014,Color("#fff1c4"))
+
+func cabins() -> void:
+	cabin("cabin_a",Vector3(-14.6,0,-17.3),0.50,Vector3(6.19,2.83,5.26),Vector2(-21,-22),"01")
+	cabin("cabin_b",Vector3(-18.1,0,-1.7),-1.42,Vector3(5.44,2.72,5.00),Vector2(-29,-3),"02")
+	cabin("cabin_c",Vector3(-16.7,0,13.3),-1.22,Vector3(6.19,2.78,5.26),Vector2(-26,12),"03")
+	strip("Cabin lane",PackedVector2Array([Vector2(-3.86,1),Vector2(-10.2,1.2),Vector2(-13.1,-.55)]),2.45,.025,palette.path)
+	strip("Lower cabin lane",PackedVector2Array([Vector2(-3.86,-14),Vector2(-9.0,-13),Vector2(-12.15,-13.3)]),2.38,.025,palette.path)
+	item("bench",Vector3(-26.1,0,20.0),-1.14,Vector3(1.71,.89,.53))
+	item("bin",Vector3(-24.6,0,19.65),0,Vector3(.61,.79,.60))
+	item("stump",Vector3(-23.3,0,18.3),0,Vector3(.67,.47,.67))
+	item("rock",Vector3(-25.8,0,22.72),.6,Vector3(1.79,.9,1.31))
+	item("bench",Vector3(-9.5,0,-9.4),.28,Vector3(1.71,.89,.53))
+	item("pickup",Vector3(-9.22,0,-15.58),-.15,Vector3(1.88,1.54,3.64))
+
+func cabin(key: String, point: Vector3, yaw: float, dimensions: Vector3, join: Vector2, plaque: String) -> void:
+	item(key,point,yaw,dimensions)
+	var front := Vector3(0,0,dimensions.z*.5+1.93).rotated(Vector3.UP,yaw)+point
+	collision_box("Porch foundation",front-Vector3(0,0,1.22).rotated(Vector3.UP,yaw)+Vector3.UP*.11,Vector3(dimensions.x,.22,1.18),yaw)
+	var near := front + Vector3(0,0,1.15).rotated(Vector3.UP,yaw)
+	strip("Porch path "+plaque,cornered([Vector2(front.x,front.z),Vector2(near.x,near.z),join]),1.46,.027,palette.path)
+	var post := near + Vector3(1.04,0,0).rotated(Vector3.UP,yaw)
+	item("mailbox",post,yaw,Vector3(.34,1.21,.55))
+	var number := post + Vector3(0,.96,.27).rotated(Vector3.UP,yaw)
+	text_sign(plaque,number,yaw,.006,Color("#fff2c2"))
+	var pile := Vector3(dimensions.x*.54,0,-1.22).rotated(Vector3.UP,yaw)+point
+	item("woodpile",pile,yaw,Vector3(1.26,.71,.76))
+
+func plant_forest() -> void:
+	for x in [-39.4,39.4]:
+		collision_box("Rocky tree line",Vector3(x,1.4,0),Vector3(1.5,2.8,94))
+	for z in [-46.0,46.0]:
+		collision_box("Woodland bank",Vector3(0,1.4,z),Vector3(80,2.8,1.5))
+	for i in range(-3,4):
+		var x := i*12.7
+		for side in [-1,1]:
+			var z: float = side*(46.8+rng.randf_range(-.5,2.2))
+			model("mound",Vector3(x,-.20,z),rng.randf_range(-.44,.44),Vector3(1.15,1.05,1))
+	for i in range(-3,4):
+		for side in [-1,1]:
+			model("mound",Vector3(side*41.7,-.23,i*13.8),PI*.5,Vector3(1.08,1.32,1))
+	for row in range(23):
+		for column in range(22):
+			var x := -49.0+column*4.6+rng.randf_range(-1.78,1.78)
+			var z := -52.0+row*4.65+rng.randf_range(-1.70,1.70)
+			var p := Vector2(x,z)
+			if not tree_lot(p) or rng.randf()<.20:
+				continue
+			var key: String = ["pine_a","pine_b","pine_c"][rng.randi_range(0,2)]
+			var scale_factor := rng.randf_range(.73,1.28)
+			var position_3d := Vector3(x,0,z)
+			var stretch := Vector3(scale_factor,scale_factor*rng.randf_range(.93,1.22),scale_factor)
+			batch(key,position_3d,rng.randf_range(-PI,PI),stretch)
+			if absf(x)<39 and absf(z)<45:
+				shape(terrain_collision,position_3d+Vector3.UP*1.03,Vector3(.5,2.06,.5)*scale_factor)
+			if rng.randf()<.45:
+				batch("shrub",position_3d+Vector3(rng.randf_range(-.9,1.2),0,rng.randf_range(-1.1,1.0)),rng.randf_range(0,PI),Vector3.ONE*rng.randf_range(.72,1.55))
+			if rng.randf()<.065:
+				var rock := position_3d+Vector3(1,0,.8)
+				item("rock",rock,rng.randf_range(0,PI),Vector3(1.45,.71,1.12))
+	for m in [
+		Vector3(-10,0,-35),Vector3(-14,0,-31),Vector3(-22,0,-26),Vector3(-33,0,-18),
+		Vector3(-34,0,-5),Vector3(-33,0,4),Vector3(-31,0,15),Vector3(-28,0,21),
+		Vector3(-21,0,29),Vector3(-10,0,33),Vector3(5.9,0,-29),Vector3(6.7,0,6),
+		Vector3(13,0,4), Vector3(14,0,15),Vector3(8.8,0,25),Vector3(-8.1,0,39),
+	]:
+		batch("shrub",m,-.34,Vector3.ONE*rng.randf_range(1.0,1.35))
+	for key in trees:
+		for type in range(2):
+			var transforms: Array = trees[key][type]
+			if transforms.is_empty():
+				continue
+			var mesh := model_mesh(key)
+			var instances := MultiMesh.new()
+			instances.transform_format = MultiMesh.TRANSFORM_3D
+			instances.mesh = mesh
+			instances.instance_count = transforms.size()
+			for i in transforms.size():
+				instances.set_instance_transform(i,transforms[i])
+			var stand := MultiMeshInstance3D.new()
+			stand.name = key+("_Near" if type==0 else "_Backdrop")
+			stand.multimesh = instances
+			if type==1 or (low_power and key=="shrub"):
+				stand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(stand)
+
+func tree_lot(p: Vector2) -> bool:
+	if absf(p.x)>39 or absf(p.y)>45:
+		return true
+	if absf(p.x)<5.35 or Rect2(3.2,-28.3,23.2,22).has_point(p):
+		return false
+	if Rect2(-20,-23,14,31).has_point(p) or Rect2(-22,7,10,12).has_point(p):
+		return false
+	for i in range(1,LOOP.size()):
+		if Geometry2D.get_closest_point_to_segment(p,LOOP[i-1],LOOP[i]).distance_squared_to(p)<11.2:
+			return false
+	return true
+
+func batch(key: String,p: Vector3,yaw: float,stretch: Vector3) -> void:
+	if not trees.has(key):
+		trees[key] = [[],[]]
+	var index := int(absf(p.x)>37 or absf(p.z)>43)
+	trees[key][index].append(Transform3D(Basis.from_scale(stretch).rotated(Vector3.UP,yaw),p))
+
+func model_mesh(key: String) -> Mesh:
+	if not catalog.has(key):
+		var scene: PackedScene = load(KIT+key+".glb")
+		var asset := scene.instantiate()
+		var instance := asset.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
+		catalog[key] = instance.mesh
+		asset.free()
+	return catalog[key]
+
+func model(key: String,p: Vector3,yaw: float,stretch := Vector3.ONE) -> void:
+	var instance := MeshInstance3D.new()
+	instance.name = key.capitalize()
+	instance.mesh = model_mesh(key)
+	instance.position = p
+	instance.rotation.y = yaw
+	instance.scale = stretch
+	add_child(instance)
+
+func item(key: String,p: Vector3,yaw: float,dimensions: Vector3) -> void:
+	model(key,p,yaw)
+	collision_box(key.capitalize()+" collider",p+Vector3.UP*dimensions.y*.5,dimensions,yaw)
+
+func collision_box(label: String,p: Vector3,dimensions: Vector3,yaw := 0.0) -> void:
+	var body := StaticBody3D.new()
+	body.name = label
+	body.position = p
+	body.rotation.y = yaw
+	add_child(body)
+	shape(body,Vector3.ZERO,dimensions)
+
+func shape(body: StaticBody3D,p: Vector3,dimensions: Vector3) -> void:
+	var collider := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = dimensions
+	collider.shape = box
+	collider.position = p
+	body.add_child(collider)
+
+func pad(label: String,center: Vector2,dimensions: Vector2,height: float,mat: Material) -> void:
+	var corner := dimensions*.5
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	quad(tool,center-corner,center+Vector2(corner.x,-corner.y),center+corner,
+		center+Vector2(-corner.x,corner.y),height)
+	add_surface(label,tool,mat)
+
+func strip(label: String,points: PackedVector2Array,width: float,height: float,mat: Material) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tangent := (points[1]-points[0]).normalized()
+	var normal := Vector2(-tangent.y,tangent.x)*width*.5
+	var left := points[0]+normal
+	var right := points[0]-normal
+	for i in range(1,points.size()):
+		var previous := (points[i]-points[i-1]).normalized()
+		var next := (points[mini(i+1,points.size()-1)]-points[i]).normalized() if i+1<points.size() else previous
+		tangent = (previous+next).normalized()
+		normal = Vector2(-tangent.y,tangent.x)*width*.5/maxf(tangent.dot(previous),.60)
+		var new_left := points[i]+normal
+		var new_right := points[i]-normal
+		quad(tool,left,right,new_right,new_left,height)
+		left = new_left
+		right = new_right
+	add_surface(label,tool,mat)
+
+func cornered(points: Array) -> PackedVector2Array:
+	var result := PackedVector2Array([points[0]])
+	for i in range(1,points.size()-1):
+		result.append(points[i].lerp(points[i-1],.21))
+		result.append(points[i].lerp(points[i+1],.21))
+	result.append(points.back())
+	return result
+
+func quad(tool: SurfaceTool,a: Vector2,b: Vector2,c: Vector2,d: Vector2,y: float) -> void:
+	for p in [a,b,c,a,c,d]:
+		tool.set_normal(Vector3.UP)
+		tool.set_uv(p)
+		tool.add_vertex(Vector3(p.x,y,p.y))
+
+func add_surface(label: String,tool: SurfaceTool,mat: Material) -> void:
+	tool.set_material(mat)
+	var instance := MeshInstance3D.new()
+	instance.name = label
+	instance.mesh = tool.commit()
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+
+func text_sign(copy: String,p: Vector3,yaw: float,ratio: float,color: Color) -> void:
+	var label := Label3D.new()
+	label.name = "Painted lettering"
+	label.text = copy
+	label.font_size = 30
+	label.outline_size = 0
+	label.modulate = color
+	label.pixel_size = ratio
+	label.position = p
+	label.rotation.y = yaw
+	label.shaded = true
+	label.double_sided = false
+	add_child(label)
+
+func light_set() -> DirectionalLight3D:
+	var world := WorldEnvironment.new()
+	var environment := Environment.new()
+	var atmosphere := ProceduralSkyMaterial.new()
+	atmosphere.sky_top_color = Color("#628b9f")
+	atmosphere.sky_horizon_color = Color("#d5d4af")
+	atmosphere.ground_horizon_color = Color("#d5d4af")
+	atmosphere.ground_bottom_color = Color("#71836b")
+	atmosphere.sun_angle_max = 0.0
+	var sky := Sky.new()
+	sky.sky_material = atmosphere
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("#d8e9f4")
+	environment.ambient_light_energy = .41
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.03
+	environment.tonemap_white = 1.70
+	environment.fog_enabled = true
+	environment.fog_light_color = Color("#bdc6a9")
+	environment.fog_density = .006
+	world.environment = environment
+	add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-44,-136,0)
+	sun.light_energy = .83
+	sun.light_color = Color("#ffe4b9")
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 36
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_blur = 1.42
+	sun.shadow_normal_bias = 1.6
+	sun.shadow_bias = .11
+	add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-20,75,0)
+	fill.light_energy = .20
+	fill.light_color = Color("#c2e0fc")
+	add_child(fill)
+	return sun

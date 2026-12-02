@@ -42,6 +42,7 @@ func setup(player: CharacterBody3D, arena: Node3D) -> void:
 	make_navigation(arena)
 
 func make_navigation(arena: Node3D) -> void:
+	var keep_ground := arena.has_meta(&"ground_navigation_only")
 	var mesh := NavigationMesh.new()
 	mesh.cell_size = .25
 	mesh.cell_height = .20
@@ -50,15 +51,28 @@ func make_navigation(arena: Node3D) -> void:
 	mesh.agent_max_climb = .40
 	mesh.agent_max_slope = 42.0
 	var source := NavigationMeshSourceGeometryData3D.new()
-	for body in arena.get_children():
+	for body in arena.find_children("*","StaticBody3D",true,false):
 		if body is StaticBody3D and (body as StaticBody3D).collision_layer==1:
-			var collider := body.get_child(1) as CollisionShape3D
-			if collider==null or not collider.shape is BoxShape3D:
-				continue
-			var block := BoxMesh.new()
-			block.size = (collider.shape as BoxShape3D).size
-			source.add_mesh_array(block.get_mesh_arrays(),global_transform.affine_inverse()*collider.global_transform)
+			for collider in body.get_children():
+				if not collider is CollisionShape3D or not collider.shape is BoxShape3D:
+					continue
+				var block := BoxMesh.new()
+				block.size = (collider.shape as BoxShape3D).size
+				source.add_mesh_array(block.get_mesh_arrays(),global_transform.affine_inverse()*collider.global_transform)
 	NavigationServer3D.bake_from_source_geometry_data(mesh,source)
+	if keep_ground:
+		var vertices := mesh.get_vertices()
+		var floor_polygons: Array[PackedInt32Array] = []
+		for index in mesh.get_polygon_count():
+			var polygon := mesh.get_polygon(index)
+			var highest := -INF
+			for vertex in polygon:
+				highest = maxf(highest,vertices[vertex].y)
+			if highest <= .28:
+				floor_polygons.append(polygon)
+		mesh.clear_polygons()
+		for polygon in floor_polygons:
+			mesh.add_polygon(polygon)
 	region = NavigationRegion3D.new()
 	region.name = "ArenaNavigation"
 	region.navigation_mesh = mesh

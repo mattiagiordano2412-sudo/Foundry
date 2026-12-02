@@ -2,6 +2,10 @@ extends Node3D
 
 @export var settings := SandboxTuning.new()
 const HOME := Vector3(0,0.035,-1.7)
+var home := HOME
+var home_yaw := 0.0
+var spawn_limit := Rect2(-24, -24, 48, 48)
+var initial_training := 3
 var control := SandboxInput.new()
 var hero := SandboxHero.new()
 var camera := OrbitCamera.new()
@@ -33,15 +37,18 @@ func _ready() -> void:
 	control.name = "Input"
 	add_child(control)
 	hero.name = "Player"
-	hero.position = HOME
+	hero.position = home
+	hero.rotation.y = home_yaw
 	stage.add_child(hero)
 	hero.setup(control,settings)
 	stage.add_child(camera)
 	camera.setup(hero,control,settings)
+	camera.yaw = home_yaw
 	stage.add_child(intelligence)
 	intelligence.setup(hero,stage)
 	stage.add_child(spawner)
 	spawner.setup(hero,settings,intelligence)
+	spawner.bounds = spawn_limit
 	hero.combat.targets = spawner
 	stage.add_child(feedback)
 	feedback.setup(camera,settings)
@@ -65,8 +72,8 @@ func _ready() -> void:
 	hero.claws.metal.connect(func(): intelligence.sound(&"claws",hero.global_position,6.2,hero))
 	hero.combat.impact.connect(func(point: Vector3,_heavy: bool,_sharp: bool): intelligence.sound(&"impact",point,6.3,hero))
 	hero.combat.wall_contact.connect(func(point: Vector3,_sharp: bool): intelligence.sound(&"impact",point,4.4,hero))
-	if "--empty" not in OS.get_cmdline_user_args():
-		commands.append("spawn:3")
+	if initial_training > 0 and "--empty" not in OS.get_cmdline_user_args():
+		commands.append("spawn:%d" % initial_training)
 
 func _process(_delta: float) -> void:
 	if control.take(&"admin") and admin_enabled:
@@ -203,18 +210,19 @@ func enter_lab(path: String) -> void:
 
 func reset_player() -> void:
 	for enemy in spawner.enemies:
-		if enemy.global_position.distance_squared_to(HOME) < 0.60:
+		if enemy.global_position.distance_squared_to(home) < 0.60:
 			spawner.enemies.erase(enemy)
 			intelligence.remove(enemy)
 			spawner.remove_child(enemy)
 			enemy.queue_free()
 			break
-	hero.reset_at(HOME)
+	hero.reset_at(home)
+	hero.rotation.y = home_yaw
 	control.cancel_attack()
 	control.touch_running = false
-	camera.yaw = 0.0
+	camera.yaw = home_yaw
 	camera.pitch = -0.21
-	camera.global_position = HOME + Vector3.UP*1.13
+	camera.global_position = home + Vector3.UP*1.13
 	camera.look_ahead = Vector3.ZERO
 
 func build_arena() -> void:

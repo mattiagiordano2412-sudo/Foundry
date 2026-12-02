@@ -9,6 +9,7 @@ var infinite := false
 var physical := true
 var can_recover := true
 var next_id := 1
+var bounds := Rect2(-24, -24, 48, 48)
 var intelligence: EnemyWorld
 var placement := CapsuleShape3D.new()
 var query := PhysicsShapeQueryParameters3D.new()
@@ -62,7 +63,7 @@ func find_slots(number: int, center: Vector3, heading: Vector3,
 				return slots
 			var offset := 0.0 if step == 0 else ceilf(step/2.0) * (1 if step%2==1 else -1)
 			var candidate := center+heading*(1.22+row*1.14)+heading.cross(Vector3.UP)*offset*1.09
-			if absf(candidate.x) > 24 or absf(candidate.z) > 24:
+			if not bounds.has_point(Vector2(candidate.x,candidate.z)):
 				continue
 			var from := Vector3(candidate.x, maxf(3.0,center.y+1.5), candidate.z)
 			var floor := space.intersect_ray(
