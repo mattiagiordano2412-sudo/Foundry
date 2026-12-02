@@ -43,6 +43,7 @@ var prior_touch_emulation := false
 var header_mouse: StringName
 var release_emulation := false
 var health := 100.0
+var wave_text := ""
 var safe_margin := Vector4(24,22,24,24)
 
 func setup(controls: SandboxInput, privileged: bool, toggle_run: bool, world: EnemyWorld, max_count: int, aim_assist := .45) -> void:
@@ -120,6 +121,11 @@ func refresh(count: int, weapon_state: int, draw_fps: bool, anim_view: bool, cli
 	current = clip
 	actual_speed = speed
 	if changed:
+		queue_redraw()
+
+func set_wave_status(value: String) -> void:
+	if wave_text!=value:
+		wave_text = value
 		queue_redraw()
 
 func restore_options() -> void:
@@ -265,7 +271,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var anchor := Vector2(safe_margin.x,safe_margin.y)
 	draw_rect(Rect2(anchor,Vector2(3,43)),ACCENT)
-	draw_string(font,anchor+Vector2(13,17),"ALPHA 0.5  /  SANDBOX",HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
+	draw_string(font,anchor+Vector2(13,17),"ALPHA 0.5.1  /  SANDBOX",HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
 	var weapon := ["PUGNI", "ESTRAZIONE", "ARTIGLI", "RETRAZIONE"][state] as String
 	draw_string(font,anchor+Vector2(13,39),"%02d BERSAGLI   ·   %s" % [enemy_count,weapon],HORIZONTAL_ALIGNMENT_LEFT,-1,13,
 		ACCENT if state != ClawRig.State.RETRACTED else INK)
@@ -287,8 +293,10 @@ func _draw() -> void:
 	if health<100.0:
 		draw_rect(Rect2(anchor+Vector2(13,49),Vector2(174,5)),Color("#233440"))
 		draw_rect(Rect2(anchor+Vector2(13,49),Vector2(174*health/100.0,5)),Color("#e79a77"))
+	if not wave_text.is_empty():
+		draw_string(font,anchor+Vector2(13,73),wave_text,HORIZONTAL_ALIGNMENT_LEFT,-1,16,ACCENT)
 	if fps or animations:
-		var line := 73.0
+		var line := 97.0 if not wave_text.is_empty() else 73.0
 		if fps:
 			draw_string(font,anchor+Vector2(13,line),"%d FPS  ·  60 Hz fisica" % visible_fps,HORIZONTAL_ALIGNMENT_LEFT,-1,15,ACCENT)
 			line += 23.0
@@ -368,6 +376,7 @@ func build_panels() -> void:
 	row(content,[["+1","spawn:1"],["+5","spawn:5"],["+10","spawn:10"],["+20","spawn:20"]])
 	row(content,[["Rimuovi tutti","remove"],["Cura bersagli","restore"]])
 	row(content,[["Reset giocatore","recenter"],["Reset sandbox","reset"]])
+	row(content,[["Avvia / riavvia ondate","waves_start"],["Ferma ondate","waves_stop"]])
 	row(content,[["Laboratorio combattimento","lab"],["IA e fazioni","ai_menu"]])
 	content.add_child(label("FISICA E PRESTAZIONI",12,ACCENT))
 	row(content,[["0,25×","quarter"],["0,5×","half"],["1×","normal"]])

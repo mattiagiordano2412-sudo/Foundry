@@ -1,4 +1,6 @@
-# Alpha 0.5.0 · Combat Overhaul 2.0
+# Alpha 0.5.1 · Survival Waves
+
+**Ondate:** apri Admin → Avvia / riavvia ondate. Elimina tutti gli avversari per avanzare; composizione, salute e difficoltà crescono. Ferma ondate ripristina la sandbox.
 
 Sprint ferale con continuità del salto, pulsante Pesante e combo L/H. Apri **Admin → IA e fazioni → Spawn** per generare tutti gli archetipi. [Note, misure e confronti](docs/COMBAT-OVERHAUL-2.md)
 
