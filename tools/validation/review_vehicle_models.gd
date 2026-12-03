@@ -60,7 +60,9 @@ func shoot() -> void:
 			rider.hide()
 		var size: Array = Models.SIZES[id].size
 		var focus := Vector3(0,size[1]*.53,0)
-		var headroom := 1.18 if id in ["short_4x4","city_compact","delivery_van","scrambler"] else 1.07
+		var headroom := 1.26 if id in ["short_4x4","city_compact","delivery_van","work_van"] else 1.15
+		if rider:
+			headroom = 1.18
 		camera.size = maxf(size[2]*.69,size[1]*1.12)*headroom
 		for view in ["front","side","rear"] if rider else ["front","rear"]:
 			var angle: Vector3 = {"front":Vector3(5,1.62,7),"side":Vector3(8,.20,0),"rear":Vector3(-5,1.78,-7)}[view]

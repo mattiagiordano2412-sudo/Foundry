@@ -106,3 +106,28 @@ Le ruote girano in base allo spostamento reale e cambiano verso in retromarcia. 
 Ogni terminale è un punto di emissione del modello. Colore, frequenza e densità variano per veicolo e seguono il gas. La polvere parte dal contatto delle ruote posteriori con lo sterrato. Il fumo resta nello spazio del mondo quando il veicolo sterza. Gli effetti usano una sola mesh istanziata per veicolo con un massimo di 25 particelle durante l’emissione. I fanali reagiscono a freno e retromarcia.
 
 Il test della flotta verifica tutti i pivot e gli scarichi importati, la rotazione in movimento, lo sterzo, la frenata e l’emissione dal punto modellato. Le inquadrature di confronto si riproducono in Godot con `tools/validation/review_vehicle_models.gd` e si impaginano con `tools/validation/compose_vehicle_review.py`.
+
+## Revisione delle 14 auto dalle schede di riferimento
+
+La revisione parte dalle differenze riscontrate fra le tavole originali e il commit `41cbc4d`. Ogni auto ha sezioni trasversali proprie per carrozzeria e cabina, una distribuzione dei volumi distinta e punti ruota coerenti con il suo profilo. Le guarnizioni contornano aperture reali nei pannelli. Attraverso i vetri si leggono sedili, cruscotto e volante. Le finiture di vernice sono ritarate a partire dalle texture ImageGen già approvate. Le 14 auto passano complessivamente da 797.408 a 443.546 triangoli nei GLB, grazie soprattutto ai profili continui delle modanature e alla semplificazione del battistrada.
+
+[Confronto modello per modello](previews/vehicles/reference-pass/confronto-14-auto.jpg) · [Sagome a larghezza normalizzata](previews/vehicles/reference-pass/sagome.jpg) · [Misure in CSV](previews/vehicles/reference-pass/misure.csv)
+
+| Modello | Revisione |
+| --- | --- |
+| Pickup | Cofano con fronte più alto, cabina verticale, cassone profondo, paraurti avvolgente e pneumatici con spalla più alta. |
+| Fuoristrada | Tetto piatto, coda verticale, luce libera maggiorata, gomme larghe tassellate e calandra più alta a sette feritoie. |
+| Station wagon | Cofano piatto, tetto allungato, vetri posteriori squadrati, fari doppi, paraurti grigio e barre basse. |
+| SUV | Fiancate più profonde, spalle sui passaruota, ruote più grandi, calandra larga e fendinebbia incassati. |
+| Furgone da lavoro | Cabina corta, vano alto e a pareti quasi verticali, specchi grandi, giunzione del portellone in tinta e paraurti nero spesso. |
+| Utilitaria anni ’90 | Forma trapezoidale, cofano corto, fari e indicatori distinti, modanature scure e cerchi stampati. |
+| Compatta | Carrozzeria più corta e stretta con tetto ovoidale, occhi ovali, presa d’aria curva, fianchi puliti e tinta pastello. |
+| Berlina usata | Tre volumi più netti, cabina rialzata, calandra a listelli e finitura opaca con patina sui bordi bassi. |
+| Lowrider | Cofano largo, coda lunga con pinne che partono dai parafanghi, cromature, quattro fari e fascia bianca sulla gomma. |
+| Muscle car | Cofano più spesso, presa raccordata, spalle posteriori larghe, calandra nera con quattro fari e pneumatici più larghi. |
+| Coupé sportiva | Parafanghi separati dal fianco, tre bocche frontali incassate, prese laterali, sottoporta rialzati, fari inclinati e gomme ribassate. |
+| Taxi | Muso più alto, finestrini rettilinei, fiancate e paraurti robusti, lanternino alto e fascia a scacchi. |
+| Furgoncino | Sbalzo anteriore corto, vano merci più verticale, paraurti in plastica scura e copricerchi piccoli. |
+| Monovolume | Cabina in avanti, terzo vetro laterale, sedili visibili, muso morbido con fari ovali e paraurti crema. |
+
+Le sagome su fondo uniforme isolano il contorno. Il rapporto altezza/larghezza è una verifica ripetibile. La valutazione comprende anche forma dei volumi e dettagli delle tavole, con una prospettiva della reference stimata. La maschera delle reference è stimata dal colore e può includere una parte dell’ombra a contatto con le ruote. Lo scarto medio del rapporto altezza/larghezza scende da 0,113 a 0,072. La compatta ha il guadagno maggiore e passa da 0,655 a 0,739 rispetto a 0,782 nella reference. Gli scarti residui maggiori sono quelli di coupé sportiva e lowrider, rispettivamente 0,103 e 0,101. Il test di gioco verifica ingresso, uscita, sterzo, rotazione delle ruote, freni e scarichi per tutta la flotta.

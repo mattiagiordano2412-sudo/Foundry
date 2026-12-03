@@ -68,8 +68,10 @@ if __name__=="__main__":
     parser.add_argument("before",type=Path)
     parser.add_argument("after",type=Path)
     parser.add_argument("--out",type=Path,default=ROOT/"docs/previews/vehicles")
+    parser.add_argument("--cars-only",action="store_true")
     args = parser.parse_args()
     args.out.mkdir(parents=True,exist_ok=True)
     reference = ROOT/"docs/previews/vehicles"
     cars(Image.open(reference/"reference-auto.png"),args.before,args.after,args.out)
-    bike(Image.open(reference/"reference-scrambler.png"),args.before,args.after,args.out)
+    if not args.cars_only:
+        bike(Image.open(reference/"reference-scrambler.png"),args.before,args.after,args.out)
