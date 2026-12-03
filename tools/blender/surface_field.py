@@ -12,7 +12,7 @@ x, y, z = [axis.astype(np.float32)*STEP+o for axis,o in zip((x,y,z),ORIGIN)]
 
 from character_volumes import character_regions, merge, smoothstep
 
-trunk, arms, legs, head = character_regions(x, y, z)
+trunk, arms, legs, head = character_regions(x, y, z, player="--player" in sys.argv[2:])
 for leg in legs:
     trunk = merge(trunk, leg, .094)
 # A broad shoulder transition is useful high on the chest. Applying it under

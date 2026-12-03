@@ -28,15 +28,25 @@ def merge(a, b, radius):
     return np.minimum(a, b)-.25/radius*np.maximum(radius-np.abs(a-b), 0)**2
 
 
-def character_regions(x, y, z):
+def character_regions(x, y, z, *, player=False):
     torso = merge(ellipsoid(x, y, z, (0,.024,.858), (.215,.162,.369)),
                   ellipsoid(x, y, z, (0,.019,.665), (.210,.151,.184)), .096)
     arms = []
     legs = []
     for side in (1, -1):
         limb_x = x*side
-        # The inside forearm has clearance against the torso. It broadens toward
-        # the shoulder, and the fist keeps its original rest shape and socket.
+        if player:
+            # A single taper runs through each elbow to a rounded mitten. The
+            # leg carries a similar radius through the knee into a soft toe.
+            arm_clearance = .057*np.exp(-((z-.984)/.185)**2)
+            arm_clearance *= 1-.65*smoothstep(.978,1.127,z)
+            arms.append(tube(limb_x-arm_clearance, y, z,
+                             (.208,.008,1.083), (.407,-.025,.608), .085, .070))
+            leg = tube(limb_x, y, z, (.126,.018,.646), (.197,.010,.079), .093, .077)
+            sole = ellipsoid(limb_x, y, z, (.197,-.027,.058), (.074,.095,.056))
+            legs.append(merge(leg, sole, .024))
+            continue
+        # The NPC silhouette gives the inside forearm clearance against the torso.
         inside = 1-smoothstep(.31,.38,limb_x)
         clearance = .081*np.exp(-((z-.969)/.102)**2)*(.62+.38*inside)
         arm_x = limb_x-clearance

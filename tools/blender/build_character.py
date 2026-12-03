@@ -10,6 +10,8 @@ from math import cos, sin, pi, sqrt
 from mathutils import Vector
 import bpy
 
+from build_skin import build_body, weight_body
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets/characters"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -83,41 +85,7 @@ for side,s in [("L",1),("R",-1)]:
         p = Vector((s*(.383+i*.042),-.052,.555))
         bone(f"Claw{i+1}_{side}",p,p+Vector((0,-.015,-.17)),"Hand_"+side,False)
 
-# Polygonize outside Blender so its embedded Python does not need SciPy wheels.
-import os
-import subprocess
-import tempfile
-with tempfile.TemporaryDirectory() as temp_dir:
-    surface_file = Path(temp_dir) / "skin.obj"
-    subprocess.run([os.environ.get("ALPHA_PYTHON","python3"),str(Path(__file__).with_name("surface_field.py")),
-                    str(surface_file)],check=True)
-    verts,polys=[],[]
-    with surface_file.open() as stream:
-        for line in stream:
-            kind,*fields=line.split()
-            if kind=="v":
-                verts.append(tuple(map(float,fields)))
-            elif kind=="f":
-                polys.append(tuple(int(field)-1 for field in fields))
-    body=mesh("Body",verts,polys)
-activate(body)
-import bmesh
-topology=bmesh.new()
-topology.from_mesh(body.data)
-bmesh.ops.recalc_face_normals(topology,faces=list(topology.faces))
-topology.to_mesh(body.data)
-topology.free()
-
-for name,kind,values in [
-    ("Relax junctions","SMOOTH",{"factor":.74,"iterations":5}),
-    ("Runtime triangle budget","DECIMATE",{"ratio":.135}),
-]:
-    mod=body.modifiers.new(name,kind)
-    for key,value in values.items():
-        setattr(mod,key,value)
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-for poly in body.data.polygons:
-    poly.use_smooth=True
+body = build_body(player=True)
 body.data.materials.append(rubber)
 
 arm = bpy.data.armatures.new("Cartoon humanoid")
@@ -134,38 +102,14 @@ for name,(a,b,parent,deform) in specs.items():
         eb.parent=arm.edit_bones[parent]
 bpy.ops.object.mode_set(mode="OBJECT")
 
-def skin(obj, fixed=None, refine=False):
-    obj.parent=rig
-    mod=obj.modifiers.get("Preserve joint volume")
-    if mod is None:
-        mod=obj.modifiers.new("Preserve joint volume","ARMATURE")
-        mod.object=rig
-        mod.use_deform_preserve_volume=True
-    obj.vertex_groups.clear()
-    groups={name:obj.vertex_groups.new(name=name) for name,(_,_,_,d) in specs.items() if d}
-    if fixed:
-        groups[fixed].add(list(range(len(obj.data.vertices))),1,"REPLACE")
-        return
-    import numpy as np
-    from skin_weights import point_weights, refine_arms
-    names = list(groups)
-    positions = np.array([vertex.co[:] for vertex in obj.data.vertices])
-    edges = np.array([edge.vertices[:] for edge in obj.data.edges])
-    weights = point_weights(positions, edges, specs, names)
-    if refine:
-        refine_arms(positions, weights, specs, names)
-        obj.data.vertices.foreach_set("co", positions.ravel())
-        obj.data.update()
-    top=np.argsort(weights,axis=1)[:,-4:]
-    for v in obj.data.vertices:
-        channels=top[v.index]
-        total=sum(weights[v.index,i] for i in channels)
-        for i in channels:
-            w=weights[v.index,i]/total
-            if w>.0001:
-                groups[names[i]].add([v.index],w,"REPLACE")
-body_rest=[vertex.co.copy() for vertex in body.data.vertices]
-skin(body, refine=True)
+def skin(obj, fixed):
+    obj.parent = rig
+    modifier = obj.modifiers.new("Preserve joint volume", "ARMATURE")
+    modifier.object = rig
+    modifier.use_deform_preserve_volume = True
+    obj.vertex_groups.new(name=fixed).add(list(range(len(obj.data.vertices))),1,"REPLACE")
+
+weight_body(body, rig, player=True)
 
 def surface(x,z,offset):
     depth=.244*sqrt(max(.02,1-(x/.268)**2-((z-1.455)/.261)**2))
@@ -281,16 +225,13 @@ if __name__ == "__main__":
     bpy.ops.wm.save_as_mainfile(filepath=str(SOURCES/"player.blend"))
     for obj in [*hero_face,*blades]:
         bpy.data.objects.remove(obj,do_unlink=True)
-    for vertex, position in zip(body.data.vertices,body_rest):
-        vertex.co=position
-    body.data.update()
-    body.data.materials[0]=rust
-    activate(body)
+    bpy.data.objects.remove(body,do_unlink=True)
+    body=build_body()
+    body.data.materials.append(rust)
     decimate=body.modifiers.new("Enemy triangle budget","DECIMATE")
     decimate.ratio=.51
-    bpy.ops.object.modifier_move_up(modifier=decimate.name)
     bpy.ops.object.modifier_apply(modifier=decimate.name)
-    skin(body)
+    weight_body(body, rig)
     enemy_face=face(True)
     for track in list(rig.animation_data.nla_tracks):
         if not track.name.startswith(("idle","hit","stumble","fall","ragdoll","get_up")):

@@ -4,9 +4,9 @@ import numpy as np
 from character_volumes import character_regions, merge, smoothstep
 
 
-def point_weights(positions, edges, specs, names):
+def point_weights(positions, edges, specs, names, *, player=False):
     x, y, z = positions.T
-    torso, arms, legs, head = character_regions(x, y, z)
+    torso, arms, legs, head = character_regions(x, y, z, player=player)
     core = merge(merge(torso, legs[0], .094), legs[1], .094)
     arm_masks = []
     leg_masks = []
@@ -78,8 +78,8 @@ def point_weights(positions, edges, specs, names):
     return weights
 
 
-def refine_arms(positions, weights, specs, names):
-    """Give the protagonist broad, soft arm volumes on the existing rig."""
+def refine_arm_weights(positions, weights, specs, names):
+    """Blend the protagonist’s elbow and palm weights along the limb axes."""
     for side, sign in (("L", 1), ("R", -1)):
         upper, lower, hand = (names.index(part+"_"+side) for part in ("UpperArm", "Forearm", "Hand"))
         shoulder, elbow = map(np.array, specs["UpperArm_"+side][:2])
@@ -95,19 +95,3 @@ def refine_arms(positions, weights, specs, names):
         fist = smoothstep(-.041,.037,wrist_distance)
         for index, share in ((upper,1-arm), (lower,arm*(1-fist)), (hand,arm*fist)):
             weights[:, index] += local*(ownership*share-weights[:, index])
-
-        # Widen the whole cross-section rather than adding separate bulges at
-        # the joints. Ease this volume into the shoulder and the rigid knuckles.
-        x, y, z = positions.T
-        heights = [wrist[2], elbow[2], shoulder[2]]
-        center_x = np.interp(z, heights, sign*np.array([wrist[0], elbow[0], shoulder[0]]))
-        center_x += .057*np.exp(-((z-.967)/.106)**2)
-        center_y = np.interp(z, heights, [wrist[1], elbow[1], shoulder[1]])
-        arm_volume = smoothstep(.52,.92,ownership)*smoothstep(.225,.318,sign*x)
-        sleeve = .26*smoothstep(.595,.731,z)*(1-smoothstep(.974,1.107,z))
-        round_elbow = .065*np.exp(-((z-.852)/.072)**2)
-        fullness = arm_volume*(sleeve+round_elbow)
-        lateral = (sign*x-center_x)*fullness
-        # The inward tangent gets less expansion to retain clearance from the waist.
-        x += sign*np.maximum(lateral,-.022*arm_volume)
-        y += (y-center_y)*fullness
