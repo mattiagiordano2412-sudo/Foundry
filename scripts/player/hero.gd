@@ -173,9 +173,18 @@ func _physics_process(delta: float) -> void:
 			ground_memory = 0.0
 	if not grounded or velocity.y > 0:
 		velocity.y -= tuning.gravity * delta
+	var previous_heading := rotation.y
+	var aim := combat.aim_vector() if locked else Vector3.ZERO
+	if aim.length_squared()>.0025:
+		var heading := atan2(aim.x,aim.z)
+		var first_window: Array = combat.active.impacts[0]
+		var until_contact := float(first_window[1])*graph.duration-graph.action_time
+		var error := absf(angle_difference(rotation.y,heading))
+		var rate := maxf(tuning.aim_turn_rate,error/maxf(delta,until_contact))
+		rotation.y = rotate_toward(rotation.y,heading,rate*delta)
 	var planar := Vector3(velocity.x,0,velocity.z)
 	if locked:
-		desired = combat.motion_velocity(planar,desired)
+		desired = combat.motion_velocity(planar,desired,aim)
 	var traction := (tuning.acceleration if command.length() > 0.09 else tuning.braking)
 	if not grounded or airborne:
 		traction *= tuning.air_control
@@ -183,11 +192,6 @@ func _physics_process(delta: float) -> void:
 	velocity.x = planar.x
 	velocity.z = planar.z
 	var is_moving := desired.length() > 0.32
-	var previous_heading := rotation.y
-	if locked and combat.phase()<.34:
-		var assist := combat.aim_vector()
-		if assist.length_squared()>.01:
-			rotation.y = rotate_toward(rotation.y,atan2(assist.x,assist.z),delta*tuning.aim_turn_rate*tuning.aim_assist)
 	if is_moving and not locked:
 		var target := atan2(desired.x, desired.z)
 		var heading := angle_difference(rotation.y, target)
@@ -195,18 +199,24 @@ func _physics_process(delta: float) -> void:
 		var forward_speed := maxf(0.0,planar.dot(global_basis.z))
 		var turn_limit := lerpf(max_turn,max_turn*.68,smoothstep(1.0,4.7,forward_speed))
 		rotation.y = rotate_toward(rotation.y,target,delta*turn_limit)
-		if grounded and airborne == false and takeoff < 0.0 and claws.stable() and graph.current == &"":
-			if absf(heading) > 2.05 and was_moving and not pivot_pending and planar.length() > 0.55:
+		var stride_clip := &"run_start" if running else &"walk_start"
+		var restarting := not was_moving and graph.current in [&"walk_stop",&"run_stop",&"feral_sprint_stop"]
+		var pace_changed := graph.current in [&"walk_start",&"run_start"] and graph.current!=stride_clip
+		if grounded and not airborne and takeoff<0 and claws.stable() and (graph.current==&"" or restarting or pace_changed):
+			if restarting or pace_changed:
+				graph.play(stride_clip,.10,.18)
+			elif absf(heading) > 2.05 and was_moving and not pivot_pending and planar.length() > 0.55:
 				graph.play(&"pivot_180", 0.11, 0.34)
 				pivot_pending = true
 			elif absf(heading) > 0.97 and planar.length() < 1.25:
 				graph.play(&"turn_left" if heading > 0 else &"turn_right", 0.10, 0.19)
 			elif not was_moving:
-				graph.play(&"run_start" if running else &"walk_start", 0.10, 0.18)
+				graph.play(stride_clip,.10,.18)
 		if absf(heading) < 0.40:
 			pivot_pending = false
-	elif was_moving and grounded and not locked and takeoff < 0.0 and graph.current == &"":
-		graph.play(&"run_stop" if planar.length() > 2.8 else &"walk_stop", 0.10, 0.20)
+	elif was_moving and grounded and not locked and takeoff<0 and graph.current in [&"",&"walk_start",&"run_start"]:
+		var stop := &"run_stop" if horizontal>2.8 or graph.current==&"run_start" else &"walk_stop"
+		graph.play(stop,.10,.20)
 	was_moving = is_moving
 	var raw_turn := angle_difference(previous_heading,rotation.y)/maxf(delta,.001)
 	turn_speed = lerpf(turn_speed,raw_turn,1.0-exp(-20.0*delta))
@@ -227,11 +237,17 @@ func _physics_process(delta: float) -> void:
 			falling_clip = true
 	elif is_on_floor() and airborne and previous_y < 0:
 		combat.land()
-		graph.pose.landing(-previous_y)
-		if previous_y < -2.0:
-			touched_down.emit(global_position,-previous_y)
 		var feral_land := air_feral and quad_active and running and local.length()>.83
-		graph.play(&"feral_jump_landing" if feral_land else (&"jump_land_hard" if previous_y < -5.85 else &"jump_land_soft"),.045,.12)
+		if feral_land or previous_y < -1.65:
+			graph.pose.landing(-previous_y)
+			if previous_y < -2.0:
+				touched_down.emit(global_position,-previous_y)
+			var landing := &"feral_jump_landing" if feral_land else (&"jump_land_hard" if previous_y < -5.85 else &"jump_land_soft")
+			graph.play(landing,.045,.12)
+		elif graph.current in [&"jump_airborne",&"jump_fall"]:
+			# The initial floor snap and small terrain steps should not play
+			# a full landing clip over walking or a standing start.
+			graph.fade_action()
 		air_pace = 0.0
 		air_feral = false
 		airborne = false

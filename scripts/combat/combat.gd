@@ -46,6 +46,9 @@ var route_mode := "unarmed"
 var entry_speed := 0.0
 var targets: DummySpawner
 var assisted_target: SandboxDummy
+var target_ray := PhysicsRayQueryParameters3D.new()
+const TARGET_RANGE := 2.2
+const MOVING_TARGET_RANGE := 3.2
 var queued_heavy := false
 
 func setup(actor: CharacterBody3D, motion: MotionGraph, weapons: ClawRig, settings: SandboxTuning) -> void:
@@ -59,6 +62,7 @@ func setup(actor: CharacterBody3D, motion: MotionGraph, weapons: ClawRig, settin
 		assert(graph.player.has_animation(name), "Missing combat animation: "+name)
 
 func reset() -> void:
+	assisted_target = null
 	clear_intent()
 	active = {}
 	active_name = &""
@@ -124,8 +128,7 @@ func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, late
 		elif queued and (grounded or active.context=="air") and progress>=maxf(float(active.impacts.back()[2]), float(active.link_at)-(.035 if made_contact else 0.0)):
 			var next := next_attack(mode,lateral)
 			if next!=&"":
-				begin(next,true)
-				assisted_target = choose_target(steering) if grounded and active.context=="ground" else null
+				begin(next,true,steering)
 		if not active.is_empty() and phase()>=minf(float(active.recover_at)+.13,.97):
 			finish(false)
 	else:
@@ -135,12 +138,11 @@ func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, late
 			route_has_advanced = false
 		if not mode_switch_pending and input_window>0 and claws.stable() and (not committed() or (recovering and grounded and graph.action_time>=minf(.13,graph.duration*.50))):
 			if in_air and not air_spent:
-				begin(StringName(mode+"_air_heavy" if heavy_intent else mode+"_air_attack"),false)
+				begin(StringName(mode+"_air_heavy" if heavy_intent else mode+"_air_attack"),false,steering,true)
 				air_spent = true
 			elif grounded:
 				var entry := opening_attack(mode,running,feral)
-				begin(entry,false)
-				assisted_target = choose_target(steering) if active.context=="ground" else null
+				begin(entry,false,steering,true)
 	input_window = maxf(0,input_window-delta)
 
 func opening_attack(mode: String, running: bool, feral := false) -> StringName:
@@ -177,7 +179,7 @@ func next_attack(mode: String, lateral: float) -> StringName:
 				return StringName(option)
 	return selection
 
-func begin(name: StringName, link: bool) -> void:
+func begin(name: StringName, link: bool, steering := Vector3.ZERO, acquire_target := false) -> void:
 	if link:
 		assert(name in active.links and active_name in attacks[name].predecessors)
 		route_position += 1
@@ -188,7 +190,8 @@ func begin(name: StringName, link: bool) -> void:
 	active_name = name
 	active = attacks[name]
 	entry_speed = Vector2(body.velocity.x,body.velocity.z).length()
-	assisted_target = null
+	if not link or not valid_target(assisted_target):
+		assisted_target = choose_target(steering) if acquire_target or link else null
 	sharp = active.mode=="claw"
 	strike_id += 1
 	route_has_advanced = true
@@ -205,6 +208,7 @@ func finish(obstacle: bool) -> void:
 	var prefix := "claw_" if sharp else "unarmed_"
 	var recovery_name := StringName(prefix+("combo_recovery" if made_contact and not obstacle else "missed_attack_recovery"))
 	var air: bool = active.get("context","")=="air"
+	assisted_target = null
 	active = {}
 	active_name = &""
 	previous.clear()
@@ -216,6 +220,7 @@ func finish(obstacle: bool) -> void:
 		graph.fade_action()
 
 func cancel_airborne() -> void:
+	assisted_target = null
 	active = {}
 	active_name = &""
 	previous.clear()
@@ -227,7 +232,7 @@ func land() -> void:
 	if active.get("context","")=="air":
 		cancel_airborne()
 
-func motion_velocity(initial: Vector3, desired: Vector3) -> Vector3:
+func motion_velocity(initial: Vector3, desired: Vector3, aim := Vector3.ZERO) -> Vector3:
 	if active.is_empty():
 		return desired
 	var progress := phase()
@@ -237,7 +242,6 @@ func motion_velocity(initial: Vector3, desired: Vector3) -> Vector3:
 	if active.context in ["run","sprint"]:
 		var carry := maxf(float(active.drive),entry_speed*.91)*(1.0-smoothstep(.15,.86,progress)*.76)
 		return body.global_basis.z*carry
-	var aim := aim_vector()
 	if aim.length()>.91 and progress<.40 and body.global_basis.z.dot(aim.normalized())>.63:
 		return aim.normalized()*minf((aim.length()-.91)*4.0,tuning.aim_approach_speed)*tuning.aim_assist
 	if active.style in ["jab","sweep"] and progress<.30:
@@ -245,29 +249,49 @@ func motion_velocity(initial: Vector3, desired: Vector3) -> Vector3:
 	return Vector3.ZERO
 
 func aim_vector() -> Vector3:
-	if not is_instance_valid(assisted_target) or assisted_target.health<=0 or assisted_target.ragdoll.running or assisted_target.state==SandboxDummy.State.GETTING_UP:
+	if not valid_target(assisted_target):
+		assisted_target = null
 		return Vector3.ZERO
-	return (assisted_target.global_position-body.global_position)*Vector3(1,0,1)
+	return EnemyNavigation.planar(assisted_target.global_position-body.global_position)
+
+func target_range() -> float:
+	return MOVING_TARGET_RANGE if active.get("context","") in ["run","sprint"] else TARGET_RANGE
+
+func valid_target(enemy: SandboxDummy) -> bool:
+	if not is_instance_valid(enemy) or enemy.is_queued_for_deletion() or enemy.health<=0 or enemy.ragdoll.running:
+		return false
+	if enemy.state==SandboxDummy.State.GETTING_UP:
+		return false
+	var offset := enemy.global_position-body.global_position
+	return (absf(offset.y)<1.9 and EnemyNavigation.planar(offset).length_squared()<=pow(target_range()+.45,2)
+		and target_visible(enemy))
+
+func target_visible(enemy: SandboxDummy) -> bool:
+	target_ray.from = body.global_position+Vector3.UP*.95
+	target_ray.to = enemy.global_position+Vector3.UP*.95
+	target_ray.collision_mask = 1
+	return body.get_world_3d().direct_space_state.intersect_ray(target_ray).is_empty()
 
 func choose_target(steering: Vector3) -> SandboxDummy:
 	if targets==null or tuning.aim_assist<=0:
 		return null
 	var heading := steering.normalized() if steering.length()>.35 else body.global_basis.z
-	var origin := body.global_position+Vector3.UP*.95
 	var chosen: SandboxDummy
-	var best := 0.0
+	var best := -INF
+	var range_squared := pow(target_range(),2)
 	for enemy in targets.enemies:
-		if enemy.health<=0 or enemy.ragdoll.running or enemy.state==SandboxDummy.State.GETTING_UP:
+		var step := EnemyNavigation.planar(enemy.global_position-body.global_position)
+		var distance_squared := step.length_squared()
+		if distance_squared>range_squared or distance_squared<.0025:
 			continue
-		var step := (enemy.global_position-body.global_position)*Vector3(1,0,1)
-		var alignment := step.normalized().dot(heading)
-		if step.length_squared()>4.0 or alignment<.68 or step.normalized().dot(body.global_basis.z)<.38:
+		var distance := sqrt(distance_squared)
+		var alignment := (step/distance).dot(heading)
+		# A close enemy can be picked up from the flank or behind. At longer
+		# distances prefer the direction of the player's command.
+		if distance>1.3 and alignment<.25:
 			continue
-		var score := alignment-.19*step.length()
-		if score<=best:
-			continue
-		var ray := PhysicsRayQueryParameters3D.create(origin,enemy.global_position+Vector3.UP*.95,1)
-		if body.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+		var score := 1.0-distance*.62+alignment*.48
+		if score>best and valid_target(enemy):
 			chosen = enemy
 			best = score
 	return chosen

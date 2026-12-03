@@ -36,17 +36,12 @@ func build_arena() -> void:
 	stage.add_child(town_map)
 	main_light = town_map.build(settings.low_power)
 
-func _process(delta: float) -> void:
-	super._process(delta)
-	var status := ""
-	if waves.active:
-		if waves.number==0 or (waves.remaining_load==0 and waves.alive()==0):
-			status = "PROSSIMA ONDATA  %02d" % (waves.number+1)
-		else:
-			status = "ONDATA  %02d  ·  %d RIMASTI" % [waves.number,waves.alive()+waves.remaining_load]
-	if status!=hud.wave_status:
-		hud.wave_status = status
-		hud.queue_redraw()
+func wave_status() -> String:
+	if not waves.active:
+		return super.wave_status()
+	if waves.number==0 or (waves.remaining_load==0 and waves.alive()==0):
+		return "PROSSIMA ONDATA  %02d" % (waves.number+1)
+	return "ONDATA  %02d  ·  %d RIMASTI" % [waves.number,waves.alive()+waves.remaining_load]
 
 func handle(cmd: String) -> void:
 	match cmd:
@@ -55,10 +50,14 @@ func handle(cmd: String) -> void:
 			return
 		"town_waves":
 			if admin_enabled and admin:
+				stop_waves()
 				waves.start()
 			return
 		"reset","remove":
 			waves.stop()
+		"waves_start","waves_stop":
+			if admin_enabled and admin:
+				waves.stop()
 	super.handle(cmd)
 	if cmd=="power":
 		apply_town_render_profile()

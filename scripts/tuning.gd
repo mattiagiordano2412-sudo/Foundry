@@ -30,7 +30,7 @@ extends Resource
 @export var rage_damage_taken := 0.65
 @export_range(0.0,1.0,0.01) var rage_tint := 0.23
 @export var focus_duration := 7.0
-@export_range(0.1,1.0,0.01) var focus_time_scale := 0.70
+@export_range(0.1,1.0,0.01) var focus_time_scale := 0.65
 @export var focus_radius := 14.0
 @export_range(0.0,1.0,0.01) var focus_desaturation := 0.88
 @export var ability_recharge := 12.0

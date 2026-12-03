@@ -1,5 +1,11 @@
 # Changelog
 
+## Pine Creek e Hood · 0.6.0-beta.5
+
+- Corrette le transizioni fra camminata, corsa e frenata. I piccoli dislivelli non avviano più una posa di atterraggio.
+- Il corpo segue il bersaglio per tutto il colpo e lo mantiene nelle combo finché è raggiungibile.
+- Focus rallenta gli NPC al 65% della velocità normale. Sistemati i comandi e lo stato delle ondate in città.
+
 ## Pine Creek e Hood · 0.6.0-beta.3
 
 - Aggiunti sentiero del lago, sosta picnic e belvedere a Pine Creek, con ponte e segnaletica verso la hood.

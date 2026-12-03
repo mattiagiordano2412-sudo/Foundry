@@ -1,0 +1,76 @@
+extends SceneTree
+
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred(&"run")
+
+func frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+func check(result: bool, label: String) -> void:
+	print(("PASS " if result else "FAIL ")+label)
+	if not result:
+		failures += 1
+
+func alignment(hero: SandboxHero, enemy: SandboxDummy) -> float:
+	var direction := EnemyNavigation.planar(enemy.global_position-hero.global_position).normalized()
+	return hero.global_basis.z.dot(direction)
+
+func run() -> void:
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await scene_changed
+	var arena := current_scene
+	arena.settings.sound = false
+	var hero: SandboxHero = arena.hero
+	var control: SandboxInput = arena.control
+	await frames(12)
+	for clip in [&"walk_cycle",&"run_cycle",&"bipedal_sprint_loop",&"hero_quadruped_sprint",
+			&"bipedal_to_feral_transition",&"feral_jump_takeoff",&"feral_jump_landing"]:
+		check(hero.graph.player.has_animation(clip) and hero.graph.player.get_animation(clip).get_track_count()>0,
+			"iOS entry scene loads "+String(clip))
+	control.stick = Vector2.UP
+	await frames(5)
+	check(hero.graph.current==&"walk_start","touch stick starts walk animation")
+	control.touch_running = true
+	await frames(4)
+	check(hero.graph.current==&"run_start","run input replaces the walk start while accelerating")
+	control.stick = Vector2.ZERO
+	await frames(4)
+	check(hero.graph.current==&"run_stop","short run switches to the stop animation")
+	control.stick = Vector2.UP
+	await frames(4)
+	check(hero.graph.current==&"run_start","new input interrupts the stop animation")
+
+	change_scene_to_file("res://scenes/sandbox/sandbox.tscn")
+	await scene_changed
+	arena = current_scene
+	arena.settings.sound = false
+	hero = arena.hero
+	control = arena.control
+	await frames(12)
+	var training: EnemyProfile = arena.intelligence.profiles[&"training"]
+	arena.spawner.spawn_at(hero.global_position+Vector3(.88,0,-.46),Vector3.FORWARD,training,&"neutral")
+	var enemy: SandboxDummy = arena.spawner.enemies.back()
+	enemy.infinite = true
+	await frames(3)
+	control.push(&"heavy")
+	await frames(4)
+	check(hero.combat.assisted_target==enemy and hero.global_basis.z.x>.5,"attack turns toward a nearby target behind the shoulder")
+	for i in 30:
+		if hero.combat.phase()>=.42:
+			break
+		await frames(1)
+	check(alignment(hero,enemy)>.98,"body faces its target through the contact window")
+	var old_heading := hero.rotation.y
+	enemy.position = hero.position+Vector3(.94,0,.49)
+	await frames(9)
+	check(hero.combat.assisted_target==enemy and alignment(hero,enemy)>.98 and absf(angle_difference(old_heading,hero.rotation.y))>.25,
+		"body tracks a moving target past the old wind-up limit")
+	await frames(65)
+	check(hero.combat.assisted_target==null,"attack recovery releases the target")
+	control.push(&"focus_ability")
+	await frames(4)
+	check(is_equal_approx(arena.intelligence.actor_time_scale,.65),"Focus applies the restored 35 percent NPC slowdown")
+	quit(0 if failures==0 else 1)
