@@ -95,3 +95,9 @@ blender -b --python-exit-code 1 --python tools/blender/build_action_library.py -
 blender -b --python-exit-code 1 --python tools/blender/build_arcade_blaster.py
 blender -b --python-exit-code 1 --python tools/blender/render_icon.py
 ```
+
+Per aggiornare la mesh del protagonista sul rig esistente con le sue azioni, usa questo comando.
+
+```sh
+ALPHA_PYTHON="$PWD/.venv/bin/python" blender -b --python-exit-code 1 --python tools/blender/build_action_library.py -- --player-skin
+```
