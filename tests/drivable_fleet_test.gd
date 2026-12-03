@@ -101,6 +101,8 @@ func run() -> void:
 	check(fleet.cars.size()==15,"15 vehicles in the playable map")
 	for car: SandboxVehicle in fleet.cars:
 		check(car.wheels.size()==(2 if car.is_bike else 4),car.vehicle_id+" correct wheel pivots")
+		check(not car.effects.outlets.is_empty() and not car.brake_lenses.is_empty(),
+			car.vehicle_id+" imported exhaust outlet and active brake lens")
 		var walkable := await walk_approach(car)
 		check(walkable,car.vehicle_id+" walkable route from player spawn to a clear door")
 		if not walkable:
@@ -115,14 +117,31 @@ func run() -> void:
 			continue
 		var joy: Vector2 = town.hud.joy_home
 		var start := car.position
+		var initial_spin := car.wheel_spin[0].rotation.x
 		touch(joy,5,true)
 		drag(joy+Vector2(12,-54),5)
 		await frames(28)
 		check(absf(car.speed)>.37 and start.distance_to(car.position)>.12,car.vehicle_id+" touch throttle and steering")
+		var wheel_turned := absf(angle_difference(initial_spin,car.wheel_spin[0].rotation.x))>.14
+		var steered := car.fork!=null and not car.fork.basis.is_equal_approx(Basis.IDENTITY) if car.is_bike else absf(car.steer)>.02
+		check(wheel_turned and steered,car.vehicle_id+" wheel rotation and steering rig")
+		for frame in 60:
+			car.effects.step_exhaust(1.0/60.0,0.0,1.0,false,false,true)
+		var puffs := car.effects.puffs.size()
+		if not car.effects.outlets.is_empty():
+			var puff: Variant = car.effects.puffs.back() if puffs>0 else null
+			var outlet_distance := INF
+			if puff!=null:
+				for port in car.effects.outlets:
+					outlet_distance = minf(outlet_distance,port.global_position.distance_to(puff.point))
+			check(puffs>0 and outlet_distance<.12,car.vehicle_id+" throttle emits at modeled tailpipe")
+
 		var brake: Vector2 = town.hud.buttons[&"vehicle_brake"][0]
 		touch(brake,6,true)
 		await frames(35)
 		check(absf(car.speed)<.25,car.vehicle_id+" touch brake")
+		if not car.brake_lenses.is_empty():
+			check(car.brake_lenses[0].emission_energy_multiplier>1.0,car.vehicle_id+" lamps illuminate under braking")
 		touch(brake,6,false)
 		touch(joy,5,false)
 		var leave: Vector2 = town.hud.buttons[&"vehicle"][0]
