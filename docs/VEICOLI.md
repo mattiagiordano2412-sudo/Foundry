@@ -52,9 +52,9 @@ Il filmato registra le quattro corse nella stessa scena, con lo stesso punto di 
 
 | Veicolo | Velocità dopo 2 s | Spazio di frenata | Deriva laterale massima | Inclinazione massima |
 | --- | --- | --- | --- | --- |
-| Compatta cittadina | 32,6 km/h | 5,75 m | 0,36 m/s | 1,0° |
-| Pickup da lavoro | 35,8 km/h | 10,48 m | 1,72 m/s | 4,3° |
-| Muscle car | 47,5 km/h | 13,41 m | 2,24 m/s | 4,9° |
+| Compatta cittadina | 32,6 km/h | 5,75 m | 0,38 m/s | 1,0° |
+| Pickup da lavoro | 35,8 km/h | 10,48 m | 1,92 m/s | 4,8° |
+| Muscle car | 47,5 km/h | 13,39 m | 2,27 m/s | 5,0° |
 | Scrambler | 41,5 km/h | 8,48 m | 0,92 m/s | 30,5° |
 
 Il test verifica per tutti e 15 un percorso pedonale dallo spawn e percorre gli ultimi metri fino alla portiera con il personaggio. Inietta poi eventi touch per salire, sterzare, accelerare, frenare e scendere in uno spazio libero. La validazione touch è simulata, senza dispositivo fisico.
@@ -64,3 +64,70 @@ godot --headless --path . --fixed-fps 60 --script tests/drivable_fleet_test.gd -
 godot --headless --path . --fixed-fps 60 --script tools/validation/compare_vehicles.gd -- --empty
 godot --path . --disable-render-loop --fixed-fps 60 --resolution 896x504 --script tools/validation/compare_vehicles.gd -- --capture --empty --record --output=/tmp/vehicle-comparison
 ```
+
+## Revisione dei modelli e animazioni
+
+Le tavole mostrano ogni reference accanto al modello precedente e a quello aggiornato. I render di Godot usano lo stesso angolo e la stessa luce tra prima e dopo. La scala nell’immagine cambia per mantenere tutto il veicolo nell’inquadratura.
+
+- [Confronto delle 14 auto](previews/vehicles/confronto-14-auto.jpg)
+- [Confronto della scrambler di lato e a tre quarti](previews/vehicles/confronto-scrambler.jpg)
+- [Animazioni, fumi e frenate in Godot](previews/vehicles/animazioni.mp4)
+
+| Veicolo | Elementi rivisti rispetto alla reference |
+| --- | --- |
+| Pickup | Cabina rialzata, cassone aperto, griglia e fanali separati, cerchi in acciaio. |
+| Fuoristrada | Muso a sette fessure, fari tondi, profilo alto, battistrada a tasselli. |
+| Station wagon | Profili cromati, fanali a doppio riflettore e tetto lungo con barre. |
+| SUV | Cabina più alta, calandra argento, fari sdoppiati e fendinebbia. |
+| Furgone da lavoro | Tetto alto addolcito, parabrezza più verticale e pannelli ciechi con nervature. |
+| Utilitaria anni ’90 | Cornici scure, gruppi ottici rettangolari e fasce sui fianchi. |
+| Compatta | Frontale ovale, fanali sporgenti e tondi, presa d’aria bassa separata dal paraurti. |
+| Berlina usata | Sottoporta e labbri con patina ImageGen ispirata alla foto, modanatura e indicatori color ambra. |
+| Lowrider | Quattro fari, coda con pinne, profili cromati e gomme a fascia bianca. |
+| Muscle car | Presa sul cofano, fascia nera con quattro fari, scarichi doppi. |
+| Coupé sportiva | Fari affilati, bocche laterali e alettone ribassato. |
+| Taxi | Fascia a scacchi su due file, luce sul tetto e cerchi stampati. |
+| Furgoncino | Parabrezza più verticale, pannello cargo stampato e paraurti scuri. |
+| Monovolume | Fascia avorio continua, tetto curvo, barre e gruppi ottici verticali posteriori. |
+| Scrambler | Serbatoio oliva con inserto ocra, sella cucita, faro protetto, molle visibili e silenziatore rialzato. |
+
+### Controllo delle proporzioni
+
+La misura confronta altezza e larghezza del contorno proiettato. Per le auto si usa la vista anteriore a tre quarti. Per la scrambler si misura anche il profilo. Le catture di Godot escludono ombra e pavimento. Le reference hanno una prospettiva propria e i valori descrivono le immagini, quindi vanno letti insieme alle tavole.
+
+Sulle 14 auto lo scarto assoluto medio dal rapporto della reference scende da 0,154 a 0,112. La station wagon è la più vicina in questa misura, con uno scarto di 0,029. La coupé resta il caso più distante fra le auto, a 0,156, e ha guadagnato solo 0,002. La compatta passa da 0,589 a 0,656, rispetto a 0,782 nella reference. La scrambler passa da 0,569 a 0,600 di profilo, rispetto a 0,639 nella reference. La larghezza della parte alta peggiora nel taxi e nella vista a tre quarti della scrambler, anche se la loro sagoma complessiva si avvicina nel rapporto altezza/larghezza.
+
+[Risultati per tutti i modelli in CSV](previews/vehicles/misure-sagome.csv)
+
+I parabrezza anteriori trasparenti mostrano sedili, cruscotto e volante modellati. Il materiale e la forma dei vetri laterali seguono il profilo di ogni cabina.
+
+Le ruote girano in base allo spostamento reale e cambiano verso in retromarcia. Gli pneumatici interni ed esterni percorrono distanze diverse in curva. Sulla scrambler, ruota anteriore, manubrio, forcella, parafango e faro sterzano sullo stesso snodo inclinato. Carico, rollio e beccheggio muovono la carrozzeria. Le animazioni funzionano mentre si guida usando i pivot Blender esportati e i segnali della simulazione in Godot.
+
+Ogni terminale è un punto di emissione del modello. Colore, frequenza e densità variano per veicolo e seguono il gas. La polvere parte dal contatto delle ruote posteriori con lo sterrato. Il fumo resta nello spazio del mondo quando il veicolo sterza. Gli effetti usano una sola mesh istanziata per veicolo con un massimo di 25 particelle durante l’emissione. I fanali reagiscono a freno e retromarcia.
+
+Il test della flotta verifica tutti i pivot e gli scarichi importati, la rotazione in movimento, lo sterzo, la frenata e l’emissione dal punto modellato. Le inquadrature di confronto si riproducono in Godot con `tools/validation/review_vehicle_models.gd` e si impaginano con `tools/validation/compose_vehicle_review.py`.
+
+## Revisione delle 14 auto dalle schede di riferimento
+
+La revisione parte dalle differenze riscontrate fra le tavole originali e il commit `41cbc4d`. Ogni auto ha sezioni trasversali proprie per carrozzeria e cabina, una distribuzione dei volumi distinta e punti ruota coerenti con il suo profilo. Le guarnizioni contornano aperture reali nei pannelli. Attraverso i vetri si leggono sedili, cruscotto e volante. Le finiture di vernice sono ritarate a partire dalle texture ImageGen già approvate. Le 14 auto passano complessivamente da 797.408 a 443.546 triangoli nei GLB, grazie soprattutto ai profili continui delle modanature e alla semplificazione del battistrada.
+
+[Confronto modello per modello](previews/vehicles/reference-pass/confronto-14-auto.jpg) · [Sagome a larghezza normalizzata](previews/vehicles/reference-pass/sagome.jpg) · [Misure in CSV](previews/vehicles/reference-pass/misure.csv)
+
+| Modello | Revisione |
+| --- | --- |
+| Pickup | Cofano con fronte più alto, cabina verticale, cassone profondo, paraurti avvolgente e pneumatici con spalla più alta. |
+| Fuoristrada | Tetto piatto, coda verticale, luce libera maggiorata, gomme larghe tassellate e calandra più alta a sette feritoie. |
+| Station wagon | Cofano piatto, tetto allungato, vetri posteriori squadrati, fari doppi, paraurti grigio e barre basse. |
+| SUV | Fiancate più profonde, spalle sui passaruota, ruote più grandi, calandra larga e fendinebbia incassati. |
+| Furgone da lavoro | Cabina corta, vano alto e a pareti quasi verticali, specchi grandi, giunzione del portellone in tinta e paraurti nero spesso. |
+| Utilitaria anni ’90 | Forma trapezoidale, cofano corto, fari e indicatori distinti, modanature scure e cerchi stampati. |
+| Compatta | Carrozzeria più corta e stretta con tetto ovoidale, occhi ovali, presa d’aria curva, fianchi puliti e tinta pastello. |
+| Berlina usata | Tre volumi più netti, cabina rialzata, calandra a listelli e finitura opaca con patina sui bordi bassi. |
+| Lowrider | Cofano largo, coda lunga con pinne che partono dai parafanghi, cromature, quattro fari e fascia bianca sulla gomma. |
+| Muscle car | Cofano più spesso, presa raccordata, spalle posteriori larghe, calandra nera con quattro fari e pneumatici più larghi. |
+| Coupé sportiva | Parafanghi separati dal fianco, tre bocche frontali incassate, prese laterali, sottoporta rialzati, fari inclinati e gomme ribassate. |
+| Taxi | Muso più alto, finestrini rettilinei, fiancate e paraurti robusti, lanternino alto e fascia a scacchi. |
+| Furgoncino | Sbalzo anteriore corto, vano merci più verticale, paraurti in plastica scura e copricerchi piccoli. |
+| Monovolume | Cabina in avanti, terzo vetro laterale, sedili visibili, muso morbido con fari ovali e paraurti crema. |
+
+Le sagome su fondo uniforme isolano il contorno. Il rapporto altezza/larghezza è una verifica ripetibile. La valutazione comprende anche forma dei volumi e dettagli delle tavole, con una prospettiva della reference stimata. La maschera delle reference è stimata dal colore e può includere una parte dell’ombra a contatto con le ruote. Lo scarto medio del rapporto altezza/larghezza scende da 0,113 a 0,072. La compatta ha il guadagno maggiore e passa da 0,655 a 0,739 rispetto a 0,782 nella reference. Gli scarti residui maggiori sono quelli di coupé sportiva e lowrider, rispettivamente 0,103 e 0,101. Il test di gioco verifica ingresso, uscita, sterzo, rotazione delle ruote, freni e scarichi per tutta la flotta.

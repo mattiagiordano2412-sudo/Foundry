@@ -4,134 +4,134 @@ extends RefCounted
 const SIZES := {
   "work_pickup": {
     "size": [
-      1.84,
-      1.67,
-      4.52
+      1.86,
+      1.98,
+      3.97
     ],
-    "wheelbase": 2.599,
-    "radius": 0.343
+    "wheelbase": 2.307,
+    "radius": 0.386
   },
   "short_4x4": {
     "size": [
-      1.79,
-      1.81,
-      3.54
+      1.82,
+      1.97,
+      3.3
     ],
-    "wheelbase": 2.039,
-    "radius": 0.393
+    "wheelbase": 1.957,
+    "radius": 0.453
   },
   "station_wagon": {
     "size": [
-      1.77,
-      1.49,
-      4.49
+      1.75,
+      1.665,
+      4.35
     ],
-    "wheelbase": 2.55,
-    "radius": 0.304
+    "wheelbase": 2.484,
+    "radius": 0.32
   },
   "family_suv": {
     "size": [
-      1.92,
-      1.79,
-      4.44
+      1.95,
+      2.13,
+      3.81
     ],
-    "wheelbase": 2.446,
-    "radius": 0.357
+    "wheelbase": 2.115,
+    "radius": 0.41
   },
   "work_van": {
     "size": [
-      1.99,
-      2.13,
-      4.86
+      2.02,
+      2.36,
+      4.35
     ],
-    "wheelbase": 2.882,
-    "radius": 0.345
+    "wheelbase": 2.593,
+    "radius": 0.367
   },
   "nineties_hatch": {
     "size": [
-      1.61,
-      1.43,
-      3.48
+      1.62,
+      1.55,
+      3.17
     ],
-    "wheelbase": 1.966,
-    "radius": 0.284
+    "wheelbase": 1.867,
+    "radius": 0.305
   },
   "city_compact": {
     "size": [
-      1.61,
-      1.51,
-      3.25
+      1.54,
+      1.71,
+      2.61
     ],
-    "wheelbase": 1.908,
-    "radius": 0.278
+    "wheelbase": 1.642,
+    "radius": 0.283
   },
   "used_sedan": {
     "size": [
-      1.79,
-      1.46,
-      4.38
+      1.78,
+      1.67,
+      3.78
     ],
-    "wheelbase": 2.51,
-    "radius": 0.304
+    "wheelbase": 2.196,
+    "radius": 0.323
   },
   "lowrider": {
     "size": [
-      1.96,
-      1.325,
-      4.96
+      2.0,
+      1.4,
+      4.72
     ],
-    "wheelbase": 3.021,
-    "radius": 0.317
+    "wheelbase": 2.917,
+    "radius": 0.339
   },
   "muscle": {
     "size": [
-      1.94,
-      1.43,
-      4.64
+      1.96,
+      1.6,
+      4.18
     ],
-    "wheelbase": 2.636,
-    "radius": 0.334
+    "wheelbase": 2.445,
+    "radius": 0.379
   },
   "sport_coupe": {
     "size": [
-      1.93,
-      1.29,
-      4.23
+      1.94,
+      1.455,
+      3.52
     ],
-    "wheelbase": 2.441,
-    "radius": 0.306
+    "wheelbase": 2.07,
+    "radius": 0.347
   },
   "taxi": {
     "size": [
-      1.83,
-      1.61,
-      4.39
+      1.86,
+      1.88,
+      3.85
     ],
-    "wheelbase": 2.507,
-    "radius": 0.313
+    "wheelbase": 2.21,
+    "radius": 0.337
   },
   "delivery_van": {
     "size": [
-      1.78,
-      1.97,
-      3.72
+      1.73,
+      2.06,
+      3.2
     ],
-    "wheelbase": 2.195,
-    "radius": 0.309
+    "wheelbase": 1.939,
+    "radius": 0.321
   },
   "minivan": {
     "size": [
-      1.9,
-      1.77,
-      4.45
+      1.88,
+      1.98,
+      3.87
     ],
-    "wheelbase": 2.723,
-    "radius": 0.326
+    "wheelbase": 2.345,
+    "radius": 0.339
   },
   "scrambler": {
     "size": [
       0.85,
-      1.284,
+      1.342,
       2.143
     ],
     "wheelbase": 1.403,

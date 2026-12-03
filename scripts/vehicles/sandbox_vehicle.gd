@@ -2,6 +2,7 @@ class_name SandboxVehicle
 extends CharacterBody3D
 
 const Surfaces := preload("res://scripts/vehicles/road_surface.gd")
+const Effects := preload("res://scripts/vehicles/vehicle_effects.gd")
 
 enum Tune {
 	ACCELERATION, BRAKE, ASPHALT_GRIP, DIRT_GRIP, STEERING,
@@ -13,6 +14,13 @@ var handling := PackedFloat32Array()
 var span := Vector3.ZERO
 var visual: Node3D
 var wheels: Array[Node3D] = []
+var wheel_mounts: Array[Vector3] = []
+var wheel_spin: Array[Node3D] = []
+var rear_wheels: Array[Node3D] = []
+var brake_lenses: Array[StandardMaterial3D] = []
+var reverse_lenses: Array[StandardMaterial3D] = []
+var fork: Node3D
+var effects: Effects
 var rider: Node3D
 var radius := .30
 var wheelbase := 2.45
@@ -53,9 +61,31 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 	var model: PackedScene = load("res://assets/vehicles/"+vehicle_id+".glb")
 	visual = model.instantiate() as Node3D
 	add_child(visual)
-	for wheel in visual.find_children("*_Wheel*","Node3D",true,false):
+	for wheel: Node3D in visual.find_children("*_Wheel*","Node3D",true,false):
 		wheels.append(wheel)
+		wheel_mounts.append(wheel.position)
+		wheel_spin.append(wheel.get_child(0) as Node3D)
+		if "_WheelR" in String(wheel.name):
+			rear_wheels.append(wheel)
+	for part: MeshInstance3D in visual.find_children("*","MeshInstance3D",true,false):
+		for index in part.mesh.get_surface_count():
+			var source := part.get_active_material(index) as StandardMaterial3D
+			if not source or source.resource_name not in ["Tail brake lens","Reverse lens"]:
+				continue
+			var lens := source.duplicate() as StandardMaterial3D
+			lens.emission_enabled = true
+			lens.emission = lens.albedo_color
+			lens.emission_energy_multiplier = 0.0
+			part.set_surface_override_material(index,lens)
+			if source.resource_name=="Tail brake lens":
+				brake_lenses.append(lens)
+			else:
+				reverse_lenses.append(lens)
+	effects = Effects.new()
+	add_child(effects)
+	effects.setup(vehicle_id,visual,rear_wheels,radius)
 	if is_bike:
+		fork = visual.find_child("scrambler_Fork",true,false) as Node3D
 		rider = visual.find_child("scrambler_Rider",true,false) as Node3D
 		if rider:
 			rider.hide()
@@ -76,6 +106,16 @@ func stop() -> void:
 	velocity = Vector3.ZERO
 	speed = 0.0
 	steer = 0.0
+	lean = 0.0
+	gas_pitch = 0.0
+	visual.position.y = 0.0
+	visual.rotation = Vector3.ZERO
+	for i in wheels.size():
+		wheels[i].position = wheel_mounts[i]
+		wheels[i].rotation.y = 0.0
+	if fork:
+		fork.basis = Basis.IDENTITY
+	set_lenses(false,false)
 	if rider:
 		rider.hide()
 		visual.rotation.z = .13
@@ -137,6 +177,7 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 	if is_on_wall():
 		speed *= .65
 	update_visual(delta,turn_rate,throttle,braking)
+	effects.step_exhaust(delta,speed,throttle,braking,dirt,is_on_floor())
 
 func update_visual(delta: float, turn_rate: float, throttle: float, braking: bool) -> void:
 	var force := turn_rate*absf(speed)
@@ -146,13 +187,28 @@ func update_visual(delta: float, turn_rate: float, throttle: float, braking: boo
 		lean = lerpf(lean,clampf(-force*.057,-.57,.57)*weight,1.0-exp(-7.3*delta))
 	else:
 		lean = lerpf(lean,clampf(force*handling[Tune.SUSPENSION_TRAVEL]*.050,-.17,.17),1.0-exp(-delta*(5.6-10.0*handling[Tune.SUSPENSION_TRAVEL])))
-	gas_pitch = lerpf(gas_pitch,(-.045 if braking else throttle*.024)*handling[Tune.SUSPENSION_TRAVEL]/.15,1.0-exp(-5.4*delta))
+	gas_pitch = lerpf(gas_pitch,(.045 if braking else -throttle*.024)*handling[Tune.SUSPENSION_TRAVEL]/.15,1.0-exp(-5.4*delta))
 	wheel_phase = wrapf(wheel_phase+speed/maxf(radius,.1)*delta,-PI,PI)
 	var bump := sin(wheel_phase*1.6)*handling[Tune.SUSPENSION_TRAVEL]*.20*smoothstep(1.5,8,absf(speed)) if dirt else 0.0
 	visual.position.y = bump
 	visual.rotation = Vector3(gas_pitch,0,lean)
-	for wheel in wheels:
-		wheel.rotation.y = steer if "_WheelF" in String(wheel.name) else 0.0
-		var spin := wheel.get_child(0) as Node3D
-		if spin:
-			spin.rotation.x = wheel_phase
+	if fork:
+		fork.basis = Basis(Vector3(0,.92,-.39).normalized(),steer)
+	for i in wheels.size():
+		var wheel := wheels[i]
+		var front := "_WheelF" in String(wheel.name)
+		if not is_bike and front:
+			wheel.rotation.y = steer
+		if not is_bike:
+			var mount := wheel_mounts[i]
+			var flex := (gas_pitch*mount.z-lean*mount.x)*.58
+			wheel.position.y = mount.y+flex-bump*.65
+		var wheel_speed := speed-turn_rate*wheel_mounts[i].x
+		wheel_spin[i].rotation.x = wrapf(wheel_spin[i].rotation.x+wheel_speed/radius*delta,-PI,PI)
+	set_lenses(braking,speed<-.24)
+
+func set_lenses(braking: bool, reversing: bool) -> void:
+	for lens in brake_lenses:
+		lens.emission_energy_multiplier = 1.65 if braking else (.19 if controlled else 0.0)
+	for lens in reverse_lenses:
+		lens.emission_energy_multiplier = .92 if reversing else 0.0

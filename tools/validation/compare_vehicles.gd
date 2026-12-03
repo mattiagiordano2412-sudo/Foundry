@@ -9,7 +9,10 @@ const TARGET_SPEED := [18.0,5.0,3.8,3.8,3.8,4.0,4.3,7.5,9.0,7.5]
 var town: Node
 var output := "/tmp/vehicle-comparison"
 var record := false
+var rear_angle := false
 var serial := 0
+var capture_every := 3
+var only := ""
 var capture_failures := 0
 
 func _initialize() -> void:
@@ -22,18 +25,30 @@ func frames(count: int) -> void:
 func shot(folder: String) -> void:
 	if not record:
 		return
+	if rear_angle:
+		frame_rear_three_quarters(town.fleet.active)
 	RenderingServer.force_draw(false)
 	var pixels := root.get_texture().get_image()
 	if pixels.save_jpg(folder.path_join("shot-%05d.jpg"%serial),.88)!=OK:
 		capture_failures += 1
 	serial += 1
 
+func frame_rear_three_quarters(car: SandboxVehicle) -> void:
+	town.camera.look_idle = .85
+	town.camera.yaw = car.rotation.y+.58
+
 func run() -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument=="--record":
 			record = true
+		if argument=="--rear-angle":
+			rear_angle = true
 		if argument.begins_with("--output="):
 			output = argument.trim_prefix("--output=")
+		if argument.begins_with("--only="):
+			only = argument.trim_prefix("--only=")
+		if argument.begins_with("--capture-every="):
+			capture_every = maxi(1,argument.trim_prefix("--capture-every=").to_int())
 	change_scene_to_file("res://scenes/hood/pine_creek_hood.tscn")
 	await scene_changed
 	town = current_scene
@@ -45,7 +60,10 @@ func run() -> void:
 	await frames(15)
 	var errors := 0
 	for index in SELECTED:
-		if not await run_course(town.fleet.cars[index]):
+		var car: SandboxVehicle = town.fleet.cars[index]
+		if not only.is_empty() and car.vehicle_id!=only:
+			continue
+		if not await run_course(car):
 			errors += 1
 	unload_current_scene()
 	await process_frame
@@ -60,6 +78,10 @@ func run_course(car: SandboxVehicle) -> bool:
 	car.rotation.y = 0
 	town.fleet.enter(car)
 	town.camera.global_position = car.global_position+Vector3.UP*town.camera.target_height
+	if rear_angle:
+		town.camera.pitch = -.19
+		town.camera.distance *= .86
+		frame_rear_three_quarters(car)
 	await frames(32)
 	var ticks := 0
 	var speed_start := 0.0
@@ -111,7 +133,7 @@ func run_course(car: SandboxVehicle) -> bool:
 		if braking_start!=Vector2.INF and not brake_measured and car.speed<=5.7:
 			braking_metres = here.distance_to(braking_start)
 			brake_measured = true
-		if record and ticks%3==0:
+		if record and ticks%capture_every==0:
 			shot(folder)
 		await physics_frame
 		ticks += 1
@@ -127,7 +149,7 @@ func run_course(car: SandboxVehicle) -> bool:
 	town.control.stick = Vector2.ZERO
 	town.control.vehicle_brake = true
 	for i in 100:
-		if record and i%3==0:
+		if record and i%capture_every==0:
 			shot(folder)
 		await physics_frame
 	var stop := absf(car.speed)
