@@ -10,7 +10,9 @@ signal swing(sharp: bool, heavy: bool)
 signal blade_arc(a: Vector3,b: Vector3,c: Vector3,d: Vector3)
 
 const DATA := preload("res://assets/combat/catalog.json")
-const FIST_RADIUS := .076
+const PALM_RADIUS := .073
+const KNUCKLE_RADIUS := .060
+const FOOT_RADIUS := .076
 const BLADE_RADIUS := .027
 
 var attacks: Dictionary = DATA.data.attacks
@@ -199,7 +201,7 @@ func begin(name: StringName, link: bool, steering := Vector3.ZERO, acquire_targe
 	struck.clear()
 	made_contact = false
 	clear_intent()
-	graph.play(name,.085 if link else .060,.10)
+	graph.play(name,.077 if link else .055,.10,can_keep_stride() and steering.length_squared()>.06)
 	previous = landmarks()
 	previous_phase = 0.0
 	started.emit(name)
@@ -242,11 +244,26 @@ func motion_velocity(initial: Vector3, desired: Vector3, aim := Vector3.ZERO) ->
 	if active.context in ["run","sprint"]:
 		var carry := maxf(float(active.drive),entry_speed*.91)*(1.0-smoothstep(.15,.86,progress)*.76)
 		return body.global_basis.z*carry
-	if aim.length()>.91 and progress<.40 and body.global_basis.z.dot(aim.normalized())>.63:
-		return aim.normalized()*minf((aim.length()-.91)*4.0,tuning.aim_approach_speed)*tuning.aim_assist
-	if active.style in ["jab","sweep"] and progress<.30:
-		return desired.limit_length(.82)*(1.0-smoothstep(.15,.30,progress))
-	return Vector3.ZERO
+	var mobility := attack_mobility(progress)
+	var requested := desired.limit_length(tuning.light_attack_speed if active.get("intent","light")=="light" else tuning.heavy_attack_speed)
+	var steer := requested*mobility
+	var target_distance := aim.length()
+	# Only close space automatically when the stick is neutral.
+	# Movement away from a locked target must stay responsive.
+	if target_distance>.86 and progress<float(active.impacts[0][1]) and requested.length_squared()<=.08:
+		return aim.normalized()*minf((target_distance-.86)*6.0,tuning.aim_approach_speed)*tuning.aim_assist
+	return steer
+
+func can_keep_stride() -> bool:
+	return active.get("context","")=="ground" and active.get("limb","")!="foot" and active.get("style","")!="spin"
+
+func attack_mobility(progress: float) -> float:
+	if not can_keep_stride():
+		return 0.0
+	var opening: float = active.impacts[0][1]
+	var closing: float = active.impacts.back()[2]
+	var support := smoothstep(opening-.12,opening,progress)*(1.0-smoothstep(closing,closing+.11,progress))
+	return 1.0-support*(.24 if active.get("intent","light")=="light" else .45)
 
 func aim_vector() -> Vector3:
 	if not valid_target(assisted_target):
@@ -307,7 +324,13 @@ func landmarks() -> PackedVector3Array:
 		else:
 			var bone := rig.find_bone(&"Foot_L" if side==0 else &"Foot_R") if active.get("limb","")=="foot" else hands[side]
 			var limb := rig.global_transform*rig.get_bone_global_pose(bone)
-			result.append(limb*Vector3(0,.083 if active.get("limb","")=="foot" else .079,0))
+			if active.get("limb","")=="foot":
+				result.append(limb*Vector3(0,.083,0))
+			else:
+				# Sweep the fleshy centre and the knuckles instead of a
+				# single point near the wrist pivot.
+				result.append(limb*Vector3(0,.065,0))
+				result.append(limb*Vector3(0,.126,0))
 	return result
 
 func sample_pose() -> void:
@@ -331,15 +354,18 @@ func sample_pose() -> void:
 		var first := clampf(inverse_lerp(previous_phase,progress,open),0,1)
 		var last := clampf(inverse_lerp(previous_phase,progress,close),0,1)
 		var side := int(window[0])
-		var per_hand := 10 if sharp else 1
+		var kick: bool = active.get("limb","")=="foot"
+		var per_hand := 10 if sharp else (1 if kick else 2)
 		var start := 0 if side==2 else side*per_hand
 		var end := current.size() if side==2 else start+per_hand
 		var events: Array[Dictionary] = []
 		for i in range(start,end):
 			var from := previous[i].lerp(current[i],first)
 			var to := previous[i].lerp(current[i],last)
-			var radius := BLADE_RADIUS if sharp else FIST_RADIUS
-			var contact := sweep.strike(space,from,to,radius)
+			var radius := BLADE_RADIUS if sharp else (FOOT_RADIUS if kick else (PALM_RADIUS if i%2==0 else KNUCKLE_RADIUS))
+			var height := clampf(from.y-body.global_position.y,.28,1.52)
+			var attachment := body.global_position+Vector3.UP*height
+			var contact := sweep.strike(space,from,to,radius,attachment)
 			trace.emit(from,contact.endpoint,radius)
 			events.append(contact)
 			if sharp and tuning.effects and tuning.claw_trail_time>0 and i%5==4 and (not tuning.low_power or i%10==4) and from.distance_squared_to(to)>.00025:

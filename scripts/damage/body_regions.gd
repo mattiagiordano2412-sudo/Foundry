@@ -5,6 +5,7 @@ extends RefCounted
 const LAYOUT := [
 	[&"Head",&"head",.226,.484,.212],
 	[&"Chest",&"upper_torso",.154,.358,.027],
+	[&"SpineLower",&"lower_torso",.138,.29,.069],
 	[&"Pelvis",&"lower_torso",.150,.349,.026],
 	[&"Clavicle_L",&"shoulder_left",.089,.192,.155],
 	[&"Clavicle_R",&"shoulder_right",.089,.192,.155],

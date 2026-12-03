@@ -41,9 +41,9 @@ var sprint_recover := 0.0
 var quad_active := false
 var air_pace := 0.0
 var air_feral := false
-const HAND_PHASE := [.08,.24]
+const HAND_PHASE := [.08,.13]
 const FOOT_PHASE := [.53,.65]
-const FERAL_HAND_DUTY := .30
+const FERAL_HAND_DUTY := .27
 var palms: Array[int] = []
 var hand_anchor: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var hand_planted: Array[bool] = [false,false]
@@ -185,7 +185,11 @@ func _physics_process(delta: float) -> void:
 	var planar := Vector3(velocity.x,0,velocity.z)
 	if locked:
 		desired = combat.motion_velocity(planar,desired,aim)
+		if grounded and combat.can_keep_stride() and desired.length_squared()>.14:
+			graph.preserve_stride(combat.active_name)
 	var traction := (tuning.acceleration if command.length() > 0.09 else tuning.braking)
+	if locked and grounded and combat.can_keep_stride() and desired.dot(planar)<0.0:
+		traction = maxf(traction,tuning.braking*1.35)
 	if not grounded or airborne:
 		traction *= tuning.air_control
 	planar = planar.move_toward(desired, traction*delta)
@@ -286,8 +290,12 @@ func _physics_process(delta: float) -> void:
 			graph.play(StringName(prefix+"combat_exit"),.09,.12)
 	var animation_delta := delta if combat.paused_for <= 0.0 else 0.0
 	var armed := claws.state==ClawRig.State.EXTENDED
+	var step_direction := Vector2.UP
+	if combat.committed() and graph.upper_only and speed>.32:
+		var step := global_basis.inverse() * actual_planar
+		step_direction = Vector2(step.x,-step.z).normalized()
 	graph.tick(animation_delta,speed,tuning.walk_speed,tuning.run_speed,
-		2 if armed else 1 if idle_guard>0 else 0, .35 if armed and idle_guard<=0 else 1.0)
+		2 if armed else 1 if idle_guard>0 else 0, .35 if armed and idle_guard<=0 else 1.0,step_direction)
 	graph.pose.drive(animation_delta,lean,weight)
 	graph.pose.apply(animation_delta)
 	terrain_follow(animation_delta,speed,not airborne and is_on_floor())
@@ -305,7 +313,7 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 	var rig := graph.skeleton
 	var gait_visible := graph.current==&"" or graph.upper_only or String(graph.current).begins_with("idle_")
 	var mix := graph.run_mix
-	var duty := lerpf(lerpf(.56,.43,mix),.29,graph.quad_mix)
+	var duty := lerpf(lerpf(lerpf(.56,.43,mix),.56,graph.direction_mix),.25,graph.quad_mix)
 	var rig_inverse := rig.global_basis.inverse()
 	var local_up := (rig_inverse*Vector3.UP).normalized()
 	var support := -1
@@ -314,7 +322,7 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 	var carried_support := -1
 	var carried_grip := 0.0
 	var carried_point := support_point
-	if grounded and combat.active.get("context","")=="ground" and combat.active.get("style","")!="spin":
+	if grounded and not graph.upper_only and combat.active.get("context","")=="ground" and combat.active.get("style","")!="spin":
 		var progress := combat.phase()
 		var windows: Array = combat.active.impacts
 		if windows.size()>1 and progress>=(float(windows[0][2])+float(windows[1][1]))*.5:
@@ -334,6 +342,7 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 	for i in 2:
 		var correction := Vector3.ZERO
 		var tilt := Quaternion.IDENTITY
+		var support_weight := 0.0
 		if grounded:
 			var phase := fposmod(graph.gait_phase+lerpf(.5*i,FOOT_PHASE[i],graph.quad_mix),1.0)
 			var point := rig.to_global(rig.get_bone_global_pose(ankles[i]).origin)
@@ -366,7 +375,8 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 				# transfers to the toes, and let very sharp pivots take a fresh step.
 				var grip := smoothstep(.02,.16,portion)*(1.0-smoothstep(.72,1.0,portion))
 				grip *= smoothstep(.48,.97,speed)*(1.0-smoothstep(2.4,8.0,absf(turn_speed))*.79)
-				correction += slide.limit_length(.20)*grip
+				support_weight = grip
+				correction += slide.limit_length(lerpf(.20,.27,mix))*grip
 		else:
 			planted[i] = false
 		if i==support:
@@ -383,7 +393,7 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 			var near_floor := 1.0-smoothstep(.14,.20,point.y-global_position.y)
 			correction += ((carried_point-point)*Vector3(1,0,1)).limit_length(.085)*carried_grip*near_floor
 		var local_target := rig_inverse*correction
-		var ease := 1.0-exp(-(45.0 if planted[i] else 30.0)*delta)
+		var ease := lerpf(1.0-exp(-30.0*delta),1.0,smoothstep(.35,.91,support_weight))
 		graph.pose.feet[i] = graph.pose.feet[i].lerp(local_target,ease)
 		graph.pose.foot_tilts[i] = graph.pose.foot_tilts[i].slerp(tilt,ease)
 

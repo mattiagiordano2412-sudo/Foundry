@@ -109,14 +109,14 @@ def author(rig, specs, library="player"):
     def idle(t, guard=0, variant=0):
         w=t*2*pi
         breath=sin(w-.72)
-        transfer=.009*sin(w)+.003*sin(2*w+.42)
+        transfer=.006*sin(w)+.002*sin(2*w+.42)
         settle=envelope(t,[(0,0),(.16,0),(.32,1),(.55,.82),(.78,0),(1,0)])
         look=variant*envelope(t,[(0,0),(.20,0),(.44,1),(.61,1),(.86,0),(1,0)])
-        shift("Pelvis",.011+transfer,.010+.007*guard,-.014-.026*guard+.0025*sin(w))
+        shift("Pelvis",.011+transfer,.010+.007*guard,-.014-.026*guard+.0015*sin(w))
         rotate("Pelvis",1+4*guard,1.3*sin(w),-2.5*guard)
-        rotate("SpineLower",1.3*breath,-1.7*sin(w-.22),1.7*guard)
+        rotate("SpineLower",.9*breath,-.8*sin(w-.22),1.4*guard)
         rotate("SpineUpper",.7*breath,-1.1*sin(w-.56),1.1*sin(w-.71))
-        rotate("Chest",1.4*breath,-1.4*sin(w-.7),-2.5*guard+2*look)
+        rotate("Chest",1.6*breath,-.75*sin(w-.7),-2.5*guard+2*look)
         rotate("Neck",-1.2*breath,.7*sin(w-.9),1.2*look+.9*settle)
         rotate("Head",-1.2*breath+2*guard,1.1*sin(w-.96),.67*sin(w-.78)+12*look-1.4*settle)
         feet={}
@@ -124,8 +124,8 @@ def author(rig, specs, library="player"):
             stagger=.017 if side=="L" else -.023
             feet[side]=((sign*(.181+.037*guard),.024+stagger+.045*sign*guard,.092),0)
             rotate("Clavicle_"+side,sign*.9*breath,1.6*sign,sign*.7*sin(w-.60))
-            rotate("UpperArm_"+side,(-31+6*sign)*guard+1.6*sin(w+.61*sign)+sign*1.9,sign*(3+7*guard),sign*7*guard)
-            rotate("Forearm_"+side,(-55+10*sign)*guard-7-1.8*sin(w-.68+.53*sign)-2*settle*(side=="L"),sign*3*guard,0)
+            rotate("UpperArm_"+side,(-31+6*sign)*guard+1.1*sin(w+.61*sign)+sign*1.4,sign*(3+7*guard),sign*7*guard)
+            rotate("Forearm_"+side,(-55+10*sign)*guard-7-1.1*sin(w-.68+.53*sign)-2*settle*(side=="L"),sign*3*guard,0)
             rotate("Hand_"+side,2.1*sin(w-1.10+sign*.65),sign*3*guard,-sign*3)
         legs(feet)
 
@@ -141,43 +141,46 @@ def author(rig, specs, library="player"):
         load=envelope(repeat,[(0,.16),(.23,1),(.54,.72),(.90,.20),(1,.16)])
         transfer=cos(w-1.16)
         effort=amount
-        shift("Pelvis",effort*(.025 if run else .026)*transfer,
-              amount*(-.013+.015*sin(2*w-.28)), -.014+amount*(height+.014))
-        rotate("Pelvis",(15 if run else 2)*effort,effort*4.8*transfer,
-               effort*(11 if run else 7)*sin(w+.65)+turn*.23)
-        rotate("SpineLower",(10 if run else 3)*effort+3*load*effort,effort*3*cos(w-.27),-effort*5*sin(w+.21))
-        rotate("SpineUpper",effort*2.7*sin(2*w-.28),-effort*3.5*cos(w-.50),-effort*5*sin(w-.11))
-        rotate("Chest",(7 if run else 1)*effort,-effort*7.5*cos(w-.85),
-               -effort*8*sin(w-.42)+turn*.19)
-        rotate("Neck",-(10 if run else 3)*effort+effort*3*cos(2*w-.86),
-               effort*2.6*cos(w-.99),effort*3*sin(w-.59))
-        rotate("Head",-(19 if run else 4)*effort-effort*3.4*cos(2*w-1.20),
-               effort*3.4*cos(w-1.32),effort*4*sin(w-.85)+turn*.18)
+        shift("Pelvis",effort*(.009 if run else .016)*transfer,
+              amount*(-.013+.011*sin(2*w-.28)), -.014+amount*(height+.014))
+        rotate("Pelvis",(12 if run else 2)*effort,effort*2.7*transfer,
+               effort*(5.2 if run else 5.5)*sin(w+.65)+turn*.23)
+        rotate("SpineLower",(7 if run else 3)*effort+2*load*effort,effort*1.6*cos(w-.27),-effort*2*sin(w+.21))
+        rotate("SpineUpper",effort*1.7*sin(2*w-.28),-effort*1.9*cos(w-.50),-effort*1.8*sin(w-.11))
+        rotate("Chest",(5 if run else 1)*effort,-effort*3.1*cos(w-.85),
+               -effort*3.6*sin(w-.42)+turn*.19)
+        rotate("Neck",-(8 if run else 3)*effort+effort*1.8*cos(2*w-.86),
+               effort*1.3*cos(w-.99),effort*1.6*sin(w-.59))
+        rotate("Head",-(13 if run else 4)*effort-effort*1.7*cos(2*w-1.20),
+               effort*1.1*cos(w-1.32),effort*1.2*sin(w-.85)+turn*.18)
         feet={}
-        length=(.75 if run else .60)*amount
+        length=(.96 if run else .82)*amount
         contact=.43 if run else .56
         for side,sign in SIDES:
             p=(phase+(0 if sign==1 else .5))%1
             if p<contact:
                 u=p/contact
                 stride=(.5-u)*length
-                pitch=envelope(u,[(0,14),(.20,0),(.72,0),(1,-31 if run else -24)])*amount
+                pitch=envelope(u,[(0,13),(.23,0),(.71,0),(1,-27 if run else -22)])*amount
                 clearance=0
             else:
                 u=(p-contact)/(1-contact)
                 stride=envelope(u,[(0,-.50),(.14,-.53),(.47,-.13),(.82,.43),(1,.50)])*length
-                clearance=(.157 if run else .092)*envelope(u,[(0,0),(.21,.68),(.48,1),(.80,.35),(1,0)])*amount
-                pitch=envelope(u,[(0,-31 if run else -24),(.22,-45 if run else -29),(.55,-3),(.84,18),(1,14)])*amount
+                clearance=(.151 if run else .108)*envelope(u,[(0,0),(.21,.68),(.48,1),(.80,.35),(1,0)])*amount
+                pitch=envelope(u,[(0,-27 if run else -22),(.22,-37 if run else -26),(.55,-3),(.84,16),(1,13)])*amount
             rocker=abs(sin(radians(pitch)))*(.098 if pitch<0 else .046)
             x,y=direction
-            feet[side]=((sign*(.176+.012*cos(2*pi*p))+x*stride,
+            feet[side]=((sign*(.169+.008*cos(2*pi*p))+x*stride,
                           .012+y*stride,.091+clearance+rocker),pitch)
-            reach=(33 if run else 24)*sign*cos(w+.21)
-            rotate("Clavicle_"+side,-reach*.16,sign*2.9*sin(w+.2),sign*2.2*effort)
-            rotate("UpperArm_"+side,effort*(reach-(15 if run else 4)),sign*effort*(5+4*cos(w-.38)),sign*effort*(5+4*cos(w-.54)))
-            flex=(24 if run else 10)*sign*cos(w-.42)
-            rotate("Forearm_"+side,effort*(-(39 if run else 14)+flex),sign*effort*3,sign*effort*5)
-            rotate("Hand_"+side,effort*(9 if run else 5)*sign*cos(w-1.22),effort*3*sign*sin(w-.94),effort*3*sign*sin(w-.85))
+            # Swing in the sagittal plane, with the elbow following the
+            # shoulder and the closed hand following the forearm.
+            swing=sign*cos(w+.21)
+            reach=(19 if run else 14)*swing
+            rotate("Clavicle_"+side,-reach*.14,sign*1.1*sin(w+.2),sign*1.2*effort)
+            rotate("UpperArm_"+side,effort*(reach-(9 if run else 2)),sign*effort*2.7,sign*effort*(3.0+1.6*cos(w-.54)))
+            flex=(11 if run else 6)*sign*cos(w-.42)
+            rotate("Forearm_"+side,effort*(-(48 if run else 13)+flex),sign*effort*1.4,sign*effort*2.0)
+            rotate("Hand_"+side,effort*3*sign*cos(w-.82),effort*1.1*sign*sin(w-.74),0)
         legs(feet)
 
     def air(t, mode):
@@ -217,8 +220,8 @@ def author(rig, specs, library="player"):
             feet[side]=((sign*(.194+.032*compression),.018-sign*(lead*tuck+.035*cushion),
                           .091+height),toes)
             rotate("Clavicle_"+side,-10*reach,sign*(6*reach+7*cushion),0)
-            rotate("UpperArm_"+side,-(52+8*sign)*reach+15*cushion-9*sign*tuck,sign*8*compression,
-                   sign*(7+22*abs(reach)+14*cushion))
+            rotate("UpperArm_"+side,-(39+5*sign)*reach+10*cushion-8*sign*tuck,sign*8*compression,
+                   sign*(6+10*abs(reach)+7*cushion))
             rotate("Forearm_"+side,-22*compression-27*max(0,reach)-9*sign*tuck)
             rotate("Hand_"+side,17*reach-17*cushion,sign*12*reach,0)
         legs(feet)

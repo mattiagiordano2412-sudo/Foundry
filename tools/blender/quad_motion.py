@@ -8,15 +8,17 @@ def author_sprint(clip, rotate, shift, solve, legs, curve, gait, mix_poses, air)
     def gallop(t, flight=0.0):
         t %= 1.0
         roll = sin(t*2*pi)
-        load = curve(t, [(0,1),(.18,.48),(.34,-.21),(.48,.62),(.66,1),(.82,.45),(1,1)])
-        bound = curve(t, [(0,-.52),(.18,-.21),(.29,.83),(.42,.49),(.64,-.42),(.76,.90),(1,-.52)])
-        shift("Pelvis",.022*roll,-.020+.068*load,-.211+.065*bound+.025*flight)
-        rotate("Pelvis",53+10*load-19*flight,-4*roll,5*roll)
-        rotate("SpineLower",16+8*load,4*roll,-6*roll)
-        rotate("SpineUpper",12-9*bound,5*roll,4*roll)
-        rotate("Chest",9-8*bound,-7*roll,4*roll)
-        rotate("Neck",-36-5*load,2*roll,3*roll)
-        rotate("Head",-52+7*bound,-6*roll,-4*roll)
+        # Brief hand catch, spring from both feet, long reach across the gap.
+        # The limbs use separate contact offsets; the torso follows the push.
+        load = curve(t, [(0,.75),(.14,1),(.29,.27),(.40,.30),(.55,.83),(.67,.38),(.81,.02),(1,.75)])
+        bound = curve(t, [(0,-.39),(.14,-.68),(.31,.31),(.48,-.26),(.60,-.51),(.73,1),(.81,.59),(.90,-.28),(1,-.39)])
+        shift("Pelvis",.011*roll,-.013+.063*load,-.156+.121*bound+.044*flight)
+        rotate("Pelvis",39+19*load-12*bound-15*flight,-2*roll,3*roll)
+        rotate("SpineLower",11+8*load,2*roll,-3*roll)
+        rotate("SpineUpper",10-10*bound,2*roll,2*roll)
+        rotate("Chest",12-9*bound,-3*roll,2*roll)
+        rotate("Neck",-31-6*load,roll,2*roll)
+        rotate("Head",-40+9*bound,-2*roll,-2*roll)
 
         def stride(p, duty, distance):
             if p<duty:
@@ -30,14 +32,14 @@ def author_sprint(clip, rotate, shift, solve, legs, curve, gait, mix_poses, air)
         feet = {}
         for i,(side,sign) in enumerate(SIDES):
             p=(t+(.53,.65)[i])%1
-            arc,lift=stride(p,.29,.69)
+            arc,lift=stride(p,.25,.79)
             push=curve(p,[(0,17),(.11,0),(.29,-30),(.52,-38),(.80,12),(1,17)])
-            feet[side]=((sign*(.195+.015*roll),.23-arc+.07*flight,.091+.21*lift+max(0,-push)*.0015+.11*flight),push)
+            feet[side]=((sign*(.195+.015*roll),.23-arc+.07*flight,.091+.24*lift+max(0,-push)*.0015+.14*flight),push)
         legs(feet)
         for i,(side,sign) in enumerate(SIDES):
-            p=(t+(.08,.24)[i])%1
-            arc,lift=stride(p,.30,.57)
-            wrist=(sign*(.263+.038*lift),-.515-arc-.093*flight,.107+.235*lift+.23*flight)
+            p=(t+(.08,.13)[i])%1
+            arc,lift=stride(p,.27,.54)
+            wrist=(sign*(.263+.038*lift),-.442-arc-.10*flight,.104+.32*lift+.25*flight)
             rotate("Clavicle_"+side,-8*load,sign*(6*lift+2*flight),sign*4*roll)
             solve("UpperArm_"+side,"Forearm_"+side,"Hand_"+side,wrist,
                   (sign*.58,.64,.34),(sign*.12,-.66+.23*lift,-.71+.20*flight))
@@ -47,8 +49,8 @@ def author_sprint(clip, rotate, shift, solve, legs, curve, gait, mix_poses, air)
         sweep=curve(t,[(0,.36),(.38,.45),(.71,.74),(1,.94)])
         mix_poses(lambda:gait(.50+t*.42,True),lambda:gallop(sweep),lean)
         gather=curve(t,[(0,0),(.17,.22),(.44,1),(.72,.60),(1,0)])
-        rotate("Chest",18+29*gather,-5*gather,5*gather*(1-t))
-        rotate("Head",-19-39*gather,3*gather,0)
+        rotate("Chest",11+23*gather,-3*gather,3*gather*(1-t))
+        rotate("Head",-15-25*gather,2*gather,0)
         if gather>.01:
             for i,(side,sign) in enumerate(SIDES):
                 lead=curve(t,[(0,0),(.27,.18),(.66,1 if i==0 else .60),(1,.98)])
@@ -59,8 +61,8 @@ def author_sprint(clip, rotate, shift, solve, legs, curve, gait, mix_poses, air)
     def fast_biped(t):
         gait(t,True,1.06)
         wave=sin(t*2*pi)
-        rotate("Chest",14,3*wave,7*wave)
-        rotate("Head",-23,1.4*wave,-4*wave)
+        rotate("Chest",10,1.4*wave,2.4*wave)
+        rotate("Head",-16,.7*wave,-1.7*wave)
 
     clip("hero_quadruped_sprint",.72,gallop)
     clip("bipedal_sprint_loop",.72,fast_biped)

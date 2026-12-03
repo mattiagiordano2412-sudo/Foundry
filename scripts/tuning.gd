@@ -22,6 +22,8 @@ extends Resource
 @export_range(0.0,1.0,.05) var aim_assist := .45
 @export var aim_turn_rate := 16.0
 @export var aim_approach_speed := 2.45
+@export_range(0.0,3.0,.05) var light_attack_speed := 1.70
+@export_range(0.0,2.5,.05) var heavy_attack_speed := 1.18
 @export var touch_run_toggle := true
 @export_group("Rage and Focus")
 @export var rage_duration := 6.0

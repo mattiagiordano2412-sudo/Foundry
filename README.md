@@ -1,4 +1,4 @@
-# Pine Creek e Hood · Beta 0.6.0-beta.6
+# Pine Creek e Hood · Beta 0.6.0-beta.7
 
 Dallo spawn di Pine Creek raggiungi le cabine, il distributore e il sentiero del lago. La strada di contea porta alla hood, con quattro isolati, la via commerciale e il campetto. Il varco verso il giardino porta al cortile dell’officina e al vicolo di ritorno. **Pausa → Vai all’arena di prova** apre l’arena con i suoi bersagli e strumenti. **Admin → Avvia / ferma ondate** attiva gli scontri progressivi di Pine Creek.
 

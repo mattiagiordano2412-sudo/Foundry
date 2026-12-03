@@ -1,5 +1,10 @@
 # Changelog
 
+## Pine Creek e Hood · 0.6.0-beta.7
+
+- Rivisti i cicli di camminata, corsa e sprint ferale, con appoggi più leggibili.
+- Nuove curve per gli attacchi, passo direzionale durante pugni e fendenti a terra e verifica del contatto su palmo e nocche. [Ricerche e misure](docs/MOVIMENTO.md#revisione-beta-7)
+
 ## Pine Creek e Hood · 0.6.0-beta.6
 
 - Aggiunte 14 auto guidabili e una scrambler. Su touch, avvicinati alla portiera e premi Sali. Usa il joystick e il pulsante Freno per guidare. [Posizioni e comandi](docs/VEICOLI.md)

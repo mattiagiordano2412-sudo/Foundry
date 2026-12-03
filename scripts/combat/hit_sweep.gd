@@ -7,6 +7,7 @@ var shape := CapsuleShape3D.new()
 var sphere := SphereShape3D.new()
 var query := PhysicsShapeQueryParameters3D.new()
 var wall_query := PhysicsShapeQueryParameters3D.new()
+var attachment_ray := PhysicsRayQueryParameters3D.new()
 
 func _init() -> void:
 	query.shape = shape
@@ -15,8 +16,17 @@ func _init() -> void:
 	query.collide_with_bodies = false
 	wall_query.shape = sphere
 	wall_query.collision_mask = WORLD
+	attachment_ray.collision_mask = WORLD
 
-func strike(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, radius: float) -> Dictionary:
+func strike(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, radius: float, attachment := Vector3.INF) -> Dictionary:
+	# A fast windup may cross a wall before the active window opens. Check
+	# that the first sample is reachable from the body before sweeping it.
+	if attachment.is_finite():
+		attachment_ray.from = attachment
+		attachment_ray.to = from
+		var occlusion := space.intersect_ray(attachment_ray)
+		if not occlusion.is_empty():
+			return {"wall":true,"stop":0.0,"endpoint":occlusion.position,"origin":from,"areas":[]}
 	sphere.radius = radius
 	wall_query.transform.origin = from
 	wall_query.motion = to-from

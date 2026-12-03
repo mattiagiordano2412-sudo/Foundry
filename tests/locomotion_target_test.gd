@@ -50,6 +50,21 @@ func run() -> void:
 	hero = arena.hero
 	control = arena.control
 	await frames(12)
+	var start := hero.position
+	control.stick = Vector2.UP
+	control.push(&"attack")
+	await frames(10)
+	check(hero.combat.active_name==&"unarmed_jab_left" and hero.graph.upper_only and hero.position.z-start.z>.13,
+		"walk forward during the jab with the foot animation active")
+	var before_retreat := hero.position
+	control.stick = Vector2.DOWN
+	await frames(7)
+	check(hero.combat.committed() and hero.graph.direction_mix>.30 and hero.velocity.z<-.5
+		and hero.position.z<before_retreat.z+.04,
+		"reverse direction during the strike with backward steps")
+	arena.reset_player()
+	control.stick = Vector2.ZERO
+	await frames(12)
 	var training: EnemyProfile = arena.intelligence.profiles[&"training"]
 	arena.spawner.spawn_at(hero.global_position+Vector3(.88,0,-.46),Vector3.FORWARD,training,&"neutral")
 	var enemy: SandboxDummy = arena.spawner.enemies.back()

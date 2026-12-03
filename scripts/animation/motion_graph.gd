@@ -5,7 +5,8 @@ const WALK := &"walk_cycle"
 const RUN := &"run_cycle"
 
 const CYCLES := ["idle_neutral", "unarmed_combat_idle", "claw_combat_idle",
-	"walk_cycle", "run_cycle", "bipedal_sprint_loop", "hero_quadruped_sprint"]
+	"walk_cycle", "run_cycle", "bipedal_sprint_loop", "hero_quadruped_sprint",
+	"walk_backward", "strafe_left", "strafe_right"]
 var player: AnimationPlayer
 var pose := SecondaryPose.new()
 var skeleton: Skeleton3D
@@ -25,6 +26,8 @@ var idle_age := 0.0
 var variation_seed := 0
 var gait_phase := 0.0
 var run_mix := 0.0
+var locomotion_direction := Vector2.UP
+var direction_mix := 0.0
 var quad_mix := 0.0
 var quad_target := false
 var quad_time := 0.0
@@ -97,7 +100,19 @@ func setup(model: Node3D, hero: bool, npc := false, archetype: StringName = &"")
 			graph.add_node(&"Sprint",sprint_blend,Vector2(-440,245))
 			graph.connect_node(&"Sprint",0,&"BipedPace")
 			graph.connect_node(&"Sprint",1,&"FourContact")
-			graph.connect_node(&"Cadence",0,&"Sprint")
+			var side_steps := AnimationNodeBlendSpace2D.new()
+			side_steps.sync = true
+			side_steps.add_blend_point(animation(&"walk_cycle"), Vector2.UP, -1, &"forward")
+			side_steps.add_blend_point(animation(&"walk_backward"), Vector2.DOWN, -1, &"backward")
+			side_steps.add_blend_point(animation(&"strafe_left"), Vector2.LEFT, -1, &"left")
+			side_steps.add_blend_point(animation(&"strafe_right"), Vector2.RIGHT, -1, &"right")
+			graph.add_node(&"SideSteps", side_steps, Vector2(-554,395))
+			var direction_blend := AnimationNodeBlend2.new()
+			direction_blend.sync = true
+			graph.add_node(&"Direction", direction_blend, Vector2(-390,300))
+			graph.connect_node(&"Direction",0,&"Sprint")
+			graph.connect_node(&"Direction",1,&"SideSteps")
+			graph.connect_node(&"Cadence",0,&"Direction")
 		else:
 			graph.connect_node(&"Cadence",0,&"Gait")
 		var locomotion := AnimationNodeBlend2.new()
@@ -137,12 +152,12 @@ func play(clip: StringName, fade_in := 0.065, fade_out := 0.12, upper := false) 
 	assert(player.has_animation(clip), "Animation missing: " + str(clip))
 	var replacing := current != &"" and current != clip and (
 		action_time < duration or player.get_animation(current).loop_mode != Animation.LOOP_NONE)
-	if replacing and not upper:
-		pose.capture_transition(clampf(fade_in*1.25,0.07,0.18))
+	if replacing:
+		pose.capture_transition(clampf(fade_in*1.25,0.07,0.18),[],UPPER if upper else [])
 	pose.restore_base()
 	upper_only = upper
 	shot.filter_enabled = upper
-	shot.fadein_time = 0.0 if replacing and not upper else fade_in
+	shot.fadein_time = 0.0 if replacing else fade_in
 	shot.fadeout_time = fade_out
 	action_source.animation = clip
 	duration = player.get_animation(clip).length
@@ -180,10 +195,14 @@ func clear() -> void:
 	quad_mix = 0.0
 	quad_target = false
 	if is_hero:
+		locomotion_direction = Vector2.UP
+		direction_mix = 0.0
+		tree.set("parameters/Direction/blend_amount",0.0)
 		tree.set("parameters/Sprint/blend_amount",0.0)
 	tree.set("parameters/Action/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 
-func tick(delta: float, speed := 0.0, walk := 2.25, run := 4.85, guard := 0, attention := 1.0) -> void:
+func tick(delta: float, speed := 0.0, walk := 2.25, run := 4.85, guard := 0, attention := 1.0,
+		step_direction := Vector2.UP) -> void:
 	if not tree.active:
 		return
 	action_time += delta
@@ -209,12 +228,23 @@ func tick(delta: float, speed := 0.0, walk := 2.25, run := 4.85, guard := 0, att
 		run_mix = clampf(inverse_lerp(walk, run, speed_blend), 0.0, 1.0)
 		var gait_speed := lerpf(1.50,2.43,run_mix)
 		if is_hero:
-			tree.set("parameters/BipedPace/blend_amount",smoothstep(run*.97,run+1.12,speed_blend))
+			var biped_sprint := smoothstep(run*.97,run+1.12,speed_blend)
+			tree.set("parameters/BipedPace/blend_amount",biped_sprint)
 			quad_time = move_toward(quad_time,float(quad_target),delta/(.43 if quad_target else quad_exit_time))
 			quad_mix = smoothstep(0.0,1.0,quad_time)
 			tree.set("parameters/Sprint/blend_amount",quad_mix)
-			gait_speed = lerpf(lerpf(1.50,2.59,run_mix),3.22,quad_mix)
-		var cadence := clampf(speed_blend/gait_speed,0.0,lerpf(2.45,3.55,quad_mix) if is_hero else 2.05)
+			# Authored contact travel divided by stance time at clip speed 1.
+			# A longer stride covers the same ground with fewer steps.
+			var cycle := player.get_animation(WALK).length
+			var stride_speed := lerpf(.82/(.56*cycle),.96/(.43*cycle),run_mix)*lerpf(1.0,1.06,biped_sprint)
+			gait_speed = lerpf(stride_speed,7.15,quad_mix)
+			var direction_ease := 1.0-exp(-15.0*delta)
+			locomotion_direction = locomotion_direction.lerp(step_direction,direction_ease)
+			direction_mix = lerpf(direction_mix,clampf((1.0-step_direction.dot(Vector2.UP))*1.6,0.0,1.0),direction_ease)
+			tree.set("parameters/SideSteps/blend_position",locomotion_direction)
+			tree.set("parameters/Direction/blend_amount",direction_mix)
+			gait_speed = lerpf(gait_speed,.60/(.56*cycle),direction_mix)
+		var cadence := clampf(speed_blend/gait_speed,0.0,2.05)
 		tree.set("parameters/Gait/blend_position", run_mix)
 		tree.set("parameters/Cadence/scale", cadence)
 		tree.set("parameters/Locomotion/blend_amount", smoothstep(0.14, 1.13, speed_blend))

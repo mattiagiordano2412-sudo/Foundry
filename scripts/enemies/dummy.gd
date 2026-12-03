@@ -150,10 +150,6 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 	if physical:
 		var offset := global_basis.inverse() * (contact-global_position-Vector3.UP*.94*profile.size)
 		graph.pose.impulse(local/sqrt(profile.mass),offset.limit_length(.42))
-		if hit_tuning!=null:
-			graph.pose.recoil = (graph.pose.recoil+graph.pose.recoil_velocity*.055).limit_length(.20)
-			graph.pose.apply(0.0)
-			sync_hurtboxes()
 	var clip: StringName = &"hit_react_light"
 	if strength >= 3.80 or (high_contact and strength>3.18):
 		clip = &"hit_react_heavy"
@@ -186,6 +182,12 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 			velocity += (impulse*(.54 if low_contact else .45)).limit_length(2.1)*(hit_tuning.knockback_scale if hit_tuning!=null else 1.0)
 			begin_brace(local)
 		graph.play(clip,0.035,0.14)
+	if physical and hit_tuning!=null:
+		# play() restores the authored pose. Apply recoil afterwards so the
+		# first pose visible during hitstop is already reacting to the contact.
+		graph.pose.recoil = (graph.pose.recoil+graph.pose.recoil_velocity*.060).limit_length(.20)
+		graph.pose.apply(0.0)
+		sync_hurtboxes()
 	if hit_tuning!=null and hit_tuning.effects and not hit_tuning.low_power and hit_tuning.hit_flash_time>0:
 		show_impact_flash(hit_tuning.hit_flash_time)
 	return true
