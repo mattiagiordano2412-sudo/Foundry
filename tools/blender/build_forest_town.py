@@ -5,6 +5,7 @@ Run from the Godot project root with Blender 4.3:
 from math import atan2, cos, pi, sin
 from pathlib import Path
 from random import Random
+import sys
 
 import bpy
 from mathutils import Vector
@@ -35,12 +36,20 @@ PALETTE = {
     "Glass reflection": (.18, .38, .39), "Pale metal": (.58, .62, .60),
     "Honey": (.93, .49, .15), "Teal": (.043, .33, .30),
     "Brick": (.45, .13, .080), "Slate": (.11, .16, .168),
-    "Pine upper": (.12, .29, .164), "Pine lower": (.068, .192, .114),
+    "Shingle": (.48,.23,.16), "Pine upper": (.12, .29, .164), "Pine lower": (.068, .192, .114),
     "Fir upper": (.112, .24, .203), "Fir lower": (.057, .157, .14),
     "Bark": (.181, .116, .072), "Stone": (.24, .29, .25),
     "Leaf": (.29, .36, .141), "Land": (.18, .25, .127),
 }
 MATS = {name: material(name, color) for name, color in PALETTE.items()}
+TEXTURED = {"Cedar":"cedar", "Cedar light":"cedar", "Shingle":"shingle"}
+for name, tile in TEXTURED.items():
+    mat = MATS[name]
+    image = bpy.data.images.load(str(ASSETS.parent / "map_materials" / (tile+".png")), check_existing=True)
+    image.pack()
+    node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    node.image = image
+    mat.node_tree.links.new(node.outputs["Color"],mat.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
 CURRENT = None
 PARTS = []
 
@@ -62,6 +71,18 @@ def box(name, p, size, mat, radius=.055, rotate=0):
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     obj.rotation_euler.y = rotate
     part(obj, name, mat)
+    if mat in TEXTURED:
+        uv = obj.data.uv_layers.active
+        metres = 2.85 if mat=="Shingle" else 3.2
+        for poly in obj.data.polygons:
+            for index in poly.loop_indices:
+                x,y,z = obj.data.vertices[obj.data.loops[index].vertex_index].co + Vector(p)
+                if abs(poly.normal.z)>.65:
+                    uv.data[index].uv = (x/metres,y/metres)
+                elif abs(poly.normal.x)>.65:
+                    uv.data[index].uv = (y/metres,z/metres)
+                else:
+                    uv.data[index].uv = (x/metres,z/metres)
     if radius > 0:
         edge = obj.modifiers.new("Rounded molding", "BEVEL")
         edge.width, edge.segments = radius, 2
@@ -155,7 +176,7 @@ def roof_panels(width, depth, eaves, ridge, mat):
 def cabin(style):
     siding, roofing, accent = [
         ("Cedar", "Teal", "Teal"), ("Brick", "Slate", "Walnut"),
-        ("Cedar light", "Brick", "Honey"),
+        ("Cedar light", "Shingle", "Honey"),
     ][style]
     width, depth = (6.2,5.25) if style!=1 else (5.45,5.0)
     front = -depth*.5
@@ -366,6 +387,40 @@ def sign():
     box("Sign enamel",(0,-.20,2.46),(1.82,.051,.79),"Teal",.09)
 
 
+def picnic_shelter():
+    for x in (-1.84,1.84):
+        for y in (-1.38,1.38):
+            box("Rounded cedar column", (x,y,1.38),(.23,.23,2.77),"Cedar",.045)
+            box("Stone foot", (x,y,.15),(.39,.39,.30),"Stone",.062)
+    for y in (-1.38,1.38):
+        box("Cross beam",(0,y,2.69),(4.18,.23,.22),"Walnut",.047)
+    for x in (-1.78,1.78):
+        box("Long roof beam",(x,0,2.7),(.22,3.4,.22),"Cedar light",.038)
+    gable(4.10,3.40,2.71,3.57,"Cedar light")
+    roof_panels(4.35,3.73,2.82,3.61,"Shingle")
+
+
+def overlook_deck():
+    for y in range(-7,8):
+        box("Low deck board",(0,y*.255,.016),(3.10,.248,.038),"Cedar",.015)
+    for x in (-1.39,1.39):
+        for y in (-.87,.0,.87,1.77):
+            box("Rail post",(x,y,.58),(.12,.12,1.03),"Walnut",.026)
+        box("Long deck rail",(x,.39,1.01),(.14,2.89,.12),"Cedar light",.03)
+    box("Looking rail",(0,1.77,1.01),(2.84,.14,.12),"Cedar light",.03)
+
+
+def picnic_table():
+    for y in (-.72,.72):
+        cylinder("Splayed table leg",(-.48,y,.04),(.38,y,.70),.065,.063,"Walnut",8)
+        cylinder("Splayed table leg",(.48,y,.04),(-.38,y,.70),.065,.063,"Walnut",8)
+        box("Seat support",(0,y,.40),(1.54,.12,.12),"Walnut",.026)
+    for x in (-.64,.64):
+        box("Seat",(x,0,.49),(.29,1.87,.105),"Cedar light",.038)
+    for x in (-.28,-.09,.10,.29):
+        box("Rounded table plank",(x,0,.79),(.18,1.9,.12),"Cedar",.025)
+
+
 BUILDERS = {
     "cabin_a": lambda: cabin(0), "cabin_b": lambda: cabin(1), "cabin_c": lambda: cabin(2),
     "market": market, "canopy": canopy, "pump": pump, "pickup": pickup,
@@ -373,6 +428,7 @@ BUILDERS = {
     "rock": rock, "shrub": undergrowth, "stump": stump, "mound": mound,
     "bench": bench, "woodpile": logpile, "bin": bin_prop, "mailbox": mailbox,
     "lamp": lamp, "fence": fence, "road_sign": sign,
+    "picnic_shelter": picnic_shelter, "overlook_deck": overlook_deck, "picnic_table": picnic_table,
 }
 ASSETS.mkdir(parents=True, exist_ok=True)
 for index, (key, builder) in enumerate(BUILDERS.items()):
@@ -396,8 +452,9 @@ for index, (key, builder) in enumerate(BUILDERS.items()):
     bpy.ops.object.join()
     export = bpy.context.object
     export.name = key
-    bpy.ops.export_scene.gltf(filepath=str(ASSETS / (key+".glb")), export_format="GLB",
-                              use_selection=True, export_materials="EXPORT")
+    if "--extension" not in sys.argv or key in ("cabin_a", "cabin_b", "cabin_c", "picnic_shelter", "overlook_deck", "picnic_table"):
+        bpy.ops.export_scene.gltf(filepath=str(ASSETS / (key+".glb")), export_format="GLB",
+                                  use_selection=True, export_materials="EXPORT")
     bpy.data.objects.remove(export, do_unlink=True)
     # Catalogue layout for editing. Every GLB retains its local ground-level origin.
     offset = Vector(((index%5)*15, -(index//5)*12, 0))

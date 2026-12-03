@@ -2,6 +2,8 @@ extends Node3D
 
 const KIT := "res://assets/environment/forest_town/"
 const PROP_CELL := 18.0
+const EastTrail := preload("res://scripts/forest_town/east_trail.gd")
+const MAP_MATERIALS := "res://assets/environment/map_materials/"
 const DISTRICT := preload("res://scenes/hood/hood.tscn")
 const SOUTH_LINK := [Vector2(0,-46), Vector2(0,-52), Vector2(-1,-57),
 	Vector2(-4,-62), Vector2(-10,-67), Vector2(-16,-69.5), Vector2(-23,-70), Vector2(-54,-70)]
@@ -21,6 +23,22 @@ var walking_strips: Array[PackedVector2Array] = []
 var rng := RandomNumberGenerator.new()
 var low_power := false
 var hood_open := false
+var map_features: Array[Dictionary] = []
+var district: Node3D
+
+func landmark(kind: String, outline: PackedVector2Array) -> void:
+	if hood_open:
+		map_features.append({"kind":kind,"outline":outline})
+
+func map_footprint(p: Vector3, dimensions: Vector3, yaw: float) -> void:
+	var points := PackedVector2Array()
+	for corner: Vector3 in [Vector3(-1,0,-1),Vector3(1,0,-1),Vector3(1,0,1),Vector3(-1,0,1)]:
+		var world := (corner*dimensions*.5).rotated(Vector3.UP,yaw)+p
+		points.append(Vector2(world.x,world.z))
+	landmark("buildings",points)
+
+func map_tree(p: Vector2, radius: float) -> void:
+	map_features.append({"kind":"trees","position":p,"radius":radius})
 
 func build(reduced: bool) -> DirectionalLight3D:
 	low_power = reduced
@@ -40,10 +58,19 @@ func build(reduced: bool) -> DirectionalLight3D:
 	palette.cream = material("#d8d1b3")
 	palette.rock = material("#696a58")
 	palette.rubber = material("#343e38")
+	if hood_open:
+		palette.road = revised_material("asphalt",Color("#d0d5da"),7.9)
+		palette.service = revised_material("asphalt_patch",Color("#eeeeee"),5.7)
+		palette.concrete = revised_material("paving",Color("#e9dfd4"),3.8)
+		palette.grass = revised_material("forest_ground",Color("#c0d0a6"),4.4)
+		palette.path = revised_material("gravel",Color("#e1d7b6"),3.2)
+		palette.gravel = palette.path
 	pad("Forest floor",Vector2.ZERO,Vector2(120,130),0.0,palette.grass)
 	connect_paths()
 	service_station()
 	cabins()
+	if hood_open:
+		EastTrail.build(self)
 	plant_forest()
 	if hood_open:
 		connect_hood()
@@ -58,6 +85,20 @@ func material(html: String, tile := "") -> StandardMaterial3D:
 		result.albedo_texture = load(KIT + tile + ".png")
 		result.uv1_scale = Vector3(.37,.37,1) if tile=="grass" else Vector3(.72,.72,1)
 	return result
+
+func revised_material(texture: String, tint: Color, scale: float) -> StandardMaterial3D:
+	var result := StandardMaterial3D.new()
+	result.albedo_color = tint
+	result.albedo_texture = load(MAP_MATERIALS+texture+".png")
+	result.uv1_scale = Vector3(1.0/scale,1.0/scale,1)
+	result.roughness = .88
+	return result
+
+func road_sign(p: Vector3, yaw: float, title: String, detail: String) -> void:
+	item("road_sign",p,yaw,Vector3(1.82,2.65,.34))
+	var front := Vector3(0,0,.24).rotated(Vector3.UP,yaw)
+	text_sign(title,p+front+Vector3.UP*2.58,yaw,.009,Color("#fff0bc"))
+	text_sign(detail,p+front+Vector3.UP*2.32,yaw,.007,Color("#fff0bc"))
 
 func road_z() -> PackedVector2Array:
 	return PackedVector2Array([Vector2(0,-46),Vector2(0,39),Vector2(.5,46)])
@@ -83,11 +124,14 @@ func connect_paths() -> void:
 	item("road_sign",park_sign,PI,Vector3(1.8,2.5,.29))
 	text_sign("PINE CREEK", park_sign+Vector3(0,2.53,-.25),PI,.011,Color("#fff0bc"))
 	text_sign("COUNTY ROAD",park_sign+Vector3(0,2.30,-.26),PI,.007,Color("#e6d9a8"))
+	if hood_open:
+		road_sign(Vector3(4.91,0,28.6),0,"CABINE  /  LAGO","DISTRIBUTORE  /  HOOD")
 	for z in [-32.2,-23.9,-12.8,5.6,21.8,36.4]:
 		item("lamp",Vector3(5.1,0,z),0,Vector3(.31,3.65,.31))
 
 func connect_hood() -> void:
 	var points := PackedVector2Array(SOUTH_LINK)
+	map_features.append({"kind":"land","points":points,"width":31.0})
 	strip("South verge",points,13.4,.001,palette.grass)
 	collision_box("South road foundation",Vector3(-23.3,-.26,-61.1),Vector3(62.1,.5,32.2))
 	strip("County shoulder south",points,9.36,.007,palette.shoulder)
@@ -112,16 +156,25 @@ func connect_hood() -> void:
 				model("fence",Vector3(post.x,0,post.y),yaw,Vector3(1.02,1.1,1))
 				for row in [8.6,13.2,19.5]:
 					var tree: Vector2 = start+heading*(offset+rng_link.randf_range(-1,1))+normal*side*row
+					if tree.x>-32 and tree.x<-25:
+						continue
 					var size := rng_link.randf_range(.85,1.25) * (1.0 if tree.x > -34 else .56)
 					var kind := "pine_a" if tree.x > -31 else "shrub"
 					model(kind,Vector3(tree.x,-.14,tree.y),rng_link.randf_range(0,TAU),Vector3.ONE*size)
 				model("shrub",Vector3(post.x,0,post.y),0,Vector3.ONE)
 	pad("South woodland floor",Vector2(-25,-70),Vector2(71,54),-.07,palette.grass)
+	var brook: StandardMaterial3D = material("#558f99")
+	for shore in [[Vector2(-30,-75.1),Vector2(-26,-75.2),Vector2(-24.4,-95),Vector2(-33,-95)],
+		[Vector2(-32,-64.6),Vector2(-26.1,-64.6),Vector2(-27.9,-51.8),Vector2(-35.5,-51.8)]]:
+		var stream := PackedVector2Array(shore)
+		EastTrail.water(self,stream,.034,brook)
+		landmark("water",stream)
+	road_sign(Vector3(-32.8,0,-74.18),PI*.5,"PONTE DEL PINO","HOOD  /  CAMPO")
 	var hood_sign := Vector3(-5.18,0,-41.3)
 	item("road_sign",hood_sign,0,Vector3(1.82,2.65,.34))
 	text_sign("HOOD",hood_sign+Vector3(0,2.60,.23),0,.015,Color("#fff0bc"))
 	text_sign("CAMPO BASKET",hood_sign+Vector3(0,2.34,.23),0,.008,Color("#fff0bc"))
-	var district := DISTRICT.instantiate() as Node3D
+	district = DISTRICT.instantiate() as Node3D
 	district.position = Vector3(-54,0,-70)
 	district.rotation.y = PI*.5
 	add_child(district)
@@ -204,8 +257,14 @@ func cabin(key: String, point: Vector3, yaw: float, dimensions: Vector3, branch:
 
 func plant_forest() -> void:
 	for x in [-39.4,39.4]:
-		collision_box("Rocky tree line",Vector3(x,1.4,0),Vector3(1.5,2.8,94))
+		if hood_open and x>0:
+			collision_box("Rocky tree line south",Vector3(x,1.4,-28.3),Vector3(1.5,2.8,38.0))
+			collision_box("Rocky tree line north",Vector3(x,1.4,39.4),Vector3(1.5,2.8,13.5))
+		else:
+			collision_box("Rocky tree line",Vector3(x,1.4,0),Vector3(1.5,2.8,94))
 		for z in [-24.0,-9.6,6.1,19.5,34.1]:
+			if hood_open and x>0 and z>-10 and z<32:
+				continue
 			model("fence",Vector3(x-signf(x)*.76,0,z),PI*.5,Vector3(1.5,.88,1))
 	collision_box("Woodland bank",Vector3(0,1.4,46),Vector3(80,2.8,1.5))
 	if hood_open:
@@ -226,6 +285,8 @@ func plant_forest() -> void:
 			embankment(Vector3(x,-.34,z),yaw,Vector3(1.15,1.09,1))
 	for i in range(-3,4):
 		for side in [-1,1]:
+			if hood_open and side>0 and i in [-1,0,1,2]:
+				continue
 			embankment(Vector3(side*41.7,-.24,i*13.8),PI*.5,Vector3(1.08,1.31,1))
 	for row in range(23):
 		for column in range(22):
@@ -240,8 +301,12 @@ func plant_forest() -> void:
 			var stretch := Vector3(scale_factor,scale_factor*rng.randf_range(.93,1.22),scale_factor)
 			var yaw := rng.randf_range(-PI,PI)
 			var keep := not hood_open or z>=-44 or absf(x)>=8.0
+			if hood_open and x>38 and z>-9.4 and z<32.3:
+				keep = false
 			if keep:
 				batch(key,position_3d,yaw,stretch)
+				if hood_open and (row+column)%3==0:
+					map_tree(p,2.8*scale_factor)
 				if absf(x)<39 and absf(z)<45:
 					shape(terrain_collision,position_3d+Vector3.UP*1.03,Vector3(.5,2.06,.5)*scale_factor)
 			if rng.randf()<.45:
@@ -336,13 +401,19 @@ func model_mesh(key: String) -> Mesh:
 		var scene: PackedScene = load(KIT+key+".glb")
 		var asset := scene.instantiate()
 		var instance := asset.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
-		var mesh := instance.mesh
+		var mesh := instance.mesh.duplicate() as Mesh
 		for index in mesh.get_surface_count():
 			var surface := mesh.surface_get_material(index) as StandardMaterial3D
-			if surface and surface.resource_name in ["Cedar","Cedar light","Walnut","Bark"]:
+			var tiled_roof := surface and key=="cabin_b" and surface.resource_name=="Slate"
+			if hood_open and tiled_roof:
+				if not wood_surfaces.has("Shingle"):
+					wood_surfaces["Shingle"] = revised_material("shingle",Color("#d5cdc6"),.66)
+				mesh.surface_set_material(index,wood_surfaces["Shingle"])
+			if surface and surface.albedo_texture==null and surface.resource_name in ["Cedar","Cedar light","Walnut","Bark"]:
 				if not wood_surfaces.has(surface.resource_name):
 					var timber := surface.duplicate() as StandardMaterial3D
-					timber.albedo_texture = preload("res://assets/environment/forest_town/wood.png")
+					timber.albedo_texture = load(MAP_MATERIALS+"cedar.png") if hood_open else preload("res://assets/environment/forest_town/wood.png")
+					timber.albedo_color = timber.albedo_color.lerp(Color.WHITE,.40) if hood_open else timber.albedo_color
 					wood_surfaces[surface.resource_name] = timber
 				mesh.surface_set_material(index,wood_surfaces[surface.resource_name])
 		catalog[key] = mesh
@@ -384,6 +455,8 @@ func build_prop_cells() -> void:
 
 func item(key: String,p: Vector3,yaw: float,dimensions: Vector3) -> void:
 	model(key,p,yaw)
+	if hood_open and (key.begins_with("cabin") or key=="market"):
+		map_footprint(p,dimensions,yaw)
 	collision_box(key.capitalize()+" collider",p+Vector3.UP*dimensions.y*.5,dimensions,yaw)
 
 func collision_box(label: String,p: Vector3,dimensions: Vector3,yaw := 0.0) -> void:
@@ -404,6 +477,8 @@ func shape(body: StaticBody3D,p: Vector3,dimensions: Vector3) -> void:
 
 func pad(label: String,center: Vector2,dimensions: Vector2,height: float,mat: Material) -> void:
 	var corner := dimensions*.5
+	if hood_open and mat in [palette.road,palette.service,palette.concrete]:
+		landmark("paving",PackedVector2Array([center-corner,center+Vector2(corner.x,-corner.y),center+corner,center+Vector2(-corner.x,corner.y)]))
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	quad(tool,center-corner,center+Vector2(corner.x,-corner.y),center+corner,
@@ -411,8 +486,10 @@ func pad(label: String,center: Vector2,dimensions: Vector2,height: float,mat: Ma
 	add_surface(label,tool,mat)
 
 func strip(label: String,points: PackedVector2Array,width: float,height: float,mat: Material) -> void:
-	if mat==palette.path:
+	if mat==palette.path and not label.begins_with("Gravel"):
 		walking_strips.append(points)
+	if hood_open and (mat==palette.road or mat==palette.service or mat==palette.path):
+		map_features.append({"kind":"roads" if mat==palette.road or mat==palette.service else "paths","points":points,"width":width})
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var tangent := (points[1]-points[0]).normalized()
@@ -472,8 +549,8 @@ func light_set() -> DirectionalLight3D:
 	var environment := Environment.new()
 	var atmosphere := ProceduralSkyMaterial.new()
 	atmosphere.sky_top_color = Color("#568ac0") if hood_open else Color("#587e9d")
-	atmosphere.sky_horizon_color = Color("#b4d5e8") if hood_open else Color("#bac9c6")
-	atmosphere.ground_horizon_color = Color("#bac9c6")
+	atmosphere.sky_horizon_color = Color("#85b9e6") if hood_open else Color("#bac9c6")
+	atmosphere.ground_horizon_color = Color("#91bae0") if hood_open else Color("#bac9c6")
 	atmosphere.ground_bottom_color = Color("#71836b")
 	atmosphere.sun_angle_max = 0.0
 	atmosphere.sky_curve = .28 if hood_open else .125
@@ -483,18 +560,19 @@ func light_set() -> DirectionalLight3D:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#d8e9f4")
-	environment.ambient_light_energy = .37
+	environment.ambient_light_energy = .48 if hood_open else .37
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_exposure = .82
 	environment.tonemap_white = 1.32
 	environment.fog_enabled = true
+	environment.fog_sky_affect = .16 if hood_open else 1.0
 	environment.fog_light_color = Color("#a6bdcc") if hood_open else Color("#b0c4c0")
-	environment.fog_density = .0042 if hood_open else .007
+	environment.fog_density = .0028 if hood_open else .007
 	world.environment = environment
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-51,-134,0)
-	sun.light_energy = .63
+	sun.rotation_degrees = Vector3(-52,-153,0) if hood_open else Vector3(-51,-134,0)
+	sun.light_energy = .55 if hood_open else .63
 	sun.light_color = Color("#ffe4b9")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 36

@@ -7,7 +7,7 @@ var failures := 0
 var metres := 0.0
 var output := ""
 
-const LINK := [Vector2(0,-48),Vector2(0,-52),Vector2(-1,-57),Vector2(-4,-62),
+const LINK := [Vector2(0,8),Vector2(0,-24),Vector2(0,-48),Vector2(0,-52),Vector2(-1,-57),Vector2(-4,-62),
 	Vector2(-10,-67),Vector2(-16,-69.5),Vector2(-23,-70),Vector2(-54,-70)]
 
 func _initialize() -> void:
@@ -98,7 +98,7 @@ func run() -> void:
 	barrier(district(-8.3,25),district(-5.8,25),"court fence is solid outside the gate")
 	barrier(district(3.43,17),district(3.43,20),"parked car has a solid body")
 	barrier(district(6.6,18),district(8.0,18),"minimarket facade is solid")
-	barrier(district(0,64),district(0,68.2),"street to inaccessible zones is closed")
+	barrier(district(0,110.8),district(0,113.1),"street to inaccessible zones is closed")
 	if not await leg("court → second block → alley → road",[
 		district(-8.8,17.1),district(-5.95,17.1),district(-2.6,17.1),district(-1.3,36.7),
 		district(18.5,36.7),district(18.5,7.0),district(1.1,7.0),district(0,.35)]):
