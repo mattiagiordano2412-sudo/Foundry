@@ -131,3 +131,28 @@ La revisione parte dalle differenze riscontrate fra le tavole originali e il com
 | Monovolume | Cabina in avanti, terzo vetro laterale, sedili visibili, muso morbido con fari ovali e paraurti crema. |
 
 Le sagome su fondo uniforme isolano il contorno. Il rapporto altezza/larghezza è una verifica ripetibile. La valutazione comprende anche forma dei volumi e dettagli delle tavole, con una prospettiva della reference stimata. La maschera delle reference è stimata dal colore e può includere una parte dell’ombra a contatto con le ruote. Lo scarto medio del rapporto altezza/larghezza scende da 0,113 a 0,072. La compatta ha il guadagno maggiore e passa da 0,655 a 0,739 rispetto a 0,782 nella reference. Gli scarti residui maggiori sono quelli di coupé sportiva e lowrider, rispettivamente 0,103 e 0,101. Il test di gioco verifica ingresso, uscita, sterzo, rotazione delle ruote, freni e scarichi per tutta la flotta.
+
+## Parabrezza e frontali
+
+La revisione usa le nuove schede di confronto e prende come base il commit `a999b72`. I parabrezza delle 14 auto hanno profili dedicati, con larghezze separate alla base e in sommità, angoli raccordati, guarnizioni continue e trasparenza regolata per modello. Il bordo scuro alla base copre l’attacco del vetro al cofano. I tergicristalli seguono la curvatura della superficie.
+
+[Parabrezza a confronto con la reference](previews/vehicles/windscreens/parabrezza.jpg) · [Frontali e profili prima e dopo](previews/vehicles/windscreens/frontali-e-profili.jpg) · [Inclinazioni e altezze in CSV](previews/vehicles/windscreens/inclinazioni.csv)
+
+| Auto | Controllo sul parabrezza e correzione della carrozzeria |
+| --- | --- |
+| Pickup | Vetro eretto con angoli raccordati, cofano rialzato, fari quasi quadrati e indicatori sottostanti. |
+| Fuoristrada | Apertura quasi rettangolare e inclinazione conservata, griglia più alta, protezioni grigie e attacchi sul paraurti. |
+| Station wagon | Vetro trapezoidale con inclinazione moderata, cofano più orizzontale, fari e ambra nello stesso gruppo. |
+| SUV | Montanti più inclinati, cofano spesso e frontale su due livelli, con fendinebbia tondi. |
+| Furgone da lavoro | Parabrezza alto, più inclinato, con spalle del tetto raccordate e paraurti più avvolgente. |
+| Utilitaria anni ’90 | Cornice trapezoidale più inclinata e cofano più spesso, con gruppi ottici faro-indicatore. |
+| Compatta | Vetro avvolgente con bordo superiore curvo, raccordo continuo col tetto, fari ovali e presa d’aria incassata. |
+| Berlina usata | Montanti più inclinati, cofano rialzato e fari a corpo unico con indicatore. |
+| Lowrider | Cornice cromata e curva, cofano piatto più alto, quattro lenti maggiorate e paraurti cromato più profondo. |
+| Muscle car | Vetro più basso e inclinato, cofano più spesso, alloggiamento nero e quattro fari maggiorati. |
+| Coupé sportiva | Cabina ribassata, parabrezza più disteso e bombato, lenti allargate e prese laterali più verticali. |
+| Taxi | Parabrezza trapezoidale più inclinato, tre volumi più leggibili, paraurti più profondo e scacchiera estesa. |
+| Furgoncino | Parabrezza più inclinato con spalle morbide, cofano corto e lenti più alte. |
+| Monovolume | Vetro alto e inclinato, tetto più morbido, muso raccordato con lenti ovali e paraurti crema. |
+
+Le misure sono ricavate dal vetro esportato in Godot. L’angolo è calcolato sulla linea al centro della superficie, dal punto più basso a quello più alto, rispetto alla verticale. I gradi descrivono i modelli prima e dopo. Delle reference è disponibile la vista a tre quarti, che viene usata per un confronto visivo della cornice e dei raccordi. Le viste frontali e laterali di Godot permettono di controllare l’inclinazione e la curvatura con la stessa camera e la stessa luce.

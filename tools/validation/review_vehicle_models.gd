@@ -4,6 +4,8 @@ const Fleet := preload("res://scripts/vehicles/fleet_catalog.gd")
 const Models := preload("res://assets/vehicles/geometry.gd")
 var destination := "/tmp/vehicle-studio"
 var masks := false
+var windshields := false
+var geometry := {}
 var only := PackedStringArray()
 
 func _initialize() -> void:
@@ -13,6 +15,8 @@ func shoot() -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument=="--masks":
 			masks = true
+		if argument=="--windshields":
+			windshields = true
 		if argument.begins_with("--only="):
 			only = argument.trim_prefix("--only=").split(",")
 		if argument.begins_with("--output="):
@@ -59,15 +63,36 @@ func shoot() -> void:
 		if rider:
 			rider.hide()
 		var size: Array = Models.SIZES[id].size
+		if windshields and rider:
+			studio.remove_child(car)
+			car.free()
+			continue
 		var focus := Vector3(0,size[1]*.53,0)
 		var headroom := 1.26 if id in ["short_4x4","city_compact","delivery_van","work_van"] else 1.15
 		if rider:
 			headroom = 1.18
-		camera.size = maxf(size[2]*.69,size[1]*1.12)*headroom
-		for view in ["front","side","rear"] if rider else ["front","rear"]:
-			var angle: Vector3 = {"front":Vector3(5,1.62,7),"side":Vector3(8,.20,0),"rear":Vector3(-5,1.78,-7)}[view]
-			camera.position = focus + angle
-			camera.look_at(focus)
+		var full_size := maxf(size[2]*.69,size[1]*1.12)*headroom
+		var views: Array = ["front","side","rear"] if rider else ["front","rear"]
+		var glass_focus := focus
+		if windshields:
+			var pane := windshield_axis(car)
+			if not pane.has("focus"):
+				push_error("Missing front glazing for "+id)
+				quit(1)
+				return
+			glass_focus = pane.focus
+			geometry[id] = pane
+			views = ["front","profile","glass-quarter","glass-head","glass-profile"]
+		var angles := {"front":Vector3(5,1.62,7),"side":Vector3(8,.20,0),"rear":Vector3(-5,1.78,-7),
+			"profile":Vector3(8,0,0),"glass-quarter":Vector3(5,1.62,7),
+			"glass-head":Vector3(0,.35,8),"glass-profile":Vector3(8,0,0)}
+		for view in views:
+			var is_detail: bool = view.begins_with("glass-")
+			var look := glass_focus if is_detail else focus
+			var angle: Vector3 = angles[view]
+			camera.size = size[0]*.78 if is_detail else full_size
+			camera.position = look+angle
+			camera.look_at(look)
 			await process_frame
 			RenderingServer.force_draw(false)
 			var image := root.get_texture().get_image()
@@ -87,4 +112,36 @@ func shoot() -> void:
 				environment.background_color = normal_colour
 		studio.remove_child(car)
 		car.free()
+	if windshields:
+		var file := FileAccess.open(destination.path_join("glass.json"),FileAccess.WRITE)
+		if not file:
+			quit(1)
+			return
+		file.store_string(JSON.stringify(geometry,"  "))
 	quit()
+
+func windshield_axis(car: Node3D) -> Dictionary:
+	var bottom := Vector3(0,INF,0)
+	var top := Vector3(0,-INF,0)
+	for part: MeshInstance3D in car.find_children("*","MeshInstance3D",true,false):
+		for index in part.mesh.get_surface_count():
+			var material := part.get_active_material(index)
+			if not material:
+				continue
+			var material_name := material.resource_name.to_lower()
+			if not material_name.begins_with("windscreen ") and material_name!="tinted laminated windscreen":
+				continue
+			var vertices: PackedVector3Array = part.mesh.surface_get_arrays(index)[Mesh.ARRAY_VERTEX]
+			for vertex in vertices:
+				var p := part.to_global(vertex)
+				if absf(p.x)>.008:
+					continue
+				if p.y<bottom.y:
+					bottom = p
+				if p.y>top.y:
+					top = p
+	if not bottom.is_finite() or not top.is_finite():
+		return {}
+	var displacement := top-bottom
+	return {"focus":(top+bottom)*.5,"rake":rad_to_deg(atan2(-displacement.z,displacement.y)),
+		"height":displacement.y,"run":-displacement.z}

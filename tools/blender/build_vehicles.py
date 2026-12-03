@@ -15,26 +15,26 @@ EXPORT = ROOT / 'assets/vehicles'
 PAINT = HERE / 'sources/vehicles/paint'
 sys.path.insert(0,str(HERE/'vehicle_pipeline'))
 from paintable import panel, material_for, IDS
-from car_sections import BODY, CAB
+from car_sections import BODY, CAB, WINDSHIELDS
 from colors import PAINT as BODY_COLORS
 
 # Width, length, roof height, tire radius, tire width, front and rear axle
 # offsets, profile samples, glasshouse stations, and physical trim family.
 DESIGNS = [
- (1.86,3.97,1.98,.386,.244,-.289,.292,[1.055,1.093,1.113,1.132,1.075,1.074,1.056,1.033],[-.275,-.222,.035,.074],'pickup'),
- (1.82,3.30,1.97,.453,.288,-.301,.292,[1.098,1.128,1.156,1.178,1.147,1.145,1.13,1.108],[-.203,-.161,.427,.471],'trail'),
- (1.75,4.35,1.665,.320,.181,-.294,.277,[.836,.854,.874,.903,.903,.890,.875,.853],[-.256,-.154,.385,.466],'wagon'),
- (1.95,3.81,2.13,.410,.254,-.278,.277,[1.136,1.171,1.209,1.220,1.221,1.205,1.181,1.116],[-.249,-.172,.384,.449],'suv'),
- (2.02,4.35,2.36,.367,.229,-.327,.269,[.955,1.091,1.181,1.193,1.196,1.189,1.176,1.14],[-.435,-.375,.454,.490],'workvan'),
- (1.62,3.17,1.55,.305,.178,-.302,.287,[.758,.795,.824,.863,.868,.854,.832,.800],[-.300,-.158,.322,.440],'hatch'),
- (1.54,2.61,1.71,.283,.178,-.329,.30,[.647,.768,.876,.908,.904,.878,.832,.742],[-.409,-.229,.220,.472],'city'),
- (1.78,3.78,1.67,.323,.187,-.295,.286,[.848,.875,.913,.957,.952,.949,.930,.871],[-.278,-.153,.179,.318],'sedan'),
- (2.00,4.72,1.40,.339,.203,-.309,.309,[.761,.775,.794,.807,.803,.830,.840,.805],[-.186,-.073,.161,.253],'low'),
- (1.96,4.18,1.60,.379,.271,-.298,.287,[.899,.926,.986,1.028,1.033,1.031,.991,.937],[-.145,-.028,.168,.330],'muscle'),
- (1.94,3.52,1.455,.347,.252,-.298,.290,[.636,.736,.829,.875,.879,.922,.904,.807],[-.245,-.033,.149,.345],'sport'),
- (1.86,3.85,1.88,.337,.211,-.288,.286,[.886,.908,.950,.987,.984,.976,.957,.912],[-.273,-.172,.223,.348],'taxi'),
- (1.73,3.20,2.06,.321,.204,-.327,.279,[.915,1.022,1.068,1.090,1.084,1.079,1.064,1.021],[-.433,-.364,.450,.485],'delivery'),
- (1.88,3.87,1.98,.339,.206,-.324,.282,[.786,.922,1.028,1.063,1.069,1.062,1.043,.982],[-.443,-.257,.408,.478],'minivan'),
+ (1.86,3.97,1.98,.386,.244,-.289,.292,[1.145,1.146,1.150,1.150,1.075,1.074,1.056,1.033],[-.254,-.194,.036,.076],'pickup'),
+ (1.82,3.30,1.97,.453,.288,-.301,.292,[1.152,1.166,1.181,1.182,1.147,1.145,1.13,1.108],[-.200,-.158,.421,.476],'trail'),
+ (1.75,4.35,1.665,.320,.181,-.294,.277,[.901,.901,.903,.915,.913,.895,.876,.853],[-.255,-.137,.385,.466],'wagon'),
+ (1.95,3.81,2.13,.410,.254,-.278,.277,[1.189,1.208,1.230,1.230,1.224,1.206,1.181,1.116],[-.268,-.145,.368,.450],'suv'),
+ (2.02,4.35,2.36,.367,.229,-.327,.269,[1.000,1.119,1.186,1.193,1.196,1.189,1.176,1.14],[-.411,-.276,.433,.490],'workvan'),
+ (1.62,3.17,1.55,.305,.178,-.302,.287,[.810,.825,.858,.878,.873,.854,.832,.800],[-.313,-.133,.304,.441],'hatch'),
+ (1.54,2.61,1.71,.283,.178,-.329,.30,[.658,.772,.898,.932,.922,.864,.803,.701],[-.428,-.139,.180,.480],'city'),
+ (1.78,3.78,1.67,.323,.187,-.295,.286,[.902,.921,.953,.964,.959,.949,.930,.887],[-.292,-.111,.152,.348],'sedan'),
+ (2.00,4.72,1.40,.339,.203,-.309,.309,[.810,.812,.818,.822,.821,.838,.845,.821],[-.206,-.064,.153,.273],'low'),
+ (1.96,4.18,1.60,.379,.271,-.298,.287,[.982,.990,1.012,1.068,1.059,1.052,1.010,.950],[-.161,-.031,.171,.318],'muscle'),
+ (1.94,3.52,1.455,.347,.252,-.298,.290,[.662,.753,.854,.887,.889,.933,.919,.813],[-.266,-.007,.132,.368],'sport'),
+ (1.86,3.85,1.88,.337,.211,-.288,.286,[.935,.956,.984,1.002,.999,.994,.973,.925],[-.228,-.066,.172,.315],'taxi'),
+ (1.73,3.20,2.06,.321,.204,-.327,.279,[.927,1.027,1.102,1.103,1.089,1.079,1.064,1.021],[-.407,-.263,.421,.478],'delivery'),
+ (1.88,3.87,1.98,.339,.206,-.324,.282,[.788,.935,1.056,1.086,1.079,1.062,1.036,.972],[-.447,-.187,.362,.492],'minivan'),
 ]
 CROSS = (-.5,-.414,-.297,-.111,.071,.29,.425,.5)
 
@@ -70,7 +70,9 @@ CHROME = mat('Polished trim',(188,186,172),.40,.33)
 WHITEWALL = mat('Warm sidewalls and plates',(227,217,186),.75)
 GLASS = mat('Blue gray glass',(56,72,83),.47,.0)
 SKY = mat('Glass sky tone',(79,98,111),.46)
+ARCH_GREY = mat('Textured grey off-road flares',(75,79,76),.89)
 WINDOW_SEAL = mat('Window seals',(48,55,61),.86)
+DASHBOARD = mat('Molded anthracite dashboard',(38,45,51),.89)
 MOLD = mat('Pressed dark seam',(71,72,72),.83)
 REFLECTOR = mat('Reflector core',(255,242,207),.28)
 REVERSE = mat('Reverse lens',(205,212,206),.44)
@@ -264,7 +266,9 @@ def cabin(w,l,h,steps,samples,render_paint,style):
     ys = [v*l for v in steps]
     cargo = style in ('workvan','delivery')
     belts,shoulder,roof,bow,camber,openings = CAB[style]
-    crowns = [point_on(samples,steps[0])+.051,h,h-(.105 if style=='city' else .041 if style=='sport' else .009),
+    roof_height = h - {'city':.034,'sport':.064,'taxi':.052,'muscle':.029}.get(style,0)
+    crowns = [point_on(samples,steps[0])+.046,roof_height,
+              roof_height-{'city':.119,'sport':.068,'minivan':.032}.get(style,.009),
               point_on(samples,steps[3])+.047]
     profile = ((0,(0,1.0)),(.52,(roof[0]*.78,1.0)),(.71,roof),
                (.844,shoulder),(.975,(.993,.133)),(1,(1,0)))
@@ -278,7 +282,11 @@ def cabin(w,l,h,steps,samples,render_paint,style):
         crown = crowns[segment]*(1-t)+crowns[segment+1]*t
         crown += (camber if segment==1 else bow*.5)*sin(t*pi)
         belt = (belts[segment]*(1-t)+belts[segment+1]*t)*w*.5
-        x,z = section_interpolate(profile,abs(u))
+        roundness = {'city':3.3,'sport':3.9,'minivan':5.7}.get(style)
+        if roundness:
+            x,z = abs(u),max(0,1-abs(u)**roundness)**.62
+        else:
+            x,z = section_interpolate(profile,abs(u))
         return Vector((x*belt*(-1 if u<0 else 1),y,base+(crown-base)*z))
 
     # Paint only the opaque panels, leaving actual openings for the side glass.
@@ -306,39 +314,66 @@ def cabin(w,l,h,steps,samples,render_paint,style):
         panel_patch('Rear roof pillar and cargo panel',previous,1,high_edge,low_edge)
     curved_patch('Rear glasshouse flow',lambda u,t:skin(2,t,u*2-1),render_paint,(0,1,1),28,10)
 
-    bottom,top = .085,.91
-    def windscreen_edge(t):
-        v = (t-bottom)/(top-bottom)
-        return (.915 if style in ('city','minivan','suv') else .877)*(1-.14*v)
+    widths,limits,corners,gasket_radius,tint,alpha = WINDSHIELDS[style]
+    front_glass = mat("Windscreen "+style,tint,.29 if style in ('city','sport','minivan') else .35)
+    front_glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = alpha
+    front_glass.surface_render_method = 'BLENDED'
+
+    def width_at(t):
+        return widths[0]*(1-t)+widths[1]*t
+
+    def aperture(q):
+        corner = max(0,(abs(q)-.77)/.23)
+        ease = 1-sqrt(max(0,1-corner*corner))
+        return limits[0]+ease*corners[0],limits[1]-ease*corners[1]
+
+    def windscreen(u,v,offset=0):
+        q = u*2-1
+        lower,upper = aperture(q)
+        t = lower+(upper-lower)*v
+        return skin(0,t,q*width_at(t))+Vector((0,-offset,offset*.38))
 
     for side in (-1,1):
         def pillar(u,t):
-            t = bottom+t*(top-bottom)
-            edge = windscreen_edge(t)
-            return skin(0,t,side*(edge+u*(1-edge)))
-        curved_patch('Body-colour windshield pillar',pillar,render_paint,(side,-1,1))
-        curved_patch('Rubber side gasket',lambda u,t:pillar(.17*u,t)+Vector((0,-.013,.007)),WINDOW_SEAL,(side,-1,1))
-    for label,from_t,to_t in [('Cowl',0,bottom),('Roof header',top,1)]:
-        curved_patch(label,lambda u,t:skin(0,from_t+t*(to_t-from_t),u*2-1),render_paint,(0,-1,1),24,3)
-
-    def windshield(u,v):
-        t = bottom+v*(top-bottom)
-        return skin(0,t,(u*2-1)*windscreen_edge(t))+Vector((0,-.009,.008))
-    curved_patch('Glazing, tinted transparent laminate',windshield,WINDSCREEN,(0,-1,1),22,14)
-    for v in (.016,.982):
-        line('Upper or lower glazing seal',[windshield(q/24,v) for q in range(25)],.012,WINDOW_SEAL)
+            at = width_at(t)
+            return skin(0,t,side*(at+u*(1-at)))
+        curved_patch('Formed body-colour A pillar',pillar,render_paint,(side,-1,1),10,16)
+    for lower in (True,False):
+        def surrounding_panel(u,v):
+            q = u*2-1
+            base,top = aperture(q)
+            t = v*base if lower else top+(1-top)*v
+            return skin(0,t,q*width_at(t))
+        curved_patch('Scuttle around glazing' if lower else 'Rounded roof header',
+                     surrounding_panel,render_paint,(0,-1,1),28,9)
+    curved_patch('Windshield shaped in both axes',lambda u,v:windscreen(u,v,.003),
+                 front_glass,(0,-1,1),32,18)
+    frit_height = {'city':.139,'minivan':.133,'sport':.107,'delivery':.089}.get(style,.077)
+    curved_patch('Black ceramic border over the scuttle',
+                 lambda u,v:windscreen(u,v*(frit_height+.022*sin(pi*u)),.007),
+                 DASHBOARD,(0,-1,1),32,5)
+    edge = [windscreen(i/32,0,.009) for i in range(33)]
+    edge += [windscreen(1,i/18,.009) for i in range(1,19)]
+    edge += [windscreen(1-i/32,1,.009) for i in range(1,33)]
+    edge += [windscreen(0,1-i/18,.009) for i in range(1,19)]
+    line('Continuous windshield perimeter',edge,gasket_radius,CHROME if style=='low' else WINDOW_SEAL)
     for side in (-1,1):
-        line('Windscreen wiper',[windshield(.5+side*.015,.105),windshield(.5+side*.30,.139)],.012,FRAME)
+        pivot = .5+side*.046
+        reach = .5+side*(.35 if style in ('workvan','minivan','delivery') else .32)
+        resting = frit_height+.014
+        line('Resting windshield wiper',[windscreen(pivot+(reach-pivot)*i/12,
+                 resting+.036*i/12,.014) for i in range(13)],.007,FRAME)
     seat_mat = UPHOLSTERY if style in ('minivan','suv','sedan','wagon') else FABRIC
     for side in (-1,1):
         x,y = side*w*.197,ys[1]+l*.081
         belt_height = point_on(samples,y/l)
         cushion = cube('Front seat back',(x,y,(h+belt_height)*.5-.07),(w*.23,.17,(h-belt_height)*.67),seat_mat,.061)
         cushion.rotation_euler.x = -.12
-        cube('Padded headrest',(x,y-.025,h-.188),(w*.132,.129,.143),seat_mat,.047)
-    dash_y = (ys[0]+ys[1])*.5+.074
-    dash_top = point_on(samples,dash_y/l)+.137
-    cube('Molded dashboard',(0,dash_y,dash_top),(w*.76,.244,.118),FRAME,.041)
+        cube('Padded headrest',(x,y-.025,roof_height-.193),(w*.132,.129,.143),seat_mat,.047)
+    dash_y = (ys[0]+ys[1])*.5+.112
+    dash_top = min(point_on(samples,dash_y/l)+.137,windscreen(.5,.27).z-.071)
+    cube('Shaped dark dashboard',(0,dash_y+.018,dash_top-.028),(w*.70,.242,.098),DASHBOARD,.038)
+    cube('Lower instrument fascia',(0,dash_y+.132,dash_top-.090),(w*.657,.098,.117),DASHBOARD,.035)
     steering_center = Vector((w*.197,dash_y+.173,dash_top+.110))
     steering_wheel = [steering_center+Vector((.124*cos(a/24*2*pi),sin(a/24*2*pi)*.085,sin(a/24*2*pi)*.090))
                       for a in range(25)]
@@ -362,13 +397,13 @@ def cabin(w,l,h,steps,samples,render_paint,style):
     if style in ('suv','wagon','minivan','taxi','sedan'):
         for side in (-1,1):
             y = ys[1]+(ys[2]-ys[1])*.64
-            cube('Rear passenger backrest',(side*w*.206,y,h-.352),(w*.249,.17,.48),seat_mat,.062)
-            cube('Rear padded head restraint',(side*w*.206,y,h-.162),(w*.122,.12,.128),seat_mat,.041)
+            cube('Rear passenger backrest',(side*w*.206,y,roof_height-.352),(w*.249,.17,.48),seat_mat,.062)
+            cube('Rear padded head restraint',(side*w*.206,y,roof_height-.162),(w*.122,.12,.128),seat_mat,.041)
     return ys
 
 
 def arch_trim(w,l,axles,axle,r,track,style):
-    material = FRAME if style in ('pickup','trail','suv','delivery','workvan') else CHROME if style=='low' else track
+    material = ARCH_GREY if style=='trail' else FRAME if style in ('pickup','suv','delivery','workvan') else CHROME if style=='low' else track
     for side in (-1,1):
         points = []
         for i in range(19):
@@ -377,7 +412,7 @@ def arch_trim(w,l,axles,axle,r,track,style):
             z = r+sin(theta)*(r+.059)
             x = side*w*.492*shell_width(y/l,axles,l,style)
             points.append((x,y,z))
-        bulk = .061 if style=='trail' else .043 if style in ('suv','pickup') else .021
+        bulk = .085 if style=='trail' else .054 if style in ('suv','pickup') else .021
         line('Sculpted wheel arch lip',points,bulk,material)
 
 
@@ -545,14 +580,15 @@ def sport_nose(w,nose,z,paint):
     socket('Wide central ram-air pocket',[
         (-w*.32,0,z-.30),(-w*.26,-.011,z-.143),(w*.26,-.011,z-.143),
         (w*.32,0,z-.30),(w*.26,0,z-.331),(-w*.26,0,z-.331)],nose-.092,.089,paint)
-    molded_bar('Low sill under the three intakes',w*.93,.162,.061,nose-.068,z-.348,-1,paint)
+    molded_bar('Continuous sill under the three intakes',w*.92,.178,.085,nose-.068,z-.348,-1,paint)
     for side in (-1,1):
         socket('Individually recessed outer brake duct',[(side*x*w,y,z+h) for x,y,h in
             ((.262,-.008,-.28),(.311,.014,-.122),(.444,.105,-.106),(.482,.153,-.260),(.430,.118,-.296))],
             nose-.084,.063,paint)
         def lamp_sample(u,v):
-            x = side*w*(.211+.243*u)
-            return x,nose+.33*u*u+v*.083,z+.059+.19*u+sin(pi*u)*(v-.18)*.14
+            x = side*w*(.213+.239*u)
+            envelope = max(0,1-(2*u-1)**2)**.48
+            return x,nose+.36*u*u+v*.107*envelope,z+.054+.172*u+(v-.41)*.171*envelope
         curved_patch('Swept dark headlight housing',lamp_sample,WINDOW_SEAL,(0,-1,1),16,5)
         curved_patch('Tapered swept lens',lambda u,v:Vector(lamp_sample(.013+.968*u,.09+.81*v))
                      +Vector((0,-.009,.008)),LAMP,(0,-1,1),16,4)
@@ -626,32 +662,37 @@ def build_car(key,design,paint):
     bar_mat = CHROME if style in ('low','muscle','wagon') else FRAME
     bumper = {'sport':paint,'city':paint,'hatch':paint,'suv':paint,'minivan':TRIM}.get(style,bar_mat)
     bumper_height = {'trail':.267,'pickup':.249,'suv':.235,'workvan':.261,'delivery':.252,'city':.192,
-                     'low':.203,'muscle':.193,'minivan':.244,'wagon':.195,'taxi':.216,'sedan':.205,'hatch':.176,'sport':.095}[style]
+                     'low':.251,'muscle':.226,'minivan':.282,'wagon':.222,'taxi':.247,'sedan':.205,'hatch':.176,'sport':.095}[style]
     bumper_drop = .317 if style in ('pickup','trail','workvan','delivery','suv') else .252
     if style=='sport':
         sport_nose(w,nose,z_front,paint)
     else:
-        depth = .34 if style in ('trail','pickup','workvan','delivery','taxi','low') else .273
+        depth = .39 if style in ('trail','pickup','workvan','taxi','low') else .307 if style in ('suv','minivan','muscle','wagon') else .275
         molded_bar('Rounded wraparound front bumper',w*(.86 if style=='city' else .97),depth,bumper_height,
                    nose-.030,z_front-bumper_drop,-1,bumper)
     rear_drop = .304 if style in ('pickup','trail','suv','workvan','delivery') else .246
     molded_bar('Rounded wraparound rear bumper',w*.93,.213,.174,tail+.031,z_tail-rear_drop,1,bumper)
     grill_width,grill_height,drop = {
-        'pickup':(.49,.302,.093),'trail':(.54,.332,.095),'wagon':(.47,.224,.098),
-        'suv':(.56,.302,.105),'workvan':(.49,.287,.113),'hatch':(.34,.122,.083),
-        'city':(.51,.130,.234),'sedan':(.48,.204,.085),'low':(.56,.195,.074),
-        'muscle':(.55,.224,.084),'sport':(.47,.164,.251),'taxi':(.48,.225,.083),
+        'pickup':(.46,.330,.120),'trail':(.52,.365,.105),'wagon':(.47,.239,.102),
+        'suv':(.52,.301,.104),'workvan':(.46,.319,.120),'hatch':(.33,.145,.096),
+        'city':(.51,.130,.234),'sedan':(.46,.228,.095),'low':(.52,.240,.080),
+        'muscle':(.54,.257,.081),'sport':(.47,.164,.251),'taxi':(.45,.272,.110),
         'delivery':(.35,.163,.095),'minivan':(.29,.094,.084),
     }[style]
     grille_projection = .126 if style in ('city','sport') else .039
     if style=='city':
-        sphere('Flush oval lower intake',(0,nose-.150,z_front-drop),(w*.225,.019,.058),BLACK)
+        outline = [(w*.238*cos(i*pi/9),0,z_front-drop+.078*sin(i*pi/9)) for i in range(18)]
+        socket('Rounded recessed lower intake',outline,nose-.158,.042,paint)
     elif style=='minivan':
         sphere('Compact rounded upper vent',(0,nose-.109,z_front-.096),(w*.134,.021,.049),BLACK)
     elif style!='sport':
         intake(w*grill_width,nose-grille_projection,z_front-drop,grill_height,style)
     if style in ('pickup','hatch','suv','sedan','taxi','minivan'):
-        cube('Lower bumper opening',(0,nose-.155,z_front-bumper_drop-.020),(w*.48,.051,.096),BLACK,.038)
+        if style in ('suv','minivan'):
+            outline = [(w*.235*cos(i*pi/9),0,z_front-bumper_drop-.017+.105*sin(i*pi/9)) for i in range(18)]
+            socket('Deep lower bumper center opening',outline,nose-.167,.048,bumper)
+        else:
+            cube('Lower bumper opening',(0,nose-.165,z_front-bumper_drop-.020),(w*.48,.067,.097),BLACK,.043)
     if style=='sedan':
         patina = mat('Used sedan painted sill',BODY_COLORS[7],.86,path=PAINT/'sedan_patina.png')
         cube('Faded front lip',(0,nose-.082,z_front-.285),(w*.75,.162,.062),patina,.026)
@@ -663,36 +704,49 @@ def build_car(key,design,paint):
                 cube('Full-width black fascia',(sign*w*.266,nose-.026,z_front-.060),(w*.405,.103,.293),BLACK,.041)
             if style=='trail':
                 round_lamp(cx,nose-.025,z_front-.046,.140,style)
-                sphere('Utility bumper pad',(cx,nose-.131,z_front-.205),(.105,.062,.105),FRAME)
+                sphere('Utility bumper pad',(cx,nose-.192,z_front-.289),(.113,.071,.111),ARCH_GREY)
+                cylinder('Round towing eye boss',(cx*.58,nose-.164,z_front-.388),
+                         (cx*.58,nose-.230,z_front-.388),.053,.052,FRAME,12)
             else:
                 for x in (.281,.388):
-                    round_lamp(sign*w*x,nose-.057,z_front-.072,.104 if style=='muscle' else .098,style)
+                    round_lamp(sign*w*x,nose-.064,z_front-.080,.114 if style=='muscle' else .106,style)
         elif style=='city':
-            lens = sphere('Egg-shaped raised lens',(sign*w*.31,nose+.134,z_front+.015),(.142,.104,.160),LAMP)
-            lens.rotation_euler.x = -.51
-            sphere('Circular city fog lamp',(sign*w*.284,nose-.094,z_front-.212),(.041,.032,.048),REFLECTOR)
+            lens_base = Vector((sign*w*.304,nose+.139,z_front+.029))
+            surround = sphere('Inset oval headlamp seat',lens_base,(.166,.089,.200),paint)
+            lens = sphere('Curved wide oval headlamp',lens_base+Vector((0,-.013,.018)),(.151,.073,.183),LAMP)
+            for part in (surround,lens):
+                part.rotation_euler.x = -.69
+                part.rotation_euler.y = sign*.16
+            round_lamp(sign*w*.287,nose-.101,z_front-.208,.042,style)
         elif style=='minivan':
-            lamp = sphere('Wraparound oval van housing',(sign*w*.325,nose+.016,z_front-.071),(.174,.120,.129),FRAME)
+            lamp = sphere('Wraparound oval van housing',(sign*w*.325,nose+.016,z_front-.071),(.194,.105,.122),FRAME)
             lamp.rotation_euler.z = sign*.39
-            lens = sphere('Wraparound oval monovolume lens',(sign*w*.330,nose-.028,z_front-.06),(.153,.095,.105),LAMP)
+            lens = sphere('Wraparound oval monovolume lens',(sign*w*.330,nose-.028,z_front-.06),(.180,.084,.103),LAMP)
             lens.rotation_euler.z = sign*.40
         elif style!='sport':
-            width = w*(.22 if style in ('suv','workvan') else .196)
-            height = {'pickup':.270,'suv':.254,'workvan':.238,'delivery':.227,'wagon':.205,
-                      'hatch':.196,'sedan':.206,'taxi':.205}[style]
-            cube('Headlamp outer housing',(sign*w*.323,nose-.028,z_front-.061),(width,.147,height),WINDOW_SEAL,.051)
-            cube('Molded cream headlamp lens',(sign*w*.315,nose-.094,z_front-.057),(width*.91,.069,height*.82),LAMP,.049)
+            width = w*(.182 if style in ('pickup','delivery') else .224)
+            height = {'pickup':.309,'suv':.279,'workvan':.271,'delivery':.246,'wagon':.209,
+                      'hatch':.207,'sedan':.224,'taxi':.239}[style]
+            cube('Full depth headlamp cluster',(sign*w*.335,nose-.027,z_front-.076),
+                 (width+.063,.158,height),CHROME if style=='suv' else WINDOW_SEAL,.053)
+            cube('Molded cream headlamp lens',(sign*w*.309,nose-.103,z_front-.058),(width*.825,.059,height*.78),LAMP,.046)
+            if style=='pickup':
+                cube('Amber indicator under the main lamp',(sign*w*.318,nose-.117,z_front-.257),
+                     (.133,.057,.068),AMBER,.024)
+            else:
+                cube('Amber corner lens in the same cluster',(sign*w*.424,nose-.075,z_front-.100),
+                     (.089,.103,height*.59),AMBER,.025)
             if style=='wagon':
                 cube('Divided reflector',(sign*w*.327,nose-.134,z_front-.059),(.014,.019,height*.73),CHROME,.005)
-        if style not in ('city','sport','low','minivan'):
-            side_height = z_front-.150 if style not in ('hatch','sedan','taxi') else z_front-.045
-            cube('Corner indicator',(sign*w*.427,nose+.016,side_height),(.132,.129,.100),AMBER,.029)
+        if style in ('trail','muscle'):
+            cube('Auxiliary amber marker',(sign*w*.439,nose-.021,z_front-.153),(.108,.102,.069),AMBER,.022)
         if style in ('suv','minivan'):
-            sphere('Bumper fog lamp',(cx,nose-.119,z_front-.214),(.055,.029,.056),LAMP)
+            round_lamp(cx,nose-.136,z_front-bumper_drop-.025,.056,style)
         if style=='city':
-            rear_lens = sphere('Flush high oval brake lens',(sign*w*.366,tail-.047,z_tail-.048),
-                               (.078,.049,.112),TAIL)
-            rear_lens.rotation_euler.x = -.35
+            rear_lens = sphere('Shallow rear quarter brake lens',(sign*w*.343,tail-.084,z_tail-.021),
+                               (.053,.052,.125),TAIL)
+            rear_lens.rotation_euler.x = -.48
+            rear_lens.rotation_euler.z = sign*.28
             sphere('Flush reversing lens',(sign*w*.367,tail-.005,z_tail-.087),(.039,.015,.021),REVERSE)
         else:
             tail_h = .280 if style in ('delivery','workvan','minivan') else .115
@@ -715,10 +769,12 @@ def build_car(key,design,paint):
         if style=='workvan' or style=='delivery':
             cube('Cargo rail',(sign*w*.487,l*.161,samples[4]-.14),(.065,l*.47,.065),paint,.024)
         if style=='taxi':
-            for j in range(17):
+            for j in range(21):
                 for row in (0,1):
                     if (row+j)%2==0:
-                        cube('Taxi checker belt',(sign*w*.503,-l*.19+j*.095,.690+row*.069),(.024,.094,.068),DARK,.004)
+                        y = -l*.218+j*l*.025
+                        x = sign*w*.492*shell_width(y/l,axles,l,style)
+                        cube('Taxi checker belt',(x,y,.759+row*.066),(.023,l*.024,.065),DARK,.004)
         if style=='sedan':
             cube('Used sedan lower-door patina',(sign*w*.479,0,.418),(.078,l*.49,.170),patina,.034)
         if style in ('wagon','low','hatch','sedan','pickup','minivan'):
@@ -748,9 +804,9 @@ def build_car(key,design,paint):
             line('Swept chrome tailfin edge',[fin(i/15,0) for i in range(16)],.016,CHROME)
         if style=='sport':
             def side_duct(u,v):
-                y = l*(.031+.206*u)*(1-.08*v)
-                return (sign*w*(.449+.021*u+.055*v-.022*sin(pi*u)*sin(pi*v)),y,
-                        .399+.350*v+.068*u*v)
+                y = l*(.057+.143*u+.057*v)
+                return (sign*w*(.455+.018*u+.049*v-.019*sin(pi*u)*sin(pi*v)),y,
+                        .398+.447*v+.026*u*v)
             curved_patch('Shaped side intake wet edge',side_duct,paint,(sign,0,0),14,9)
             curved_patch('Deep black air path behind door',lambda u,v:Vector(side_duct(.24+.67*u,.12+v*.75))
                          +Vector((sign*.008,0,0)),BLACK,(sign,0,0),12,8)
@@ -769,7 +825,7 @@ def build_car(key,design,paint):
         bottom,back = ys[3]+.025,tail-.078
         cube('Open load floor',(0,(bottom+back)*.5,1.069),(w*.81,back-bottom,.043),FRAME,.015)
         for side in (-1,1):
-            cube('Pickup bed rails',(side*w*.421,(bottom+back)*.5,1.210),(.144,back-bottom,.331),paint,.067)
+            cube('Pickup bed rails',(side*w*.421,(bottom+back)*.5,1.210),(.117,back-bottom,.299),paint,.067)
         cube('Tailgate',(0,back,1.204),(w*.89,.139,.341),paint,.061)
     if style=='muscle':
         scoop_z = point_on(samples,-.30)
