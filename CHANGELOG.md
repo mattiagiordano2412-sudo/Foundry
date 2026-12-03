@@ -1,5 +1,9 @@
 # Changelog
 
+## Pine Creek e Hood · 0.6.0-beta.6
+
+- Aggiunte 14 auto guidabili e una scrambler. Su touch, avvicinati alla portiera e premi Sali. Usa il joystick e il pulsante Freno per guidare. [Posizioni e comandi](docs/VEICOLI.md)
+
 ## Pine Creek e Hood · 0.6.0-beta.5
 
 - Corrette le transizioni fra camminata, corsa e frenata. I piccoli dislivelli non avviano più una posa di atterraggio.

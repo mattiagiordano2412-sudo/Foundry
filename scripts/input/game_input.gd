@@ -2,6 +2,7 @@ class_name SandboxInput
 extends Node
 
 var stick := Vector2.ZERO
+var vehicle_brake := false
 var touch_running := false
 var looking := Vector2.ZERO
 var pending := {}
@@ -12,7 +13,7 @@ var attack_started := false
 var attack_age := 0.0
 var attack_sent := false
 
-const ACTIONS := {KEY_SPACE: &"jump", KEY_Q: &"claws", KEY_R: &"rage", KEY_F: &"focus_ability", KEY_F1: &"admin", KEY_F2: &"lab", KEY_ESCAPE: &"pause"}
+const ACTIONS := {KEY_SPACE: &"jump", KEY_E: &"vehicle", KEY_Q: &"claws", KEY_R: &"rage", KEY_F: &"focus_ability", KEY_F1: &"admin", KEY_F2: &"lab", KEY_ESCAPE: &"pause"}
 
 func _ready() -> void:
 	desktop = not OS.has_feature("mobile") and not (OS.has_feature("web") and DisplayServer.is_touchscreen_available())

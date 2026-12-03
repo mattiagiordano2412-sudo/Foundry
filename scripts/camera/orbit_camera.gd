@@ -15,6 +15,9 @@ var impact_fov := 0.0
 var shake_angle := -.4
 var phase := 0.0
 var base_fov := 53.0
+var follow_heading := false
+var target_height := 1.13
+var look_idle := 0.0
 var probe := SphereShape3D.new()
 var collision := PhysicsShapeQueryParameters3D.new()
 
@@ -47,6 +50,9 @@ func kick(direction: Vector3, amplitude: float, fov_pulse: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	var look := input.take_look()
+	look_idle = .9 if not look.is_zero_approx() else maxf(look_idle-delta,0.0)
+	if follow_heading and look_idle<=0.0:
+		yaw = lerp_angle(yaw,target.global_rotation.y,1.0-exp(-3.9*delta))
 	yaw = wrapf(yaw - look.x * 0.0031, -PI, PI)
 	pitch = clampf(pitch - look.y * 0.0028, -0.93, 0.44)
 	var lead := Vector3.ZERO
@@ -54,7 +60,7 @@ func _physics_process(delta: float) -> void:
 		var movement: Vector3 = target.get_real_velocity()
 		lead = Vector3(movement.x,0,movement.z)*.052
 	look_ahead = look_ahead.lerp(lead,1.0-exp(-7.0*delta))
-	var focus := target.global_position+Vector3.UP*1.13+look_ahead
+	var focus := target.global_position+Vector3.UP*target_height+look_ahead
 	global_position = global_position.lerp(focus,1.0-exp(-15.0*delta))
 	rotation.y = yaw
 	boom.rotation.x = -pitch

@@ -47,6 +47,9 @@ var release_emulation := false
 var health := 100.0
 var ability_charge := Vector2.ONE
 var ability_hint := ""
+var vehicle_label := ""
+var is_driving := false
+var can_board := false
 var map_heading := "ALPHA 0.5  /  SANDBOX"
 var wave_status := ""
 var development_content: VBoxContainer
@@ -99,6 +102,11 @@ func layout() -> void:
 		&"rage": [Vector2(right-274,bottom-216),36.0],
 		&"focus_ability": [Vector2(right-171,bottom-244),36.0],
 	}
+	if is_driving:
+		buttons = {&"vehicle": [Vector2(right-72,bottom-179),42.0],
+			&"vehicle_brake": [Vector2(right-72,bottom-72),56.0]}
+	elif can_board:
+		buttons[&"vehicle"] = [Vector2(right-72,bottom-295),40.0]
 	at = {
 		&"admin": Rect2(Vector2(right-178,safe_margin.y),Vector2(105,41)),
 		&"pause": Rect2(Vector2(right-61,safe_margin.y),Vector2(61,41)),
@@ -109,6 +117,15 @@ func layout() -> void:
 		ai_menu.position = Vector2(right-panel_width,safe_margin.y+55)
 	pause_menu.position = size*0.5-pause_menu.size*0.5
 	queue_redraw()
+
+func set_vehicle_ui(label: String, driving: bool, available: bool) -> void:
+	if driving!=is_driving or available!=can_board:
+		is_driving = driving
+		can_board = available
+		layout()
+	if label!=vehicle_label:
+		vehicle_label = label
+		queue_redraw()
 
 func refresh(count: int, weapon_state: int, draw_fps: bool, anim_view: bool, clip: StringName, speed: float, remaining: float = 100.0, four_legs := false) -> void:
 	var run_icon := input.running()
@@ -174,6 +191,7 @@ func show_panels(admin: bool, paused: bool) -> void:
 
 func release_all() -> void:
 	origins.clear()
+	input.vehicle_brake = false
 	input.cancel_attack()
 	joy_id = -1
 	look_id = -1
@@ -219,6 +237,8 @@ func _input(event: InputEvent) -> void:
 			var action: StringName = origins.get(id,&"")
 			var was_running := action == &"run"
 			origins.erase(id)
+			if action==&"vehicle_brake":
+				input.vehicle_brake = &"vehicle_brake" in origins.values()
 			if was_running and not run_toggle:
 				input.touch_running = &"run" in origins.values()
 			if id == joy_id:
@@ -242,7 +262,9 @@ func _input(event: InputEvent) -> void:
 			var action := button_at(event.position)
 			if action != &"":
 				origins[id] = action
-				if action == &"run":
+				if action == &"vehicle_brake":
+					input.vehicle_brake = true
+				elif action == &"run":
 					input.touch_running = not input.touch_running if run_toggle else true
 				else:
 					input.push(action)
@@ -289,9 +311,12 @@ func _draw() -> void:
 	if not wave_status.is_empty():
 		draw_string(font,anchor+Vector2(13,69),wave_status,HORIZONTAL_ALIGNMENT_LEFT,-1,14,ACCENT)
 	draw_string(font,anchor+Vector2(13,17),map_heading,HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
-	var weapon := ["PUGNI", "ESTRAZIONE", "ARTIGLI", "RETRAZIONE"][state] as String
-	draw_string(font,anchor+Vector2(13,39),"%02d BERSAGLI   ·   %s" % [enemy_count,weapon],HORIZONTAL_ALIGNMENT_LEFT,-1,13,
-		ACCENT if state != ClawRig.State.RETRACTED else INK)
+	if vehicle_label.is_empty():
+		var weapon: String = ["PUGNI", "ESTRAZIONE", "ARTIGLI", "RETRAZIONE"][state]
+		draw_string(font,anchor+Vector2(13,39),"%02d BERSAGLI   ·   %s" % [enemy_count,weapon],HORIZONTAL_ALIGNMENT_LEFT,-1,13,
+			ACCENT if state != ClawRig.State.RETRACTED else INK)
+	else:
+		draw_string(font,anchor+Vector2(13,39),vehicle_label,HORIZONTAL_ALIGNMENT_LEFT,-1,15,ACCENT)
 	for key in at:
 		if key == &"admin" and not can_admin:
 			continue
@@ -344,11 +369,12 @@ func _draw() -> void:
 			center_text(font,"RAGE" if is_rage else "FOCUS",point+Vector2(0,4),12,INK)
 			continue
 		draw_icon(point-Vector2(0,7),key, on)
-		var label: String = {&"attack":"ATTACCO",&"heavy":"PESANTE",&"claws":"ARTIGLI",&"jump":"SALTO",&"run":("SPRINT" if quadruped else "CORSA")}[key]
+		var label: String = {&"attack":"ATTACCO",&"heavy":"PESANTE",&"claws":"ARTIGLI",&"jump":"SALTO",&"run":("SPRINT" if quadruped else "CORSA"),
+			&"vehicle":("SCENDI" if is_driving else "SALI"),&"vehicle_brake":"FRENO"}[key]
 		center_text(font,label,point+Vector2(0,24 if key == &"attack" else 21),12 if key == &"attack" else 10,INK)
 	if desktop:
-		center_text(font,"WASD   ·   SHIFT   ·   SPAZIO   ·   CLICK   ·   Q   ·   F1   ·   ESC",
-			Vector2(size.x*.5,size.y-safe_margin.w),12,INK)
+		var hint := "WASD   ·   SPAZIO FRENO   ·   E SCENDI   ·   ESC" if is_driving else "WASD   ·   SHIFT   ·   SPAZIO   ·   CLICK   ·   Q   ·   F1   ·   ESC"
+		center_text(font,hint,Vector2(size.x*.5,size.y-safe_margin.w),12,INK)
 
 func draw_ability_bar(font: Font, point: Vector2, title: String, charge: float, color: Color) -> void:
 	draw_rect(Rect2(point,Vector2(96,34)),GLASS)
@@ -362,7 +388,14 @@ func center_text(font: Font, value: String, p: Vector2, height: int, tint: Color
 
 func draw_icon(pos: Vector2, key: StringName, on: bool) -> void:
 	var color := ACCENT if on else INK
-	if key==&"heavy":
+	if key==&"vehicle_brake":
+		draw_rect(Rect2(pos-Vector2(10,9),Vector2(20,18)),color,false,2)
+		draw_line(pos-Vector2(7,0),pos+Vector2(7,0),color,2,true)
+	elif key==&"vehicle":
+		draw_rect(Rect2(pos-Vector2(11,10),Vector2(15,21)),color,false,2)
+		draw_line(pos+Vector2(-1,0),pos+Vector2(13,0),color,2,true)
+		draw_polyline(PackedVector2Array([pos+Vector2(8,-5),pos+Vector2(13,0),pos+Vector2(8,5)]),color,2,true)
+	elif key==&"heavy":
 		draw_icon(pos-Vector2(0,5),&"attack",on)
 		draw_line(pos+Vector2(-12,14),pos+Vector2(12,14),color,2.4,true)
 	elif key == &"claws" or (key == &"attack" and state == ClawRig.State.EXTENDED):

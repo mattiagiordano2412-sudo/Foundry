@@ -2,10 +2,12 @@ extends "res://scripts/sandbox.gd"
 
 const Map := preload("res://scripts/forest_town/town_geometry.gd")
 const Minimap := preload("res://scripts/hood/minimap.gd")
+const Garage := preload("res://scripts/vehicles/fleet.gd")
 const Waves := preload("res://scripts/forest_town/waves.gd")
 @export var hood_open := false
 var waves := Waves.new()
 var town_map: Node3D
+var fleet: Garage
 
 func _ready() -> void:
 	home = Vector3(1.0,.035,32) if hood_open else Vector3(1.0,.035,-36)
@@ -19,6 +21,10 @@ func _ready() -> void:
 	apply_town_render_profile()
 	if hood_open:
 		Minimap.new().install(hero,hud,town_map)
+		fleet = Garage.new()
+		fleet.name = "Fleet"
+		stage.add_child(fleet)
+		fleet.install(town_map,hero,camera,hud,control)
 	hud.subheading.text = "Pine Creek e Hood in pausa" if hood_open else "Pine Creek in pausa"
 	if admin_enabled:
 		hud.row(hud.development_content,[["Avvia / ferma ondate","town_waves"]])
@@ -63,6 +69,11 @@ func handle(cmd: String) -> void:
 		apply_town_render_profile()
 	if cmd=="reset" and "--empty" not in OS.get_cmdline_user_args():
 		populate()
+
+func reset_player() -> void:
+	if fleet and fleet.active:
+		fleet.leave_to(home)
+	super.reset_player()
 
 func populate() -> void:
 	spawner.spawn(1,&"guard",&"guard",Vector3(7,0,-12.1),Vector3.BACK)
