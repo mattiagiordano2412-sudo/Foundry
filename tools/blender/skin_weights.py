@@ -104,8 +104,8 @@ def refine_arms(positions, weights, specs, names):
         center_x += .057*np.exp(-((z-.967)/.106)**2)
         center_y = np.interp(z, heights, [wrist[1], elbow[1], shoulder[1]])
         arm_volume = smoothstep(.52,.92,ownership)*smoothstep(.225,.318,sign*x)
-        sleeve = .59*smoothstep(.595,.731,z)*(1-smoothstep(.974,1.107,z))
-        round_elbow = .15*np.exp(-((z-.852)/.072)**2)
+        sleeve = .26*smoothstep(.595,.731,z)*(1-smoothstep(.974,1.107,z))
+        round_elbow = .065*np.exp(-((z-.852)/.072)**2)
         fullness = arm_volume*(sleeve+round_elbow)
         lateral = (sign*x-center_x)*fullness
         # The inward tangent gets less expansion to retain clearance from the waist.
