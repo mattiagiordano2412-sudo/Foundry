@@ -2,7 +2,7 @@ name: Alpha Sandbox iOS
 
 on:
   push:
-    branches: [ios-build]
+    branches: [pine-creek-ios]
   workflow_dispatch:
     inputs:
       signed:
@@ -57,19 +57,32 @@ jobs:
           fi
 
       - name: Export Xcode project and build arm64 IPA
+        id: build
         env:
-          SIGNED_BUILD: ${{ inputs.signed && 'true' || 'false' }}
+          SIGNED_REQUESTED: ${{ inputs.signed && 'true' || 'false' }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'org.sandbox.alpha01' }}
-          IOS_CERTIFICATE_BASE64: ${{ inputs.signed && secrets.IOS_CERTIFICATE_BASE64 || '' }}
-          IOS_CERTIFICATE_PASSWORD: ${{ inputs.signed && secrets.IOS_CERTIFICATE_PASSWORD || '' }}
-          IOS_PROFILE_BASE64: ${{ inputs.signed && secrets.IOS_PROFILE_BASE64 || '' }}
-        run: bash tools/ios/build_ipa.sh
+          IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          export SIGNED_BUILD="$SIGNED_REQUESTED"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            if [[ -n "$APPLE_TEAM_ID" && -n "$IOS_CERTIFICATE_BASE64" &&
+                  -n "$IOS_CERTIFICATE_PASSWORD" && -n "$IOS_PROFILE_BASE64" ]]; then
+              SIGNED_BUILD=true
+            else
+              echo 'Apple signing is not configured for this run. Building an unsigned IPA.'
+            fi
+          fi
+          bash tools/ios/build_ipa.sh
+          echo "signed=$SIGNED_BUILD" >> "$GITHUB_OUTPUT"
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Alpha-Sandbox-iPhone-${{ inputs.signed && 'signed' || 'unsigned' }}
+          name: Pine-Creek-iPhone-${{ steps.build.outputs.signed == 'true' && 'signed' || 'unsigned' }}
           path: build/ios-artifacts/*.ipa
           if-no-files-found: error
           retention-days: 14
