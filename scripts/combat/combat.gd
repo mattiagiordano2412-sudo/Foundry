@@ -15,6 +15,7 @@ var routes: Dictionary = DATA.data.routes
 var graph: MotionGraph
 var claws: ClawRig
 var body: CharacterBody3D
+var damage_multiplier := 1.0
 var tuning: SandboxTuning
 var sweep := HitSweep.new()
 var active: Dictionary = {}
@@ -345,7 +346,7 @@ func resolve_impact(events: Array[Dictionary], strike: int) -> bool:
 		var direction: Vector3 = hit.direction
 		var upward := .42 if active.style=="uppercut" else .13
 		var impulse := (direction*.59+body.global_basis.z*.69+Vector3.UP*upward).normalized()
-		if enemy.receive_hit(active.damage,impulse*float(active.force),hit.point,strike_id*8+strike,area.name,&"claw" if sharp else &"fist",body):
+		if enemy.receive_hit(float(active.damage)*damage_multiplier,impulse*float(active.force),hit.point,strike_id*8+strike,area.name,&"claw" if sharp else &"fist",body):
 			struck[key] = true
 			made_contact = true
 			impact.emit(hit.point,active.force>=3.55,sharp)

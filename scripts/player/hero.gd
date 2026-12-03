@@ -32,6 +32,8 @@ var support_point := Vector3.ZERO
 var support_ankle := -1
 var harm := HurtboxRig.new()
 var health := 100.0
+var movement_multiplier := 1.0
+var damage_taken_multiplier := 1.0
 var condition := LocalCondition.new()
 var last_hit := -1
 var sprint_charge := 0.0
@@ -55,7 +57,7 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 	if health<=0.0 or strike==last_hit:
 		return false
 	last_hit = strike
-	health = maxf(0,health-damage)
+	health = maxf(0,health-damage*damage_taken_multiplier)
 	condition.register(zone,contact,impulse,kind,source,0,graph.current,impulse.length())
 	var local := global_basis.inverse()*impulse
 	graph.pose.impulse(local,(to_local(contact)-Vector3.UP*.94).limit_length(.43))
@@ -131,7 +133,7 @@ func _physics_process(delta: float) -> void:
 	if running:
 		var biped_speed := lerpf(tuning.run_speed,tuning.biped_sprint_speed,smoothstep(.57,.98,local.length()))
 		pace = lerpf(biped_speed,tuning.quad_speed,graph.quad_mix)
-	var desired := local*pace
+	var desired := local*pace*movement_multiplier
 	if (airborne or not grounded) and air_pace>0 and running and local.length()>.83:
 		desired = local.normalized()*air_pace
 	if attack_request>0:

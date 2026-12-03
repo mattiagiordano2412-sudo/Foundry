@@ -1,6 +1,7 @@
 extends Node3D
 
 @export var settings := SandboxTuning.new()
+const PlayerAbilities := preload("res://scripts/abilities/player_abilities.gd")
 const HOME := Vector3(0,0.035,-1.7)
 var home := HOME
 var home_yaw := 0.0
@@ -9,6 +10,7 @@ var initial_training := 3
 var alternative_scene := String(ProjectSettings.get_setting("application/run/main_scene"))
 var control := SandboxInput.new()
 var hero := SandboxHero.new()
+var abilities := PlayerAbilities.new()
 var camera := OrbitCamera.new()
 var spawner := DummySpawner.new()
 var hud := SandboxHUD.new()
@@ -47,6 +49,8 @@ func _ready() -> void:
 	camera.yaw = home_yaw
 	stage.add_child(intelligence)
 	intelligence.setup(hero,stage)
+	stage.add_child(abilities)
+	abilities.setup(hero,intelligence,camera.camera,settings)
 	stage.add_child(spawner)
 	spawner.setup(hero,settings,intelligence)
 	spawner.bounds = spawn_limit
@@ -66,6 +70,7 @@ func _ready() -> void:
 	hero.combat.wall_contact.connect(feedback.wall)
 	hero.combat.trace.connect(debug.trace)
 	hero.claws.metal.connect(func(): feedback.weapon(hero.global_position))
+	spawner.spawned.connect(abilities.add_enemy)
 	spawner.spawned.connect(func(enemy: SandboxDummy): enemy.landed.connect(feedback.fall))
 	intelligence.fired.connect(feedback.pulse)
 	intelligence.impacted.connect(feedback.npc_contact)
@@ -77,13 +82,17 @@ func _ready() -> void:
 	if initial_training > 0 and "--empty" not in OS.get_cmdline_user_args():
 		commands.append("spawn:%d" % initial_training)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if control.take(&"admin") and admin_enabled:
 		commands.append("admin")
 	if control.take(&"lab") and admin_enabled and get_tree().current_scene==self:
 		commands.append("lab")
 	if control.take(&"pause"):
 		commands.append("pause")
+	if not paused:
+		abilities.update_view(delta)
+	hud.set_abilities(Vector2(abilities.rage_charge / abilities.rage_capacity,
+		abilities.focus_charge / abilities.focus_capacity), abilities.hint if abilities.hint_time > 0.0 else "")
 	hud.refresh(spawner.enemies.size(), hero.claws.state, show_fps, show_animation,
 		hero.graph.current, hero.graph.speed_blend, hero.health,hero.quad_active)
 
@@ -93,6 +102,11 @@ func _physics_process(delta: float) -> void:
 		commands = []
 		for cmd in batch:
 			handle(cmd)
+	if not paused and not admin:
+		abilities.tick(delta,control)
+	else:
+		control.take(&"rage")
+		control.take(&"focus_ability")
 	if hero.health<=0.0 and not paused:
 		defeat_time += delta
 		if defeat_time>.75:
@@ -221,6 +235,7 @@ func reset_player() -> void:
 		if enemy.global_position.distance_squared_to(home) < 0.60:
 			spawner.despawn(enemy)
 			break
+	abilities.reset()
 	hero.reset_at(home)
 	hero.rotation.y = home_yaw
 	control.cancel_attack()

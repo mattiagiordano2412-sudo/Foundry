@@ -21,6 +21,17 @@ extends Resource
 @export var attack_hold := 0.22
 @export_range(0.0,1.0,.05) var aim_assist := .45
 @export var touch_run_toggle := true
+@export_group("Rage and Focus")
+@export var rage_duration := 6.0
+@export var rage_speed := 1.28
+@export var rage_damage := 1.45
+@export var rage_damage_taken := 0.65
+@export_range(0.0,1.0,0.01) var rage_tint := 0.23
+@export var focus_duration := 7.0
+@export_range(0.1,1.0,0.01) var focus_time_scale := 0.70
+@export var focus_radius := 14.0
+@export_range(0.0,1.0,0.01) var focus_desaturation := 0.88
+@export var ability_recharge := 12.0
 @export_group("Camera")
 @export var camera_distance := 4.15
 @export var camera_fov := 53.0

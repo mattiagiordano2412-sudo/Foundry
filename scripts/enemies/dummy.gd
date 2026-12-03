@@ -181,6 +181,8 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 func _physics_process(delta: float) -> void:
 	if graph.tree == null:
 		return
+	var pace := world.actor_time_scale if world != null else 1.0
+	delta *= pace
 	condition.tick(delta)
 	elapsed += delta
 	trip_timer = maxf(0,trip_timer-delta)
@@ -212,7 +214,9 @@ func _physics_process(delta: float) -> void:
 	velocity.x = move_toward(velocity.x,desired.x,traction*delta)
 	velocity.z = move_toward(velocity.z,desired.z,traction*delta)
 	var incoming_motion := EnemyNavigation.planar(velocity)
+	velocity *= pace
 	move_and_slide()
+	velocity /= pace
 	if brain!=null and can_act and physical and trip_timer<=0.0 and incoming_motion.length_squared()>4.5:
 		check_bump(incoming_motion)
 	var planar_speed := EnemyNavigation.planar(get_real_velocity()).length()

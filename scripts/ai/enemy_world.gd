@@ -20,6 +20,7 @@ var noises: Array[Dictionary] = []
 var sound_id := 0
 var event_id := 1000000
 var simulation_time := 0.0
+var actor_time_scale := 1.0
 var region: NavigationRegion3D
 var navigation_ready := false
 var playable_bounds := Rect2(-23.4,-23.4,46.8,46.8)
