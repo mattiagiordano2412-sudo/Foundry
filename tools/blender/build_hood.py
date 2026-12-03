@@ -439,36 +439,6 @@ def building(name, x, y, depth, width, height, wall, *, shop=None, awning=(), si
             facade_piece('Alley downpipe',back,y+offset,height*.47,.15,.13,height*.94,metal,1,.046,.026)
 
 
-def car(x,y,paint,turned=False):
-    angle = math.pi if turned else 0
-    def part(name,p,size,mat,radius=.035):
-        point = Quaternion((0,0,1),angle) @ Vector(p) + Vector((x,y,0))
-        ob = box(name,point,size,mat,radius)
-        ob.rotation_euler.z = angle
-        return ob
-    part('Hatchback chassis',(0,0,.53),(1.72,3.91,.73),paint,.16)
-    part('Soft side trim',(0,0,.49),(1.747,3.68,.09),rubber,.041)
-    part('Cabin wraparound glass',(0,-.17,1.03),(1.53,2.12,.56),glass[0],.17)
-    part('Painted car roof',(0,-.20,1.30),(1.48,1.87,.15),paint,.073)
-    part('Hood',(0,1.19,.84),(1.59,1.12,.16),paint,.073)
-    part('Tailgate',(0,-1.39,.85),(1.61,.65,.16),paint,.073)
-    for side in (-1,1):
-        part('Window pillar',(side*.74,-.20,1.09),(.09,.13,.43),paint,.03)
-        part('Mirror',(side*.90,.54,1.01),(.17,.22,.12),paint,.045)
-        for end in (-1,1):
-            wheel_x=x+side*.79
-            wheel_y=y+end*1.16
-            oval('Tire',(wheel_x,wheel_y,.315),.331,.245,rubber,'X')
-            oval('Wheel hub',(x+side*.916,wheel_y,.315),.193,.035,chrome,'X')
-            oval('Hub center',(x+side*.939,wheel_y,.315),.079,.024,metal,'X')
-        part('Headlamp',(side*.55,1.945,.66),(.39,.098,.19),light,.05)
-        part('Taillamp',(side*.57,-1.945,.67),(.34,.098,.19),backlight,.046)
-    for end in (-1,1):
-        part('Car bumper',(0,end*1.94,.39),(1.68,.15,.17),metal,.064)
-        part('License plate',(0,end*2.02,.52),(.36,.044,.14),white,.022)
-    solid('Vehicle capsule obstacle',(x,y,.70),(1.85,4.04,1.42))
-
-
 def post(x,y,height=6.3):
     oval('Cedar utility pole',(x,y,height/2),.135,height,bark,steps=10)
     box('Utility pole footing',(x,y,.19),(.43,.43,.38),teal,.052)
@@ -787,10 +757,6 @@ street()
 cable_run(-5.37,[9.8,22.5,40.9,57.4])
 for x,y,side in [(5.40,12.6,-1),(-5.35,23.2,1),(5.32,34.0,-1),(-5.46,41.6,1),(5.36,52.8,-1)]:
     lamps(x,y,side)
-car(3.43,19.82,material('Parked moss hatchback','a3aa65'))
-car(3.52,28.50,material('Parked coral hatchback','c85955'))
-car(-3.48,48.66,material('Parked blue compact','5e8baf'),True)
-car(3.52,52.15,material('Parked yellow compact','d9ab50'))
 
 active = group('02_market_block')
 building('Corner minimarket',11.35,16.74,8.4,13.55,9.19,brick[0],shop='MINIMARKET',awning=(teal,white,orange,white),stairs=True)
@@ -823,7 +789,6 @@ footprint('green',1.02,75.96,1.54,4.35)
 building('Ginestra rowhouse',-11.31,97.9,7.68,10.74,7.51,brick[1],side=1,stairs=True)
 building('Garden club pavilion',-12.31,66.1,6.12,6.15,4.85,plaster,side=1)
 bench(-19.9,100.84)
-car(-3.45,94.82,material('Parked lilac compact','8881a7'),True)
 lamps(-5.36,88.2,1)
 lamps(-5.39,102.2,1)
 
@@ -834,7 +799,6 @@ building('Red courtyard apartments',11.36,98.33,8.59,10.70,8.96,brick[0],stairs=
 wall_art(7.46,85.41,5.92,.93,5.77,heron,-1)
 wall_art(14.381,85.41,5.75,.91,5.76,cat_mural,1)
 repair_yard()
-car(3.57,81.89,material('Parked pale turquoise compact','5ca697'))
 lamps(5.41,74.22,-1)
 lamps(5.41,98.0,-1)
 cable_run(5.35,[65.15,81.2,95.25,108.31])

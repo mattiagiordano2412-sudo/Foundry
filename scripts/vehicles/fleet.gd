@@ -1,0 +1,166 @@
+extends Node3D
+
+const Catalog := preload("res://scripts/vehicles/fleet_catalog.gd")
+const Models := preload("res://assets/vehicles/geometry.gd")
+const Surfaces := preload("res://scripts/vehicles/road_surface.gd")
+var cars: Array[SandboxVehicle] = []
+var active: SandboxVehicle
+var nearby: SandboxVehicle
+var hero: SandboxHero
+var camera: OrbitCamera
+var controls: SandboxInput
+var hud: SandboxHUD
+var follow_distance := 4.15
+var on_foot_height := 1.13
+var surface_map := Surfaces.new()
+var distance_refresh := 0.0
+var message_time := 0.0
+var message := ""
+
+func install(town_map: Node3D, player: SandboxHero, view: OrbitCamera, scope: SandboxHUD, input: SandboxInput) -> void:
+	hero = player
+	camera = view
+	hud = scope
+	controls = input
+	follow_distance = camera.distance
+	on_foot_height = camera.target_height
+	surface_map.setup(town_map)
+	for index in Catalog.ENTRIES.size():
+		var entry: Array = Catalog.ENTRIES[index]
+		var car := SandboxVehicle.new()
+		car.build(entry,Models.SIZES[entry[0]],surface_map,input)
+		car.park_at(Catalog.world_position(index,town_map.district)+Vector3.UP*.021,entry[4])
+		add_child(car)
+		cars.append(car)
+	process_physics_priority = 2
+
+func _physics_process(delta: float) -> void:
+	if active:
+		hero.global_position = active.global_position
+		hero.rotation.y = active.rotation.y
+		for action in [&"jump",&"claws",&"attack",&"heavy"]:
+			controls.take(action)
+	distance_refresh -= delta
+	message_time -= delta
+	if distance_refresh<=0.0:
+		distance_refresh = .075
+		nearby = nearest_car() if active==null else null
+	refresh_hud()
+	if controls.take(&"vehicle") and not controls.blocked:
+		if active:
+			try_leave()
+		else:
+			var choice := nearest_car()
+			if choice:
+				enter(choice)
+
+func nearest_car() -> SandboxVehicle:
+	var choice: SandboxVehicle
+	var closest := 1.65
+	for car in cars:
+		if hero.global_position.distance_squared_to(car.global_position)>16.0:
+			continue
+		for side in [-1,1]:
+			var door := car.to_global(Vector3(side*(car.span.x*.5+.16),0,.22))
+			var distance := hero.global_position.distance_to(door)
+			if distance>=closest:
+				continue
+			var signal_ray := PhysicsRayQueryParameters3D.create(hero.global_position+Vector3.UP*.85,
+				door+Vector3.UP*.85,1,[hero.get_rid(),car.get_rid()])
+			if get_world_3d().direct_space_state.intersect_ray(signal_ray).is_empty():
+				choice = car
+				closest = distance
+	return choice
+
+func enter(car: SandboxVehicle) -> void:
+	if active or not cars.has(car):
+		return
+	active = car
+	active.sit()
+	hero.set_physics_process(false)
+	hero.collision_layer = 0
+	hero.collision_mask = 0
+	hero.hide()
+	hero.combat.clear_intent()
+	hud.release_all()
+	camera.target = active
+	camera.follow_heading = true
+	camera.collision.exclude = [car.get_rid()]
+	camera.yaw = car.rotation.y
+	camera.distance = 4.25 if car.is_bike else 5.2+car.span.z*.24
+	camera.target_height = 1.02 if car.is_bike else maxf(1.0,car.span.y*.71)
+	camera.pitch = -.23
+	refresh_hud()
+
+func try_leave() -> bool:
+	if active and absf(active.speed)>1.85:
+		warn("Rallenta per scendere")
+		return false
+	var landing := safe_exit()
+	if not landing.is_finite():
+		warn("Non c’è spazio per scendere")
+		return false
+	leave_to(landing)
+	return true
+
+func safe_exit() -> Vector3:
+	if not active:
+		return Vector3.INF
+	var car := active
+	var lateral := car.span.x*.5+.66
+	var rear := car.span.z*.5+.68
+	var world := get_world_3d().direct_space_state
+	for offset in [Vector3(lateral,0,.24),Vector3(-lateral,0,.24),Vector3(lateral,0,-.8),
+		Vector3(-lateral,0,-.8),Vector3(0,0,-rear),Vector3(0,0,rear)]:
+		var spot: Vector3 = car.to_global(offset)
+		var floor_ray := PhysicsRayQueryParameters3D.create(spot+Vector3.UP*1.1,spot-Vector3.UP*.7,1,[car.get_rid(),hero.get_rid()])
+		var floor := world.intersect_ray(floor_ray)
+		if floor.is_empty() or floor.normal.y<.76 or absf(floor.position.y-spot.y)>.45:
+			continue
+		var landing: Vector3 = floor.position+Vector3.UP*.028
+		var reach := PhysicsRayQueryParameters3D.create(car.global_position+Vector3.UP*.83,landing+Vector3.UP*.83,1,[car.get_rid(),hero.get_rid()])
+		if not world.intersect_ray(reach).is_empty():
+			continue
+		var hull := CapsuleShape3D.new()
+		hull.radius = .31
+		hull.height = 1.69
+		var check := PhysicsShapeQueryParameters3D.new()
+		check.shape = hull
+		check.transform.origin = landing+Vector3.UP*.86
+		check.exclude = [hero.get_rid()]
+		check.collision_mask = 1 | 2
+		if world.intersect_shape(check,1).is_empty():
+			return landing
+	return Vector3.INF
+
+func leave_to(point: Vector3) -> void:
+	if not active:
+		return
+	active.stop()
+	active = null
+	hero.collision_layer = 2
+	hero.collision_mask = 1 | 2
+	hero.reset_at(point)
+	hero.show()
+	hero.set_physics_process(true)
+	hud.release_all()
+	camera.target = hero
+	camera.follow_heading = false
+	camera.collision.exclude.clear()
+	camera.distance = follow_distance
+	camera.target_height = on_foot_height
+	refresh_hud()
+
+func warn(text: String) -> void:
+	message = text
+	message_time = 1.65
+
+func refresh_hud() -> void:
+	var label := ""
+	if message_time>0.0:
+		label = message
+	elif active:
+		label = "%s   ·   %d km/h   ·   %s" % [active.display_name,roundi(absf(active.speed)*3.6),"STERRATO" if active.dirt else "ASFALTO"]
+	elif nearby:
+		label = "%s   ·   %s" % [nearby.display_name,"E PER SALIRE" if controls.desktop else "SALI"]
+	hud.set_vehicle_ui(label,active!=null,nearby!=null)

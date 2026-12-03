@@ -2,7 +2,7 @@
 
 Dallo spawn di Pine Creek raggiungi le cabine, il distributore e il sentiero del lago. La strada di contea porta alla hood, con quattro isolati, la via commerciale e il campetto. Il varco verso il giardino porta al cortile dell’officina e al vicolo di ritorno. **Pausa → Vai all’arena di prova** apre l’arena con i suoi bersagli e strumenti. **Admin → Avvia / ferma ondate** attiva gli scontri progressivi di Pine Creek.
 
-[Revisione, video e confronti](docs/PINE-CREEK-HOOD-REVISION.md) · [Beta precedente](docs/HOOD-BETA.md) · [Changelog](CHANGELOG.md)
+[15 veicoli guidabili, posizioni e comandi](docs/VEICOLI.md) · [Revisione, video e confronti](docs/PINE-CREEK-HOOD-REVISION.md) · [Beta precedente](docs/HOOD-BETA.md) · [Changelog](CHANGELOG.md)
 
 Sprint ferale con continuità del salto, pulsante Pesante e combo L/H. Apri **Admin → IA e fazioni → Spawn** per generare tutti gli archetipi. [Note, misure e confronti](docs/COMBAT-OVERHAUL-2.md)
 

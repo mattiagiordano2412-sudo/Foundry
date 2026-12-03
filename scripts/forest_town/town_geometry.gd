@@ -211,7 +211,8 @@ func service_station() -> void:
 	for z in [-13.82,-11.47,-9.12]:
 		pad("Bay line",Vector2(17.2,z),Vector2(4.65,.075),.026,palette.cream)
 	pad("Parking bay head",Vector2(19.52,-11.47),Vector2(.083,4.7),.026,palette.cream)
-	item("pickup",Vector3(17.50,0,-12.49),PI/2,Vector3(1.88,1.54,3.64))
+	if not hood_open:
+		item("pickup",Vector3(17.50,0,-12.49),PI/2,Vector3(1.88,1.54,3.64))
 	item("bin",Vector3(16.02,0,-22.34),rotation_y,Vector3(.61,.79,.60))
 	item("bench",Vector3(15.27,0,-17.38),PI/2,Vector3(1.70,.96,.53))
 	item("bin",Vector3(22.84,0,-20.4),PI/2,Vector3(.61,.79,.60))
@@ -240,7 +241,8 @@ func cabins() -> void:
 	text_sign("NORTH LOOP",Vector3(-26.77,1.13,18.94),PI*.71,.0064,Color("#fff0bc"))
 	item("rock",Vector3(-25.8,0,22.72),.6,Vector3(1.79,.9,1.31))
 	item("bench",Vector3(-9.5,0,-7.8),.28,Vector3(1.71,.89,.53))
-	item("pickup",Vector3(-9.22,0,-15.58),-.15,Vector3(1.88,1.54,3.64))
+	if not hood_open:
+		item("pickup",Vector3(-9.22,0,-15.58),-.15,Vector3(1.88,1.54,3.64))
 
 func cabin(key: String, point: Vector3, yaw: float, dimensions: Vector3, branch: Array, plaque: String) -> void:
 	item(key,point,yaw,dimensions)
