@@ -1,5 +1,11 @@
 # Changelog
 
+## Pine Creek e Hood · 0.6.0-beta.3
+
+- Aggiunti sentiero del lago, sosta picnic e belvedere a Pine Creek, con ponte e segnaletica verso la hood.
+- La hood arriva a quattro isolati. Il varco del giardino collega il campetto al cortile dell’officina e al vicolo di ritorno.
+- Aggiunti materiali e grafiche ImageGen, una minimappa nord in alto e confronti dalla visuale del giocatore. [Percorsi e verifiche](docs/PINE-CREEK-HOOD-REVISION.md)
+
 ## Pine Creek e Hood · 0.6.0-beta.2
 
 - La strada di contea collega Pine Creek ai due isolati della hood passando dal bosco, con un ritorno dal campetto attraverso il vicolo.

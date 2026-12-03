@@ -1,5 +1,6 @@
-"""Build the two Hood blocks (metres, +Y from Pine Creek). Run with Blender -b."""
+"""Build the Hood district (metres, +Y from Pine Creek). Run with Blender -b."""
 
+import json
 from pathlib import Path
 import math
 import random
@@ -19,6 +20,15 @@ for collection in list(bpy.data.collections):
 scene = bpy.context.scene
 scene.unit_settings.system = 'METRIC'
 rng = random.Random(64593)
+cartography = {key: [] for key in ('roads','paths','buildings','green','courts')}
+
+
+def route(points, width, kind='roads'):
+    cartography[kind].append([width, points])
+
+
+def footprint(kind, x, y, width, depth):
+    cartography[kind].append([x, y, width, depth])
 
 
 def linear(byte):
@@ -59,17 +69,34 @@ def texture(mat, tile, repeat):
     return mat
 
 
-brick = [texture(material(name, color), tile, True) for name, color, tile in [
-    ('Terracotta brick', 'af5a42', (0, 1)), ('Garden brick', '687f56', (1, 1)),
-    ('Rose brick', 'bc877c', (0, 0))]]
+def albedo(mat, name, metres=0):
+    directory = ROOT / 'assets/environment/map_materials'
+    image = bpy.data.images.load(str(directory / (name+'.png')),check_existing=True)
+    image.pack()
+    node = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    node.image = image
+    node.extension = 'REPEAT' if metres else 'EXTEND'
+    mat.node_tree.links.new(node.outputs['Color'],mat.node_tree.nodes.get('Principled BSDF').inputs['Base Color'])
+    mat['tile_metres'] = metres
+    return mat
+
+
+brick = [albedo(material(title,color),tile,3.3) for title,color,tile in (
+    ('Terracotta brick','af5a42','brick_terracotta'),('Garden brick','687f56','brick_sage'),
+    ('Rose brick','bc877c','brick_rose'))]
+plaster = albedo(material('Apricot plaster','e0b489'),'plaster',3.3)
 mural = texture(material('Pigeon mural / ImageGen', '347d90'), (1, 0), False)
+heron = albedo(material('Heron mural','1c577d'),'mural_heron')
+cat_mural = albedo(material('Courtyard cat mural','c16d41'),'mural_cat')
+market_sign = albedo(material('Mercato graphic','248177'),'sign_mercato')
+bakery_sign = albedo(material('Forno graphic','624268'),'sign_forno')
 stone = material('Chamfered sandstone', 'c9b5a1')
 light_stone = material('Limestone coping', 'ebd3bb')
 aggregate = material('Pavement joints', 'a29485')
-concrete = [material(f'Paving {i}', col) for i, col in enumerate(['c3b9ab', 'c9bdb0', 'bfb1a5'])]
-road = material('Urban asphalt', '4b4d57')
-patch = material('Repaired asphalt', '53545c')
-rear = material('Alley asphalt', '777b75')
+concrete = [albedo(material('Sidewalk concrete','c9bdb0'),'paving',3.8)]*3
+road = albedo(material('Urban asphalt','4b4d57'),'asphalt',7.9)
+patch = albedo(material('Repaired asphalt','53545c'),'asphalt_patch',5.7)
+rear = albedo(material('Alley asphalt','777b75'),'asphalt_patch',5.7)
 roof = material('Roof bitumen', '444a4a')
 shadow = material('Deep window recess', '303538')
 metal = material('Ironwork', '323c48', .55)
@@ -78,7 +105,7 @@ glass = [material(f'Window {i}', c, .29) for i, c in enumerate(['586d88','758ca5
 shop_glass = material('Lit shop interior', '4b4c55')
 white = material('Warm road paint', 'efe3ca')
 line_yellow = material('Amber road paint', 'f2be63')
-teal = material('Painted jade', '2b8780')
+teal = albedo(material('Painted jade','2b8780'),'painted_metal',1.6)
 orange = material('Tangerine enamel', 'ed7c44')
 red = material('Painted red', 'c74455')
 sea = material('Painted turquoise', '5dccc1')
@@ -92,7 +119,7 @@ rubber = material('Tire rubber', '222530')
 chrome = material('Hubcap', 'b8bbb5', .37)
 light = material('Warm lit panels', 'ffe0a2', .43, .56)
 backlight = material('Tail light', 'e55e51', .46)
-court = material('Court blue', '3b8797')
+court = albedo(material('Court blue','3b8797'),'court',4.6)
 key = material('Court terracotta', 'd67b60')
 court_skirt = material('Court jade', '638879')
 
@@ -110,6 +137,8 @@ def mesh(name, verts, faces, mat, *, uv=None, bevel=0, smooth=False):
     ob = bpy.data.objects.new(name, data)
     active.objects.link(ob)
     data.materials.append(mat)
+    if uv is None and mat.get('tile_metres',0):
+        uv = lambda poly, vertex, _i: world_uv(poly,vertex,mat['tile_metres'])
     if uv is not None:
         layer = data.uv_layers.new()
         for poly in data.polygons:
@@ -129,15 +158,23 @@ def mesh(name, verts, faces, mat, *, uv=None, bevel=0, smooth=False):
 BOX = ((0,3,2,1), (4,5,6,7), (0,1,5,4), (1,2,6,5), (2,3,7,6), (3,0,4,7))
 
 
+def world_uv(poly, vertex, metres):
+    x,y,z = vertex
+    if abs(poly.normal.z) > .62:
+        return x/metres,y/metres
+    if abs(poly.normal.x) > .62:
+        return y/metres,z/metres
+    return x/metres,z/metres
+
+
 def box(name, p, size, mat, soft=0, brick_uv=False):
     x, y, z = (v * .5 for v in size)
     verts = [(-x,-y,-z),(x,-y,-z),(x,y,-z),(-x,y,-z),
              (-x,-y,z),(x,-y,z),(x,y,z),(-x,y,z)]
-    def uv(poly, v, _i):
-        if abs(poly.normal.x) > .5:
-            return ((v.y + p[1]) / 3.2, (v.z + p[2]) / 3.2)
-        return ((v.x + p[0]) / 3.2, (v.z + p[2]) / 3.2)
-    ob = mesh(name, verts, BOX, mat, uv=uv if brick_uv else None, bevel=soft)
+    uv = None
+    if mat.get('tile_metres',0):
+        uv = lambda poly, v, _i: world_uv(poly,v+Vector(p),mat['tile_metres'])
+    ob = mesh(name, verts, BOX, mat, uv=uv, bevel=soft)
     ob.location = p
     return ob
 
@@ -233,18 +270,28 @@ def crossing(y):
 
 
 def street():
-    box('District ground', (0,34.9,-.22),(57,70,.435),lawn)
+    box('District ground', (0,58.4,-.22),(57,117,.435),lawn)
+    footprint('green',0,58,51,116)
+    route([(0,0),(0,7)],7.28)
+    route([(0,7),(0,106)],9.56)
     plane('Continuous asphalt', [(-3.64,-.10,.012),(3.64,-.10,.012),(4.78,7,.012),
-        (4.78,69,.012),(-4.78,69,.012),(-4.78,7,.012)],road)
-    for y0,y1 in [(8.2,34.3),(39.2,58.4),(62.2,68.6)]:
+        (4.78,110,.012),(-4.78,110,.012),(-4.78,7,.012)],road)
+    for y0,y1 in [(8.2,34.3),(39.2,58.4),(62.2,68.3),(73.4,88.6),(93.8,103.7)]:
         for side in (-1,1):
             curb(side,y0,y1)
     for y0,y1 in [(5.4,8.2),(34.3,39.2),(58.4,62.2)]:
         box('Paved side street', (12.6,(y0+y1)/2,.002),(16.0,y1-y0,.023),road)
-    box('Calm alley running behind both blocks', (18.35,34.8,.002),(5.25,56.5,.023),rear)
-    for y in [10,14,18,22,26,30,42,46,50,54,65]:
+        route([(0,(y0+y1)/2),(20.5,(y0+y1)/2)],y1-y0)
+    box('Rear lane',(18.35,56.0,.003),(5.25,99.9,.021),rear)
+    route([(18.35,6.1),(18.35,106)],5.25)
+    for y in (70.85,91.2,105.9):
+        box('Cross street',(0,y,.004),(43.0,4.52,.019),road)
+        route([(-21.5,y),(21.5,y)],4.52)
+    box('West garden walk',(-19.1,69.8,.012),(3.1,72.0,.021),rear)
+    route([(-19.1,34),(-19.1,106)],3.1,'paths')
+    for y in [10,14,18,22,26,30,42,46,50,54,65,75,79,83,87,96,100]:
         box('Broken lane divider', (0,y,.020),(.11,1.56,.012),white,.003)
-    for y in [7.05,36.85,60.25]:
+    for y in [7.05,36.85,60.25,70.85,91.2,105.9]:
         crossing(y)
     for side in (-1,1):
         for y in [13,26,46,56]:
@@ -253,16 +300,17 @@ def street():
             for d in range(-3,4):
                 box('Drain slot', (x,y+d*.085,.042),(.18,.037,.008),shadow)
     for x,y,w,d in [(-2.9,14.4,1.52,2.4),(2.2,32.1,1.49,2.1),(-1.8,43.2,2.65,1.89)]:
-        box('Subtle pavement repair',(x,y,.013),(w,d,.01),patch,.034)
+        plane('Pavement repair cut',[(x-w*.46,y-d*.45,.017),(x+w*.37,y-d*.50,.017),
+            (x+w*.52,y+d*.31,.017),(x+w*.31,y+d*.48,.017),(x-w*.49,y+d*.43,.017)],patch)
     for y in [15,32.4,45,56.5]:
         oval('Utility access', (1.1,y,.023),.32,.025,metal,steps=16)
     for y in [11,27,42,53]:
         for offset in (-2.0,2.0):
             box('Parking bay corner',(3.53,y+offset,.018),(2.0,.07,.009),white)
     for side in (-1,1):
-        solid('Closed district boundary',(side*25.8,35.6,2.3),(.6,69,4.6))
+        solid('Closed district boundary',(side*25.8,58.4,2.3),(.6,116,4.6))
         solid('Closed verge',(side*16.1,.52,2.3),(19.8,.6,4.6))
-    solid('Closed continuation', (0,65.19,2.4),(52.2,.26,4.8))
+    solid('Closed continuation', (0,112.3,2.4),(52.2,.35,4.8))
     for ob in active.objects:
         if ob not in colliders:
             ob['ground_art'] = True
@@ -319,7 +367,11 @@ def storefront(x,y,side,title,awning):
     facade_piece('Shop sign fascia',x,y,3.41,.23,7.84,.69,fascia,side,.07,.075)
     facade_piece('Fascia border',x,y,3.68,.22,7.67,.065,light_stone,side,.11,.018)
     angle = -math.pi/2 if side < 0 else math.pi/2
-    text('Shop lettering',title,(x+side*.313,y,3.41),.52,white,angle)
+    artwork = {'MINIMARKET':market_sign,'FORNO  24':bakery_sign}.get(title)
+    if artwork:
+        wall_art(x+side*.309,y,4.2,3.11,3.70,artwork,side)
+    else:
+        text('Shop lettering',title,(x+side*.313,y,3.41),.52,white,angle)
     for i in (-2.45,2.45):
         facade_piece('Shop warm light',x,y+i,2.35,.14,.75,.10,light,side,.18,.04)
 
@@ -343,6 +395,7 @@ def fire_escape(x,y,base,side):
 
 
 def building(name, x, y, depth, width, height, wall, *, shop=None, awning=(), side=-1, stairs=False, mural_bay=False):
+    footprint('buildings',x,y,depth,width)
     fx = x+side*depth/2
     back = x-side*depth/2
     box(name,(x,y,height/2),(depth,width,height),wall,.064,True)
@@ -582,6 +635,9 @@ def ball(x,y):
 
 
 def playground():
+    footprint('courts',-15.45,22.58,16.10,23.30)
+    route([(-5.4,17.07),(-9.5,17.07)],2.3,'paths')
+    route([(-19.15,31.7),(-19.15,35)],2.45,'paths')
     box('Colored court border',(-15.45,22.58,.015),(16.10,23.30,.031),court_skirt)
     box('Blue play surface',(-15.43,22.68,.041),(13.1,20.78,.022),court)
     for x in (-21.73,-9.13):
@@ -601,13 +657,17 @@ def playground():
         ob['ground_art'] = True
     hoop(-15.43,12.72,1)
     hoop(-15.43,32.64,-1)
-    pairs=[((-23.45,11.50),(-6.48,11.50)),((-23.45,34.10),(-6.48,34.10)),
+    pairs=[((-23.45,11.50),(-6.48,11.50)),((-23.45,34.10),(-20.48,34.10)),((-17.82,34.10),(-6.48,34.10)),
            ((-23.45,11.50),(-23.45,34.10)),((-6.48,11.50),(-6.48,15.78)),
            ((-6.48,18.36),(-6.48,34.10))]
     for start,end in pairs:
         fence_run(start,end)
     for y in (15.83,18.31):
         oval('Painted gate pillar',(-6.47,y,1.37),.125,2.76,teal)
+    for x in (-20.46,-17.84):
+        oval('Garden gate pillar',(x,34.10,1.37),.125,2.76,teal)
+    box('Garden gate header',(-19.15,34.10,2.72),(2.62,.17,.13),teal,.032)
+    text('Garden exit copy','GIARDINO',(-19.15,33.999,2.55),.20,white,0)
     box('Open gate header',(-6.47,17.07,2.71),(.18,2.55,.11),teal,.032)
     # The access ramp follows the same curb profile as the rest of the block.
     box('Gate threshold',(-6.95,17.07,.04),(.89,2.31,.068),stone,.03)
@@ -650,7 +710,7 @@ def alley_details():
 
 def perimeter():
     # Visible, closed urban edges. Keep the boulevard exit blocked by a solid row.
-    for y in (7.4,17.0,28.6,42.3,53.8,63.4):
+    for y in (7.4,17.0,28.6,42.3,53.8,63.4,74.4,85.4,96.4,107.4):
         for side in (-1,1):
             xx=side*26.55
             if side<0 and 11<y<34:
@@ -658,19 +718,13 @@ def perimeter():
             box('Perimeter retaining wall',(xx,y,1.43),(1.45,10.8,2.85),brick[1 if side>0 else 0],.07,True)
             box('Wall stone cap',(xx,y,2.94),(1.64,10.87,.26),stone,.062)
             tree(side*rng.uniform(27.5,30.5),y,rng.uniform(1.0,1.6))
-    for x,h in [(-18,10.2),(-5,8.0),(7,8.4),(19,9.8)]:
-        building('End of accessible district',x,70.8,9.5,11.6,h,brick[(int(x)+24)%3],side=1 if x<0 else -1)
-        for j in (-3.1,0,3.1):
-            for z in (1.55,4.42,6.96):
-                box('Street-end window surround',(x+j,64.98,z),(1.26,.24,1.53),stone,.055)
-                box('Street-end glass',(x+j,64.84,z),(1.03,.095,1.25),glass[1],.047)
-        box('End facade', (x,65.16,4.4),(11.94,.25,8.8),brick[(int(x)+24)%3],.057,True)
-        box('End facade stone course',(x,65.0,3.05),(11.9,.13,.19),stone,.037)
-        box('End facade coping',(x,65.07,8.83),(12.1,.49,.28),light_stone,.055)
+    for i in range(-2,3):
+        x = i*10.4
+        box('Garden retaining wall',(x,112.48,1.39),(10.42,.82,2.78),brick[1],.067,True)
+        box('Garden wall cap',(x,112.48,2.80),(10.49,1.04,.23),stone,.043)
     for x in (-3.28,-2.16,-1.08,0,1.08,2.16,3.28):
-        box('Street-end bollard',(x,62.76,.47),(.19,.21,.94),marigold,.079)
-        box('Bollard reflective stripe',(x,62.76,.70),(.201,.222,.12),white,.02)
-        solid('Street-end bollard collision',(x,62.76,.47),(.20,.22,.94))
+        box('Street-end bollard',(x,109.86,.47),(.19,.21,.94),marigold,.079)
+        solid('Street-end bollard collision',(x,109.86,.47),(.20,.22,.94))
     # Low masonry and trees close the two unbuilt side streets at arrival.
     for side in (-1,1):
         box('Entrance retaining wall',(side*17.67,1.28,.87),(22.8,1.55,1.74),brick[1],.065,True)
@@ -679,8 +733,53 @@ def perimeter():
             tree(side*x,3.3,rng.uniform(.9,1.32))
     for i in range(12):
         x=rng.uniform(-33,33)
-        y=rng.uniform(72,90)
+        y=rng.uniform(115,132)
         tree(x,y,rng.uniform(1.45,2.25))
+
+
+def neighborhood_garden():
+    footprint('green',-14.56,80.3,16.2,17.9)
+    box('Garden square paving',(-13.1,80.3,.019),(12.3,17.8,.034),concrete[1],.03)
+    route([(-19.1,80.3),(-5.25,80.3)],2.7,'paths')
+    for x,y in [(-21.55,74.4),(-15.9,75.2),(-9.5,75.2),(-17.7,85.1),(-9.4,85.1),(-23.3,79.8)]:
+        plant(x,y,1.30)
+        tree(x,y,1.18)
+    for y in (76.1,84.8):
+        bench(-11.25,y)
+    for y in (76.9,83.8):
+        for x in (-16.45,-13.1):
+            box('Pergola post',(x,y,1.42),(.18,.18,2.84),bark,.038)
+            solid('Pergola post collision',(x,y,1.41),(.18,.18,2.82))
+        box('Pergola transverse beam',(-14.78,y,2.75),(4.05,.17,.23),wood,.047)
+    for x in (-16.55,-15.99,-15.43,-14.87,-14.31,-13.75,-13.19):
+        box('Open pergola roof slat',(x,80.35,2.87),(.105,7.44,.15),wood,.024)
+    oval('Drinking fountain footing',(-11.21,80.05,.16),.56,.31,stone,steps=16)
+    oval('Drinking fountain pedestal',(-11.21,80.05,.59),.17,.82,teal)
+    oval('Drinking fountain basin',(-11.21,80.05,1.03),.36,.16,light_stone,steps=16)
+    solid('Drinking fountain collision',(-11.21,80.05,.57),(.72,.72,1.14))
+    notice('GIARDINO DEL PIOPPO',-5.73,72.8,teal)
+
+
+def repair_yard():
+    footprint('green',20.5,85.0,7.8,10.9)
+    for y in (83.2,86.6):
+        plant(23.5,y,1.28)
+        tree(23.5,y,1.26)
+    box('Repair yard paving',(20.99,85.2,.016),(5.50,9.25,.027),concrete[0],.033)
+    for y in (83.9,86.1):
+        bar('Bicycle rack',(21.48,y-.36,.09),(21.48,y-.36,.71),.061,teal)
+        bar('Bicycle rack',(21.48,y-.36,.71),(21.48,y+.36,.71),.061,teal)
+        bar('Bicycle rack',(21.48,y+.36,.71),(21.48,y+.36,.09),.061,teal)
+        solid('Cycle rack collision',(21.48,y,.44),(.24,.75,.80))
+    notice('CORTILE  /  CAMPO',21.82,89.05,plum,math.pi/2)
+
+
+def wall_art(x, y, width, low, high, artwork, direction):
+    corners = [(x,y-width/2,low),(x,y+width/2,low),(x,y+width/2,high),(x,y-width/2,high)]
+    if direction < 0:
+        corners = [corners[i] for i in (1,0,3,2)]
+    plane('Original wall artwork',corners,artwork,
+          lambda _poly,_v,i: ((0,0),(1,0),(1,1),(0,1))[i])
 
 
 active = group('01_street')
@@ -714,14 +813,44 @@ active = group('05_alley_and_edges')
 alley_details()
 perimeter()
 
+active = group('06_garden_block')
+neighborhood_garden()
+box('Planted traffic refuge',(1.02,75.96,.21),(1.54,4.35,.42),stone,.19)
+box('Traffic refuge soil',(1.02,75.96,.435),(1.30,4.0,.078),lawn,.13)
+solid('Traffic refuge collision',(1.02,75.96,.22),(1.55,4.35,.45))
+tree(1.02,75.96,1.10)
+footprint('green',1.02,75.96,1.54,4.35)
+building('Ginestra rowhouse',-11.31,97.9,7.68,10.74,7.51,brick[1],side=1,stairs=True)
+building('Garden club pavilion',-12.31,66.1,6.12,6.15,4.85,plaster,side=1)
+bench(-19.9,100.84)
+car(-3.45,94.82,material('Parked lilac compact','8881a7'),True)
+lamps(-5.36,88.2,1)
+lamps(-5.39,102.2,1)
+
+active = group('07_workshop_block')
+building('Bicycle shop',11.30,77.09,8.17,8.99,6.35,brick[1],shop='OFFICINA BICI',awning=(orange,white))
+building('Studio with mural',10.92,85.40,6.86,7.68,6.34,plaster,mural_bay=True)
+building('Red courtyard apartments',11.36,98.33,8.59,10.70,8.96,brick[0],stairs=True)
+wall_art(7.46,85.41,5.92,.93,5.77,heron,-1)
+wall_art(14.381,85.41,5.75,.91,5.76,cat_mural,1)
+repair_yard()
+car(3.57,81.89,material('Parked pale turquoise compact','5ca697'))
+lamps(5.41,74.22,-1)
+lamps(5.41,98.0,-1)
+cable_run(5.35,[65.15,81.2,95.25,108.31])
+
+(EXPORT / 'layout.gd').write_text(
+    '# Generated by tools/blender/build_hood.py. Coordinates are Blender metres.\n'
+    'extends RefCounted\n\nconst GEOMETRY := '+json.dumps(cartography,indent=2)+'\n')
+
 for workspace in bpy.data.workspaces:
     for screen in workspace.screens:
         for area in screen.areas:
             if area.type == 'VIEW_3D':
                 view = area.spaces.active
                 view.shading.color_type = 'MATERIAL'
-                view.region_3d.view_location = (0, 33, 1)
-                view.region_3d.view_distance = 63
+                view.region_3d.view_location = (0, 55, 1)
+                view.region_3d.view_distance = 89
                 view.region_3d.view_rotation = Vector((.64,-.80,.93)).to_track_quat('Z','Y')
 bpy.context.view_layer.update()
 

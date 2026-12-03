@@ -1,13 +1,15 @@
 extends "res://scripts/sandbox.gd"
 
 const Map := preload("res://scripts/forest_town/town_geometry.gd")
+const Minimap := preload("res://scripts/hood/minimap.gd")
 const Waves := preload("res://scripts/forest_town/waves.gd")
 @export var hood_open := false
 var waves := Waves.new()
+var town_map: Node3D
 
 func _ready() -> void:
-	home = Vector3(1.0,.035,-36)
-	home_yaw = PI-.14 if hood_open else .07
+	home = Vector3(1.0,.035,32) if hood_open else Vector3(1.0,.035,-36)
+	home_yaw = PI-.06 if hood_open else .07
 	spawn_limit = Rect2(-39,-45,78,90)
 	initial_training = 0
 	alternative_scene = "res://scenes/sandbox/sandbox.tscn"
@@ -15,6 +17,8 @@ func _ready() -> void:
 	hud.alternate_map_title = "Vai all’arena di prova"
 	super._ready()
 	apply_town_render_profile()
+	if hood_open:
+		Minimap.new().install(hero,hud,town_map)
 	hud.subheading.text = "Pine Creek e Hood in pausa" if hood_open else "Pine Creek in pausa"
 	if admin_enabled:
 		hud.row(hud.development_content,[["Avvia / ferma ondate","town_waves"]])
@@ -26,11 +30,11 @@ func _ready() -> void:
 func build_arena() -> void:
 	stage.name = "ForestTownStage"
 	stage.set_meta(&"ground_navigation_only",true)
-	var map := Map.new()
-	map.name = "TownKit"
-	map.hood_open = hood_open
-	stage.add_child(map)
-	main_light = map.build(settings.low_power)
+	town_map = Map.new()
+	town_map.name = "TownKit"
+	town_map.hood_open = hood_open
+	stage.add_child(town_map)
+	main_light = town_map.build(settings.low_power)
 
 func _process(delta: float) -> void:
 	super._process(delta)
