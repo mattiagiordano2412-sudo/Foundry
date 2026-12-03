@@ -77,4 +77,7 @@ ditto "$app" "$work/package/Payload/AlphaSandbox.app"
 ipa="$PWD/build/ios-artifacts/Alpha-Sandbox-$version-$kind.ipa"
 (cd "$work/package" && zip -qry "$ipa" Payload)
 unzip -tq "$ipa"
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  printf 'ipa=%s\n' "$ipa" >> "$GITHUB_OUTPUT"
+fi
 printf 'IPA verified: %s\n' "$ipa"

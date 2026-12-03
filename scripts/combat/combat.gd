@@ -5,6 +5,9 @@ signal impact(point: Vector3, heavy: bool, sharp: bool)
 signal wall_contact(point: Vector3, sharp: bool)
 signal trace(from: Vector3, to: Vector3, radius: float)
 signal started(attack: StringName)
+signal hit_confirmed(point: Vector3, direction: Vector3, intensity: float, sharp: bool, defeated: bool, guarded: bool)
+signal swing(sharp: bool, heavy: bool)
+signal blade_arc(a: Vector3,b: Vector3,c: Vector3,d: Vector3)
 
 const DATA := preload("res://assets/combat/catalog.json")
 const FIST_RADIUS := .076
@@ -96,7 +99,7 @@ func phase() -> float:
 
 func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, lateral: float,
 		feral := false, steering := Vector3.ZERO) -> void:
-	paused_for = maxf(0,paused_for-delta)
+
 	if grounded:
 		air_spent = false
 	if recovering and graph.current == &"":
@@ -114,9 +117,11 @@ func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, late
 			queued = true
 			queued_heavy = heavy_intent
 			input_window = 0.0
+		elif input_window>0 and progress<float(active.input_open):
+			input_window = maxf(input_window,delta*2)
 		if in_air and active.context!="air":
 			cancel_airborne()
-		elif queued and (grounded or active.context=="air") and progress>=float(active.link_at):
+		elif queued and (grounded or active.context=="air") and progress>=maxf(float(active.impacts.back()[2]), float(active.link_at)-(.035 if made_contact else 0.0)):
 			var next := next_attack(mode,lateral)
 			if next!=&"":
 				begin(next,true)
@@ -128,7 +133,7 @@ func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, late
 		if since_attack>1.0 and route_has_advanced:
 			route_index = (route_index+1)%3
 			route_has_advanced = false
-		if not mode_switch_pending and input_window>0 and claws.stable() and not committed():
+		if not mode_switch_pending and input_window>0 and claws.stable() and (not committed() or (recovering and grounded and graph.action_time>=minf(.13,graph.duration*.50))):
 			if in_air and not air_spent:
 				begin(StringName(mode+"_air_heavy" if heavy_intent else mode+"_air_attack"),false)
 				air_spent = true
@@ -233,14 +238,14 @@ func motion_velocity(initial: Vector3, desired: Vector3) -> Vector3:
 		var carry := maxf(float(active.drive),entry_speed*.91)*(1.0-smoothstep(.15,.86,progress)*.76)
 		return body.global_basis.z*carry
 	var aim := aim_vector()
-	if aim.length()>.91 and progress<.38:
-		return aim.normalized()*minf((aim.length()-.87)*3.1,1.55)*tuning.aim_assist
+	if aim.length()>.91 and progress<.40 and body.global_basis.z.dot(aim.normalized())>.63:
+		return aim.normalized()*minf((aim.length()-.91)*4.0,tuning.aim_approach_speed)*tuning.aim_assist
 	if active.style in ["jab","sweep"] and progress<.30:
 		return desired.limit_length(.82)*(1.0-smoothstep(.15,.30,progress))
 	return Vector3.ZERO
 
 func aim_vector() -> Vector3:
-	if not is_instance_valid(assisted_target) or assisted_target.health<=0 or assisted_target.ragdoll.running:
+	if not is_instance_valid(assisted_target) or assisted_target.health<=0 or assisted_target.ragdoll.running or assisted_target.state==SandboxDummy.State.GETTING_UP:
 		return Vector3.ZERO
 	return (assisted_target.global_position-body.global_position)*Vector3(1,0,1)
 
@@ -252,11 +257,11 @@ func choose_target(steering: Vector3) -> SandboxDummy:
 	var chosen: SandboxDummy
 	var best := 0.0
 	for enemy in targets.enemies:
-		if enemy.health<=0 or enemy.ragdoll.running:
+		if enemy.health<=0 or enemy.ragdoll.running or enemy.state==SandboxDummy.State.GETTING_UP:
 			continue
 		var step := (enemy.global_position-body.global_position)*Vector3(1,0,1)
 		var alignment := step.normalized().dot(heading)
-		if step.length_squared()>4.0 or alignment<.75:
+		if step.length_squared()>4.0 or alignment<.68 or step.normalized().dot(body.global_basis.z)<.38:
 			continue
 		var score := alignment-.19*step.length()
 		if score<=best:
@@ -286,7 +291,7 @@ func sample_pose() -> void:
 		return
 	var current := landmarks()
 	var progress := phase()
-	if paused_for>0.0 or progress<=previous_phase:
+	if progress<=previous_phase:
 		previous = current
 		return
 	var space := body.get_world_3d().direct_space_state
@@ -294,6 +299,9 @@ func sample_pose() -> void:
 		var window: Array = active.impacts[strike]
 		var open: float = window[1]
 		var close: float = window[2]
+		var cue := open-(.11 if float(active.force)>=3.55 else .08)
+		if previous_phase<cue and progress>=cue:
+			swing.emit(sharp,float(active.force)>=3.55)
 		if progress<open or previous_phase>close:
 			continue
 		var first := clampf(inverse_lerp(previous_phase,progress,open),0,1)
@@ -310,6 +318,9 @@ func sample_pose() -> void:
 			var contact := sweep.strike(space,from,to,radius)
 			trace.emit(from,contact.endpoint,radius)
 			events.append(contact)
+			if sharp and tuning.effects and tuning.claw_trail_time>0 and i%5==4 and (not tuning.low_power or i%10==4) and from.distance_squared_to(to)>.00025:
+				var base := i-3
+				blade_arc.emit(previous[base].lerp(current[base],first),from,to,previous[base].lerp(current[base],last))
 			# Check the actual clipped blade for a wall even when the visible tip
 			# never reaches its far side.
 			if sharp and claws.blade_blocked(i/5):
@@ -345,12 +356,25 @@ func resolve_impact(events: Array[Dictionary], strike: int) -> bool:
 			continue
 		var direction: Vector3 = hit.direction
 		var upward := .42 if active.style=="uppercut" else .13
-		var impulse := (direction*.59+body.global_basis.z*.69+Vector3.UP*upward).normalized()
-		if enemy.receive_hit(float(active.damage)*damage_multiplier,impulse*float(active.force),hit.point,strike_id*8+strike,area.name,&"claw" if sharp else &"fist",body):
+		var impulse := (direction*.62+EnemyNavigation.planar(enemy.global_position-body.global_position).normalized()*.74+Vector3.UP*upward).normalized()
+		if enemy.receive_hit(float(active.damage)*damage_multiplier,impulse*float(active.force),hit.point,strike_id*8+strike,area.name,&"claw" if sharp else &"fist",body,tuning):
 			struck[key] = true
 			made_contact = true
 			impact.emit(hit.point,active.force>=3.55,sharp)
-			paused_for = maxf(paused_for,tuning.impact_pause*(1.0 if active.force>=3.55 else .59))
+			var intensity := smoothstep(1.75,4.7,float(active.force))
+			if float(active.force)>=3.55:
+				intensity = maxf(.77,intensity)
+			if chain>=3 or (active.impacts.size()>1 and strike==active.impacts.size()-1):
+				intensity = minf(1.0,intensity+.13)
+			var guarded: bool = enemy.condition.last.get("kind")==&"blocked"
+			var duration := tuning.impact_pause*lerpf(tuning.light_pause_ratio,1.0,intensity)
+			if enemy.health<=0 and tuning.impact_pause>0:
+				duration += tuning.defeat_pause_bonus
+			var tick := 1.0/Engine.physics_ticks_per_second
+			var stop := ceilf(duration*(.5 if guarded else 1.0)/tick-.0001)*tick
+			paused_for = maxf(paused_for,stop)
+			enemy.impact_hold = maxf(enemy.impact_hold,stop)
+			hit_confirmed.emit(hit.point,impulse,intensity,sharp,enemy.health<=0,guarded)
 	if wall and active.wall_interrupt:
 		finish(true)
 		wall_contact.emit(wall_point,sharp)

@@ -5,6 +5,9 @@ signal landed(point: Vector3)
 enum State { IDLE, HIT_REACTION, STAGGER, RAGDOLL, GETTING_UP, DEFEATED }
 const MODEL: PackedScene = preload("res://assets/characters/enemy.glb")
 var identity := 0
+var impact_hold := 0.0
+var flash_remaining := 0.0
+static var impact_flash_material: StandardMaterial3D
 var health := 100.0
 var state := State.IDLE
 var infinite := false
@@ -110,8 +113,8 @@ func sync_hurtboxes() -> void:
 	harm.sync_pose()
 
 func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int, zone: StringName = &"",
-		kind: StringName = &"fist", source: CharacterBody3D = null) -> bool:
-	if state in [State.DEFEATED,State.RAGDOLL,State.GETTING_UP] or strike == last_strike:
+		kind: StringName = &"fist", source: CharacterBody3D = null, hit_tuning: SandboxTuning = null) -> bool:
+	if health<=0.0 or state in [State.DEFEATED,State.RAGDOLL,State.GETTING_UP] or strike == last_strike:
 		return false
 	last_strike = strike
 	last_contact_zone = zone
@@ -147,6 +150,10 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 	if physical:
 		var offset := global_basis.inverse() * (contact-global_position-Vector3.UP*.94*profile.size)
 		graph.pose.impulse(local/sqrt(profile.mass),offset.limit_length(.42))
+		if hit_tuning!=null:
+			graph.pose.recoil = (graph.pose.recoil+graph.pose.recoil_velocity*.055).limit_length(.20)
+			graph.pose.apply(0.0)
+			sync_hurtboxes()
 	var clip: StringName = &"hit_react_light"
 	if strength >= 3.80 or (high_contact and strength>3.18):
 		clip = &"hit_react_heavy"
@@ -168,17 +175,40 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 			tip = &"npc_fall_sideways" if absf(local.x)>absf(local.z)*.73 else (&"npc_fall_backward" if local.z<0 else &"npc_fall_forward")
 			brain.physical_notice(&"knocked_down")
 		graph.play(tip,0.045,0.065)
+		if hit_tuning!=null:
+			velocity = (impulse*Vector3(1,.24,1)/sqrt(profile.mass)).limit_length(4.4)*.51*hit_tuning.knockback_scale
+			queued_impulse *= hit_tuning.knockback_scale
 	else:
 		state = State.HIT_REACTION
 		if brain!=null:
 			brain.physical_notice(&"hurt" if condition.stability>.42 else &"stagger")
 		if physical:
-			velocity += (impulse*(.54 if low_contact else .45)).limit_length(2.1)
+			velocity += (impulse*(.54 if low_contact else .45)).limit_length(2.1)*(hit_tuning.knockback_scale if hit_tuning!=null else 1.0)
 			begin_brace(local)
 		graph.play(clip,0.035,0.14)
+	if hit_tuning!=null and hit_tuning.effects and not hit_tuning.low_power and hit_tuning.hit_flash_time>0:
+		show_impact_flash(hit_tuning.hit_flash_time)
 	return true
 
+func show_impact_flash(duration: float) -> void:
+	if impact_flash_material==null:
+		impact_flash_material = StandardMaterial3D.new()
+		impact_flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		impact_flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		impact_flash_material.albedo_color = Color(.84,.92,1.0,.22)
+	for mesh in visual.find_children("*","MeshInstance3D",true,false):
+		mesh.material_overlay = impact_flash_material
+	flash_remaining = duration
+
 func _physics_process(delta: float) -> void:
+	if flash_remaining>0:
+		flash_remaining = maxf(0.0,flash_remaining-delta)
+		if flash_remaining==0:
+			for mesh in visual.find_children("*","MeshInstance3D",true,false):
+				mesh.material_overlay = null
+	if impact_hold>0.00001:
+		impact_hold = maxf(0.0,impact_hold-delta)
+		return
 	if graph.tree == null:
 		return
 	var pace := world.actor_time_scale if world != null else 1.0

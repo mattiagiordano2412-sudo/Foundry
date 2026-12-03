@@ -132,6 +132,11 @@ func refresh(count: int, weapon_state: int, draw_fps: bool, anim_view: bool, cli
 	if changed:
 		queue_redraw()
 
+func set_wave_status(value: String) -> void:
+	if wave_status!=value:
+		wave_status = value
+		queue_redraw()
+
 func set_abilities(charge: Vector2, hint: String) -> void:
 	if charge != ability_charge or hint != ability_hint:
 		ability_charge = charge
@@ -404,6 +409,7 @@ func build_panels() -> void:
 	row(content,[["+1","spawn:1"],["+5","spawn:5"],["+10","spawn:10"],["+20","spawn:20"]])
 	row(content,[["Rimuovi tutti","remove"],["Cura bersagli","restore"]])
 	row(content,[["Reset giocatore","recenter"],["Reset sandbox","reset"]])
+	row(content,[["Avvia / riavvia ondate","waves_start"],["Ferma ondate","waves_stop"]])
 	row(content,[["Laboratorio combattimento","lab"],["IA e fazioni","ai_menu"]])
 	content.add_child(label("FISICA E PRESTAZIONI",12,ACCENT))
 	row(content,[["0,25×","quarter"],["0,5×","half"],["1×","normal"]])

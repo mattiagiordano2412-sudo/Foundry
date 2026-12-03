@@ -120,6 +120,11 @@ func _physics_process(delta: float) -> void:
 		claws.request()
 		combat.request_mode_switch()
 	var attack_request := controls.consume_attack(delta,tuning.attack_hold)
+	if combat.paused_for>0.0:
+		if attack_request>0:
+			combat.buffer(attack_request==2)
+		combat.paused_for = maxf(0.0,combat.paused_for-delta) if combat.paused_for>delta+0.00001 else 0.0
+		return
 	if controls.attack_started:
 		controls.attack_started = false
 		if grounded and command.length()<.10 and idle_guard<=0 and claws.stable() and not combat.committed():
@@ -182,7 +187,7 @@ func _physics_process(delta: float) -> void:
 	if locked and combat.phase()<.34:
 		var assist := combat.aim_vector()
 		if assist.length_squared()>.01:
-			rotation.y = rotate_toward(rotation.y,atan2(assist.x,assist.z),delta*4.8*tuning.aim_assist)
+			rotation.y = rotate_toward(rotation.y,atan2(assist.x,assist.z),delta*tuning.aim_turn_rate*tuning.aim_assist)
 	if is_moving and not locked:
 		var target := atan2(desired.x, desired.z)
 		var heading := angle_difference(rotation.y, target)
