@@ -2,19 +2,20 @@ extends "res://scripts/sandbox.gd"
 
 const Map := preload("res://scripts/forest_town/town_geometry.gd")
 const Waves := preload("res://scripts/forest_town/waves.gd")
+@export var hood_open := false
 var waves := Waves.new()
 
 func _ready() -> void:
 	home = Vector3(1.0,.035,-36)
-	home_yaw = .07
+	home_yaw = PI-.14 if hood_open else .07
 	spawn_limit = Rect2(-39,-45,78,90)
 	initial_training = 0
 	alternative_scene = "res://scenes/sandbox/sandbox.tscn"
-	hud.map_heading = "PINE CREEK  /  BETA"
+	hud.map_heading = "PINE CREEK + HOOD  /  BETA" if hood_open else "PINE CREEK  /  BETA"
 	hud.alternate_map_title = "Vai all’arena di prova"
 	super._ready()
 	apply_town_render_profile()
-	hud.subheading.text = "Pine Creek in pausa"
+	hud.subheading.text = "Pine Creek e Hood in pausa" if hood_open else "Pine Creek in pausa"
 	if admin_enabled:
 		hud.row(hud.development_content,[["Avvia / ferma ondate","town_waves"]])
 	waves.spawner = spawner
@@ -27,6 +28,7 @@ func build_arena() -> void:
 	stage.set_meta(&"ground_navigation_only",true)
 	var map := Map.new()
 	map.name = "TownKit"
+	map.hood_open = hood_open
 	stage.add_child(map)
 	main_light = map.build(settings.low_power)
 

@@ -2,6 +2,9 @@ extends Node3D
 
 const KIT := "res://assets/environment/forest_town/"
 const PROP_CELL := 18.0
+const DISTRICT := preload("res://scenes/hood/hood.tscn")
+const SOUTH_LINK := [Vector2(0,-46), Vector2(0,-52), Vector2(-1,-57),
+	Vector2(-4,-62), Vector2(-10,-67), Vector2(-16,-69.5), Vector2(-23,-70), Vector2(-54,-70)]
 const LOOP := [
 	Vector2(-3.7,-30.0), Vector2(-10,-29), Vector2(-16,-25),
 	Vector2(-23,-21), Vector2(-28,-15), Vector2(-31,-7),
@@ -17,6 +20,7 @@ var trees := {}
 var walking_strips: Array[PackedVector2Array] = []
 var rng := RandomNumberGenerator.new()
 var low_power := false
+var hood_open := false
 
 func build(reduced: bool) -> DirectionalLight3D:
 	low_power = reduced
@@ -41,6 +45,8 @@ func build(reduced: bool) -> DirectionalLight3D:
 	service_station()
 	cabins()
 	plant_forest()
+	if hood_open:
+		connect_hood()
 	build_prop_cells()
 	return light_set()
 
@@ -68,7 +74,7 @@ func connect_paths() -> void:
 	add_surface("Broken center stripe",paint_st,palette.paint)
 	strip("Loop soft edge",cornered(LOOP),3.12,.019,palette.shoulder)
 	strip("Woodland loop",cornered(LOOP),2.65,.022,palette.path)
-	for z in [-44.4,44.4]:
+	for z in ([44.4] if hood_open else [-44.4,44.4]):
 		for x in [-3.0,0.0,3.0]:
 			model("fence",Vector3(x,0,z),0,Vector3(1.13,1,1))
 		collision_box("County Road closed",Vector3(0,.66,z),Vector3(9.4,1.32,.37))
@@ -79,6 +85,46 @@ func connect_paths() -> void:
 	text_sign("COUNTY ROAD",park_sign+Vector3(0,2.30,-.26),PI,.007,Color("#e6d9a8"))
 	for z in [-32.2,-23.9,-12.8,5.6,21.8,36.4]:
 		item("lamp",Vector3(5.1,0,z),0,Vector3(.31,3.65,.31))
+
+func connect_hood() -> void:
+	var points := PackedVector2Array(SOUTH_LINK)
+	strip("South verge",points,13.4,.001,palette.grass)
+	collision_box("South road foundation",Vector3(-23.3,-.26,-61.1),Vector3(62.1,.5,32.2))
+	strip("County shoulder south",points,9.36,.007,palette.shoulder)
+	strip("County Road south",points,7.28,.012,palette.road)
+	var rng_link := RandomNumberGenerator.new()
+	rng_link.seed = 166
+	for index in range(1,points.size()):
+		var start := points[index-1]
+		var finish := points[index]
+		var heading := (finish-start).normalized()
+		var normal := Vector2(-heading.y,heading.x)
+		var yaw := -heading.angle()
+		var length := start.distance_to(finish)
+		for offset in range(2,ceili(length),4):
+			var dash := start + heading * offset
+			strip("South lane marking",PackedVector2Array([dash,dash+heading*1.52]),.12,.019,palette.paint)
+		for side in [-1,1]:
+			var mid: Vector2 = (start+finish)*.5 + normal*side*6.05
+			collision_box("South roadside bank",Vector3(mid.x,1.5,mid.y),Vector3(length+1.65,3,.75),yaw)
+			for offset in range(1,ceili(length),3):
+				var post: Vector2 = start+heading*offset+normal*side*6.0
+				model("fence",Vector3(post.x,0,post.y),yaw,Vector3(1.02,1.1,1))
+				for row in [8.6,13.2,19.5]:
+					var tree: Vector2 = start+heading*(offset+rng_link.randf_range(-1,1))+normal*side*row
+					var size := rng_link.randf_range(.85,1.25) * (1.0 if tree.x > -34 else .56)
+					var kind := "pine_a" if tree.x > -31 else "shrub"
+					model(kind,Vector3(tree.x,-.14,tree.y),rng_link.randf_range(0,TAU),Vector3.ONE*size)
+				model("shrub",Vector3(post.x,0,post.y),0,Vector3.ONE)
+	pad("South woodland floor",Vector2(-25,-70),Vector2(71,54),-.07,palette.grass)
+	var hood_sign := Vector3(-5.18,0,-41.3)
+	item("road_sign",hood_sign,0,Vector3(1.82,2.65,.34))
+	text_sign("HOOD",hood_sign+Vector3(0,2.60,.23),0,.015,Color("#fff0bc"))
+	text_sign("CAMPO BASKET",hood_sign+Vector3(0,2.34,.23),0,.008,Color("#fff0bc"))
+	var district := DISTRICT.instantiate() as Node3D
+	district.position = Vector3(-54,0,-70)
+	district.rotation.y = PI*.5
+	add_child(district)
 
 func service_station() -> void:
 	var forecourt := Vector2(12,-18.5)
@@ -161,16 +207,23 @@ func plant_forest() -> void:
 		collision_box("Rocky tree line",Vector3(x,1.4,0),Vector3(1.5,2.8,94))
 		for z in [-24.0,-9.6,6.1,19.5,34.1]:
 			model("fence",Vector3(x-signf(x)*.76,0,z),PI*.5,Vector3(1.5,.88,1))
-	for z in [-46.0,46.0]:
-		collision_box("Woodland bank",Vector3(0,1.4,z),Vector3(80,2.8,1.5))
+	collision_box("Woodland bank",Vector3(0,1.4,46),Vector3(80,2.8,1.5))
+	if hood_open:
+		for side in [-1,1]:
+			collision_box("South woodland bank",Vector3(side*23.35,1.4,-46),Vector3(33.3,2.8,1.5))
+	else:
+		collision_box("Woodland bank",Vector3(0,1.4,-46),Vector3(80,2.8,1.5))
 	for i in range(-3,4):
 		var x := i*12.7
 		for side in [-1,1]:
 			var z: float = side*(46.8+rng.randf_range(-.5,2.2))
+			var yaw := rng.randf_range(-.44,.44)
+			if hood_open and side<0 and absi(i)<=1:
+				continue
 			if i==0:
 				# Keep the visual road and the closure flat. The central ridge sits behind it.
 				z += side*8.9
-			embankment(Vector3(x,-.34,z),rng.randf_range(-.44,.44),Vector3(1.15,1.09,1))
+			embankment(Vector3(x,-.34,z),yaw,Vector3(1.15,1.09,1))
 	for i in range(-3,4):
 		for side in [-1,1]:
 			embankment(Vector3(side*41.7,-.24,i*13.8),PI*.5,Vector3(1.08,1.31,1))
@@ -185,12 +238,19 @@ func plant_forest() -> void:
 			var scale_factor := rng.randf_range(.73,1.28)
 			var position_3d := Vector3(x,perimeter_height(p),z)
 			var stretch := Vector3(scale_factor,scale_factor*rng.randf_range(.93,1.22),scale_factor)
-			batch(key,position_3d,rng.randf_range(-PI,PI),stretch)
-			if absf(x)<39 and absf(z)<45:
-				shape(terrain_collision,position_3d+Vector3.UP*1.03,Vector3(.5,2.06,.5)*scale_factor)
+			var yaw := rng.randf_range(-PI,PI)
+			var keep := not hood_open or z>=-44 or absf(x)>=8.0
+			if keep:
+				batch(key,position_3d,yaw,stretch)
+				if absf(x)<39 and absf(z)<45:
+					shape(terrain_collision,position_3d+Vector3.UP*1.03,Vector3(.5,2.06,.5)*scale_factor)
 			if rng.randf()<.45:
-				batch("shrub",position_3d+Vector3(rng.randf_range(-.9,1.2),0,rng.randf_range(-1.1,1.0)),rng.randf_range(0,PI),Vector3.ONE*rng.randf_range(.72,1.55))
-			if rng.randf()<.065:
+				var bush := position_3d+Vector3(rng.randf_range(-.9,1.2),0,rng.randf_range(-1.1,1.0))
+				var bush_yaw := rng.randf_range(0,PI)
+				var bush_scale := Vector3.ONE*rng.randf_range(.72,1.55)
+				if keep:
+					batch("shrub",bush,bush_yaw,bush_scale)
+			if rng.randf()<.065 and keep:
 				var rock := position_3d+Vector3(1,0,.8)
 				item("rock",rock,rng.randf_range(0,PI),Vector3(1.45,.71,1.12))
 	for m in [
@@ -411,12 +471,12 @@ func light_set() -> DirectionalLight3D:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
 	var atmosphere := ProceduralSkyMaterial.new()
-	atmosphere.sky_top_color = Color("#587e9d")
-	atmosphere.sky_horizon_color = Color("#bac9c6")
+	atmosphere.sky_top_color = Color("#568ac0") if hood_open else Color("#587e9d")
+	atmosphere.sky_horizon_color = Color("#b4d5e8") if hood_open else Color("#bac9c6")
 	atmosphere.ground_horizon_color = Color("#bac9c6")
 	atmosphere.ground_bottom_color = Color("#71836b")
 	atmosphere.sun_angle_max = 0.0
-	atmosphere.sky_curve = .125
+	atmosphere.sky_curve = .28 if hood_open else .125
 	var sky := Sky.new()
 	sky.sky_material = atmosphere
 	environment.background_mode = Environment.BG_SKY
@@ -428,8 +488,8 @@ func light_set() -> DirectionalLight3D:
 	environment.tonemap_exposure = .82
 	environment.tonemap_white = 1.32
 	environment.fog_enabled = true
-	environment.fog_light_color = Color("#b0c4c0")
-	environment.fog_density = .007
+	environment.fog_light_color = Color("#a6bdcc") if hood_open else Color("#b0c4c0")
+	environment.fog_density = .0042 if hood_open else .007
 	world.environment = environment
 	add_child(world)
 	var sun := DirectionalLight3D.new()

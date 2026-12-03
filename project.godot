@@ -1,10 +1,10 @@
 config_version=5
 
 [application]
-config/name="Alpha Sandbox | Pine Creek"
-config/version="0.6.0-beta.1"
+config/name="Alpha Sandbox | Pine Creek e Hood"
+config/version="0.6.0-beta.2"
 config/icon="res://assets/icon.png"
-run/main_scene="res://scenes/forest_town/forest_town.tscn"
+run/main_scene="res://scenes/hood/pine_creek_hood.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [display]

@@ -1,5 +1,10 @@
 # Changelog
 
+## Pine Creek e Hood · 0.6.0-beta.2
+
+- La strada di contea collega Pine Creek ai due isolati della hood passando dal bosco, con un ritorno dal campetto attraverso il vicolo.
+- Aggiunti il kit Blender modificabile, cinque GLB per Godot, l’atlante ImageGen e due catture di gioco. [Guida e verifiche](docs/HOOD-BETA.md)
+
 ## Pine Creek · 0.6.0-beta.1
 
 - Aggiunta una cittadina forestale con strada, distributore a due accessi, tre cabine, bosco e circuito pedonale. La pausa collega la beta alla vecchia arena.

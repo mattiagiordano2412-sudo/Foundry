@@ -1,8 +1,8 @@
-# Pine Creek · Beta 0.6.0-beta.1
+# Pine Creek e Hood · Beta 0.6.0-beta.2
 
-Pine Creek è la nuova scena di avvio di Alpha Sandbox. Dalla strada segui il piazzale del distributore, i vialetti delle cabine e il North Loop per tornare allo spawn. Tre NPC abitano il quartiere. **Admin → Avvia / ferma ondate** attiva gli scontri progressivi. **Pausa → Vai all’arena di prova** apre la sandbox precedente con i suoi bersagli e strumenti.
+Dallo spawn di Pine Creek segui la strada di contea verso la hood. Il quartiere ha due isolati percorribili, una via commerciale, un campetto aperto e un vicolo per il ritorno. **Pausa → Vai all’arena di prova** apre l’arena con i suoi bersagli e strumenti. **Admin → Avvia / ferma ondate** attiva gli scontri progressivi di Pine Creek.
 
-[Guida della beta e verifiche](docs/PINE-CREEK.md) · [Changelog](CHANGELOG.md) · [Checkpoint della sessione](docs/NOTTE_CHECKPOINT.md)
+[Guida della beta e catture di gioco](docs/HOOD-BETA.md) · [Pine Creek originale](docs/PINE-CREEK.md) · [Changelog](CHANGELOG.md)
 
 Sprint ferale con continuità del salto, pulsante Pesante e combo L/H. Apri **Admin → IA e fazioni → Spawn** per generare tutti gli archetipi. [Note, misure e confronti](docs/COMBAT-OVERHAUL-2.md)
 
@@ -12,7 +12,7 @@ Sandbox 3D in terza persona per Godot 4.7.2. Include movimento analogico, salto 
 
 ## Avvio
 
-Apri `project.godot` con Godot 4.7.2, attendi l’importazione e premi **F5** per entrare a Pine Creek. Premi **F6** dalla scena `Sandbox` per aprire direttamente l’arena. Esegui questi comandi dalla radice del progetto.
+Apri `project.godot` con Godot 4.7.2, attendi l’importazione e premi **F5** per entrare nella mappa collegata dallo spawn di Pine Creek. Premi **F6** dalla scena `Sandbox` per aprire direttamente l’arena. Esegui questi comandi dalla radice del progetto.
 
 ```sh
 godot --headless --editor --path . --import
