@@ -88,4 +88,32 @@ func run() -> void:
 	control.push(&"focus_ability")
 	await frames(4)
 	check(is_equal_approx(arena.intelligence.actor_time_scale,.65),"Focus applies the restored 35 percent NPC slowdown")
+
+	arena.spawner.clear()
+	arena.reset_player()
+	hero.position = Vector3(0,.035,-20)
+	await frames(12)
+	control.stick = Vector2.UP
+	control.touch_running = true
+	await frames(140)
+	var short_ticks := 0
+	var short_contacts := 0
+	var long_contacts := 0
+	var previous_long := hero.graph.feral_long_bound
+	var changes := 0
+	for i in 100:
+		await frames(1)
+		var long_bound := hero.graph.feral_long_bound
+		var hand_contact := hero.hand_planted.has(true)
+		changes += int(long_bound!=previous_long)
+		previous_long = long_bound
+		if long_bound:
+			long_contacts += int(hand_contact)
+		else:
+			short_ticks += 1
+			short_contacts += int(hand_contact)
+	check(hero.quad_active and changes>=3 and short_ticks>15,
+		"full touch sprint alternates short and long bounds")
+	check(short_contacts==0 and long_contacts>0,
+		"only the longer feral bound uses the hand plant")
 	quit(0 if failures==0 else 1)

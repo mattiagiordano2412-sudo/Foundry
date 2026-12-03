@@ -49,6 +49,12 @@ func walk(run_now: bool, feral: bool):
 	var moving := 0.0
 	var no_palms := 0
 	var palm_ticks := 0
+	var short_ticks := 0
+	var short_palms := 0
+	var previous_feet := [Vector3.ZERO,Vector3.ZERO]
+	var previous_planted := [false,false]
+	var slip := 0.0
+	var slip_samples := 0
 	for i in 120:
 		await frames(1)
 		var q := hero.graph.gait_phase
@@ -59,12 +65,32 @@ func walk(run_now: bool, feral: bool):
 		high_x = maxf(high_x,point.x)
 		lean = maxf(lean,absf(rig.get_bone_global_pose(chest).basis.y.normalized().x))
 		moving += Vector2(hero.get_real_velocity().x,hero.get_real_velocity().z).length()/120.0
-		palm_ticks += int(hero.hand_planted.has(true))
+		var palms := hero.hand_planted.has(true)
+		palm_ticks += int(palms)
+		if feral and hero.graph.get("feral_long_bound")==false:
+			short_ticks += 1
+			short_palms += int(palms)
+		for foot in 2:
+			var ankle := rig.to_global(rig.get_bone_global_pose(hero.ankles[foot]).origin)
+			var phase := fposmod(hero.graph.gait_phase+.5*foot,1.0)
+			var duty := lerpf(.56,.43,hero.graph.run_mix)
+			var planted := not feral and hero.planted[foot] and phase>duty*.12 and phase<duty*.86
+			if planted and previous_planted[foot]:
+				var slide: Vector3 = ankle-previous_feet[foot]
+				slip += Vector2(slide.x,slide.z).length()
+				slip_samples += 1
+			previous_feet[foot] = ankle
+			previous_planted[foot] = planted
 		no_palms += int(not hero.hand_planted.has(true))
 		if not capture.is_empty() and i%3==0:
 			shot()
 	print("METRIC %s speed=%.2f cycles/s=%.2f hand_lateral_cm=%.1f chest_lateral=%.3f palms=%d/%d" % [
 		"feral" if feral else ("run" if run_now else "walk"),moving,loops*.5,(high_x-low_x)*100.0,lean,palm_ticks,palm_ticks+no_palms])
+
+	if feral and short_ticks>0:
+		print("METRIC short bound palm ticks=%d/%d" % [short_palms,short_ticks])
+	if slip_samples>0:
+		print("METRIC planted ankle planar drift=%.2f cm/tick (%d samples)" % [slip*100.0/slip_samples,slip_samples])
 
 func punch(moving: bool):
 	await scene_start()

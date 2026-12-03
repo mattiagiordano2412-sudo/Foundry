@@ -270,10 +270,10 @@ func sprint() -> void:
 		await frames(1)
 		transition = transition or (actor.graph.quad_mix>.1 and actor.graph.quad_mix<.9)
 		palm_support = palm_support or actor.hand_planted.has(true)
-		if actor.graph.quad_mix>.96:
+		if actor.graph.quad_mix>.96 and actor.graph.feral_long_bound:
 			var rig := actor.graph.skeleton
 			for side in 2:
-				var phase := fposmod(actor.graph.gait_phase+SandboxHero.HAND_PHASE[side],1.0)
+				var phase := fposmod(actor.graph.feral_phase+SandboxHero.HAND_PHASE[side],1.0)
 				if phase>.08 and phase<.22:
 					var center := rig.to_global(rig.get_bone_global_pose(actor.palms[side])*Vector3(0,.075,0))
 					measured_contacts[side] += 1

@@ -3,6 +3,7 @@ extends Node
 
 const WALK := &"walk_cycle"
 const RUN := &"run_cycle"
+const SHORT_BOUND_END := .44
 
 const CYCLES := ["idle_neutral", "unarmed_combat_idle", "claw_combat_idle",
 	"walk_cycle", "run_cycle", "bipedal_sprint_loop", "hero_quadruped_sprint",
@@ -16,7 +17,7 @@ var guard_style := 0.0
 var action_source: AnimationNodeAnimation
 var shot: AnimationNodeOneShot
 var upper_only := false
-const UPPER := ["SpineUpper","Chest","Neck","Head","Clavicle_L","Clavicle_R","UpperArm_L","UpperArm_R",
+const UPPER := ["SpineLower","SpineUpper","Chest","Neck","Head","Clavicle_L","Clavicle_R","UpperArm_L","UpperArm_R",
 	"Forearm_L","Forearm_R","Hand_L","Hand_R"]
 var speed_blend := 0.0
 var action_time := 0.0
@@ -25,6 +26,8 @@ var current: StringName = &""
 var idle_age := 0.0
 var variation_seed := 0
 var gait_phase := 0.0
+var feral_phase := 0.0
+var feral_long_bound := false
 var run_mix := 0.0
 var locomotion_direction := Vector2.UP
 var direction_mix := 0.0
@@ -94,12 +97,14 @@ func setup(model: Node3D, hero: bool, npc := false, archetype: StringName = &"")
 			graph.add_node(&"BipedPace",biped,Vector2(-490,220))
 			graph.connect_node(&"BipedPace",0,&"Gait")
 			graph.connect_node(&"BipedPace",1,&"BipedSprint")
-			graph.add_node(&"FourContact",animation(&"hero_quadruped_sprint"),Vector2(-540,320))
+			graph.add_node(&"FourContact",animation(&"hero_quadruped_sprint"),Vector2(-620,340))
+			graph.add_node(&"FeralSeek",AnimationNodeTimeSeek.new(),Vector2(-540,320))
+			graph.connect_node(&"FeralSeek",0,&"FourContact")
 			var sprint_blend := AnimationNodeBlend2.new()
 			sprint_blend.sync = true
 			graph.add_node(&"Sprint",sprint_blend,Vector2(-440,245))
 			graph.connect_node(&"Sprint",0,&"BipedPace")
-			graph.connect_node(&"Sprint",1,&"FourContact")
+			graph.connect_node(&"Sprint",1,&"FeralSeek")
 			var side_steps := AnimationNodeBlendSpace2D.new()
 			side_steps.sync = true
 			side_steps.add_blend_point(animation(&"walk_cycle"), Vector2.UP, -1, &"forward")
@@ -175,7 +180,11 @@ func preserve_stride(clip: StringName) -> void:
 
 func four_contact(active: bool, interrupted := false) -> void:
 	quad_target = active
-	if not active:
+	if active:
+		# Start from the gather entering sprint, whatever phase the last
+		# sprint stopped on. The biped gait keeps its own uninterrupted phase.
+		tree.set("parameters/FeralSeek/seek_request",.06)
+	else:
 		quad_exit_time = .11 if interrupted else .22
 
 func fade_action() -> void:
@@ -192,6 +201,8 @@ func clear() -> void:
 	guard_blend = 0.0
 	guard_style = 0.0
 	quad_time = 0.0
+	feral_phase = 0.0
+	feral_long_bound = false
 	quad_mix = 0.0
 	quad_target = false
 	if is_hero:
@@ -236,7 +247,7 @@ func tick(delta: float, speed := 0.0, walk := 2.25, run := 4.85, guard := 0, att
 			# Authored contact travel divided by stance time at clip speed 1.
 			# A longer stride covers the same ground with fewer steps.
 			var cycle := player.get_animation(WALK).length
-			var stride_speed := lerpf(.82/(.56*cycle),.96/(.43*cycle),run_mix)*lerpf(1.0,1.06,biped_sprint)
+			var stride_speed := lerpf(.87/(.56*cycle),1.03/(.43*cycle),run_mix)*lerpf(1.0,1.06,biped_sprint)
 			gait_speed = lerpf(stride_speed,7.15,quad_mix)
 			var direction_ease := 1.0-exp(-15.0*delta)
 			locomotion_direction = locomotion_direction.lerp(step_direction,direction_ease)
@@ -255,6 +266,13 @@ func tick(delta: float, speed := 0.0, walk := 2.25, run := 4.85, guard := 0, att
 		if cycle_length>0.0:
 			var cycle_position: float = tree.get("parameters/Gait/walk/current_position")
 			gait_phase = fposmod(cycle_position/cycle_length,1.0)
+	if is_hero:
+		var bound_length: float = tree.get("parameters/FourContact/current_length")
+		if bound_length>0.0:
+			var bound_position: float = tree.get("parameters/FourContact/current_position")
+			var cycle := fposmod(bound_position/bound_length,1.0)
+			feral_long_bound = cycle>=SHORT_BOUND_END
+			feral_phase = inverse_lerp(SHORT_BOUND_END,1.0,cycle) if feral_long_bound else cycle/SHORT_BOUND_END
 	if current != &"" and action_time >= duration and not player.get_animation(current).loop_mode:
 		current = &""
 		upper_only = false

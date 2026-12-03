@@ -117,10 +117,15 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
         end=data["impacts"][-1][2]
         peak=(impact[1]+impact[2])*.5
         full=(end+.065)
-        ready=max(.095,impact[1]-.105)
+        grounded=data["context"]=="ground"
+        heavy=data.get("intent")=="heavy" and grounded
+        ready=max(.064,impact[1]-(.079 if heavy else .105))
         load=f(t,(0,.16),(ready,1),(peak,.38),(full,.58),(1,.18))
         twist=f(t,(0,-.12),(ready,-.73),(impact[1],.46),(peak,.88),(full,1),(1,.14))
-        settle=f(t,(0,0),(ready,-.38),(peak,1),(full,.61),(1,.10))
+        settle_keys=[(0,0),(ready,-.55 if heavy else -.38)]
+        if grounded:
+            settle_keys.append((impact[1],.58))
+        settle=f(t,*settle_keys,(peak,1),(full,.72 if heavy else .61),(1,.10))
         chase=f(t,(0,0),(ready,0),(peak,.22),(full,1),(1,.09))
         transfer=0.0
         if len(data["impacts"])>1:
@@ -148,8 +153,9 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
                      "heavy":1.14,"charge":1.18,"air":1.08,"sweep":.61,"diagonal":.83,
                      "reverse":.52,"spin":.09,"dive":1.24}.get(kind,1.0)
         core_follow=torso_pitch*settle
-        grounded=data["context"]=="ground"
-        shift("Pelvis",signed*(-.046*twist+.025*load+.027*transfer),-.023-lunge*settle,
+        hip_twist=.064 if grounded else .046
+        hip_load=.029 if grounded else .025
+        shift("Pelvis",signed*(-hip_twist*twist+hip_load*load+.027*transfer),-.023-lunge*settle*(1.15 if heavy else 1),
               -.022-drop*load*(.75 if grounded else .89)+pose_lift-.009*chase)
         rotate("Pelvis",9*core_follow-7*load+3.5*brace+44*rush, signed*9*twist,-signed*yaw*.46*twist)
         rotate("SpineLower",10*core_follow+7*load,signed*5*settle,-signed*yaw*.23*twist)
@@ -197,7 +203,7 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
             timing=None if data.get("limb")=="foot" else next((x for x in data["impacts"] if x[0] in (hand,2)),None)
             if timing:
                 a=(timing[1]+timing[2])*.5
-                prepare=max(.095,timing[1]-.103)
+                prepare=max(.064,timing[1]-(.075 if heavy else .103))
                 follow=min(.87,timing[2]+.105)
                 rest=(.40 if sharp else .31,-.21,.86)
                 if kind in ("hook","sweep","diagonal"):
@@ -214,7 +220,7 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
                 # the same catalog window used by the runtime sweep.
                 strike_y=strike[1]-(.040 if kind in STRAIGHT_PUNCHES else .021 if not sharp else 0)
                 contact=(strike[0],strike_y,strike[2])
-                launch=tuple(outside[i]+(contact[i]-outside[i])*.66 for i in range(3))
+                launch=tuple(outside[i]+(contact[i]-outside[i])*(.57 if heavy else .66) for i in range(3))
                 recover=min(.96,follow+.076)
                 return_arc=(tail[0]+(.067 if sharp else .058),tail[1]+.090,tail[2]+(.029 if sharp else .055))
                 values=[]

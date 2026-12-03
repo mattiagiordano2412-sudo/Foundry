@@ -159,7 +159,9 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 		clip = &"hit_react_medium"
 	elif strength > 2.35:
 		clip = &"hit_react_front" if local.z < 0 else &"hit_react_back"
-	if zone!=&"" and graph.player.has_animation(BodyRegions.reaction(region)):
+	# High-force and off-axis hits keep their directional pose. Regional
+	# variations take over lighter contacts, where they read more clearly.
+	if zone!=&"" and strength<3.35 and absf(local.x)<=absf(local.z)*.46 and graph.player.has_animation(BodyRegions.reaction(region)):
 		clip = BodyRegions.reaction(region)
 	elapsed = 0.0
 	if physical and (strength > 4.05 or health <= 0 or (balance<.13 and strength>2.65)):
@@ -185,7 +187,9 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 	if physical and hit_tuning!=null:
 		# play() restores the authored pose. Apply recoil afterwards so the
 		# first pose visible during hitstop is already reacting to the contact.
-		graph.pose.recoil = (graph.pose.recoil+graph.pose.recoil_velocity*.060).limit_length(.20)
+		var horizontal_kick := Vector3(local.z,0,-local.x).normalized()
+		var snap := lerpf(.034,.12,smoothstep(1.55,4.6,strength))*hit_tuning.reaction_snap
+		graph.pose.recoil = (graph.pose.recoil+graph.pose.recoil_velocity*.048+horizontal_kick*snap).limit_length(.23)
 		graph.pose.apply(0.0)
 		sync_hurtboxes()
 	if hit_tuning!=null and hit_tuning.effects and not hit_tuning.low_power and hit_tuning.hit_flash_time>0:

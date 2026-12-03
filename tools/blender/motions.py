@@ -135,16 +135,16 @@ def author(rig, specs, library="player"):
         repeat=(phase*2)%1
         # The stance leg extends as the body crosses its planted foot. Drop on
         # contact and at toe-off, where the ankle is farther from the pelvis.
-        gait_heights = ([(0,-.064),(.17,-.092),(.50,-.054),(.79,-.009),(1,-.064)] if run
-                       else [(0,-.042),(.14,-.046),(.52,-.003),(.76,.002),(1,-.042)])
+        gait_heights = ([(0,-.072),(.22,-.096),(.56,-.052),(.79,-.017),(1,-.072)] if run
+                       else [(0,-.057),(.17,-.064),(.51,-.015),(.74,-.010),(1,-.057)])
         height=envelope(repeat,gait_heights)
         load=envelope(repeat,[(0,.16),(.23,1),(.54,.72),(.90,.20),(1,.16)])
-        transfer=cos(w-1.16)
+        transfer=cos(w-.90)
         effort=amount
-        shift("Pelvis",effort*(.009 if run else .016)*transfer,
+        shift("Pelvis",effort*(.007 if run else .021)*transfer,
               amount*(-.013+.011*sin(2*w-.28)), -.014+amount*(height+.014))
         rotate("Pelvis",(12 if run else 2)*effort,effort*2.7*transfer,
-               effort*(5.2 if run else 5.5)*sin(w+.65)+turn*.23)
+               effort*(3.7 if run else 6.0)*sin(w+.65)+turn*.23)
         rotate("SpineLower",(7 if run else 3)*effort+2*load*effort,effort*1.6*cos(w-.27),-effort*2*sin(w+.21))
         rotate("SpineUpper",effort*1.7*sin(2*w-.28),-effort*1.9*cos(w-.50),-effort*1.8*sin(w-.11))
         rotate("Chest",(5 if run else 1)*effort,-effort*3.1*cos(w-.85),
@@ -154,20 +154,20 @@ def author(rig, specs, library="player"):
         rotate("Head",-(13 if run else 4)*effort-effort*1.7*cos(2*w-1.20),
                effort*1.1*cos(w-1.32),effort*1.2*sin(w-.85)+turn*.18)
         feet={}
-        length=(.96 if run else .82)*amount
+        length=(1.03 if run else .87)*amount
         contact=.43 if run else .56
         for side,sign in SIDES:
             p=(phase+(0 if sign==1 else .5))%1
             if p<contact:
                 u=p/contact
                 stride=(.5-u)*length
-                pitch=envelope(u,[(0,13),(.23,0),(.71,0),(1,-27 if run else -22)])*amount
+                pitch=envelope(u,[(0,15),(.20,0),(.64,0),(1,-32 if run else -28)])*amount
                 clearance=0
             else:
                 u=(p-contact)/(1-contact)
                 stride=envelope(u,[(0,-.50),(.14,-.53),(.47,-.13),(.82,.43),(1,.50)])*length
                 clearance=(.151 if run else .108)*envelope(u,[(0,0),(.21,.68),(.48,1),(.80,.35),(1,0)])*amount
-                pitch=envelope(u,[(0,-27 if run else -22),(.22,-37 if run else -26),(.55,-3),(.84,16),(1,13)])*amount
+                pitch=envelope(u,[(0,-32 if run else -28),(.19,-40 if run else -31),(.49,-10),(.82,18),(1,15)])*amount
             rocker=abs(sin(radians(pitch)))*(.098 if pitch<0 else .046)
             x,y=direction
             feet[side]=((sign*(.169+.008*cos(2*pi*p))+x*stride,
@@ -175,12 +175,12 @@ def author(rig, specs, library="player"):
             # Swing in the sagittal plane, with the elbow following the
             # shoulder and the closed hand following the forearm.
             swing=sign*cos(w+.21)
-            reach=(19 if run else 14)*swing
+            reach=(23 if run else 13)*swing
             rotate("Clavicle_"+side,-reach*.14,sign*1.1*sin(w+.2),sign*1.2*effort)
             rotate("UpperArm_"+side,effort*(reach-(9 if run else 2)),sign*effort*2.7,sign*effort*(3.0+1.6*cos(w-.54)))
-            flex=(11 if run else 6)*sign*cos(w-.42)
+            flex=(16 if run else 8)*sign*cos(w-.52)
             rotate("Forearm_"+side,effort*(-(48 if run else 13)+flex),sign*effort*1.4,sign*effort*2.0)
-            rotate("Hand_"+side,effort*3*sign*cos(w-.82),effort*1.1*sign*sin(w-.74),0)
+            rotate("Hand_"+side,effort*(6 if run else 4)*sign*cos(w-1.0),effort*1.1*sign*sin(w-.90),0)
         legs(feet)
 
     def air(t, mode):
