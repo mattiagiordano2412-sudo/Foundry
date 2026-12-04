@@ -3,14 +3,14 @@ extends SceneTree
 ##   --script tools/validation/review_unhinged.gd -- --capture /absolute/output [--island-blockout]
 
 const VIEWS := [
-	["01-porto",Vector3(-174.9,1.87,-119.1),Vector3(-182.2,6.8,-89.1),59.0],
+	["01-porto",Vector3(-172.7,1.90,-115.3),Vector3(-187.0,7.4,-85.6),61.0],
 	["01b-nave",Vector3(-200,1.78,-72),Vector3(-215,4.0,-96),64.0],
-	["02-foresta",Vector3(78.65,1.72,8.05),Vector3(102,2.72,-19),52.0],
-	["03-citta-ricca",Vector3(-91.0,1.74,-64.45),Vector3(-68.0,2.1,-54.4),58.0],
-	["04-officine",Vector3(-113.4,1.77,84.15),Vector3(-124.1,2.92,53.0),55.0],
-	["05-spiaggia",Vector3(-13,1.30,-130.45),Vector3(-4,-.12,-159),53.0],
+	["02-foresta",Vector3(77.70,1.73,8.45),Vector3(102,2.7,-20),50.0],
+	["03-citta-ricca",Vector3(-85.6,1.76,-55.60),Vector3(-61.8,3.9,-59.2),60.0],
+	["04-officine",Vector3(-114.8,1.77,82.1),Vector3(-121.3,3.15,53.0),55.0],
+	["05-spiaggia",Vector3(-13.0,1.57,-129.3),Vector3(-12.2,.12,-159.0),60.0],
 	["05b-passeggiata",Vector3(-23.3,1.77,-128.8),Vector3(-20.2,1.7,-151.4),56.0],
-	["06-aerodromo",Vector3(48.8,1.79,-44.3),Vector3(57.7,4.7,-74.0),56.0],
+	["06-aerodromo",Vector3(48.9,1.81,-44.3),Vector3(59.4,6.22,-76.0),57.0],
 	["07-deposito-sud",Vector3(-7,1.7,66),Vector3(-20,2.6,43),58.0],
 	["08-piccola-citta",Vector3(76,1.72,124),Vector3(102,3.2,91),58.0],
 	["08b-campanile",Vector3(87,1.73,74),Vector3(111,4.4,67),59.0],

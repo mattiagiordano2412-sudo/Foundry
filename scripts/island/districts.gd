@@ -163,7 +163,7 @@ func port() -> void:
 	for i in 3:
 		container(Vector3(-195+i*2.86,.19,-118),[TEAL,RED,DOCK_BLUE][i])
 	crane(Vector3(-191.7,.20,-88.8))
-	ship(Vector3(-210.7,SEA_LEVEL,-64.7))
+	ship(Vector3(-207.4,SEA_LEVEL,-78.0))
 	signal_silo(Vector3(-155.8,0,-66))
 	signal_silo(Vector3(-151.9,0,-62.3))
 	if detailed:
@@ -879,7 +879,7 @@ func cascade(p: Vector3) -> void:
 	surface(st.commit(),foam)
 	for i in 9:
 		var x := (i-4.0)*.71
-		blob(p+Vector3(x,-1.06,5+cos(i*6.0)*.55),Vector3(1.16,.65,1.26),Color("#c8eef0"),i)
+		blob(p+Vector3(x,-1.06,5+cos(i*6.0)*.55),Vector3(1.32,.82,1.42),Color("#c8eef0"),i)
 
 func bridge() -> void:
 	var center := Vector3(102,.08,1)
@@ -908,7 +908,7 @@ func airfield() -> void:
 	box(tower_point+Vector3(0,9.84,2.96),Vector3(5.44,1.46,.11),GLASS)
 	box(tower_point+Vector3.UP*10.99,Vector3(6.32,.48,6.1),IVORY)
 	beam(tower_point+Vector3.UP*11.1,tower_point+Vector3.UP*14.1,.09,METAL)
-	var radar := Vector3(65.0,7.2,-94.5)
+	var radar := Vector3(65.0,11.3,-94.5)
 	for side in [-1,1]:
 		for z in [-1,1]:
 			beam(radar+Vector3(side*2.7,0,z*2.7),radar+Vector3(side*1.8,7.3,z*1.8),.19,METAL)

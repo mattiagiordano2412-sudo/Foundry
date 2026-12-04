@@ -38,6 +38,7 @@ func assemble() -> void:
 	residential_edges()
 	coastal_edges()
 	woodland()
+	reference_landmarks()
 	roadsides()
 	countryside()
 	models.finish(self,lean_rendering)
@@ -298,15 +299,14 @@ func service_bins(p: Vector3,yaw: float) -> void:
 
 func terminal_yards() -> void:
 	# Keep the landing, turning apron and parallel marked drivable lane clear.
-	for row in 2:
-		for slot in 3:
-			var pos := Vector3(-195.4+row*3.1,.19,-110.1+slot*5.7)
-			if row==1 and slot==2:
-				continue
-			var color: Color = [Color("#947448"),Color("#5e7880"),Color("#a7644f"),Color("#5c7972")][(row*3+slot)%4]
-			container(pos,color)
-			if row == 0 or slot == 1:
-				container(pos+Vector3.UP*2.60,color.darkened(.12),0.0,false)
+	var storage := [Vector3(-195.4,.19,-69.4),Vector3(-192.3,.19,-69.4),Vector3(-189.2,.19,-69.4),
+		Vector3(-185.8,.19,-69.4),Vector3(-195.4,.19,-79.2)]
+	for i in storage.size():
+		var pos: Vector3 = storage[i]
+		var color: Color = [Color("#947448"),Color("#5e7880"),Color("#a7644f"),Color("#5c7972")][i%4]
+		container(pos,color)
+		if i in [0,2,4]:
+			container(pos+Vector3.UP*2.60,color.darkened(.12),0.0,false)
 	for x in [-181.5,-169.15]:
 		var p := Vector3(x,.28,-115.7 if x < -175 else -86.3)
 		if models.place(&"forklift",p,Vector3(1.36,2.18,2.55),PI*.5,Color.WHITE):
@@ -427,6 +427,82 @@ func woodland() -> void:
 		var hill := Vector2(x,-33.5+cos(x*.59)*3.0)
 		if (hill-POOL_CENTER).length()>22.5:
 			models.place(&"pine",point(hill),Vector3(2.8,6.8,2.9),x,Color.WHITE,not lean_rendering)
+
+func reference_landmarks() -> void:
+	# Dockside anchors stay outside the crosswalk and the turning bay.
+	for z in [-115.6,-112.2,-108.8,-84.2,-78.2]:
+		bollard(Vector3(-199.27,.20,z))
+	for p in [Vector3(-170.83,.24,-115.10),Vector3(-190.89,.23,-83.66)]:
+		barrel(p,RED)
+		barrel(p+Vector3(.58,0,-.52),DOCK_BLUE)
+	lamp(Vector3(-170.49,.22,-111.5),0.0)
+	for i in 7:
+		var z := -60.5 + i*2.85
+		var p := Vector3(-173.0+i*1.14,3.8,z)
+		crag(p,Vector3(6.7,8.5,6.7),ROCK.darkened(.05),i*.79)
+		crag(p+Vector3.UP*4.4,Vector3(7.5,1.7,6.7),HEDGE,i*.74)
+		pine(p+Vector3.UP*5.11,.82+i%3*.17,i%3*.3)
+
+	# The square has a planted pedestrian edge beside the cyan basin.
+	box(Vector3(-85.6,.067,-54.94),Vector3(13.4,.15,1.35),CURB)
+	bench(Vector3(-91.0,.085,-54.40),0.0)
+	for p in [Vector3(-91.0,.097,-55.53),Vector3(-86.9,.095,-55.52),Vector3(-75.9,.10,-50.67)]:
+		box(p+Vector3.UP*.20,Vector3(.93,.39,.88),IVORY)
+		models.place(&"bush",p+Vector3.UP*.29,Vector3(.83,.56,.79),p.x,Color.WHITE,false)
+	for p in [Vector3(-91.0,.10,-56.0),Vector3(-71.8,.10,-55.98)]:
+		lamp(p,PI*.5)
+		civic_flag(p,PI*.5)
+	blimp(Vector3(-42,29,-67))
+
+	# A wooded rock cut closes the view behind the brick service yard.
+	for i in 8:
+		var p := Vector3(-147.5+i*4.95,4.35+sin(i*.67)*1.25,34.5+cos(i*.47)*.98)
+		crag(p,Vector3(7.3,9.3,6.6),ROCK,i*.64)
+		crag(p+Vector3.UP*4.45,Vector3(7.3,2.4,6.4),HEDGE,i*.99)
+		pine(p+Vector3(-1.5,5.2,.30),.81+i%3*.15,.35+i%3*.18)
+		pine(p+Vector3(1.3,5.22,-1.69),.69+i%4*.13,.55)
+	box(Vector3(-120.95,.100,75.2),Vector3(1.59,.18,12.9),CURB)
+	for p in [Vector3(-121.06,.105,77.78),Vector3(-122.01,.102,72.7)]:
+		pallet(p)
+	service_wall(Vector3(-121.99,.09,76.4),PI*.5)
+
+	# Layer the wooded escarpment behind the hangars and under the radar truss.
+	for i in 9:
+		var p := Vector3(49.8+i*4.75,4.15+sin(i*.34)*1.26,-95.0+cos(i*.57)*1.52)
+		crag(p,Vector3(7.85,10.95,7.0),ROCK,i*.80)
+		crag(p+Vector3.UP*5.0,Vector3(7.95,2.3,7.1),HEDGE,i*.94)
+		if i not in [3,4]:
+			pine(p+Vector3(-1.48,6.03,.12),.8+i%4*.135,i%3*.23)
+			pine(p+Vector3(1.55,5.97,-1.59),.74+i%3*.16,.39)
+	box(Vector3(65.0,10.88,-94.5),Vector3(6.0,.40,6.0),YARD)
+	for x in [46.0,80.8]:
+		var p := Vector3(x,.10,-57.8)
+		beam(p,p+Vector3.UP*7.5,.15,METAL)
+		for lane in [-.47,.47]:
+			box(p+Vector3(lane,7.42,.06),Vector3(.63,.42,.27),METAL)
+			box(p+Vector3(lane,7.37,.22),Vector3(.48,.28,.05),WHITE)
+	blimp(Vector3(84,32,-114))
+
+	# Foam and irregular rocks connect the moving cascade to its basin.
+	for i in 12:
+		var pos := Vector3(110+(i-5.5)*.57,-1.12,-22.3+sin(i*.85)*.95)
+		blob(pos,Vector3(.95,.47+(i%3)*.10,.81),Color("#e1f3ea"),i)
+	for p in [Vector2(83,-2.8),Vector2(86,-3.1),Vector2(117,4.3),Vector2(121,-3.1),Vector2(85.83,6.55)]:
+		models.place(&"rock",point(p,-.47),Vector3(2.1,1.55,1.96),p.x,Color.WHITE)
+		models.place(&"fern",point(p+Vector2(.95,.58),.08),Vector3(.91,.67,.91),p.y,Color.WHITE,false)
+
+	# Give the landing two planted edges and keep the open view toward the lighthouse.
+	for side in [-1,1]:
+		var p := Vector3(-13+side*3.96,-.13,-129.3)
+		box(p+Vector3.UP*.39,Vector3(1.86,.80,1.69),IVORY)
+		palm(p+Vector3.UP*.77,1.20)
+		models.place(&"bush",p+Vector3(side*.30,.77,.50),Vector3(1.57,.79,1.35),side,Color.WHITE,false)
+	bench(Vector3(-20.1,.08,-128.25),PI*.5)
+	for z in [-132.0,-144.7,-155.8]:
+		var p := Vector3(-22.7,.105,z)
+		beam(p+Vector3.UP*2.98,p+Vector3(.65,2.98,0),.052,METAL)
+		box(p+Vector3(.36,2.44,0),Vector3(.64,1.03,.053),Color("#408da8"))
+		lettering("≈",p+Vector3(.35,2.42,.04),.41,WHITE)
 
 func roadsides() -> void:
 	# Fill undeveloped parcels in small groves and planted courts. Keep openings for access.

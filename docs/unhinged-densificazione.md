@@ -13,6 +13,19 @@ La revisione parte dal ramo `codex/unhinged-island` al commit `5dcc1bd`. Il prof
 
 La prima panoramica mostrava un vuoto continuo fra il centro e il raccordo degli hangar e un secondo fra le Officine e il Deposito Sud. La seconda ha guidato un passaggio aggiuntivo sui lotti occidentali, sul raccordo sud della base e lungo il margine di costa vicino al porto. Le fasce alberate riempiono le scarpate e i bordi fra zone costruite. Banchina, piazza, piazzali e spiaggia mantengono aree sgombre per il loro uso in gioco.
 
+## Composizione a quota giocatore
+
+Le sei immagini originali sono state confrontate con le catture nella build aggiornata dopo il primo controllo dall’alto.
+
+| Scena | Intervento sulla composizione |
+| --- | --- |
+| Porto | La prua è stata riavvicinata alla gru. Il magazzino blu e i fusti marcano l’imbocco della banchina. |
+| Piazza | La fontana inquadra il lato destro in primo piano. Vetrine, lampioni e fioriere accompagnano il percorso verso la banca. |
+| Officine | Il passaggio conserva il muro con graffiti a sinistra e il furgone oltre il varco. Il taglio alberato chiude lo sfondo del piazzale. |
+| Aerodromo | Il radome sale sopra il profilo dei due hangar, con l’altura e la guardiola a incorniciare il piazzale. |
+| Bosco | Le rocce sulla riva e la schiuma sotto la cascata rendono leggibile il bacino dietro il ponte. |
+| Lido | I due lati della discesa sono segnati da palme e fioriere, con la passeggiata a sinistra e il faro oltre la spiaggia. |
+
 ## Sorgenti e verifiche
 
 - `scripts/island/infill.gd` definisce i lotti in metri. Le verifiche di ingombro leggono le collisioni preesistenti, i sentieri, le piazzole dei veicoli e gli assi stradali prima delle nuove collocazioni.
