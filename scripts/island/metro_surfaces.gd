@@ -3,6 +3,8 @@ extends "res://scripts/island/metro_places.gd"
 const NightProps := preload("res://scripts/island/night_props.gd")
 var connector_sites: Array[Dictionary] = []
 var connector_prop_count := 0
+var preexisting_greenery := PackedVector3Array()
+var collect_greenery := true
 
 const CITY_SURFACE := [
 	[Vector2(-1376,-571),Vector2(184,115),-.28,.51],
@@ -388,7 +390,49 @@ func connecting_fronts() -> void:
 					signboard(place,["CENTRO","MARINA","AERODROMO","VIA COSTIERA","PARCO"][i%5],turn)
 	flush()
 
+# Keep each pull-off and its approach clear of the vegetation already emitted
+# by the underlying districts. This doesn't remove or reroll surrounding scenery.
+func pine(p: Vector3, scale_value: float, shade: float, blocks := false) -> void:
+	if collect_greenery:
+		preexisting_greenery.append(Vector3(p.x,p.z,1.15*scale_value))
+	super.pine(p,scale_value,shade,blocks)
+
+func palm(p: Vector3, factor: float) -> void:
+	if collect_greenery:
+		preexisting_greenery.append(Vector3(p.x,p.z,.8*factor))
+	super.palm(p,factor)
+
+func shrub(p: Vector3, factor: float) -> void:
+	if collect_greenery:
+		preexisting_greenery.append(Vector3(p.x,p.z,1.07*factor))
+	super.shrub(p,factor)
+
+func broadleaf(p: Vector3, scale_value: float) -> void:
+	if collect_greenery:
+		preexisting_greenery.append(Vector3(p.x,p.z,1.95*scale_value))
+	super.broadleaf(p,scale_value)
+
+func blob(point: Vector3, dimensions: Vector3, color: Color, yaw := 0.0) -> void:
+	# The older woodland generator also paints its low, broad canopies as blobs.
+	if collect_greenery and dimensions.x>=5.0 and dimensions.y>=2.0 and point.y-dimensions.y*.5<ground(planar(point))+2.6:
+		preexisting_greenery.append(Vector3(point.x,point.z,maxf(dimensions.x,dimensions.z)*.53))
+	super.blob(point,dimensions,color,yaw)
+
+func connector_greenery_clear(center: Vector2, yaw: float, road_distance: float) -> bool:
+	for stamp in preexisting_greenery:
+		var delta := Vector2(stamp.x,stamp.y)-center
+		if delta.length_squared()>1600.0:
+			continue
+		var point := delta.rotated(yaw)
+		var pad := Vector2(clampf(point.x,-10.0,10.0),clampf(point.y,-10.5,10.5))
+		var approach := Vector2(clampf(point.x,-3.1,3.1),clampf(point.y,10.5,road_distance))
+		var clearance := stamp.z+.20
+		if minf(pad.distance_squared_to(point),approach.distance_squared_to(point))<clearance*clearance:
+			return false
+	return true
+
 func build_connector_sites() -> void:
+	var blocked_by_greenery := 0
 	for spec in [
 		[0,Vector2(134,-837),1,"BELVEDERE DEL LIDO",0],
 		[0,Vector2(569,-532),-1,"ACCESSO AERODROMO",2],
@@ -432,7 +476,12 @@ func build_connector_sites() -> void:
 					if point_reserved(q,4.0) or forestry_path(q) or is_road_lane(q,1.5):
 						free = false
 						break
-				if not free or not reserve_back_lot(center,Vector2(20,21),yaw,2.4):
+				if not free:
+					continue
+				if not connector_greenery_clear(center,yaw,center.distance_to(start)):
+					blocked_by_greenery += 1
+					continue
+				if not reserve_back_lot(center,Vector2(20,21),yaw,2.4):
 					continue
 				var edge := forward*3.1
 				connector_ground_quad(start-edge,start+edge,entry+edge,entry-edge,.132,Color("#69676b"))
@@ -442,8 +491,10 @@ func build_connector_sites() -> void:
 				break
 			if found:
 				break
+	collect_greenery = false
+	preexisting_greenery.clear()
 	connector_prop_count = NightProps.new().dress(self,connector_sites)
-	print("Connector pull-offs: ",connector_sites.size(),"; external prop instances: ",connector_prop_count)
+	print("Connector pull-offs: ",connector_sites.size(),"; external prop instances: ",connector_prop_count,"; candidates rejected for foliage: ",blocked_by_greenery)
 
 func connector_ground_quad(a: Vector2,b: Vector2,c: Vector2,d: Vector2,lift: float,tint: Color) -> void:
 	var rows := maxi(1,ceili(maxf(a.distance_to(d),b.distance_to(c))/2.6))
@@ -463,11 +514,22 @@ func connector_prop(frame: Transform3D,x: float,z: float) -> Vector3:
 
 func add_connector_site(center: Vector2,yaw: float,title: String,kind: int) -> void:
 	var frame := Transform3D(Basis(Vector3.UP,yaw),at(center))
-	var surface: Color = [Color("#918273"),Color("#7f7864"),Color("#676a6a")][kind]
+	var surface: Color = [Color("#918273"),Color("#857b66"),Color("#676a6a")][kind]
+	if title.begins_with("ROUTE"):
+		surface = Color("#727975")
 	var corners := oriented_lot(center,Vector2(20,21),yaw)
 	connector_ground_quad(corners[0],corners[1],corners[2],corners[3],.142,surface)
-	for x in [-8.0,-5.3,-2.6,.1]:
-		box(connector_prop(frame,x,4.2),Vector3(.095,.023,4.8),METRO_LIGHT,false,yaw)
+	if kind==2:
+		# Wider stripes read as service bays, not the visitor's compact spaces.
+		for x in [-8.25,-4.75,-1.25,2.25]:
+			box(connector_prop(frame,x,4.5),Vector3(.11,.025,5.7),Color("#ead8a3"),false,yaw)
+	elif kind==1:
+		# Picnic pull-offs are gravel, with wood stops rather than painted asphalt.
+		for x in [-6.6,-3.85,-1.1]:
+			box(connector_prop(frame,x,1.35)+Vector3.UP*.075,Vector3(1.46,.17,.22),Color("#62533d"),false,yaw)
+	else:
+		for x in [-8.0,-5.3,-2.6,.1]:
+			box(connector_prop(frame,x,4.2),Vector3(.095,.023,4.8),METRO_LIGHT,false,yaw)
 	signboard(connector_prop(frame,6.8,8.0),title,yaw)
 	lamp(connector_prop(frame,8.1,-.8),yaw)
 	if kind==2:
