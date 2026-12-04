@@ -59,7 +59,9 @@ func walk_into_site(scene: Node,land: Node,entry: Vector2,center: Vector2) -> bo
 	scene.control.stick = Vector2.ZERO
 	for settle_frame in 10:
 		await physics_frame
-	for approach_frame in 430:
+	# Budget at a conservative on-foot pace over the actual road-to-pad length.
+	var approach_budget := ceili((entry.distance_to(center)/1.4+1.5)*Engine.physics_ticks_per_second)
+	for approach_frame in approach_budget:
 		var p := Vector2(scene.hero.global_position.x,scene.hero.global_position.z)
 		var offset := center-p
 		if offset.length()<.32:
