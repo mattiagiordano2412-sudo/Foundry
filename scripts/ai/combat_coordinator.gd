@@ -12,6 +12,8 @@ func available(attacker: Node3D, target: Node3D, ranged: bool) -> bool:
 		var reservation: Array = reservations[other]
 		if other!=attacker and reservation[0]==target and reservation[1]==ranged:
 			count += 1
+	if ranged and attacker.get_meta(&"faction", &"neutral") == &"task_force":
+		return count < mini(ranged_limit, 1)
 	return count < (ranged_limit if ranged else melee_limit)
 
 func acquire(attacker: Node3D, target: Node3D, ranged: bool) -> bool:

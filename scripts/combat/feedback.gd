@@ -219,6 +219,7 @@ func npc_contact(point: Vector3, strength: float) -> void:
 
 func pulse(origin: Vector3, end: Vector3, contact: bool) -> void:
 	play(PULSE,origin,-13)
+	flash(origin,Color("#ffc477"))
 	if contact:
 		flash(end,Color("#8ef4ec"))
 	if not tuning.effects or origin.distance_squared_to(end)<.005:

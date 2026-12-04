@@ -2,6 +2,7 @@ class_name SandboxDummy
 extends CharacterBody3D
 
 signal landed(point: Vector3)
+signal neutralized(enemy: SandboxDummy)
 enum State { IDLE, HIT_REACTION, STAGGER, RAGDOLL, GETTING_UP, DEFEATED }
 const MODEL: PackedScene = preload("res://assets/characters/enemy.glb")
 var identity := 0
@@ -77,6 +78,8 @@ func setup(id_number: int, reduced := false, setup_profile: EnemyProfile = null,
 		apply_look(faction)
 	add_child(graph)
 	graph.setup(visual,false,profile.key!=&"training",profile.style)
+	if profile.is_task_force():
+		TaskForceGear.equip(graph.skeleton, profile.key)
 	for name in [&"Foot_L",&"Foot_R"]:
 		ankles.append(graph.skeleton.find_bone(name))
 	graph.variation_seed = identity
@@ -138,6 +141,7 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 	protector.start(region,to_local(contact))
 	if brain!=null:
 		brain.on_impact(impulse,source,contact,kind)
+	var was_alive := health > 0.0
 	if not infinite:
 		health = maxf(0, health-damage)
 	var local := global_basis.inverse() * impulse
@@ -194,6 +198,8 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 		sync_hurtboxes()
 	if hit_tuning!=null and hit_tuning.effects and not hit_tuning.low_power and hit_tuning.hit_flash_time>0:
 		show_impact_flash(hit_tuning.hit_flash_time)
+	if was_alive and health <= 0.0:
+		neutralized.emit(self)
 	return true
 
 func show_impact_flash(duration: float) -> void:

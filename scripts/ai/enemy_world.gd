@@ -3,9 +3,10 @@ extends Node3D
 
 signal fired(from: Vector3, to: Vector3, contact: bool)
 signal impacted(point: Vector3, strength: float)
-const FACTIONS := [&"player",&"neutral",&"hostile",&"guard",&"civilian",&"red",&"blue"]
+const FACTIONS := [&"player",&"neutral",&"hostile",&"guard",&"civilian",&"task_force",&"red",&"blue"]
 var relations := {
-	&"player": {&"hostile":-1},
+	&"player": {&"hostile":-1,&"task_force":-1},
+	&"task_force": {&"player":-1},
 	&"hostile": {&"player":-1,&"guard":-1,&"civilian":-1},
 	&"guard": {&"hostile":-1},
 	&"civilian": {&"hostile":-1},

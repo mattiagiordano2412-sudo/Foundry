@@ -1,7 +1,10 @@
 class_name EnemyRanged
 extends RefCounted
 
+const TASK_PISTOL: PackedScene = preload("res://assets/characters/task_force_pistol.glb")
+
 var weapon: Node3D
+var warning: Label3D
 var actor: CharacterBody3D
 var world: EnemyWorld
 var motion: MotionGraph
@@ -22,11 +25,24 @@ func setup(owner: CharacterBody3D, environment: EnemyWorld, graph: MotionGraph, 
 	ammo = data.magazine
 	if not data.armed:
 		return
-	var model := load("res://assets/characters/arcade_blaster.glb") as PackedScene
+	var model := TASK_PISTOL if data.is_task_force() else preload("res://assets/characters/arcade_blaster.glb")
 	weapon = model.instantiate() as Node3D
-	weapon.name = "ArcadeBlaster"
+	weapon.name = "TaskForcePistol" if data.is_task_force() else "ArcadeBlaster"
 	actor.add_child(weapon)
 	weapon.hide()
+	if data.is_task_force():
+		warning = Label3D.new()
+		warning.name = "ShotWarning"
+		warning.text = "!"
+		warning.font_size = 56
+		warning.outline_size = 12
+		warning.modulate = Color("#ffc477")
+		warning.outline_modulate = Color("#32201b")
+		warning.pixel_size = .006
+		warning.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		warning.position.y = 2.03 * data.size
+		warning.hide()
+		actor.add_child(warning)
 	hand = graph.skeleton.find_bone(&"Hand_R")
 	ray.collision_mask = 1 | 4 | 16
 	ray.collide_with_areas = true
@@ -56,18 +72,23 @@ func match_wrist(point: Vector3, influence: float) -> void:
 	var wrist := rig.get_bone_global_pose(hand)
 	motion.pose.align_axis(hand,local_point-wrist.origin,influence)
 
+func warn(active: bool) -> void:
+	if warning != null:
+		warning.visible = active
+
 func reload() -> void:
 	ammo = profile.magazine
 	reloads += 1
 
-func pulse(target: CharacterBody3D, reaction: float, provoked: bool) -> void:
+func pulse(target: CharacterBody3D, reaction: float, provoked: bool) -> bool:
 	if not drawn or lost or ammo==0 or not world.weapons_enabled or not is_instance_valid(target):
-		return
+		return false
 	sync()
-	var from := weapon.to_global(Vector3(0,.055,.25))
+	var muzzle_z := .26 if profile.is_task_force() else .25
+	var from := weapon.to_global(Vector3(0,.055,muzzle_z))
 	var center := target.global_position+Vector3.UP*1.10
 	if from.distance_to(center)>profile.range_m+0.38 or not world.clear_sight(from,center):
-		return
+		return false
 	ammo -= 1
 	shots += 1
 	var spread := (.21+reaction*.12)*(1.0-profile.accuracy)
@@ -86,6 +107,7 @@ func pulse(target: CharacterBody3D, reaction: float, provoked: bool) -> void:
 				valid_hit = struck.receive_hit(13.0,direction*2.85+Vector3.UP*.13,end,world.next_event(),area.name,&"pulse",actor)
 	world.sound(&"shot",from,12.0,actor)
 	world.fired.emit(from,end,valid_hit)
+	return true
 
 func drop(vector: Vector3) -> void:
 	if not drawn or lost or not is_instance_valid(weapon):
