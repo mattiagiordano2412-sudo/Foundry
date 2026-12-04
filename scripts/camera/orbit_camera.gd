@@ -60,15 +60,33 @@ func _physics_process(delta: float) -> void:
 		var movement: Vector3 = target.get_real_velocity()
 		lead = Vector3(movement.x,0,movement.z)*.052
 	look_ahead = look_ahead.lerp(lead,1.0-exp(-7.0*delta))
-	var focus := target.global_position+Vector3.UP*target_height+look_ahead
+	var subject_anchor := target.global_position+Vector3.UP*target_height
+	var focus := subject_anchor+look_ahead
 	global_position = global_position.lerp(focus,1.0-exp(-15.0*delta))
 	rotation.y = yaw
 	boom.rotation.x = -pitch
 	var arm := -boom.global_basis.z * distance
+	var space := get_world_3d().direct_space_state
 	collision.transform.origin = global_position
+	var test_anchor := global_position.distance_squared_to(subject_anchor)>.16
+	if target is CharacterBody3D:
+		test_anchor = test_anchor or target.is_on_wall()
+	var origin_blocked := false
+	if test_anchor:
+		# A swept query ignores a wall it starts inside. After a sudden turn
+		# or checkpoint, recover from the last smoothed origin first.
+		collision.motion = Vector3.ZERO
+		if not space.intersect_shape(collision,1).is_empty():
+			collision.transform.origin = subject_anchor
+			if space.intersect_shape(collision,1).is_empty():
+				global_position = subject_anchor
+			else:
+				origin_blocked = true
 	collision.motion = arm
-	var safe := get_world_3d().direct_space_state.cast_motion(collision)
-	var desired := distance if safe.size() == 0 else maxf(0.135, distance * safe[0] - 0.035)
+	var desired := .135
+	if not origin_blocked:
+		var safe := space.cast_motion(collision)
+		desired = distance if safe.size()==0 else maxf(.135,distance*safe[0]-.035)
 	actual_distance = minf(desired, lerpf(actual_distance, desired, 1.0-exp(-8.0*delta)))
 	var bump := sin(phase)*shake
 	camera.position = Vector3(bump*cos(shake_angle),bump*sin(shake_angle),-actual_distance)

@@ -52,6 +52,8 @@ var fight_wave: TaskForceEncounter
 var wave_index := 0
 var wave_delay := 0.0
 var lesson := 0
+var demonstrated_rage := false
+var demonstrated_focus := false
 var swings := Vector2i.ZERO
 var observed_swings := Vector2i.ZERO
 var announced := 0.0
@@ -229,6 +231,8 @@ func _physics_process(delta: float) -> void:
 			tick_evade(delta)
 		Phase.FIGHT:
 			abilities.tick(delta,control)
+			demonstrated_rage = demonstrated_rage or abilities.rage_active
+			demonstrated_focus = demonstrated_focus or abilities.focus_active
 			tick_fight(delta)
 		Phase.GET_CAR:
 			tick_get_car()
@@ -560,6 +564,8 @@ func begin_ambush() -> void:
 	release_checkpoint_input()
 	defeat_time = 0.0
 	lesson = 0
+	demonstrated_rage = false
+	demonstrated_focus = false
 	swings = Vector2i.ZERO
 	observed_swings = Vector2i.ZERO
 	wave_index = 0
@@ -617,8 +623,8 @@ func update_lesson() -> void:
 		0: done = swings.x>observed_swings.x
 		1: done = swings.y>observed_swings.y
 		2: done = hero.claws.state==ClawRig.State.EXTENDED
-		3: done = abilities.rage_active
-		4: done = abilities.focus_active
+		3: done = demonstrated_rage
+		4: done = demonstrated_focus
 	if done:
 		lesson += 1
 		observed_swings = swings

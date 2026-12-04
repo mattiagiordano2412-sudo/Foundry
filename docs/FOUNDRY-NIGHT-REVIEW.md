@@ -29,3 +29,6 @@ Metodo: analisi del problema, modifica minima, verifica giocabile o riproducibil
 - La presenza di terreno lungo un accesso non basta: la prova muove davvero il protagonista fino alla piazzola.
 - La revisione del log ha scoperto che Godot poteva restituire codice zero su un test con errore di sintassi: la CI ora rifiuta esplicitamente gli errori GDScript. Corretto il test dei passi reali sulle piazzole, non contato come riuscito finché non stampa risultati.
 - Riferimento tecnico esaminato: [geometria degli arredi licenziati](previews/island/night-prop-inspection.png). Non è uno screenshot del gioco. Le panchine, i contenitori e le recinzioni ricevono collisioni leggere; la pensilina aperta non viene tappata da una scatola invisibile.
+
+- Riprodotto un taglio della telecamera attraverso il muro quando l'origine smussata parte già dentro la geometria. Nel test isolato la distanza risultava 4,115 m invece di 0,135 m; il recupero dell'ancora di camera ripristina 0,135 m. La verifica aggiuntiva viene eseguita solo vicino alle pareti o in caso di forte ritardo dell'ancora.
+- Il prologo riconosce Rage e Focus già dimostrati nello stesso checkpoint, anche se il potere è terminato prima del suggerimento. Il test esaurisce davvero Rage prima della seconda ondata per controllare che non serva aspettare la ricarica a combattimento fermo.

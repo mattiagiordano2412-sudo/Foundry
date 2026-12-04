@@ -221,6 +221,13 @@ func run() -> void:
 	touch(8,home,false)
 	touch(6,home,false)
 	touch(7,look_zone,false)
+	await tap(&"rage")
+	await frames(4)
+	expect(scene.abilities.rage_active and scene.hero.combat.damage_multiplier>1.0,
+		"an early Rage action is an actual use, before its tutorial prompt")
+	scene.abilities.rage_charge = .001
+	await frames(4)
+	expect(not scene.abilities.rage_active,"Rage has already ended before the next wave")
 	await tap(&"attack")
 	await frames(60)
 	expect(scene.lesson==1,"The light attack lesson recognizes a real swing")
@@ -232,9 +239,8 @@ func run() -> void:
 	expect(scene.lesson==3,"Touch claws complete the standard wave lessons")
 	await defeat_wave(&"task_standard",2)
 	await frames(47)
-	await tap(&"rage")
-	await frames(5)
-	expect(scene.abilities.rage_active and scene.hero.combat.damage_multiplier>1.0 and scene.lesson==4,"Touch activates the original Rage")
+	expect(not scene.abilities.rage_active and scene.lesson==4,
+		"Rage already demonstrated is recognized without forcing the player to wait for recharge")
 	await defeat_wave(&"task_mobile",2)
 	await frames(47)
 	await tap(&"focus_ability")
