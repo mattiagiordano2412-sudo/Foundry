@@ -459,14 +459,25 @@ func build_connector_sites() -> void:
 		for reach in range(32,135,6):
 			offsets.append(-reach)
 			offsets.append(reach)
+		var candidates: Array[Vector2i] = []
 		for offset in offsets:
-			var i := clampi(nearest+int(offset),2,route.size()-3)
+			candidates.append(Vector2i(offset,34))
+		# Dense trees need a real verge clearing, not a standard-depth copy of a city lot.
+		if spec[3]=="SOSTA DEL BOSCO":
+			for reach in range(136,210,7):
+				candidates.append(Vector2i(-reach,34))
+				candidates.append(Vector2i(reach,34))
+			for depth in [27,42,24]:
+				for offset in offsets:
+					candidates.append(Vector2i(offset,depth))
+		for candidate in candidates:
+			var i := clampi(nearest+candidate.x,2,route.size()-3)
 			var forward := route[i-2].direction_to(route[i+2])
 			if forward.length_squared()<.95:
 				continue
 			for side in [int(spec[2]),-int(spec[2])]:
 				var inward: Vector2 = forward.orthogonal()*side
-				var center := route[i]+inward*34.0
+				var center := route[i]+inward*float(candidate.y)
 				var yaw := atan2(-inward.x,-inward.y)
 				var start := route[i]+inward*6.05
 				var entry := center-inward*10.0

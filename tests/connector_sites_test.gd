@@ -19,7 +19,7 @@ func run() -> void:
 		await physics_frame
 	var sites: Array = land.connector_sites
 	var roads := {}
-	check(sites.size()>=4,"new pull-offs make previously empty roadside lots useful")
+	check(sites.size()>=7,"all seven reviewed roadside pull-offs remain useful")
 	for site in sites:
 		var center: Vector2 = site.center
 		var entry: Vector2 = site.entry
