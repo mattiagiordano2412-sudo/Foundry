@@ -11,6 +11,8 @@ var camera: Camera3D
 var distance := 4.15
 var actual_distance := 4.15
 var shake := 0.0
+var impact_fov := 0.0
+var shake_angle := -.4
 var phase := 0.0
 var base_fov := 53.0
 var follow_heading := false
@@ -38,6 +40,14 @@ func setup(subject: Node3D, controls: SandboxInput, tuning: SandboxTuning) -> vo
 	collision.collision_mask = 1
 	collision.shape = probe
 
+func kick(direction: Vector3, amplitude: float, fov_pulse: float) -> void:
+	if amplitude>=shake and amplitude>0.0:
+		var lateral := clampf(direction.dot(camera.global_basis.x),-1.0,1.0)
+		shake_angle = -.40+lateral*.38
+		shake = amplitude
+		phase = PI*.5 if lateral>=0.0 else -PI*.5
+	impact_fov = maxf(impact_fov,fov_pulse)
+
 func _physics_process(delta: float) -> void:
 	var look := input.take_look()
 	look_idle = .9 if not look.is_zero_approx() else maxf(look_idle-delta,0.0)
@@ -60,12 +70,14 @@ func _physics_process(delta: float) -> void:
 	var safe := get_world_3d().direct_space_state.cast_motion(collision)
 	var desired := distance if safe.size() == 0 else maxf(0.135, distance * safe[0] - 0.035)
 	actual_distance = minf(desired, lerpf(actual_distance, desired, 1.0-exp(-8.0*delta)))
-	shake = move_toward(shake, 0.0, delta * 0.18)
-	phase += delta * 69
-	camera.position = Vector3(sin(phase) * shake, cos(phase*1.39) * shake * 0.56, -actual_distance)
+	var bump := sin(phase)*shake
+	camera.position = Vector3(bump*cos(shake_angle),bump*sin(shake_angle),-actual_distance)
+	phase += delta*69
+	shake = move_toward(shake,0.0,delta*.26)
 	camera.rotation.y = PI
 	if target is SandboxHero:
 		var speed: float = Vector2(target.get_real_velocity().x,target.get_real_velocity().z).length()
 		var feral_fov: float = 6.0*smoothstep(5.8,target.tuning.quad_speed,speed)*target.graph.quad_mix
-		camera.fov = lerpf(camera.fov,base_fov+feral_fov,1.0-exp(-5.4*delta))
+		camera.fov = lerpf(camera.fov,base_fov+feral_fov,1.0-exp(-5.4*delta))+impact_fov*.36
+		impact_fov = move_toward(impact_fov,0.0,delta*5.5)
 		target.set_camera_visibility(actual_distance > 0.55)

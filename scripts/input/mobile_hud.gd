@@ -5,6 +5,8 @@ signal command(item: String)
 const INK := Color("#edf5fa")
 const MUTED := Color("#aabecb")
 const ACCENT := Color("#f7d29a")
+const RAGE_COLOR := Color("#ff655b")
+const FOCUS_COLOR := Color("#91ded9")
 const GLASS := Color(0.055,0.09,0.13,.77)
 
 var input: SandboxInput
@@ -43,6 +45,8 @@ var prior_touch_emulation := false
 var header_mouse: StringName
 var release_emulation := false
 var health := 100.0
+var ability_charge := Vector2.ONE
+var ability_hint := ""
 var vehicle_label := ""
 var is_driving := false
 var can_board := false
@@ -95,12 +99,14 @@ func layout() -> void:
 		&"claws": [Vector2(right-188,bottom-64),40.0],
 		&"jump": [Vector2(right-72,bottom-194),42.0],
 		&"run": [Vector2(right-180,bottom-162),36.0],
+		&"rage": [Vector2(right-274,bottom-216),36.0],
+		&"focus_ability": [Vector2(right-171,bottom-244),36.0],
 	}
 	if is_driving:
 		buttons = {&"vehicle": [Vector2(right-72,bottom-179),42.0],
 			&"vehicle_brake": [Vector2(right-72,bottom-72),56.0]}
 	elif can_board:
-		buttons[&"vehicle"] = [Vector2(right-175,bottom-255),40.0]
+		buttons[&"vehicle"] = [Vector2(right-72,bottom-295),40.0]
 	at = {
 		&"admin": Rect2(Vector2(right-178,safe_margin.y),Vector2(105,41)),
 		&"pause": Rect2(Vector2(right-61,safe_margin.y),Vector2(61,41)),
@@ -141,6 +147,17 @@ func refresh(count: int, weapon_state: int, draw_fps: bool, anim_view: bool, cli
 	current = clip
 	actual_speed = speed
 	if changed:
+		queue_redraw()
+
+func set_wave_status(value: String) -> void:
+	if wave_status!=value:
+		wave_status = value
+		queue_redraw()
+
+func set_abilities(charge: Vector2, hint: String) -> void:
+	if charge != ability_charge or hint != ability_hint:
+		ability_charge = charge
+		ability_hint = hint
 		queue_redraw()
 
 func restore_options() -> void:
@@ -328,6 +345,11 @@ func _draw() -> void:
 				HORIZONTAL_ALIGNMENT_LEFT,-1,15,ACCENT)
 	if show_admin or in_pause:
 		return
+	var bars := Vector2(size.x * 0.5 - 102.0, safe_margin.y)
+	draw_ability_bar(font, bars, "RAGE  [R]" if desktop else "RAGE", ability_charge.x, RAGE_COLOR)
+	draw_ability_bar(font, bars + Vector2(108.0,0), "FOCUS  [F]" if desktop else "FOCUS", ability_charge.y, FOCUS_COLOR)
+	if not ability_hint.is_empty():
+		center_text(font,ability_hint,bars+Vector2(102,58),14,INK)
 	draw_circle(joy_home,72,Color(.04,.07,.10,.53),true,-1,true)
 	draw_arc(joy_home,72,0,TAU,64,Color(.83,.90,.96,.53),1.5,true)
 	draw_arc(joy_home,55,0,TAU,64,Color(.83,.90,.96,.23),1,true)
@@ -340,6 +362,12 @@ func _draw() -> void:
 		var on: bool = key in origins.values() or (key == &"run" and running_icon) or (key == &"claws" and state != ClawRig.State.RETRACTED)
 		draw_circle(point,radius,Color(.31,.24,.15,.85) if on else GLASS,true,-1,true)
 		draw_arc(point,radius,0,TAU,64,ACCENT if on else Color(.82,.90,.96,.58),1.8,true)
+		if key == &"rage" or key == &"focus_ability":
+			var is_rage: bool = key == &"rage"
+			var charge := ability_charge.x if is_rage else ability_charge.y
+			draw_arc(point,radius-4.0,-PI*0.5,-PI*0.5+TAU*charge,48,RAGE_COLOR if is_rage else FOCUS_COLOR,2.2,true)
+			center_text(font,"RAGE" if is_rage else "FOCUS",point+Vector2(0,4),12,INK)
+			continue
 		draw_icon(point-Vector2(0,7),key, on)
 		var label: String = {&"attack":"ATTACCO",&"heavy":"PESANTE",&"claws":"ARTIGLI",&"jump":"SALTO",&"run":("SPRINT" if quadruped else "CORSA"),
 			&"vehicle":("SCENDI" if is_driving else "SALI"),&"vehicle_brake":"FRENO"}[key]
@@ -347,6 +375,12 @@ func _draw() -> void:
 	if desktop:
 		var hint := "WASD   ·   SPAZIO FRENO   ·   E SCENDI   ·   ESC" if is_driving else "WASD   ·   SHIFT   ·   SPAZIO   ·   CLICK   ·   Q   ·   F1   ·   ESC"
 		center_text(font,hint,Vector2(size.x*.5,size.y-safe_margin.w),12,INK)
+
+func draw_ability_bar(font: Font, point: Vector2, title: String, charge: float, color: Color) -> void:
+	draw_rect(Rect2(point,Vector2(96,34)),GLASS)
+	center_text(font,title,point+Vector2(48,17),12,INK)
+	draw_rect(Rect2(point+Vector2(8,24),Vector2(80,4)),Color("#233440"))
+	draw_rect(Rect2(point+Vector2(8,24),Vector2(80*charge,4)),color)
 
 func center_text(font: Font, value: String, p: Vector2, height: int, tint: Color) -> void:
 	var width := font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,height).x
@@ -408,6 +442,7 @@ func build_panels() -> void:
 	row(content,[["+1","spawn:1"],["+5","spawn:5"],["+10","spawn:10"],["+20","spawn:20"]])
 	row(content,[["Rimuovi tutti","remove"],["Cura bersagli","restore"]])
 	row(content,[["Reset giocatore","recenter"],["Reset sandbox","reset"]])
+	row(content,[["Avvia / riavvia ondate","waves_start"],["Ferma ondate","waves_stop"]])
 	row(content,[["Laboratorio combattimento","lab"],["IA e fazioni","ai_menu"]])
 	content.add_child(label("FISICA E PRESTAZIONI",12,ACCENT))
 	row(content,[["0,25×","quarter"],["0,5×","half"],["1×","normal"]])

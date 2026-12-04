@@ -5,9 +5,14 @@ signal impact(point: Vector3, heavy: bool, sharp: bool)
 signal wall_contact(point: Vector3, sharp: bool)
 signal trace(from: Vector3, to: Vector3, radius: float)
 signal started(attack: StringName)
+signal hit_confirmed(point: Vector3, direction: Vector3, intensity: float, sharp: bool, defeated: bool, guarded: bool)
+signal swing(sharp: bool, heavy: bool)
+signal blade_arc(a: Vector3,b: Vector3,c: Vector3,d: Vector3)
 
 const DATA := preload("res://assets/combat/catalog.json")
-const FIST_RADIUS := .076
+const PALM_RADIUS := .073
+const KNUCKLE_RADIUS := .060
+const FOOT_RADIUS := .076
 const BLADE_RADIUS := .027
 
 var attacks: Dictionary = DATA.data.attacks
@@ -15,6 +20,7 @@ var routes: Dictionary = DATA.data.routes
 var graph: MotionGraph
 var claws: ClawRig
 var body: CharacterBody3D
+var damage_multiplier := 1.0
 var tuning: SandboxTuning
 var sweep := HitSweep.new()
 var active: Dictionary = {}
@@ -42,6 +48,9 @@ var route_mode := "unarmed"
 var entry_speed := 0.0
 var targets: DummySpawner
 var assisted_target: SandboxDummy
+var target_ray := PhysicsRayQueryParameters3D.new()
+const TARGET_RANGE := 2.2
+const MOVING_TARGET_RANGE := 3.2
 var queued_heavy := false
 
 func setup(actor: CharacterBody3D, motion: MotionGraph, weapons: ClawRig, settings: SandboxTuning) -> void:
@@ -55,6 +64,7 @@ func setup(actor: CharacterBody3D, motion: MotionGraph, weapons: ClawRig, settin
 		assert(graph.player.has_animation(name), "Missing combat animation: "+name)
 
 func reset() -> void:
+	assisted_target = null
 	clear_intent()
 	active = {}
 	active_name = &""
@@ -95,7 +105,7 @@ func phase() -> float:
 
 func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, lateral: float,
 		feral := false, steering := Vector3.ZERO) -> void:
-	paused_for = maxf(0,paused_for-delta)
+
 	if grounded:
 		air_spent = false
 	if recovering and graph.current == &"":
@@ -113,13 +123,14 @@ func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, late
 			queued = true
 			queued_heavy = heavy_intent
 			input_window = 0.0
+		elif input_window>0 and progress<float(active.input_open):
+			input_window = maxf(input_window,delta*2)
 		if in_air and active.context!="air":
 			cancel_airborne()
-		elif queued and (grounded or active.context=="air") and progress>=float(active.link_at):
+		elif queued and (grounded or active.context=="air") and progress>=maxf(float(active.impacts.back()[2]), float(active.link_at)-(.035 if made_contact else 0.0)):
 			var next := next_attack(mode,lateral)
 			if next!=&"":
-				begin(next,true)
-				assisted_target = choose_target(steering) if grounded and active.context=="ground" else null
+				begin(next,true,steering)
 		if not active.is_empty() and phase()>=minf(float(active.recover_at)+.13,.97):
 			finish(false)
 	else:
@@ -127,14 +138,13 @@ func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, late
 		if since_attack>1.0 and route_has_advanced:
 			route_index = (route_index+1)%3
 			route_has_advanced = false
-		if not mode_switch_pending and input_window>0 and claws.stable() and not committed():
+		if not mode_switch_pending and input_window>0 and claws.stable() and (not committed() or (recovering and grounded and graph.action_time>=minf(.13,graph.duration*.50))):
 			if in_air and not air_spent:
-				begin(StringName(mode+"_air_heavy" if heavy_intent else mode+"_air_attack"),false)
+				begin(StringName(mode+"_air_heavy" if heavy_intent else mode+"_air_attack"),false,steering,true)
 				air_spent = true
 			elif grounded:
 				var entry := opening_attack(mode,running,feral)
-				begin(entry,false)
-				assisted_target = choose_target(steering) if active.context=="ground" else null
+				begin(entry,false,steering,true)
 	input_window = maxf(0,input_window-delta)
 
 func opening_attack(mode: String, running: bool, feral := false) -> StringName:
@@ -171,7 +181,7 @@ func next_attack(mode: String, lateral: float) -> StringName:
 				return StringName(option)
 	return selection
 
-func begin(name: StringName, link: bool) -> void:
+func begin(name: StringName, link: bool, steering := Vector3.ZERO, acquire_target := false) -> void:
 	if link:
 		assert(name in active.links and active_name in attacks[name].predecessors)
 		route_position += 1
@@ -182,7 +192,8 @@ func begin(name: StringName, link: bool) -> void:
 	active_name = name
 	active = attacks[name]
 	entry_speed = Vector2(body.velocity.x,body.velocity.z).length()
-	assisted_target = null
+	if not link or not valid_target(assisted_target):
+		assisted_target = choose_target(steering) if acquire_target or link else null
 	sharp = active.mode=="claw"
 	strike_id += 1
 	route_has_advanced = true
@@ -190,7 +201,7 @@ func begin(name: StringName, link: bool) -> void:
 	struck.clear()
 	made_contact = false
 	clear_intent()
-	graph.play(name,.085 if link else .060,.10)
+	graph.play(name,.077 if link else .055,.10,can_keep_stride() and steering.length_squared()>.06)
 	previous = landmarks()
 	previous_phase = 0.0
 	started.emit(name)
@@ -199,6 +210,7 @@ func finish(obstacle: bool) -> void:
 	var prefix := "claw_" if sharp else "unarmed_"
 	var recovery_name := StringName(prefix+("combo_recovery" if made_contact and not obstacle else "missed_attack_recovery"))
 	var air: bool = active.get("context","")=="air"
+	assisted_target = null
 	active = {}
 	active_name = &""
 	previous.clear()
@@ -210,6 +222,7 @@ func finish(obstacle: bool) -> void:
 		graph.fade_action()
 
 func cancel_airborne() -> void:
+	assisted_target = null
 	active = {}
 	active_name = &""
 	previous.clear()
@@ -221,7 +234,7 @@ func land() -> void:
 	if active.get("context","")=="air":
 		cancel_airborne()
 
-func motion_velocity(initial: Vector3, desired: Vector3) -> Vector3:
+func motion_velocity(initial: Vector3, desired: Vector3, aim := Vector3.ZERO) -> Vector3:
 	if active.is_empty():
 		return desired
 	var progress := phase()
@@ -231,37 +244,71 @@ func motion_velocity(initial: Vector3, desired: Vector3) -> Vector3:
 	if active.context in ["run","sprint"]:
 		var carry := maxf(float(active.drive),entry_speed*.91)*(1.0-smoothstep(.15,.86,progress)*.76)
 		return body.global_basis.z*carry
-	var aim := aim_vector()
-	if aim.length()>.91 and progress<.38:
-		return aim.normalized()*minf((aim.length()-.87)*3.1,1.55)*tuning.aim_assist
-	if active.style in ["jab","sweep"] and progress<.30:
-		return desired.limit_length(.82)*(1.0-smoothstep(.15,.30,progress))
-	return Vector3.ZERO
+	var mobility := attack_mobility(progress)
+	var requested := desired.limit_length(tuning.light_attack_speed if active.get("intent","light")=="light" else tuning.heavy_attack_speed)
+	var steer := requested*mobility
+	var target_distance := aim.length()
+	# Only close space automatically when the stick is neutral.
+	# Movement away from a locked target must stay responsive.
+	if target_distance>.86 and progress<float(active.impacts[0][1]) and requested.length_squared()<=.08:
+		return aim.normalized()*minf((target_distance-.86)*6.0,tuning.aim_approach_speed)*tuning.aim_assist
+	return steer
+
+func can_keep_stride() -> bool:
+	return active.get("context","")=="ground" and active.get("limb","")!="foot" and active.get("style","")!="spin"
+
+func attack_mobility(progress: float) -> float:
+	if not can_keep_stride():
+		return 0.0
+	var opening: float = active.impacts[0][1]
+	var closing: float = active.impacts.back()[2]
+	var support := smoothstep(opening-.12,opening,progress)*(1.0-smoothstep(closing,closing+.11,progress))
+	return 1.0-support*(.24 if active.get("intent","light")=="light" else .45)
 
 func aim_vector() -> Vector3:
-	if not is_instance_valid(assisted_target) or assisted_target.health<=0 or assisted_target.ragdoll.running:
+	if not valid_target(assisted_target):
+		assisted_target = null
 		return Vector3.ZERO
-	return (assisted_target.global_position-body.global_position)*Vector3(1,0,1)
+	return EnemyNavigation.planar(assisted_target.global_position-body.global_position)
+
+func target_range() -> float:
+	return MOVING_TARGET_RANGE if active.get("context","") in ["run","sprint"] else TARGET_RANGE
+
+func valid_target(enemy: SandboxDummy) -> bool:
+	if not is_instance_valid(enemy) or enemy.is_queued_for_deletion() or enemy.health<=0 or enemy.ragdoll.running:
+		return false
+	if enemy.state==SandboxDummy.State.GETTING_UP:
+		return false
+	var offset := enemy.global_position-body.global_position
+	return (absf(offset.y)<1.9 and EnemyNavigation.planar(offset).length_squared()<=pow(target_range()+.45,2)
+		and target_visible(enemy))
+
+func target_visible(enemy: SandboxDummy) -> bool:
+	target_ray.from = body.global_position+Vector3.UP*.95
+	target_ray.to = enemy.global_position+Vector3.UP*.95
+	target_ray.collision_mask = 1
+	return body.get_world_3d().direct_space_state.intersect_ray(target_ray).is_empty()
 
 func choose_target(steering: Vector3) -> SandboxDummy:
 	if targets==null or tuning.aim_assist<=0:
 		return null
 	var heading := steering.normalized() if steering.length()>.35 else body.global_basis.z
-	var origin := body.global_position+Vector3.UP*.95
 	var chosen: SandboxDummy
-	var best := 0.0
+	var best := -INF
+	var range_squared := pow(target_range(),2)
 	for enemy in targets.enemies:
-		if enemy.health<=0 or enemy.ragdoll.running:
+		var step := EnemyNavigation.planar(enemy.global_position-body.global_position)
+		var distance_squared := step.length_squared()
+		if distance_squared>range_squared or distance_squared<.0025:
 			continue
-		var step := (enemy.global_position-body.global_position)*Vector3(1,0,1)
-		var alignment := step.normalized().dot(heading)
-		if step.length_squared()>4.0 or alignment<.75:
+		var distance := sqrt(distance_squared)
+		var alignment := (step/distance).dot(heading)
+		# A close enemy can be picked up from the flank or behind. At longer
+		# distances prefer the direction of the player's command.
+		if distance>1.3 and alignment<.25:
 			continue
-		var score := alignment-.19*step.length()
-		if score<=best:
-			continue
-		var ray := PhysicsRayQueryParameters3D.create(origin,enemy.global_position+Vector3.UP*.95,1)
-		if body.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+		var score := 1.0-distance*.62+alignment*.48
+		if score>best and valid_target(enemy):
 			chosen = enemy
 			best = score
 	return chosen
@@ -277,7 +324,13 @@ func landmarks() -> PackedVector3Array:
 		else:
 			var bone := rig.find_bone(&"Foot_L" if side==0 else &"Foot_R") if active.get("limb","")=="foot" else hands[side]
 			var limb := rig.global_transform*rig.get_bone_global_pose(bone)
-			result.append(limb*Vector3(0,.083 if active.get("limb","")=="foot" else .079,0))
+			if active.get("limb","")=="foot":
+				result.append(limb*Vector3(0,.083,0))
+			else:
+				# Sweep the fleshy centre and the knuckles instead of a
+				# single point near the wrist pivot.
+				result.append(limb*Vector3(0,.065,0))
+				result.append(limb*Vector3(0,.126,0))
 	return result
 
 func sample_pose() -> void:
@@ -285,7 +338,7 @@ func sample_pose() -> void:
 		return
 	var current := landmarks()
 	var progress := phase()
-	if paused_for>0.0 or progress<=previous_phase:
+	if progress<=previous_phase:
 		previous = current
 		return
 	var space := body.get_world_3d().direct_space_state
@@ -293,22 +346,31 @@ func sample_pose() -> void:
 		var window: Array = active.impacts[strike]
 		var open: float = window[1]
 		var close: float = window[2]
+		var cue := open-(.11 if float(active.force)>=3.55 else .08)
+		if previous_phase<cue and progress>=cue:
+			swing.emit(sharp,float(active.force)>=3.55)
 		if progress<open or previous_phase>close:
 			continue
 		var first := clampf(inverse_lerp(previous_phase,progress,open),0,1)
 		var last := clampf(inverse_lerp(previous_phase,progress,close),0,1)
 		var side := int(window[0])
-		var per_hand := 10 if sharp else 1
+		var kick: bool = active.get("limb","")=="foot"
+		var per_hand := 10 if sharp else (1 if kick else 2)
 		var start := 0 if side==2 else side*per_hand
 		var end := current.size() if side==2 else start+per_hand
 		var events: Array[Dictionary] = []
 		for i in range(start,end):
 			var from := previous[i].lerp(current[i],first)
 			var to := previous[i].lerp(current[i],last)
-			var radius := BLADE_RADIUS if sharp else FIST_RADIUS
-			var contact := sweep.strike(space,from,to,radius)
+			var radius := BLADE_RADIUS if sharp else (FOOT_RADIUS if kick else (PALM_RADIUS if i%2==0 else KNUCKLE_RADIUS))
+			var height := clampf(from.y-body.global_position.y,.28,1.52)
+			var attachment := body.global_position+Vector3.UP*height
+			var contact := sweep.strike(space,from,to,radius,attachment)
 			trace.emit(from,contact.endpoint,radius)
 			events.append(contact)
+			if sharp and tuning.effects and tuning.claw_trail_time>0 and i%5==4 and (not tuning.low_power or i%10==4) and from.distance_squared_to(to)>.00025:
+				var base := i-3
+				blade_arc.emit(previous[base].lerp(current[base],first),from,to,previous[base].lerp(current[base],last))
 			# Check the actual clipped blade for a wall even when the visible tip
 			# never reaches its far side.
 			if sharp and claws.blade_blocked(i/5):
@@ -344,12 +406,25 @@ func resolve_impact(events: Array[Dictionary], strike: int) -> bool:
 			continue
 		var direction: Vector3 = hit.direction
 		var upward := .42 if active.style=="uppercut" else .13
-		var impulse := (direction*.59+body.global_basis.z*.69+Vector3.UP*upward).normalized()
-		if enemy.receive_hit(active.damage,impulse*float(active.force),hit.point,strike_id*8+strike,area.name,&"claw" if sharp else &"fist",body):
+		var impulse := (direction*.62+EnemyNavigation.planar(enemy.global_position-body.global_position).normalized()*.74+Vector3.UP*upward).normalized()
+		if enemy.receive_hit(float(active.damage)*damage_multiplier,impulse*float(active.force),hit.point,strike_id*8+strike,area.name,&"claw" if sharp else &"fist",body,tuning):
 			struck[key] = true
 			made_contact = true
 			impact.emit(hit.point,active.force>=3.55,sharp)
-			paused_for = maxf(paused_for,tuning.impact_pause*(1.0 if active.force>=3.55 else .59))
+			var intensity := smoothstep(1.75,4.7,float(active.force))
+			if float(active.force)>=3.55:
+				intensity = maxf(.77,intensity)
+			if chain>=3 or (active.impacts.size()>1 and strike==active.impacts.size()-1):
+				intensity = minf(1.0,intensity+.13)
+			var guarded: bool = enemy.condition.last.get("kind")==&"blocked"
+			var duration := tuning.impact_pause*lerpf(tuning.light_pause_ratio,1.0,intensity)
+			if enemy.health<=0 and tuning.impact_pause>0:
+				duration += tuning.defeat_pause_bonus
+			var tick := 1.0/Engine.physics_ticks_per_second
+			var stop := ceilf(duration*(.5 if guarded else 1.0)/tick-.0001)*tick
+			paused_for = maxf(paused_for,stop)
+			enemy.impact_hold = maxf(enemy.impact_hold,stop)
+			hit_confirmed.emit(hit.point,impulse,intensity,sharp,enemy.health<=0,guarded)
 	if wall and active.wall_interrupt:
 		finish(true)
 		wall_contact.emit(wall_point,sharp)

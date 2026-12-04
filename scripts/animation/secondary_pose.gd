@@ -50,10 +50,11 @@ func reset() -> void:
 	compression = 0.0
 	compression_velocity = 0.0
 
-func capture_transition(duration: float, live_bones: Array = []) -> void:
+func capture_transition(duration: float, live_bones: Array = [], only_bones: Array = []) -> void:
 	outgoing.clear()
 	for i in rig.get_bone_count():
-		if not String(rig.get_bone_name(i)) in live_bones:
+		var bone := String(rig.get_bone_name(i))
+		if bone not in live_bones and (only_bones.is_empty() or bone in only_bones):
 			outgoing[i] = local_pose(i)
 	transition_duration = duration
 	transition_elapsed = 0.0

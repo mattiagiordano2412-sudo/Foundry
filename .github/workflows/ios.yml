@@ -76,13 +76,21 @@ jobs:
               echo 'Apple signing is not configured for this run. Building an unsigned IPA.'
             fi
           fi
+          if [[ "$SIGNED_BUILD" == true ]]; then
+            : "${APPLE_TEAM_ID:?Configure the APPLE_TEAM_ID repository variable}"
+            : "${IOS_CERTIFICATE_BASE64:?Configure the IOS_CERTIFICATE_BASE64 secret}"
+            : "${IOS_CERTIFICATE_PASSWORD:?Configure the IOS_CERTIFICATE_PASSWORD secret}"
+            : "${IOS_PROFILE_BASE64:?Configure the IOS_PROFILE_BASE64 secret}"
+          fi
           bash tools/ios/build_ipa.sh
+          test -s "$GITHUB_OUTPUT"
+          grep -q '^ipa=' "$GITHUB_OUTPUT"
           echo "signed=$SIGNED_BUILD" >> "$GITHUB_OUTPUT"
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Pine-Creek-iPhone-${{ steps.build.outputs.signed == 'true' && 'signed' || 'unsigned' }}
-          path: build/ios-artifacts/*.ipa
+          name: ${{ github.ref_name == 'codex/unhinged-island' && 'UNHINGED-iPhone' || 'Pine-Creek-iPhone' }}-${{ steps.build.outputs.signed == 'true' && 'signed' || 'unsigned' }}
+          path: ${{ steps.build.outputs.ipa }}
           if-no-files-found: error
           retention-days: 14

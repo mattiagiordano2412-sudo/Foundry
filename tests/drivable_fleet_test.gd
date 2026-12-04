@@ -112,6 +112,7 @@ func run() -> void:
 		touch(start_button,4,true)
 		await frames(5)
 		touch(start_button,4,false)
+		await frames(43)
 		if fleet.active!=car:
 			check(false,car.vehicle_id+" touch enter")
 			continue
@@ -148,6 +149,7 @@ func run() -> void:
 		touch(leave,7,true)
 		await frames(5)
 		touch(leave,7,false)
+		await frames(39)
 		check(fleet.active==null and town.hero.visible,car.vehicle_id+" touch exit to clear ground")
 		if fleet.active:
 			fleet.leave_to(position)

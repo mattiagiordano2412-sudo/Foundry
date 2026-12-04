@@ -80,8 +80,12 @@ func run() -> void:
 	var car: SandboxVehicle = island.fleet.cars[10]
 	island.hero.reset_at(car.to_global(Vector3(car.span.x*.5+.62,.025,.22)))
 	await frames(8)
+	var boarding_origin: Vector3 = island.hero.global_position
 	island.control.push(&"vehicle")
-	await frames(10)
+	await frames(17)
+	expect(island.fleet.transfer!=null and island.hero.visible and not car.controlled
+		and boarding_origin.distance_to(island.hero.global_position)>.07,"boarding moves the visible player before handing over the controls")
+	await frames(35)
 	expect(island.fleet.active==car and island.camera.target==car,"interact at the door to enter the original sports coupe")
 	if island.fleet.active==car:
 		var specs: Array = [Vector2(-104,-34),Vector2(-101,-67),Vector2(-100,-108),Vector2(-91,-120)]
@@ -103,7 +107,10 @@ func run() -> void:
 		await frames(120)
 		island.control.vehicle_brake = false
 		island.control.push(&"vehicle")
-		await frames(10)
+		await frames(22)
+		expect(island.fleet.transfer!=null and island.hero.visible and not car.controlled
+			and island.hero.collision_layer==0,"exit animates the visible player while the vehicle is stopped")
+		await frames(27)
 		expect(island.fleet.active==null and island.camera.target==island.hero,"brake and exit on solid ground")
 		if island.fleet.active:
 			island.fleet.leave_to(island.home)
@@ -111,7 +118,7 @@ func run() -> void:
 	island.hero.reset_at(van.to_global(Vector3(van.span.x*.5+.62,.025,.22)))
 	await frames(8)
 	island.control.push(&"vehicle")
-	await frames(10)
+	await frames(52)
 	var entered_van: bool = island.fleet.active==van
 	expect(entered_van,"the dockside delivery van can be entered")
 	if entered_van:

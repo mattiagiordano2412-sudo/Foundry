@@ -3,6 +3,7 @@ extends Node3D
 const Catalog := preload("res://scripts/vehicles/fleet_catalog.gd")
 const Models := preload("res://assets/vehicles/geometry.gd")
 const Surfaces := preload("res://scripts/vehicles/road_surface.gd")
+const SeatTransfer := preload("res://scripts/vehicles/seat_transfer.gd")
 var cars: Array[SandboxVehicle] = []
 var active: SandboxVehicle
 var nearby: SandboxVehicle
@@ -16,6 +17,7 @@ var surface_map := Surfaces.new()
 var distance_refresh := 0.0
 var message_time := 0.0
 var message := ""
+var transfer: SeatTransfer
 
 func install(town_map: Node3D, player: SandboxHero, view: OrbitCamera, scope: SandboxHUD, input: SandboxInput) -> void:
 	var placements: Array[Vector4] = []
@@ -43,11 +45,18 @@ func install_at(placements: Array[Vector4], player: SandboxHero, view: OrbitCame
 	process_physics_priority = 2
 
 func _physics_process(delta: float) -> void:
+	if transfer:
+		controls.take(&"vehicle")
+		discard_foot_actions()
+		if transfer.advance(delta):
+			var completed := transfer
+			transfer = null
+			finish_transfer(completed)
+		return
 	if active:
 		hero.global_position = active.global_position
 		hero.rotation.y = active.rotation.y
-		for action in [&"jump",&"claws",&"attack",&"heavy"]:
-			controls.take(action)
+		discard_foot_actions()
 	distance_refresh -= delta
 	message_time -= delta
 	if distance_refresh<=0.0:
@@ -60,7 +69,52 @@ func _physics_process(delta: float) -> void:
 		else:
 			var choice := nearest_car()
 			if choice:
-				enter(choice)
+				start_transfer(choice,hero.global_position,true)
+
+func finish_transfer(completed: SeatTransfer) -> void:
+	if completed.into_car:
+		enter(completed.car)
+		return
+	var landing := safe_exit()
+	if landing.is_finite():
+		leave_to(landing)
+		return
+	active = null
+	enter(completed.car)
+	warn("Non c’è spazio per scendere")
+
+func discard_foot_actions() -> void:
+	for action in [&"jump",&"claws",&"attack",&"heavy"]:
+		controls.take(action)
+
+func start_transfer(car: SandboxVehicle, point: Vector3, boarding: bool) -> void:
+	transfer = SeatTransfer.new()
+	if not boarding:
+		car.stop()
+		hero.show()
+	hero.set_physics_process(false)
+	hero.collision_layer = 0
+	hero.collision_mask = 0
+	hero.combat.clear_intent()
+	hero.set_camera_visibility(true)
+	hud.release_all()
+	camera.target = hero
+	camera.follow_heading = false
+	camera.collision.exclude = [car.get_rid()]
+	transfer.setup(hero,car,point,boarding)
+	refresh_hud()
+
+func cancel_transfer() -> void:
+	if not transfer:
+		return
+	transfer = null
+	hero.graph.pose.restore_base()
+	hero.collision_layer = 2
+	hero.collision_mask = 1 | 2
+	hero.set_physics_process(true)
+	hero.show()
+	camera.collision.exclude.clear()
+	refresh_hud()
 
 func nearest_car() -> SandboxVehicle:
 	var choice: SandboxVehicle
@@ -83,6 +137,7 @@ func nearest_car() -> SandboxVehicle:
 func enter(car: SandboxVehicle) -> void:
 	if active or not cars.has(car):
 		return
+	hero.graph.pose.restore_base()
 	active = car
 	active.sit()
 	hero.set_physics_process(false)
@@ -108,7 +163,7 @@ func try_leave() -> bool:
 	if not landing.is_finite():
 		warn("Non c’è spazio per scendere")
 		return false
-	leave_to(landing)
+	start_transfer(active,landing,false)
 	return true
 
 func safe_exit() -> Vector3:
@@ -142,6 +197,7 @@ func safe_exit() -> Vector3:
 	return Vector3.INF
 
 func leave_to(point: Vector3) -> void:
+	cancel_transfer()
 	if not active:
 		return
 	active.stop()
@@ -165,6 +221,9 @@ func warn(text: String) -> void:
 
 func refresh_hud() -> void:
 	var label := ""
+	if transfer:
+		hud.set_vehicle_ui("Salita in corso" if transfer.into_car else "Discesa in corso",false,false)
+		return
 	if message_time>0.0:
 		label = message
 	elif active:

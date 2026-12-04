@@ -1,5 +1,20 @@
 # Changelog
 
+## Pine Creek e Hood · 0.6.0-beta.7
+
+- Rivisti i cicli di camminata, corsa e sprint ferale, con appoggi più leggibili.
+- Nuove curve per gli attacchi, passo direzionale durante pugni e fendenti a terra e verifica del contatto su palmo e nocche. [Ricerche e misure](docs/MOVIMENTO.md#revisione-beta-7)
+
+## Pine Creek e Hood · 0.6.0-beta.6
+
+- Aggiunte 14 auto guidabili e una scrambler. Su touch, avvicinati alla portiera e premi Sali. Usa il joystick e il pulsante Freno per guidare. [Posizioni e comandi](docs/VEICOLI.md)
+
+## Pine Creek e Hood · 0.6.0-beta.5
+
+- Corrette le transizioni fra camminata, corsa e frenata. I piccoli dislivelli non avviano più una posa di atterraggio.
+- Il corpo segue il bersaglio per tutto il colpo e lo mantiene nelle combo finché è raggiungibile.
+- Focus rallenta gli NPC al 65% della velocità normale. Sistemati i comandi e lo stato delle ondate in città.
+
 ## Pine Creek e Hood · 0.6.0-beta.3
 
 - Aggiunti sentiero del lago, sosta picnic e belvedere a Pine Creek, con ponte e segnaletica verso la hood.

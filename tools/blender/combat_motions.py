@@ -88,12 +88,12 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
         # The compact fists and outward claws use different centres of gravity.
         w=sin(2*pi*t)
         p=strength
-        root_weight=.022*w+.009*cos(4*pi*t-.24)
+        root_weight=.012*w+.004*cos(4*pi*t-.24)
         shift("Pelvis",(root_weight+.016)*p,.015*p,-.014-(.054 if sharp else .037)*p+.006*w*p)
-        rotate("Pelvis",4*p,-7*p+3*w*p,-(9 if sharp else 16)*p)
+        rotate("Pelvis",4*p,-7*p+1.6*w*p,-(9 if sharp else 16)*p)
         rotate("SpineLower",(9 if sharp else 6)*p,5*p,(11 if sharp else 14)*p)
         rotate("SpineUpper",5*p,-4*w*p,-5*p)
-        rotate("Chest",(10 if sharp else 2)*p,5*w*p,(3 if sharp else 9)*p)
+        rotate("Chest",(10 if sharp else 2)*p,2.3*w*p,(3 if sharp else 9)*p)
         rotate("Neck",-9*p,0,-3*p)
         rotate("Head",-8*p,1.5*sin(2*pi*t-1.10)*p,3*p)
         guard_feet(p)
@@ -117,11 +117,16 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
         end=data["impacts"][-1][2]
         peak=(impact[1]+impact[2])*.5
         full=(end+.065)
-        ready=max(.13,impact[1]-.095)
+        grounded=data["context"]=="ground"
+        heavy=data.get("intent")=="heavy" and grounded
+        ready=max(.064,impact[1]-(.079 if heavy else .105))
         load=f(t,(0,.16),(ready,1),(peak,.38),(full,.58),(1,.18))
-        twist=f(t,(0,-.12),(ready,-.64),(peak,.83),(full,1),(1,.19))
-        settle=f(t,(0,0),(ready,-.38),(peak,1),(full,.61),(1,.10))
-        chase=f(t,(0,0),(ready,0),(peak,.36),(full,1),(1,.09))
+        twist=f(t,(0,-.12),(ready,-.73),(impact[1],.46),(peak,.88),(full,1),(1,.14))
+        settle_keys=[(0,0),(ready,-.55 if heavy else -.38)]
+        if grounded:
+            settle_keys.append((impact[1],.58))
+        settle=f(t,*settle_keys,(peak,1),(full,.72 if heavy else .61),(1,.10))
+        chase=f(t,(0,0),(ready,0),(peak,.22),(full,1),(1,.09))
         transfer=0.0
         if len(data["impacts"])>1:
             alternate=data["impacts"][1]
@@ -148,8 +153,9 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
                      "heavy":1.14,"charge":1.18,"air":1.08,"sweep":.61,"diagonal":.83,
                      "reverse":.52,"spin":.09,"dive":1.24}.get(kind,1.0)
         core_follow=torso_pitch*settle
-        grounded=data["context"]=="ground"
-        shift("Pelvis",signed*(-.046*twist+.025*load+.027*transfer),-.023-lunge*settle,
+        hip_twist=.064 if grounded else .046
+        hip_load=.029 if grounded else .025
+        shift("Pelvis",signed*(-hip_twist*twist+hip_load*load+.027*transfer),-.023-lunge*settle*(1.15 if heavy else 1),
               -.022-drop*load*(.75 if grounded else .89)+pose_lift-.009*chase)
         rotate("Pelvis",9*core_follow-7*load+3.5*brace+44*rush, signed*9*twist,-signed*yaw*.46*twist)
         rotate("SpineLower",10*core_follow+7*load,signed*5*settle,-signed*yaw*.23*twist)
@@ -159,10 +165,13 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
         look=f(t,(0,0),(ready,.23),(peak,.75),(full,1),(1,.21))
         rotate("Head",-8*core_follow+9*chase-63*rush,-signed*9*look,signed*yaw*.28*look)
         feet={}
-        drive=f(t,(0,0),(ready,1),(full,1),(1,.21))
+        drive=f(t,(0,.15),(ready,.42),(impact[1],1),(end,1),(1,.21))
         for side,sign in SIDES:
             lead=sign!=primary
-            lift=sin(pi*drive)**2*(.031 if lead else .012)
+            # The lead foot leaves the floor during preparation, lands
+            # before contact, and lifts again on the return to guard.
+            lead_step=f(t,(0,0),(ready,1),(impact[1],0),(end,0),(.5*(end+1),.70),(1,0))
+            lift=(lead_step*.072 if lead else sin(pi*drive)**2*.012)
             if transfer and not lead:
                 lift+=.035*sin(pi*transfer)**2
             pitch=0
@@ -194,7 +203,7 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
             timing=None if data.get("limb")=="foot" else next((x for x in data["impacts"] if x[0] in (hand,2)),None)
             if timing:
                 a=(timing[1]+timing[2])*.5
-                prepare=max(.13,timing[1]-.096)
+                prepare=max(.064,timing[1]-(.075 if heavy else .103))
                 follow=min(.87,timing[2]+.105)
                 rest=(.40 if sharp else .31,-.21,.86)
                 if kind in ("hook","sweep","diagonal"):
@@ -206,8 +215,24 @@ def author_combat(clip, rotate, shift, solve, legs, curve):
                     outside=(wind[0]+.02,wind[1]+.05,wind[2]-.07)
                 if data["context"]=="sprint":
                     rest=(.31,-.42,.40+hand*.11)
-                values=[f(t,(0,rest[i]),(prepare,outside[i]),(a,strike[i]),
-                           (follow,tail[i]),(1,rest[i]+(tail[i]-rest[i])*.21)) for i in range(3)]
+                # Break the straight interpolation into a withdrawal, a quick
+                # release and an offset return arc. Keep the hitting pose inside
+                # the same catalog window used by the runtime sweep.
+                strike_y=strike[1]-(.040 if kind in STRAIGHT_PUNCHES else .021 if not sharp else 0)
+                contact=(strike[0],strike_y,strike[2])
+                launch=tuple(outside[i]+(contact[i]-outside[i])*(.57 if heavy else .66) for i in range(3))
+                recover=min(.96,follow+.076)
+                return_arc=(tail[0]+(.067 if sharp else .058),tail[1]+.090,tail[2]+(.029 if sharp else .055))
+                values=[]
+                for axis in range(3):
+                    path=[(0,rest[axis]),(prepare,outside[axis])]
+                    # A thrust accelerates along the line of the punch. The
+                    # claw arcs keep their continuous turn into the contact.
+                    if not sharp and data["context"] not in ("run","sprint"):
+                        path.append((timing[1],launch[axis]))
+                    path.extend([(a,contact[axis]),(follow,tail[axis]),(recover,return_arc[axis]),
+                                 (1,rest[axis]+(tail[axis]-rest[axis])*.10)])
+                    values.append(curve(t,path))
                 if timing[0]==2 and kind!="spin" and hand!=data["hand"]:
                     # Preserve the shared impact window and recover the far
                     # wrist on a higher, slightly offset return arc.

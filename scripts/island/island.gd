@@ -22,12 +22,14 @@ var mobile_profile := false
 var previous_fps: int
 var previous_scale: float
 var previous_msaa: Viewport.MSAA
+var previous_lod_threshold: float
 
 func _ready() -> void:
 	mobile_profile = OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args()
 	previous_fps = Engine.max_fps
 	previous_scale = get_viewport().scaling_3d_scale
 	previous_msaa = get_viewport().msaa_3d
+	previous_lod_threshold = get_viewport().mesh_lod_threshold
 	if mobile_profile:
 		settings = settings.duplicate()
 		settings.low_power = true
@@ -67,6 +69,8 @@ func apply_power_mode() -> void:
 	Engine.max_fps = 30 if reduced else 60
 	get_viewport().scaling_3d_scale = .76 if reduced else 1.0
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if reduced else previous_msaa
+	get_viewport().mesh_lod_threshold = 3.0 if reduced else previous_lod_threshold
+	RenderingServer.directional_shadow_atlas_set_size(1024 if reduced else 2048,true)
 	main_light.directional_shadow_max_distance = 31.0 if reduced else 108.0
 	main_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if reduced else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	if is_instance_valid(camera.camera):
@@ -78,6 +82,8 @@ func _exit_tree() -> void:
 	Engine.max_fps = previous_fps
 	get_viewport().scaling_3d_scale = previous_scale
 	get_viewport().msaa_3d = previous_msaa
+	get_viewport().mesh_lod_threshold = previous_lod_threshold
+	RenderingServer.directional_shadow_atlas_set_size(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size")),true)
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
@@ -85,6 +91,6 @@ func _physics_process(delta: float) -> void:
 		reset_player()
 
 func reset_player() -> void:
-	if fleet and fleet.active:
+	if fleet:
 		fleet.leave_to(home)
 	super.reset_player()

@@ -32,6 +32,8 @@ var support_point := Vector3.ZERO
 var support_ankle := -1
 var harm := HurtboxRig.new()
 var health := 100.0
+var movement_multiplier := 1.0
+var damage_taken_multiplier := 1.0
 var condition := LocalCondition.new()
 var last_hit := -1
 var sprint_charge := 0.0
@@ -39,9 +41,9 @@ var sprint_recover := 0.0
 var quad_active := false
 var air_pace := 0.0
 var air_feral := false
-const HAND_PHASE := [.08,.24]
+const HAND_PHASE := [.08,.13]
 const FOOT_PHASE := [.53,.65]
-const FERAL_HAND_DUTY := .30
+const FERAL_HAND_DUTY := .27
 var palms: Array[int] = []
 var hand_anchor: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var hand_planted: Array[bool] = [false,false]
@@ -55,7 +57,7 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 	if health<=0.0 or strike==last_hit:
 		return false
 	last_hit = strike
-	health = maxf(0,health-damage)
+	health = maxf(0,health-damage*damage_taken_multiplier)
 	condition.register(zone,contact,impulse,kind,source,0,graph.current,impulse.length())
 	var local := global_basis.inverse()*impulse
 	graph.pose.impulse(local,(to_local(contact)-Vector3.UP*.94).limit_length(.43))
@@ -118,6 +120,11 @@ func _physics_process(delta: float) -> void:
 		claws.request()
 		combat.request_mode_switch()
 	var attack_request := controls.consume_attack(delta,tuning.attack_hold)
+	if combat.paused_for>0.0:
+		if attack_request>0:
+			combat.buffer(attack_request==2)
+		combat.paused_for = maxf(0.0,combat.paused_for-delta) if combat.paused_for>delta+0.00001 else 0.0
+		return
 	if controls.attack_started:
 		controls.attack_started = false
 		if grounded and command.length()<.10 and idle_guard<=0 and claws.stable() and not combat.committed():
@@ -131,7 +138,7 @@ func _physics_process(delta: float) -> void:
 	if running:
 		var biped_speed := lerpf(tuning.run_speed,tuning.biped_sprint_speed,smoothstep(.57,.98,local.length()))
 		pace = lerpf(biped_speed,tuning.quad_speed,graph.quad_mix)
-	var desired := local*pace
+	var desired := local*pace*movement_multiplier
 	if (airborne or not grounded) and air_pace>0 and running and local.length()>.83:
 		desired = local.normalized()*air_pace
 	if attack_request>0:
@@ -166,21 +173,29 @@ func _physics_process(delta: float) -> void:
 			ground_memory = 0.0
 	if not grounded or velocity.y > 0:
 		velocity.y -= tuning.gravity * delta
+	var previous_heading := rotation.y
+	var aim := combat.aim_vector() if locked else Vector3.ZERO
+	if aim.length_squared()>.0025:
+		var heading := atan2(aim.x,aim.z)
+		var first_window: Array = combat.active.impacts[0]
+		var until_contact := float(first_window[1])*graph.duration-graph.action_time
+		var error := absf(angle_difference(rotation.y,heading))
+		var rate := maxf(tuning.aim_turn_rate,error/maxf(delta,until_contact))
+		rotation.y = rotate_toward(rotation.y,heading,rate*delta)
 	var planar := Vector3(velocity.x,0,velocity.z)
 	if locked:
-		desired = combat.motion_velocity(planar,desired)
+		desired = combat.motion_velocity(planar,desired,aim)
+		if grounded and combat.can_keep_stride() and desired.length_squared()>.14:
+			graph.preserve_stride(combat.active_name)
 	var traction := (tuning.acceleration if command.length() > 0.09 else tuning.braking)
+	if locked and grounded and combat.can_keep_stride() and desired.dot(planar)<0.0:
+		traction = maxf(traction,tuning.braking*1.35)
 	if not grounded or airborne:
 		traction *= tuning.air_control
 	planar = planar.move_toward(desired, traction*delta)
 	velocity.x = planar.x
 	velocity.z = planar.z
 	var is_moving := desired.length() > 0.32
-	var previous_heading := rotation.y
-	if locked and combat.phase()<.34:
-		var assist := combat.aim_vector()
-		if assist.length_squared()>.01:
-			rotation.y = rotate_toward(rotation.y,atan2(assist.x,assist.z),delta*4.8*tuning.aim_assist)
 	if is_moving and not locked:
 		var target := atan2(desired.x, desired.z)
 		var heading := angle_difference(rotation.y, target)
@@ -188,18 +203,24 @@ func _physics_process(delta: float) -> void:
 		var forward_speed := maxf(0.0,planar.dot(global_basis.z))
 		var turn_limit := lerpf(max_turn,max_turn*.68,smoothstep(1.0,4.7,forward_speed))
 		rotation.y = rotate_toward(rotation.y,target,delta*turn_limit)
-		if grounded and airborne == false and takeoff < 0.0 and claws.stable() and graph.current == &"":
-			if absf(heading) > 2.05 and was_moving and not pivot_pending and planar.length() > 0.55:
+		var stride_clip := &"run_start" if running else &"walk_start"
+		var restarting := not was_moving and graph.current in [&"walk_stop",&"run_stop",&"feral_sprint_stop"]
+		var pace_changed := graph.current in [&"walk_start",&"run_start"] and graph.current!=stride_clip
+		if grounded and not airborne and takeoff<0 and claws.stable() and (graph.current==&"" or restarting or pace_changed):
+			if restarting or pace_changed:
+				graph.play(stride_clip,.10,.18)
+			elif absf(heading) > 2.05 and was_moving and not pivot_pending and planar.length() > 0.55:
 				graph.play(&"pivot_180", 0.11, 0.34)
 				pivot_pending = true
 			elif absf(heading) > 0.97 and planar.length() < 1.25:
 				graph.play(&"turn_left" if heading > 0 else &"turn_right", 0.10, 0.19)
 			elif not was_moving:
-				graph.play(&"run_start" if running else &"walk_start", 0.10, 0.18)
+				graph.play(stride_clip,.10,.18)
 		if absf(heading) < 0.40:
 			pivot_pending = false
-	elif was_moving and grounded and not locked and takeoff < 0.0 and graph.current == &"":
-		graph.play(&"run_stop" if planar.length() > 2.8 else &"walk_stop", 0.10, 0.20)
+	elif was_moving and grounded and not locked and takeoff<0 and graph.current in [&"",&"walk_start",&"run_start"]:
+		var stop := &"run_stop" if horizontal>2.8 or graph.current==&"run_start" else &"walk_stop"
+		graph.play(stop,.10,.20)
 	was_moving = is_moving
 	var raw_turn := angle_difference(previous_heading,rotation.y)/maxf(delta,.001)
 	turn_speed = lerpf(turn_speed,raw_turn,1.0-exp(-20.0*delta))
@@ -220,11 +241,17 @@ func _physics_process(delta: float) -> void:
 			falling_clip = true
 	elif is_on_floor() and airborne and previous_y < 0:
 		combat.land()
-		graph.pose.landing(-previous_y)
-		if previous_y < -2.0:
-			touched_down.emit(global_position,-previous_y)
 		var feral_land := air_feral and quad_active and running and local.length()>.83
-		graph.play(&"feral_jump_landing" if feral_land else (&"jump_land_hard" if previous_y < -5.85 else &"jump_land_soft"),.045,.12)
+		if feral_land or previous_y < -1.65:
+			graph.pose.landing(-previous_y)
+			if previous_y < -2.0:
+				touched_down.emit(global_position,-previous_y)
+			var landing := &"feral_jump_landing" if feral_land else (&"jump_land_hard" if previous_y < -5.85 else &"jump_land_soft")
+			graph.play(landing,.045,.12)
+		elif graph.current in [&"jump_airborne",&"jump_fall"]:
+			# The initial floor snap and small terrain steps should not play
+			# a full landing clip over walking or a standing start.
+			graph.fade_action()
 		air_pace = 0.0
 		air_feral = false
 		airborne = false
@@ -263,10 +290,15 @@ func _physics_process(delta: float) -> void:
 			graph.play(StringName(prefix+"combat_exit"),.09,.12)
 	var animation_delta := delta if combat.paused_for <= 0.0 else 0.0
 	var armed := claws.state==ClawRig.State.EXTENDED
+	var step_direction := Vector2.UP
+	if is_on_floor() and graph.quad_mix<.30 and speed>.32:
+		var step := global_basis.inverse() * actual_planar
+		step_direction = Vector2(step.x,-step.z).normalized()
 	graph.tick(animation_delta,speed,tuning.walk_speed,tuning.run_speed,
-		2 if armed else 1 if idle_guard>0 else 0, .35 if armed and idle_guard<=0 else 1.0)
+		2 if armed else 1 if idle_guard>0 else 0, .35 if armed and idle_guard<=0 else 1.0,step_direction)
 	graph.pose.drive(animation_delta,lean,weight)
 	graph.pose.apply(animation_delta)
+	apply_strike_transfer()
 	terrain_follow(animation_delta,speed,not airborne and is_on_floor())
 	graph.pose.place_feet()
 	aim_claws_in_stride(speed)
@@ -278,20 +310,42 @@ func _physics_process(delta: float) -> void:
 	combat.sample_pose()
 	harm.sync_pose()
 
+func apply_strike_transfer() -> void:
+	if not is_on_floor() or not graph.upper_only or not combat.can_keep_stride():
+		return
+	var progress := combat.phase()
+	var force := lerpf(.65,1.0,smoothstep(1.75,4.7,float(combat.active.force)))*tuning.strike_weight
+	for window: Array in combat.active.impacts:
+		var opens := float(window[1])
+		var closes := float(window[2])
+		if progress<opens-.14 or progress>closes+.15:
+			continue
+		var hand := int(window[0]) if int(window[0])<2 else int(combat.active.hand)
+		var side := 1.0 if hand==0 else -1.0
+		var coil := sin(PI*smoothstep(opens-.14,opens,progress))
+		var drive := smoothstep(opens-.052,opens+.025,progress)*(1.0-smoothstep(closes,closes+.15,progress))
+		# Keep the locomotion legs and send the strike through the hip.
+		var rig_space := graph.skeleton.global_basis.inverse()*global_basis
+		graph.pose.add_offset(&"Pelvis",rig_space*Vector3(-side*.039*drive,-.037*coil-.022*drive,.062*drive-.027*coil)*force)
+		graph.pose.add_rotation(&"Pelvis",rig_space*Vector3(0,side*(.21*drive-.13*coil),side*.085*drive)*force)
+		break
+
 func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 	var rig := graph.skeleton
 	var gait_visible := graph.current==&"" or graph.upper_only or String(graph.current).begins_with("idle_")
 	var mix := graph.run_mix
-	var duty := lerpf(lerpf(.56,.43,mix),.29,graph.quad_mix)
+	var hip_drop := .034*mix*smoothstep(3.2,5.7,speed)*(1.0-graph.quad_mix) if grounded and gait_visible else 0.0
+	var duty := lerpf(lerpf(lerpf(.56,.43,mix),.56,graph.direction_mix),.25,graph.quad_mix)
 	var rig_inverse := rig.global_basis.inverse()
 	var local_up := (rig_inverse*Vector3.UP).normalized()
+	graph.pose.add_offset(&"Pelvis",rig_inverse*Vector3.DOWN*hip_drop)
 	var support := -1
 	var impact_index := 0
 	var attack_grip := 0.0
 	var carried_support := -1
 	var carried_grip := 0.0
 	var carried_point := support_point
-	if grounded and combat.active.get("context","")=="ground" and combat.active.get("style","")!="spin":
+	if grounded and not graph.upper_only and combat.active.get("context","")=="ground" and combat.active.get("style","")!="spin":
 		var progress := combat.phase()
 		var windows: Array = combat.active.impacts
 		if windows.size()>1 and progress>=(float(windows[0][2])+float(windows[1][1]))*.5:
@@ -309,17 +363,18 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 			support = 1-hand
 			attack_grip = smoothstep(opens-.14,opens-.03,progress)*(1.0-smoothstep(closes+.02,closes+.17,progress))
 	for i in 2:
-		var correction := Vector3.ZERO
+		var correction := Vector3.UP*hip_drop
 		var tilt := Quaternion.IDENTITY
+		var support_weight := 0.0
 		if grounded:
-			var phase := fposmod(graph.gait_phase+lerpf(.5*i,FOOT_PHASE[i],graph.quad_mix),1.0)
+			var phase := fposmod(graph.feral_phase+FOOT_PHASE[i],1.0) if graph.quad_mix>.60 else fposmod(graph.gait_phase+.5*i,1.0)
 			var point := rig.to_global(rig.get_bone_global_pose(ankles[i]).origin)
 			foot_ray.from = point + Vector3.UP*.21
 			foot_ray.to = point - Vector3.UP*.45
 			var contact := get_world_3d().direct_space_state.intersect_ray(foot_ray)
 			if not contact.is_empty():
 				var contact_weight := 1.0-smoothstep(.13,.25,point.y-global_position.y)
-				correction.y = clampf(contact.position.y-global_position.y,-.16,.22)*contact_weight
+				correction.y += clampf(contact.position.y-global_position.y,-.16,.22)*contact_weight
 				if gait_visible:
 					# Retain the animated toe roll and only tilt against the ramp
 					# while the foot is near its planted part of the stride.
@@ -330,9 +385,9 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 						tilt = Quaternion.IDENTITY.slerp(Quaternion(local_up,normal),
 							contact_weight*stance_weight*minf(1.0,deg_to_rad(14.0)/tilt_angle))
 			var stance := phase<duty and gait_visible and speed>(.51 if planted[i] else .68)
-			if stance and not planted[i]:
+			if stance and (not planted[i] or point.distance_squared_to(foot_anchors[i])>.23):
 				foot_anchors[i] = point
-				if phase < .13 and not contact.is_empty():
+				if not planted[i] and phase < .13 and not contact.is_empty():
 					stepped.emit(contact.position,smoothstep(.70,tuning.run_speed,speed))
 			planted[i] = stance
 			if stance:
@@ -341,9 +396,10 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 				slide.y = 0.0
 				# Keep the middle of stance planted. Release progressively as the work
 				# transfers to the toes, and let very sharp pivots take a fresh step.
-				var grip := smoothstep(.02,.16,portion)*(1.0-smoothstep(.72,1.0,portion))
-				grip *= smoothstep(.48,.97,speed)*(1.0-smoothstep(2.4,8.0,absf(turn_speed))*.79)
-				correction += slide.limit_length(.20)*grip
+				var grip := smoothstep(.015,.11,portion)*(1.0-smoothstep(.85,1.0,portion))
+				grip *= tuning.foot_plant_strength*smoothstep(.48,.97,speed)*(1.0-smoothstep(2.4,8.0,absf(turn_speed))*.79)
+				support_weight = grip
+				correction += slide.limit_length(lerpf(.24,.36,mix))*grip
 		else:
 			planted[i] = false
 		if i==support:
@@ -360,7 +416,7 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 			var near_floor := 1.0-smoothstep(.14,.20,point.y-global_position.y)
 			correction += ((carried_point-point)*Vector3(1,0,1)).limit_length(.085)*carried_grip*near_floor
 		var local_target := rig_inverse*correction
-		var ease := 1.0-exp(-(45.0 if planted[i] else 30.0)*delta)
+		var ease := lerpf(1.0-exp(-30.0*delta),1.0,smoothstep(.35,.91,support_weight))
 		graph.pose.feet[i] = graph.pose.feet[i].lerp(local_target,ease)
 		graph.pose.foot_tilts[i] = graph.pose.foot_tilts[i].slerp(tilt,ease)
 
@@ -375,8 +431,8 @@ func aim_claws_in_stride(speed: float) -> void:
 		return
 	for i in 2:
 		var side := 1.0 if i==0 else -1.0
-		var cycle := fposmod(graph.gait_phase+HAND_PHASE[i],1.0)
-		var hand_contact := 1.0-smoothstep(.23,.41,cycle)
+		var cycle := fposmod(graph.feral_phase+HAND_PHASE[i],1.0)
+		var hand_contact := (1.0-smoothstep(.23,.41,cycle))*float(graph.feral_long_bound)
 		var plant := smoothstep(.32,.89,graph.quad_mix)*hand_contact
 		var stride_axis := Vector3(side*.22,-.86,.46).normalized()
 		var plant_axis := Vector3(side*.14,-.07,.98).normalized()
@@ -420,19 +476,24 @@ func gait_allows_hand_plant() -> bool:
 func plant_sprinting_hands() -> void:
 	var rig := graph.skeleton
 	for i in 2:
-		var cycle := fposmod(graph.gait_phase+HAND_PHASE[i],1.0)
+		var cycle := fposmod(graph.feral_phase+HAND_PHASE[i],1.0)
 		var wrist := rig.get_bone_global_pose(palms[i])
 		var palm := rig.to_global(wrist*Vector3(0,.075,0))
-		var on_ground := cycle<FERAL_HAND_DUTY and palm.y-global_position.y<.23
+		# A rising surface can meet a hand during the short stride too.
+		var uphill := get_floor_normal().dot(global_basis.z)<-.17
+		var early := uphill and cycle>.88
+		var on_ground := (graph.feral_long_bound or uphill) and (cycle<FERAL_HAND_DUTY or early) and palm.y-global_position.y<(.40 if uphill else .23)
 		if on_ground:
 			palm_ray.from = palm+Vector3.UP*.18
-			palm_ray.to = palm-Vector3.UP*.28
+			palm_ray.to = palm-Vector3.UP*(.33 if uphill else .28)
 			var contact := get_world_3d().direct_space_state.intersect_ray(palm_ray)
 			if not contact.is_empty():
 				if not hand_planted[i]:
 					hand_anchor[i] = contact.position
 					stepped.emit(contact.position,.78)
-				var weight := smoothstep(.015,.065,cycle)*(1-smoothstep(.223,FERAL_HAND_DUTY,cycle))*smoothstep(.38,.84,graph.quad_mix)
+				var plant_phase := cycle-1.0 if early else cycle
+				var weight := smoothstep(-.12 if uphill else .015,.065,plant_phase)
+				weight *= (1.0-smoothstep(.223,FERAL_HAND_DUTY,plant_phase))*smoothstep(.38,.84,graph.quad_mix)
 				var target := hand_anchor[i]+Vector3(contact.normal)*.048
 				var slide := (target-palm).limit_length(.16)*weight
 				if slide.length_squared()>.000012:

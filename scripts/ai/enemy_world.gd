@@ -20,6 +20,7 @@ var noises: Array[Dictionary] = []
 var sound_id := 0
 var event_id := 1000000
 var simulation_time := 0.0
+var actor_time_scale := 1.0
 var region: NavigationRegion3D
 var navigation_ready := false
 var playable_bounds := Rect2(-23.4,-23.4,46.8,46.8)
@@ -44,9 +45,10 @@ func setup(player: CharacterBody3D, arena: Node3D) -> void:
 
 func make_navigation(arena: Node3D) -> void:
 	var keep_ground := arena.has_meta(&"ground_navigation_only")
+	var async_bake := arena.has_meta(&"async_navigation_bake")
 	var mesh := NavigationMesh.new()
 	mesh.cell_size = .25
-	mesh.cell_height = .20
+	mesh.cell_height = NavigationServer3D.map_get_cell_height(get_world_3d().navigation_map) if async_bake else .20
 	mesh.agent_height = 1.60
 	mesh.agent_radius = .50
 	mesh.agent_max_climb = .40
@@ -60,7 +62,7 @@ func make_navigation(arena: Node3D) -> void:
 				var block := BoxMesh.new()
 				block.size = (collider.shape as BoxShape3D).size
 				source.add_mesh_array(block.get_mesh_arrays(),global_transform.affine_inverse()*collider.global_transform)
-	if arena.has_meta(&"async_navigation_bake"):
+	if async_bake:
 		NavigationServer3D.bake_from_source_geometry_data_async(mesh,source,finish_navigation.bind(mesh,keep_ground))
 		return
 	NavigationServer3D.bake_from_source_geometry_data(mesh,source)

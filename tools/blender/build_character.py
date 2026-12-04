@@ -215,6 +215,7 @@ def edit_blades():
 if __name__ == "__main__":
     from motions import author
     author(rig,specs)
+    author(rig,specs,library="quad")
     activate(rig)
     for obj in [body,*hero_face]:
         obj.select_set(True)

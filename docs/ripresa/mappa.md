@@ -33,3 +33,19 @@ Seconda ricattura in `02-quartieri`: la strada in città crea la profondità vol
 - Ricatture in `04-rifinitura`, `05-consegna` e `finale`. La quarta serie ha chiarito la linea d’orizzonte della baia e la visibilità del faro. La quinta ha confermato i due hangar, il ritorno della guardiola in primo piano e la leggibilità dei graffiti. Nella serie finale il furgone è visibile dal varco e la passeggiata ha una vista dedicata. Le 13 immagini finali sono in `docs/previews/island/`. Il confronto per zona e gli scarti residui sono descritti in `docs/confronto-isola.md`.
 - `port_access()` e `port_ramp_section()` collegano le quote del molo alla strada. Una prima versione del raccordo intercettava la carreggiata. La rampa a due pendenze scende sotto il piano stradale prima del circuito. Riprovata con il furgone in uscita e in ingresso. Il test finale ha 13 controlli riusciti. Test flotta Pine Creek/Hood con 137 voci PASS e test percorso Hood con 11 voci PASS.
 - La concept map resta il riferimento per una futura espansione degli isolati, delle alture a est e della densità di dettaglio. Le posizioni di motel e ferrovia restano provvisorie. La configurazione mobile resta da misurare su dispositivo.
+
+## Build 19 · Prestazioni, corsa e veicoli
+
+L’isola usa un profilo mobile a 30 FPS con scala 3D 0,76, ombre più vicine, un solo passaggio direzionale, LOD anticipato e acqua semplificata. I gruppi di geometria sono divisi per quartiere per consentire il culling. La navigazione dell’isola viene cotta in parallelo al gioco. Per avviare lo stesso profilo su desktop, aggiungere `-- --island-mobile`.
+
+Confronto a 1280 × 720, rendering software Mesa llvmpipe. I valori sono mediana del tempo di rendering per fotogramma, senza limite FPS per la misurazione.
+
+| Vista | Build 18 | Build 19 con profilo mobile |
+| --- | ---: | ---: |
+| Centro | 718 ms | 110 ms |
+| Porto | 465 ms | 77 ms |
+| Foresta | 363 ms | 66 ms |
+
+Le misure sono della macchina Linux. Il frame pacing e il consumo su iPhone richiedono un test su dispositivo.
+
+Integrata la locomozione dal riferimento `pine-creek-rage-focus`, commit `1fca893`, conservando l’isola come scena iniziale. Il test di locomozione verifica le partenze interrotte, la ripresa della corsa, il cambio di direzione e l’alternanza dei due balzi ferali. La flotta usa una transizione procedurale con posa, rotazione e appoggi per la salita e la discesa. I modelli attuali hanno portiere statiche. I test su isola, locomozione e flotta hanno rispettivamente 15, 20 e 137 voci PASS; sono passate anche le regressioni su Hood, Pine Creek, combattimento, salto in sprint e ondate.

@@ -1,6 +1,7 @@
 extends Node3D
 
 @export var settings := SandboxTuning.new()
+const PlayerAbilities := preload("res://scripts/abilities/player_abilities.gd")
 const HOME := Vector3(0,0.035,-1.7)
 var home := HOME
 var home_yaw := 0.0
@@ -9,6 +10,7 @@ var initial_training := 3
 var alternative_scene := "res://scenes/hood/pine_creek_hood.tscn"
 var control := SandboxInput.new()
 var hero := SandboxHero.new()
+var abilities := PlayerAbilities.new()
 var camera := OrbitCamera.new()
 var spawner := DummySpawner.new()
 var hud := SandboxHUD.new()
@@ -16,6 +18,13 @@ var feedback := ImpactFeedback.new()
 var debug := SandboxDebug.new()
 var intelligence := EnemyWorld.new()
 var defeat_time := .0
+var wave_number := 0
+var wave_state := 0 # 0 sandbox, 1 countdown, 2 fighting, 3 game over
+var wave_time := 0.0
+var wave_pending := 0
+var wave_spawned := 0
+var wave_saved := {}
+var wave_previous_options := Vector3.ZERO
 var main_light: DirectionalLight3D
 var stage := Node3D.new()
 var commands: Array[String] = []
@@ -47,6 +56,8 @@ func _ready() -> void:
 	camera.yaw = home_yaw
 	stage.add_child(intelligence)
 	intelligence.setup(hero,stage)
+	stage.add_child(abilities)
+	abilities.setup(hero,intelligence,camera.camera,settings)
 	stage.add_child(spawner)
 	spawner.setup(hero,settings,intelligence)
 	spawner.bounds = spawn_limit
@@ -62,10 +73,13 @@ func _ready() -> void:
 	hud.command.connect(func(item: String): commands.append(item))
 	hero.stepped.connect(feedback.step)
 	hero.touched_down.connect(feedback.landing)
-	hero.combat.impact.connect(feedback.hit)
+	hero.combat.hit_confirmed.connect(feedback.confirmed_hit)
+	hero.combat.swing.connect(feedback.attack_swing)
+	hero.combat.blade_arc.connect(feedback.blade_arc)
 	hero.combat.wall_contact.connect(feedback.wall)
 	hero.combat.trace.connect(debug.trace)
 	hero.claws.metal.connect(func(): feedback.weapon(hero.global_position))
+	spawner.spawned.connect(abilities.add_enemy)
 	spawner.spawned.connect(func(enemy: SandboxDummy): enemy.landed.connect(feedback.fall))
 	intelligence.fired.connect(feedback.pulse)
 	intelligence.impacted.connect(feedback.npc_contact)
@@ -77,15 +91,20 @@ func _ready() -> void:
 	if initial_training > 0 and "--empty" not in OS.get_cmdline_user_args():
 		commands.append("spawn:%d" % initial_training)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if control.take(&"admin") and admin_enabled:
 		commands.append("admin")
 	if control.take(&"lab") and admin_enabled and get_tree().current_scene==self:
 		commands.append("lab")
 	if control.take(&"pause"):
 		commands.append("pause")
+	if not paused:
+		abilities.update_view(delta)
+	hud.set_abilities(Vector2(abilities.rage_charge / abilities.rage_capacity,
+		abilities.focus_charge / abilities.focus_capacity), abilities.hint if abilities.hint_time > 0.0 else "")
 	hud.refresh(spawner.enemies.size(), hero.claws.state, show_fps, show_animation,
 		hero.graph.current, hero.graph.speed_blend, hero.health,hero.quad_active)
+	hud.set_wave_status(wave_status())
 
 func _physics_process(delta: float) -> void:
 	if not commands.is_empty():
@@ -93,13 +112,25 @@ func _physics_process(delta: float) -> void:
 		commands = []
 		for cmd in batch:
 			handle(cmd)
-	if hero.health<=0.0 and not paused:
+	if not paused and not admin and wave_state!=3:
+		abilities.tick(delta,control)
+	else:
+		control.take(&"rage")
+		control.take(&"focus_ability")
+	if wave_state!=0:
+		if not paused and not admin:
+			tick_waves(delta)
+	elif hero.health<=0.0 and not paused:
 		defeat_time += delta
 		if defeat_time>.75:
 			reset_player()
 			defeat_time = 0.0
 	if hero.position.y < -3.0:
-		reset_player()
+		if wave_state in [1,2]:
+			hero.health = 0.0
+			finish_waves()
+		elif wave_state==0:
+			reset_player()
 	hero.camera_yaw = camera.yaw
 
 func handle(cmd: String) -> void:
@@ -108,6 +139,8 @@ func handle(cmd: String) -> void:
 			get_tree().paused = false
 			Engine.time_scale = 1.0
 			get_tree().call_deferred(&"change_scene_to_file",alternative_scene)
+		return
+	if wave_state!=0 and (cmd.begins_with("spawn:") or cmd.get_slice(":",0) in ["rivals","mixed","difficulty","ai"] or cmd in ["spawn_all_types","restore","infinite","recovery","physical","recenter"]):
 		return
 	if cmd.begins_with("spawn:"):
 		var parts := cmd.split(":")
@@ -160,8 +193,21 @@ func handle(cmd: String) -> void:
 			paused = not paused
 			admin = false
 			get_tree().paused = paused
-		"remove": spawner.clear()
+		"waves_start":
+			if admin_enabled and admin:
+				start_waves()
+				admin = false
+		"waves_stop":
+			if admin_enabled and admin:
+				stop_waves()
+		"remove":
+			if wave_state!=0:
+				stop_waves()
+			else:
+				spawner.clear()
 		"reset":
+			if wave_state!=0:
+				stop_waves()
 			spawner.clear()
 			intelligence.reset_events()
 			reset_player()
@@ -191,8 +237,9 @@ func handle(cmd: String) -> void:
 			for enemy in spawner.enemies:
 				enemy.low_power = settings.low_power
 	spawner.apply_options()
-	if control.blocked != (paused or admin):
-		control.blocked = paused or admin
+	var blocked := paused or admin or wave_state==3
+	if control.blocked != blocked:
+		control.blocked = blocked
 		if control.blocked:
 			hero.combat.clear_intent()
 		control.stick = Vector2.ZERO
@@ -202,6 +249,124 @@ func handle(cmd: String) -> void:
 			control.pending.erase(action)
 		control.focus()
 	hud.show_panels(admin,paused)
+
+func start_waves() -> void:
+	if wave_state!=0:
+		stop_waves()
+	wave_saved = {"enabled":intelligence.enabled,"navigation_only":intelligence.navigation_only,
+		"attacks_enabled":intelligence.attacks_enabled,"weapons_enabled":intelligence.weapons_enabled,
+		"fear_enabled":intelligence.fear_enabled,"difficulty":intelligence.difficulty}
+	wave_previous_options = Vector3(float(spawner.infinite),float(spawner.physical),float(spawner.can_recover))
+	spawner.clear()
+	intelligence.reset_events()
+	reset_player()
+	intelligence.enabled = true
+	intelligence.navigation_only = false
+	intelligence.attacks_enabled = true
+	intelligence.weapons_enabled = true
+	intelligence.fear_enabled = false
+	spawner.infinite = false
+	spawner.physical = true
+	spawner.can_recover = true
+	Engine.time_scale = 1.0
+	wave_number = 1
+	prepare_wave()
+
+func prepare_wave() -> void:
+	wave_state = 1
+	wave_time = 3.0
+	wave_pending = mini(settings.max_enemies, mini(18,3+2*(wave_number-1)))
+	wave_spawned = 0
+	intelligence.difficulty = mini(3,1+int((wave_number-1)/2.0))
+
+func wave_archetype(index: int) -> StringName:
+	var roster: Array[StringName] = [&"brawler"]
+	if wave_number>=2:
+		roster.append(&"runner")
+	if wave_number>=3:
+		roster.append(&"gunner")
+	if wave_number>=4:
+		roster.append(&"brute")
+	if wave_number>=5:
+		roster.append(&"guard")
+	if wave_number>=6:
+		roster.append(&"guard_armed")
+	return roster[(index+wave_number-1)%roster.size()]
+
+func tick_waves(delta: float) -> void:
+	if wave_state==3:
+		return
+	if hero.health<=0.0:
+		finish_waves()
+		return
+	wave_time = maxf(0.0,wave_time-delta)
+	if wave_state==1:
+		if wave_time>0.0:
+			return
+		wave_state = 2
+	if wave_pending>0 and wave_time<=0.0:
+		var key := wave_archetype(wave_spawned)
+		var angle := float(wave_spawned)*2.39996323
+		var heading := Vector3(sin(angle),0.0,cos(angle))
+		var origin := hero.global_position
+		origin.y = hero.global_position.y
+		var count := spawner.spawn(1,key,&"hostile",origin+heading*3.0,heading)
+		if count==0:
+			count = spawner.spawn(1,key,&"hostile",origin,heading)
+		if count==0:
+			count = spawner.spawn(1,key,&"hostile",home,heading)
+		if count>0:
+			var enemy: SandboxDummy = spawner.enemies[-1]
+			enemy.max_health *= 1.0+.08*float(wave_number-1)
+			enemy.health = enemy.max_health
+			wave_pending -= 1
+			wave_spawned += 1
+		wave_time = .16 if count>0 else .45
+	if wave_pending==0 and wave_alive()==0:
+		spawner.clear()
+		intelligence.reset_events()
+		wave_number += 1
+		prepare_wave()
+
+func wave_alive() -> int:
+	var remaining := 0
+	for enemy in spawner.enemies:
+		if is_instance_valid(enemy) and enemy.health>0.0:
+			remaining += 1
+	return remaining
+
+func wave_status() -> String:
+	match wave_state:
+		1: return "ONDATA %d  ·  INIZIO TRA %d" % [wave_number,ceili(wave_time)]
+		2: return "ONDATA %d  ·  %d NEMICI RIMASTI" % [wave_number,wave_alive()+wave_pending]
+		3: return "GAME OVER  ·  ONDATA %d  ·  ADMIN: RIAVVIA" % wave_number
+	return ""
+
+func finish_waves() -> void:
+	wave_state = 3
+	intelligence.enabled = false
+	control.blocked = true
+	control.stick = Vector2.ZERO
+	control.cancel_attack()
+	hero.combat.clear_intent()
+	control.focus()
+
+func stop_waves() -> void:
+	if wave_state==0:
+		return
+	spawner.clear()
+	intelligence.reset_events()
+	for key in wave_saved:
+		intelligence.set(key,wave_saved[key])
+	spawner.infinite = wave_previous_options.x>0.0
+	spawner.physical = wave_previous_options.y>0.0
+	spawner.can_recover = wave_previous_options.z>0.0
+	wave_saved.clear()
+	wave_number = 0
+	wave_state = 0
+	wave_pending = 0
+	wave_time = 0.0
+	reset_player()
 
 func apply_power_mode() -> void:
 	Engine.max_fps = 30 if settings.low_power else 60
@@ -221,6 +386,7 @@ func reset_player() -> void:
 		if enemy.global_position.distance_squared_to(home) < 0.60:
 			spawner.despawn(enemy)
 			break
+	abilities.reset()
 	hero.reset_at(home)
 	hero.rotation.y = home_yaw
 	control.cancel_attack()
