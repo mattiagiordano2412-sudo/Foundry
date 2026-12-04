@@ -4,7 +4,7 @@ Premi **F5** in Godot 4.7.2 per entrare nella città ricca e raggiungere la coup
 
 La build iPhone attiva il profilo grafico dell’isola a 30 FPS con rendering 3D al 76% della risoluzione. La corsa e i balzi ferali usano la locomozione rivista della beta di Foundry. Il personaggio si gira e si abbassa per salire o scendere. Aspetta la fine della transizione per riprendere i comandi.
 
-[Percorso, punti d’interesse e verifiche](docs/isola.md) · [Vista dell’isola](docs/previews/island/09-isola.png) · [Crediti della mappa](docs/crediti-isola.md)
+[Densificazione, percorso e verifiche](docs/unhinged-densificazione.md) · [Mappa di partenza](docs/isola.md) · [Vista dell’isola](docs/previews/island/09-isola.png) · [Crediti della mappa](docs/crediti-isola.md)
 
 # Pine Creek e Hood · Beta 0.6.0-beta.3
 

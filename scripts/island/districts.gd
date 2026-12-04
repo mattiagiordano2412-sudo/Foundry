@@ -6,6 +6,12 @@ const ORANGE := Color("#ec772e")
 const RED := Color("#b9483d")
 const DOCK_BLUE := Color("#436780")
 func assemble() -> void:
+	assemble_core()
+	if detailed:
+		countryside()
+	flush()
+
+func assemble_core() -> void:
 	port()
 	flush()
 	city()
@@ -23,7 +29,7 @@ func assemble() -> void:
 	small_town()
 	flush()
 	if detailed:
-		countryside()
+		quarter_edges()
 	flush()
 
 func slab(p: Vector3, w: float, d: float, color: Color, lift := .08) -> void:
@@ -910,7 +916,7 @@ func airfield() -> void:
 	for side in [-1,1]:
 		beam(radar+Vector3(-2.44,7.63,2.44*side),radar+Vector3(2.44,7.63,2.44*side),.085,YELLOW)
 		beam(radar+Vector3(side*2.44,7.63,-2.44),radar+Vector3(side*2.44,7.63,2.44),.085,YELLOW)
-	blob(radar+Vector3.UP*9.73,Vector3(6.6,5.5,6.6),WHITE)
+	radar_dome(radar+Vector3.UP*9.73)
 	signboard(Vector3(39,.1,-49),"AERODROMO  /  ACCESSO",0.0)
 	if detailed:
 		fence(Vector3(42,0,-47),Vector3(47,0,-47))
@@ -927,6 +933,9 @@ func airfield() -> void:
 		for side in [-1,1]:
 			box(Vector3(74+side*.54,.144,-56.5),Vector3(.20,.015,2.0),WHITE)
 		box(Vector3(74,.144,-56.5),Vector3(1.16,.015,.21),WHITE)
+
+func radar_dome(base: Vector3) -> void:
+	blob(base,Vector3(6.6,5.5,6.6),WHITE)
 
 func airfield_forecourt() -> void:
 	var p := Vector3(44.9,.10,-46.6)
@@ -1127,7 +1136,7 @@ func countryside() -> void:
 			continue
 		if p.x< -150 and p.y< -63 or p.distance_to(POOL_CENTER)<35.0:
 			continue
-		if coastal_distance(p)<12.0 or not away_from_road(p,8.7):
+		if coastal_distance(p)<12.0 or not away_from_road(p,8.7) or not keep_countryside(p):
 			continue
 		var size_value := rng.randf_range(.74,1.43)
 		pine(Vector3(p.x,ground(p),p.y),size_value,rng.randf())
@@ -1145,7 +1154,7 @@ func countryside() -> void:
 			var angle := rng.randf_range(0,TAU)
 			var radius := rng.randf_range(.10,.82)
 			var p: Vector2 = hill[0]+Vector2(cos(angle),sin(angle))*hill[1]*radius
-			if coastal_distance(p)<7.0 or not away_from_road(p,7.8):
+			if coastal_distance(p)<7.0 or not away_from_road(p,7.8) or not keep_countryside(p):
 				continue
 			var h := ground(p)
 			if i%6==0:
@@ -1153,9 +1162,11 @@ func countryside() -> void:
 			pine(Vector3(p.x,h,p.y),rng.randf_range(.72,1.35),rng.randf())
 	rail_reserve()
 	wayfinding()
-	quarter_edges()
 	signboard(Vector3(44,.1,128),"MOTEL  /  AREA RISERVATA")
 	signboard(Vector3(-42,.1,102),"RACCORDO FERROVIARIO",PI)
+
+func keep_countryside(_p: Vector2) -> bool:
+	return true
 
 func quarter_edges() -> void:
 	# Leave the marked motel and rail lots open. Extend existing frontages elsewhere.

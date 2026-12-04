@@ -61,6 +61,45 @@ func walk(start: Vector3, finish: Vector3, max_frames: int) -> bool:
 	print("Walking stopped at ",island.hero.position," going to ",finish)
 	return false
 
+func touch(at: Vector2, id: int, down: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.position = at
+	event.index = id
+	event.pressed = down
+	root.push_input(event,true)
+
+func mobile_controls() -> void:
+	var car: SandboxVehicle = island.fleet.cars[10]
+	car.park_at(Vector3(-104,.025,-34),PI)
+	island.hero.reset_at(car.to_global(Vector3(car.span.x*.5+.62,.025,.22)))
+	await frames(12)
+	if not island.hud.buttons.has(&"vehicle"):
+		expect(false,"touch boarding button is available at the parked car")
+		return
+	var board: Vector2 = island.hud.buttons[&"vehicle"][0]
+	touch(board,0,true)
+	touch(board,0,false)
+	await frames(54)
+	expect(island.fleet.active==car,"board with a screen tap using the existing touch HUD")
+	if island.fleet.active!=car:
+		return
+	var stick: Vector2 = island.hud.joy_home-Vector2(0,51)
+	var start: Vector3 = car.global_position
+	touch(stick,0,true)
+	await frames(70)
+	touch(stick,0,false)
+	expect(start.distance_to(car.global_position)>.85 and car.speed>1.0,"drive from the virtual touch joystick")
+	var brake: Vector2 = island.hud.buttons[&"vehicle_brake"][0]
+	touch(brake,1,true)
+	await frames(92)
+	touch(brake,1,false)
+	expect(absf(car.speed)<.48,"brake from the touch HUD")
+	var exit: Vector2 = island.hud.buttons[&"vehicle"][0]
+	touch(exit,0,true)
+	touch(exit,0,false)
+	await frames(58)
+	expect(island.fleet.active==null and island.hero.is_on_floor(),"exit on foot using the touch control")
+
 func run() -> void:
 	change_scene_to_file("res://scenes/island/unhinged.tscn")
 	await scene_changed
@@ -114,6 +153,12 @@ func run() -> void:
 		expect(island.fleet.active==null and island.camera.target==island.hero,"brake and exit on solid ground")
 		if island.fleet.active:
 			island.fleet.leave_to(island.home)
+	car.park_at(Vector3(-154.5,.03,24),PI*.5)
+	island.fleet.enter(car)
+	var cross_island := [Vector2(-154.5,24),Vector2(-119,23),Vector2(-100,23),Vector2(-82,23),Vector2(-44,21),
+		Vector2(0,22),Vector2(40,26),Vector2(83,26),Vector2(117,25),Vector2(140,25)]
+	expect(await drive(car,island.island.smooth_route(cross_island,false)),"drive the central connection between the west side and the forest")
+	island.fleet.leave_to(island.home)
 	var van: SandboxVehicle = island.fleet.cars[12]
 	island.hero.reset_at(van.to_global(Vector3(van.span.x*.5+.62,.025,.22)))
 	await frames(8)
@@ -136,4 +181,8 @@ func run() -> void:
 	expect(await walk(Vector3(-13,-1.47,-140),Vector3(-13,.08,-126.5),450),"walk uphill from beach to promenade")
 	expect(await walk(Vector3(78,.04,1),Vector3(126,.035,1),1350),"cross the forest bridge on foot")
 	expect(await walk(Vector3(-108.5,.04,-28),Vector3(-105.4,.04,-28),180),"walk across the city sidewalk")
+	expect(await walk(Vector3(-88,.11,-61.8),Vector3(-88,.09,-50.2),590),"walk from the shopfront across the plaza to the fountain perimeter")
+	expect(await walk(Vector3(-115.2,.08,83),Vector3(-115.2,.08,55.8),960),"walk through the alley gate and alongside the white van")
+	if island.mobile_profile:
+		await mobile_controls()
 	quit(1 if failures>0 else 0)
