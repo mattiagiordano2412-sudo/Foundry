@@ -18,8 +18,19 @@ const PARKING: Array[Vector4] = [
 
 var island: Districts
 var fleet: Garage
+var mobile_profile := false
+var previous_fps: int
+var previous_scale: float
+var previous_msaa: Viewport.MSAA
 
 func _ready() -> void:
+	mobile_profile = OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args()
+	previous_fps = Engine.max_fps
+	previous_scale = get_viewport().scaling_3d_scale
+	previous_msaa = get_viewport().msaa_3d
+	if mobile_profile:
+		settings = settings.duplicate()
+		settings.low_power = true
 	home = Vector3(-106.3,.10,-33.5)
 	home_yaw = PI
 	initial_training = 0
@@ -28,7 +39,7 @@ func _ready() -> void:
 	hud.map_heading = "UNHINGED"
 	hud.alternate_map_title = "Pine Creek e Hood"
 	super._ready()
-	camera.camera.far = 560.0
+	apply_power_mode()
 	fleet = Garage.new()
 	fleet.name = "Fleet"
 	stage.add_child(fleet)
@@ -42,12 +53,31 @@ func _ready() -> void:
 func build_arena() -> void:
 	stage.name = "IslandStage"
 	stage.set_meta(&"ground_navigation_only",true)
+	stage.set_meta(&"async_navigation_bake",true)
 	island = Districts.new()
 	island.name = "Districts"
+	island.lean_rendering = mobile_profile
 	stage.add_child(island)
 	island.detailed = not "--island-blockout" in OS.get_cmdline_user_args()
 	main_light = island.build_world()
 	island.assemble()
+
+func apply_power_mode() -> void:
+	var reduced := settings.low_power
+	Engine.max_fps = 30 if reduced else 60
+	get_viewport().scaling_3d_scale = .76 if reduced else 1.0
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if reduced else previous_msaa
+	main_light.directional_shadow_max_distance = 31.0 if reduced else 108.0
+	main_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if reduced else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	if is_instance_valid(camera.camera):
+		camera.camera.far = 325.0 if reduced else 560.0
+
+func _exit_tree() -> void:
+	if not is_inside_tree():
+		return
+	Engine.max_fps = previous_fps
+	get_viewport().scaling_3d_scale = previous_scale
+	get_viewport().msaa_3d = previous_msaa
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)

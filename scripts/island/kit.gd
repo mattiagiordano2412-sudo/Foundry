@@ -12,6 +12,7 @@ const GLASS := Color("#2177ac")
 const ROCK := Color("#88868f")
 
 var detailed := true
+var lean_rendering := false
 var rng := RandomNumberGenerator.new()
 var material_cache := {}
 var batches := {}
@@ -94,7 +95,7 @@ func mat(color: Color) -> StandardMaterial3D:
 	return material_cache[color]
 
 func piece(mesh: Mesh, point: Vector3, dimensions: Vector3, color: Color, basis := Basis.IDENTITY) -> void:
-	var key := [mesh, color]
+	var key := [mesh, color, casts_shadow(dimensions)]
 	if not batches.has(key):
 		batches[key] = []
 	batches[key].append(Transform3D(basis.scaled_local(dimensions), point))
@@ -111,12 +112,17 @@ func flush() -> void:
 			multi.set_instance_transform(index, transforms[index])
 		instance.multimesh = multi
 		instance.material_override = mat(key[1])
+		if not key[2]:
+			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(instance)
 	batches.clear()
 
+func casts_shadow(dimensions: Vector3) -> bool:
+	return not lean_rendering or dimensions[dimensions.min_axis_index()]>.095
+
 func box(point: Vector3, dimensions: Vector3, color: Color, collision := false, yaw := 0.0) -> void:
 	var frame := Basis(Vector3.UP, yaw)
-	var bevel := detailed and dimensions[dimensions.min_axis_index()]>.12 and dimensions[dimensions.max_axis_index()]<dimensions[dimensions.min_axis_index()]*13.0
+	var bevel := detailed and not lean_rendering and dimensions[dimensions.min_axis_index()]>.12 and dimensions[dimensions.max_axis_index()]<dimensions[dimensions.min_axis_index()]*13.0
 	piece(rounded if bevel else cube,point,dimensions,color,frame)
 	if collision:
 		box_collision(point, dimensions, frame)

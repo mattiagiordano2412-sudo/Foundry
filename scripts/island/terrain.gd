@@ -159,6 +159,7 @@ func water(rect: Rect2, y: float, light: Color, dark: Color, rate: float, fade: 
 	material.set_shader_parameter("deep",dark)
 	material.set_shader_parameter("tiling",rate)
 	material.set_shader_parameter("deep_mix",fade)
+	material.set_shader_parameter("lite",lean_rendering)
 	if coastal:
 		material.set_shader_parameter("use_bathymetry",true)
 		material.set_shader_parameter("bathymetry",bathymetry)

@@ -60,7 +60,15 @@ func make_navigation(arena: Node3D) -> void:
 				var block := BoxMesh.new()
 				block.size = (collider.shape as BoxShape3D).size
 				source.add_mesh_array(block.get_mesh_arrays(),global_transform.affine_inverse()*collider.global_transform)
+	if arena.has_meta(&"async_navigation_bake"):
+		NavigationServer3D.bake_from_source_geometry_data_async(mesh,source,finish_navigation.bind(mesh,keep_ground))
+		return
 	NavigationServer3D.bake_from_source_geometry_data(mesh,source)
+	finish_navigation(mesh,keep_ground)
+
+func finish_navigation(mesh: NavigationMesh,keep_ground: bool) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	if keep_ground:
 		var vertices := mesh.get_vertices()
 		var floor_polygons: Array[PackedInt32Array] = []
