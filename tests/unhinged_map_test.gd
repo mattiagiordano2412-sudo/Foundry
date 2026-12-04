@@ -159,6 +159,16 @@ func run() -> void:
 		Vector2(0,22),Vector2(40,26),Vector2(83,26),Vector2(117,25),Vector2(140,25)]
 	expect(await drive(car,island.island.smooth_route(cross_island,false)),"drive the central connection between the west side and the forest")
 	island.fleet.leave_to(island.home)
+	for route in [
+		[Vector2(-100,-33),Vector2(-100,-18),Vector2(-101,23),Vector2(-98,56),Vector2(-100,101),Vector2(-116,131)],
+		[Vector2(-99,94),Vector2(-65,91),Vector2(-38,84),Vector2(11,75),Vector2(67,93),Vector2(126,103)],
+		[Vector2(8,106),Vector2(11,75),Vector2(21,51),Vector2(41,26)]]:
+		var start: Vector2 = route[0]
+		var heading: Vector2 = start.direction_to(route[1])
+		car.park_at(Vector3(start.x,.04,start.y),atan2(heading.x,heading.y))
+		island.fleet.enter(car)
+		expect(await drive(car,island.island.smooth_route(route,false)),"drive remaining southern connector from %s" % start)
+		island.fleet.leave_to(island.home)
 	var van: SandboxVehicle = island.fleet.cars[12]
 	island.hero.reset_at(van.to_global(Vector3(van.span.x*.5+.62,.025,.22)))
 	await frames(8)

@@ -532,7 +532,8 @@ func fall_point(p: Vector3,r1: float,y1: float,r2: float,y2: float,angle: float,
 	return p+Vector3(radius*cos(angle),lerpf(y1,y2,amount*amount),radius*sin(angle))
 
 func industry() -> void:
-	slab(Vector3(-121,0,59),45,53,ASPHALT)
+	# End the raised yard before the main road, leaving the full lane flush with the terrain.
+	slab(Vector3(-123.9,0,59),39.2,53,ASPHALT)
 	dock_warehouse(Vector3(-128,.08,44),23,16,BRICK,"07  ·  OFFICINE",0.0)
 	dock_warehouse(Vector3(-144,.08,61),15,21,BRICK.darkened(.11),"02  ·  DEPOSITO",PI*.5)
 	dock_warehouse(Vector3(-126,.08,83),18,11,BRICK.lightened(.10),"08  ·  RICAMBI",PI)
@@ -1172,7 +1173,7 @@ func quarter_edges() -> void:
 	# Leave the marked motel and rail lots open. Extend existing frontages elsewhere.
 	for entry in [[-139,-36,10,9,7],[-137,-17,9,11,8],[-142,4,12,8,7],
 		[-89,7,10,10,9],[-75,6,9,11,7],[-58,6,10,12,10],[-45,3,10,9,7],
-		[-139,88,10,7,6],[-132,96,7,8,5],[-117,115,8,9,7],[-105,116,7,9,5],[-90,113,8,8,5],
+		[-139,88,10,7,6],[-132,96,7,8,5],[-117,115,8,9,7],[-97,118,7,9,5],[-90,113,8,8,5],
 		[90,65,8,8,4],[101,67,7,8,5],[114,94,8,8,5],[98,118,7,7,4],[86,128,8,7,4]]:
 		var choice: Color = [Color("#c58360"),Color("#c5a176"),Color("#a87d73"),Color("#8d9d9b")][(absi(entry[0])+entry[1])%4]
 		var point := Vector3(entry[0],0,entry[1])
