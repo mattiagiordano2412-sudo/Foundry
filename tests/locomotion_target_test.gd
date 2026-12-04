@@ -75,6 +75,31 @@ func run() -> void:
 	arena.reset_player()
 	control.stick = Vector2.ZERO
 	await frames(12)
+	var heavy_start := hero.global_position
+	var ankle := hero.ankles[0]
+	var foot_start := hero.graph.skeleton.get_bone_global_pose(ankle).origin
+	control.stick = Vector2.UP
+	control.push(&"heavy")
+	await frames(13)
+	var foot_now := hero.graph.skeleton.get_bone_global_pose(ankle).origin
+	check(hero.combat.active_name==&"unarmed_heavy" and hero.graph.upper_only and hero.global_position.distance_to(heavy_start)>.12 and foot_now.distance_to(foot_start)>.025,
+		"moving heavy attack advances the legs and the character together")
+	arena.reset_player()
+	control.stick = Vector2.ZERO
+	await frames(12)
+	var kick_start := hero.global_position
+	control.stick = Vector2.UP
+	hero.combat.begin(&"unarmed_kick",false,Vector3.FORWARD)
+	await frames(6)
+	check(hero.graph.upper_only and hero.global_position.distance_to(kick_start)>.025,"kick wind-up permits an actual step")
+	for i in 55:
+		if hero.combat.phase()>=.39:
+			break
+		await frames(1)
+	check(hero.combat.active_name==&"unarmed_kick" and not hero.graph.upper_only,"kick restores the full leg animation at impact")
+	arena.reset_player()
+	control.stick = Vector2.ZERO
+	await frames(12)
 	var training: EnemyProfile = arena.intelligence.profiles[&"training"]
 	arena.spawner.spawn_at(hero.global_position+Vector3(.88,0,-.46),Vector3.FORWARD,training,&"neutral")
 	var enemy: SandboxDummy = arena.spawner.enemies.back()

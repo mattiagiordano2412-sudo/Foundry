@@ -259,16 +259,26 @@ func motion_velocity(initial: Vector3, desired: Vector3, aim := Vector3.ZERO) ->
 	var target_distance := aim.length()
 	# Only close space automatically when the stick is neutral.
 	# Movement away from a locked target must stay responsive.
-	if target_distance>.86 and progress<float(active.impacts[0][1]) and requested.length_squared()<=.08:
+	if can_keep_stride() and target_distance>.86 and progress<float(active.impacts[0][1]) and requested.length_squared()<=.08:
 		return aim.normalized()*minf((target_distance-.86)*6.0,tuning.aim_approach_speed)*tuning.aim_assist
 	return steer
 
 func can_keep_stride() -> bool:
 	return active.get("context","")=="ground" and active.get("limb","")!="foot" and active.get("style","")!="spin"
 
+func stride_weight(progress: float) -> float:
+	if can_keep_stride():
+		return 1.0
+	if active.get("context", "") != "ground":
+		return 0.0
+	var opens: float = active.impacts[0][1]
+	var closes: float = active.impacts.back()[2]
+	var plant := smoothstep(maxf(0.0,opens-.25),opens-.14,progress)*(1.0-smoothstep(closes+.025,closes+.11,progress))
+	return 1.0-plant
+
 func attack_mobility(progress: float) -> float:
 	if not can_keep_stride():
-		return 0.0
+		return .75*stride_weight(progress)
 	var opening: float = active.impacts[0][1]
 	var closing: float = active.impacts.back()[2]
 	var support := smoothstep(opening-.12,opening,progress)*(1.0-smoothstep(closing,closing+.11,progress))

@@ -152,7 +152,7 @@ func _physics_process(delta: float) -> void:
 		graph.preserve_stride(claws.active_clip)
 	var dash := running and (horizontal>tuning.walk_speed*.92 or desired.length()>3.5)
 	combat.tick_intent(delta,grounded and takeoff<0 and not airborne,not grounded and takeoff<0,dash,command.x,quad_active,local)
-	if combat.recovering and grounded and stride_requested and horizontal>.32 and String(graph.current).ends_with("_recovery"):
+	if combat.recovering and grounded and (horizontal>.20 or desired.length_squared()>.08) and String(graph.current).ends_with("_recovery"):
 		# Once momentum resumes, let the legs take a real step under the
 		# arm follow-through instead of sliding in the grounded recovery pose.
 		graph.preserve_stride(graph.current)
@@ -187,9 +187,15 @@ func _physics_process(delta: float) -> void:
 	var planar := Vector3(velocity.x,0,velocity.z)
 	if locked:
 		desired = combat.motion_velocity(planar,desired,aim)
-		if grounded and combat.can_keep_stride() and desired.length_squared()>.14:
-			graph.preserve_stride(combat.active_name)
+		if grounded and combat.active.context=="ground":
+			var moving := maxf(horizontal,desired.length())>.20
+			if combat.can_keep_stride() and moving:
+				graph.preserve_stride(combat.active_name)
+			elif not combat.can_keep_stride():
+				graph.set_action_stride(combat.active_name,moving and combat.stride_weight(combat.phase())>.16)
 	var traction := (tuning.acceleration if command.length() > 0.09 else tuning.braking)
+	if locked and grounded and combat.active.context=="ground" and not combat.can_keep_stride() and desired.length_squared()<.04:
+		traction = maxf(traction,tuning.braking*1.6)
 	if locked and grounded and combat.can_keep_stride() and desired.dot(planar)<0.0:
 		traction = maxf(traction,tuning.braking*1.35)
 	if not grounded or airborne:

@@ -31,6 +31,7 @@ var speed := 0.0
 var steer := 0.0
 var lean := 0.0
 var gas_pitch := 0.0
+var terrain_pose := Vector3.ZERO
 var wheel_phase := 0.0
 var controlled := false
 var controls: SandboxInput
@@ -50,7 +51,8 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 	controls = player_controls
 	collision_layer = 1
 	collision_mask = 1 | 2
-	floor_snap_length = .30
+	floor_snap_length = .60
+	floor_constant_speed = true
 	floor_max_angle = deg_to_rad(clampf(25+handling[Tune.SUSPENSION_TRAVEL]*80,27,48))
 	safe_margin = .015
 	var collider := CollisionShape3D.new()
@@ -115,6 +117,7 @@ func stop() -> void:
 	steer = 0.0
 	lean = 0.0
 	gas_pitch = 0.0
+	terrain_pose = Vector3.ZERO
 	visual.position.y = 0.0
 	visual.rotation = Vector3.ZERO
 	for i in wheels.size():
@@ -188,6 +191,9 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 	else:
 		velocity = drive+Vector3.UP*(velocity.y-19.0*delta)
 	move_and_slide()
+	if floor_hit and not is_on_floor():
+		# Automatic snapping ignores upward velocity at the crest.
+		apply_floor_snap()
 	speed = get_real_velocity().dot(global_basis.z)
 	if is_on_wall():
 		speed *= .65
@@ -205,8 +211,14 @@ func update_visual(delta: float, turn_rate: float, throttle: float, braking: boo
 	gas_pitch = lerpf(gas_pitch,(.045 if braking else -throttle*.024)*handling[Tune.SUSPENSION_TRAVEL]/.15,1.0-exp(-5.4*delta))
 	wheel_phase = wrapf(wheel_phase+speed/maxf(radius,.1)*delta,-PI,PI)
 	var bump := sin(wheel_phase*1.6)*handling[Tune.SUSPENSION_TRAVEL]*.20*smoothstep(1.5,8,absf(speed)) if dirt else 0.0
-	visual.position.y = bump
-	visual.rotation = Vector3(gas_pitch,0,lean)
+	var target_pose := Vector3.ZERO
+	if is_on_floor():
+		var n := global_basis.inverse() * get_floor_normal()
+		var support := (absf(n.x)*span.x*.455+absf(n.z)*span.z*.475)/maxf(n.y,.5)
+		target_pose = Vector3(atan2(n.z,n.y),-minf(support,.85),-atan2(n.x,n.y))
+	terrain_pose = terrain_pose.lerp(target_pose,1.0-exp(-11.0*delta))
+	visual.position.y = bump+terrain_pose.y
+	visual.rotation = Vector3(gas_pitch+terrain_pose.x,0,lean+terrain_pose.z)
 	if fork:
 		fork.basis = Basis(Vector3(0,.92,-.39).normalized(),steer)
 	for i in wheels.size():

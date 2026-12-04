@@ -175,10 +175,13 @@ func play(clip: StringName, fade_in := 0.065, fade_out := 0.12, upper := false, 
 	tree.advance(0.0)
 
 func preserve_stride(clip: StringName) -> void:
-	if current==clip and not upper_only:
-		pose.capture_transition(.10,UPPER)
-		upper_only = true
-		shot.filter_enabled = true
+	set_action_stride(clip,true)
+
+func set_action_stride(clip: StringName,enabled: bool) -> void:
+	if current==clip and upper_only!=enabled:
+		pose.capture_transition(.10 if enabled else minf(.075,duration*.12),UPPER)
+		upper_only = enabled
+		shot.filter_enabled = enabled
 
 
 func four_contact(active: bool, interrupted := false) -> void:
