@@ -185,7 +185,7 @@ func port_access() -> void:
 	port_ramp_section(west,lip)
 	port_ramp_section(lip,east)
 
-func port_ramp_section(start: Vector3,finish: Vector3) -> void:
+func port_ramp_section(start: Vector3,finish: Vector3,tread := ASPHALT) -> void:
 	var direction := finish-start
 	var yaw := -atan2(direction.z,direction.x)
 	var pitch := atan2(direction.y,Vector2(direction.x,direction.z).length())
@@ -193,7 +193,7 @@ func port_ramp_section(start: Vector3,finish: Vector3) -> void:
 	var length := direction.length()
 	var top := (start+finish)*.5
 	box_collision(top-frame.y*.105,Vector3(length,.21,7.2),frame)
-	piece(cube,top-frame.y*.105,Vector3(length,.212,7.2),ASPHALT,frame)
+	piece(cube,top-frame.y*.105,Vector3(length,.212,7.2),tread,frame)
 	var corner := frame.z*3.65
 	var outline := PackedVector2Array([Vector2((start-corner).x,(start-corner).z),Vector2((finish-corner).x,(finish-corner).z),
 		Vector2((finish+corner).x,(finish+corner).z),Vector2((start+corner).x,(start+corner).z)])
@@ -901,16 +901,17 @@ func airfield() -> void:
 	box(tower_point+Vector3(0,9.84,2.96),Vector3(5.44,1.46,.11),GLASS)
 	box(tower_point+Vector3.UP*10.99,Vector3(6.32,.48,6.1),IVORY)
 	beam(tower_point+Vector3.UP*11.1,tower_point+Vector3.UP*14.1,.09,METAL)
-	var radar := Vector3(65.0,7.2,-94.5)
-	for side in [-1,1]:
-		for z in [-1,1]:
-			beam(radar+Vector3(side*2.7,0,z*2.7),radar+Vector3(side*1.8,7.3,z*1.8),.19,METAL)
-			beam(radar+Vector3(side*2.7,0,z*2.7),radar+Vector3(-side*1.8,7.3,z*1.8),.13,METAL)
-	box(radar+Vector3.UP*7.15,Vector3(5,.35,5),METAL)
-	for side in [-1,1]:
-		beam(radar+Vector3(-2.44,7.63,2.44*side),radar+Vector3(2.44,7.63,2.44*side),.085,YELLOW)
-		beam(radar+Vector3(side*2.44,7.63,-2.44),radar+Vector3(side*2.44,7.63,2.44),.085,YELLOW)
-	blob(radar+Vector3.UP*9.73,Vector3(6.6,5.5,6.6),WHITE)
+	if not has_meta(&"dedicated_radome"):
+		var radar := Vector3(65.0,7.2,-94.5)
+		for side in [-1,1]:
+			for z in [-1,1]:
+				beam(radar+Vector3(side*2.7,0,z*2.7),radar+Vector3(side*1.8,7.3,z*1.8),.19,METAL)
+				beam(radar+Vector3(side*2.7,0,z*2.7),radar+Vector3(-side*1.8,7.3,z*1.8),.13,METAL)
+		box(radar+Vector3.UP*7.15,Vector3(5,.35,5),METAL)
+		for side in [-1,1]:
+			beam(radar+Vector3(-2.44,7.63,2.44*side),radar+Vector3(2.44,7.63,2.44*side),.085,YELLOW)
+			beam(radar+Vector3(side*2.44,7.63,-2.44),radar+Vector3(side*2.44,7.63,2.44),.085,YELLOW)
+		blob(radar+Vector3.UP*9.73,Vector3(6.6,5.5,6.6),WHITE)
 	signboard(Vector3(39,.1,-49),"AERODROMO  /  ACCESSO",0.0)
 	if detailed:
 		fence(Vector3(42,0,-47),Vector3(47,0,-47))

@@ -5,6 +5,7 @@ uniform vec4 teal : source_color = vec4(0.06, 0.61, 0.70, 1.0);
 uniform vec4 deep : source_color = vec4(0.02, 0.30, 0.53, 1.0);
 uniform float tiling = 0.38;
 uniform float deep_mix = 0.42;
+uniform float shelf_depth = 0.79;
 uniform bool lite = false;
 uniform bool use_bathymetry = false;
 uniform sampler2D bathymetry : filter_linear, repeat_disable;
@@ -32,17 +33,18 @@ void fragment() {
 	float foam = 0.0;
 	if (use_bathymetry) {
 		vec2 shore_uv = (world.xz - terrain_origin) / terrain_span;
-		float floor_y = -4.0;
+		float floor_y = -5.0;
 		if (all(greaterThanEqual(shore_uv, vec2(0.0))) && all(lessThanEqual(shore_uv, vec2(1.0)))) {
 			floor_y = texture(bathymetry, shore_uv).r;
 		}
 		float water_depth = world.y - floor_y;
-		depth = smoothstep(0.07, 0.79, water_depth);
+		depth = smoothstep(0.13, shelf_depth, water_depth);
 		float surf = sin(water_depth * 31.0 - TIME * 1.24 + drift * 4.0 + sin(p.x * 1.9) * 0.35);
 		foam = smoothstep(0.46, 0.94, surf) * (1.0 - smoothstep(0.18, 0.62, water_depth));
 	}
 	float horizon = pow(1.0 - max(dot(VIEW, NORMAL), 0.0), 5.0);
 	ALBEDO = mix(teal.rgb, deep.rgb, depth * 0.92);
+	ALBEDO *= 1.0 + drift * mix(.115,.065,depth);
 	ALBEDO = mix(ALBEDO, vec3(0.48, 0.72, 0.85), horizon * 0.28);
 	ALBEDO = mix(ALBEDO, vec3(0.65, 0.93, 0.98), glints);
 	ALBEDO = mix(ALBEDO, vec3(0.90, 0.97, 0.98), foam * 0.91);

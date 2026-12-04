@@ -43,6 +43,8 @@ func walk(run_now: bool, feral: bool):
 	var chest := rig.find_bone(&"Chest")
 	var low_x := INF
 	var high_x := -INF
+	var low_z := INF
+	var high_z := -INF
 	var lean := 0.0
 	var loops := 0.0
 	var p := hero.graph.gait_phase
@@ -63,6 +65,8 @@ func walk(run_now: bool, feral: bool):
 		var point := rig.get_bone_global_pose(hand).origin
 		low_x = minf(low_x,point.x)
 		high_x = maxf(high_x,point.x)
+		low_z = minf(low_z,point.z)
+		high_z = maxf(high_z,point.z)
 		lean = maxf(lean,absf(rig.get_bone_global_pose(chest).basis.y.normalized().x))
 		moving += Vector2(hero.get_real_velocity().x,hero.get_real_velocity().z).length()/120.0
 		var palms := hero.hand_planted.has(true)
@@ -84,8 +88,8 @@ func walk(run_now: bool, feral: bool):
 		no_palms += int(not hero.hand_planted.has(true))
 		if not capture.is_empty() and i%3==0:
 			shot()
-	print("METRIC %s speed=%.2f cycles/s=%.2f hand_lateral_cm=%.1f chest_lateral=%.3f palms=%d/%d" % [
-		"feral" if feral else ("run" if run_now else "walk"),moving,loops*.5,(high_x-low_x)*100.0,lean,palm_ticks,palm_ticks+no_palms])
+	print("METRIC %s speed=%.2f cycles/s=%.2f hand_lateral_cm=%.1f hand_fore_aft_cm=%.1f chest_lateral=%.3f palms=%d/%d" % [
+		"feral" if feral else ("run" if run_now else "walk"),moving,loops*.5,(high_x-low_x)*100.0,(high_z-low_z)*100.0,lean,palm_ticks,palm_ticks+no_palms])
 
 	if feral and short_ticks>0:
 		print("METRIC short bound palm ticks=%d/%d" % [short_palms,short_ticks])
@@ -129,6 +133,10 @@ func run():
 	for child in arena.stage.get_children():
 		if child is Light3D:
 			child.shadow_enabled = false
+	if "--biped-only" in OS.get_cmdline_user_args():
+		await walk(true,false)
+		quit()
+		return
 	await walk(false,false)
 	await walk(true,false)
 	await walk(true,true)

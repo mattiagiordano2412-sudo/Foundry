@@ -54,10 +54,14 @@ func make_navigation(arena: Node3D) -> void:
 	mesh.agent_max_climb = .40
 	mesh.agent_max_slope = 42.0
 	var source := NavigationMeshSourceGeometryData3D.new()
+	var window: Rect2 = arena.get_meta(&"navigation_bake_bounds",Rect2())
 	for body in arena.find_children("*","StaticBody3D",true,false):
 		if body is StaticBody3D and (body as StaticBody3D).collision_layer==1:
 			for collider in body.get_children():
 				if not collider is CollisionShape3D or not collider.shape is BoxShape3D:
+					continue
+				var local: Vector3 = arena.to_local(collider.global_position)
+				if window.has_area() and not window.has_point(Vector2(local.x,local.z)):
 					continue
 				var block := BoxMesh.new()
 				block.size = (collider.shape as BoxShape3D).size

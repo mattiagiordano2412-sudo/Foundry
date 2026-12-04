@@ -141,18 +141,19 @@ def author(rig, specs, library="player"):
         load=envelope(repeat,[(0,.16),(.23,1),(.54,.72),(.90,.20),(1,.16)])
         transfer=cos(w-.90)
         effort=amount
-        shift("Pelvis",effort*(.007 if run else .021)*transfer,
+        roll=effort*(.38 if run else 1.0)
+        shift("Pelvis",effort*(.004 if run else .021)*transfer,
               amount*(-.013+.011*sin(2*w-.28)), -.014+amount*(height+.014))
         rotate("Pelvis",(12 if run else 2)*effort,effort*2.7*transfer,
-               effort*(3.7 if run else 6.0)*sin(w+.65)+turn*.23)
-        rotate("SpineLower",(7 if run else 3)*effort+2*load*effort,effort*1.6*cos(w-.27),-effort*2*sin(w+.21))
-        rotate("SpineUpper",effort*1.7*sin(2*w-.28),-effort*1.9*cos(w-.50),-effort*1.8*sin(w-.11))
+               roll*(3.7 if run else 6.0)*sin(w+.65)+turn*.23)
+        rotate("SpineLower",(7 if run else 3)*effort+2*load*effort,effort*1.6*cos(w-.27),-roll*2*sin(w+.21))
+        rotate("SpineUpper",effort*1.7*sin(2*w-.28),-effort*1.9*cos(w-.50),-roll*1.8*sin(w-.11))
         rotate("Chest",(5 if run else 1)*effort,-effort*3.1*cos(w-.85),
-               -effort*3.6*sin(w-.42)+turn*.19)
+               -roll*3.6*sin(w-.42)+turn*.19)
         rotate("Neck",-(8 if run else 3)*effort+effort*1.8*cos(2*w-.86),
-               effort*1.3*cos(w-.99),effort*1.6*sin(w-.59))
+               effort*1.3*cos(w-.99),roll*1.6*sin(w-.59))
         rotate("Head",-(13 if run else 4)*effort-effort*1.7*cos(2*w-1.20),
-               effort*1.1*cos(w-1.32),effort*1.2*sin(w-.85)+turn*.18)
+               effort*1.1*cos(w-1.32),roll*1.2*sin(w-.85)+turn*.18)
         feet={}
         length=(1.03 if run else .87)*amount
         contact=.43 if run else .56
@@ -175,11 +176,11 @@ def author(rig, specs, library="player"):
             # Swing in the sagittal plane, with the elbow following the
             # shoulder and the closed hand following the forearm.
             swing=sign*cos(w+.21)
-            reach=(23 if run else 13)*swing
+            reach=(33 if run else 13)*swing
             rotate("Clavicle_"+side,-reach*.14,sign*1.1*sin(w+.2),sign*1.2*effort)
-            rotate("UpperArm_"+side,effort*(reach-(9 if run else 2)),sign*effort*2.7,sign*effort*(3.0+1.6*cos(w-.54)))
-            flex=(16 if run else 8)*sign*cos(w-.52)
-            rotate("Forearm_"+side,effort*(-(48 if run else 13)+flex),sign*effort*1.4,sign*effort*2.0)
+            rotate("UpperArm_"+side,effort*(reach-(4 if run else 2)),sign*effort*(1.0 if run else 2.7),sign*effort*(2.0 if run else 3.0+1.6*cos(w-.54)))
+            flex=(12 if run else 8)*sign*cos(w-.52)
+            rotate("Forearm_"+side,effort*(-(67 if run else 13)+flex),sign*effort*1.4,sign*effort*2.0)
             rotate("Hand_"+side,effort*(6 if run else 4)*sign*cos(w-1.0),effort*1.1*sign*sin(w-.90),0)
         legs(feet)
 

@@ -70,8 +70,8 @@ def author_sprint(clip, rotate, shift, solve, legs, curve, gait, mix_poses, air)
     def fast_biped(t):
         gait(t,True,1.06)
         wave=sin(t*2*pi)
-        rotate("Chest",10,1.4*wave,2.4*wave)
-        rotate("Head",-16,.7*wave,-1.7*wave)
+        rotate("Chest",10,1.4*wave,.9*wave)
+        rotate("Head",-16,.7*wave,-.6*wave)
 
     clip("hero_quadruped_sprint",1.44,alternating_bounds)
     clip("bipedal_sprint_loop",.72,fast_biped)

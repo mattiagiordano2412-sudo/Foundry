@@ -62,9 +62,11 @@ func walk(start: Vector3, finish: Vector3, max_frames: int) -> bool:
 	return false
 
 func run() -> void:
-	change_scene_to_file("res://scenes/island/unhinged.tscn")
-	await scene_changed
-	island = current_scene
+	# The coordinates in this regression test describe the original compact island.
+	island = load("res://scenes/island/unhinged.tscn").instantiate()
+	island.legacy_layout = true
+	root.add_child(island)
+	current_scene = island
 	island.settings.sound = false
 	await frames(20)
 	if not island.fleet or island.fleet.cars.size()!=15:

@@ -1,10 +1,12 @@
 # Prima mappa giocabile di UNHINGED
 
+La scena principale apre ora la [regione v5](unhinged-v5.md). I percorsi di questa scheda descrivono l’isola compatta, disponibile con il parametro `--island-legacy`.
+
 Apri [la scena dell’isola](../scenes/island/unhinged.tscn) in Godot 4.7.2. Dalla radice del progetto puoi avviarla con:
 
 ```bash
 godot --headless --editor --path . --import
-godot --path .
+godot --path . -- --island-legacy
 ```
 
 Dallo spawn accanto al marciapiede della città ricca, avvicinati alla portiera della coupé blu e premi **E**. Guida verso nord fino al raccordo del lido. Da lì il circuito costiero collega porto, spiaggia, margine della foresta, Piccola Città e quartiere sud-ovest. Il raccordo interno attraversa il centro dell’isola, costeggia l’aerodromo e raggiunge la strada del Deposito Sud. I cartelli e la minimappa indicano le diramazioni.
