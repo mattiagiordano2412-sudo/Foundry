@@ -43,7 +43,7 @@ func dress(map: Node3D, sites: Array[Dictionary]) -> int:
 		var center: Vector2 = site.center
 		var style: int = site.kind
 		for item in PALETTES[style]:
-			var offset: Vector2 = item[1]
+			var offset: Vector2 = item[1]*site.prop_scale
 			var p := center+offset.rotated(-yaw)
 			var surface: Vector3 = map.at(p)+Vector3.UP*.16
 			if batch.place(item[0],surface,item[2],yaw+float(item[3]),item[4],false):

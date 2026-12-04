@@ -418,14 +418,14 @@ func blob(point: Vector3, dimensions: Vector3, color: Color, yaw := 0.0) -> void
 		preexisting_greenery.append(Vector3(point.x,point.z,maxf(dimensions.x,dimensions.z)*.53))
 	super.blob(point,dimensions,color,yaw)
 
-func connector_greenery_clear(center: Vector2, yaw: float, road_distance: float) -> bool:
+func connector_greenery_clear(center: Vector2, yaw: float, road_distance: float, half: Vector2, drive_half: float) -> bool:
 	for stamp in preexisting_greenery:
 		var delta := Vector2(stamp.x,stamp.y)-center
 		if delta.length_squared()>1600.0:
 			continue
 		var point := delta.rotated(yaw)
-		var pad := Vector2(clampf(point.x,-10.0,10.0),clampf(point.y,-10.5,10.5))
-		var approach := Vector2(clampf(point.x,-3.1,3.1),clampf(point.y,10.5,road_distance))
+		var pad := Vector2(clampf(point.x,-half.x,half.x),clampf(point.y,-half.y,half.y))
+		var approach := Vector2(clampf(point.x,-drive_half,drive_half),clampf(point.y,half.y,road_distance))
 		var clearance := stamp.z+.20
 		if minf(pad.distance_squared_to(point),approach.distance_squared_to(point))<clearance*clearance:
 			return false
@@ -453,6 +453,9 @@ func build_connector_sites() -> void:
 				nearest = i
 				distance = d
 		var found := false
+		var forest_stop: bool = spec[3]=="SOSTA DEL BOSCO"
+		var dimensions := Vector2(15,17) if forest_stop else Vector2(20,21)
+		var drive_half := 2.6 if forest_stop else 3.1
 		var offsets: Array[int] = [0,-5,5,-11,11,-18,18,-27,27]
 		# Review found several anchor neighborhoods already full. Search
 		# farther along the same road, not through existing reserved lots.
@@ -463,13 +466,13 @@ func build_connector_sites() -> void:
 		for offset in offsets:
 			candidates.append(Vector2i(offset,34))
 		# Dense trees need a real verge clearing, not a standard-depth copy of a city lot.
-		if spec[3]=="SOSTA DEL BOSCO":
-			for reach in range(136,210,7):
-				candidates.append(Vector2i(-reach,34))
-				candidates.append(Vector2i(reach,34))
-			for depth in [27,42,24]:
-				for offset in offsets:
-					candidates.append(Vector2i(offset,depth))
+		if forest_stop:
+			# Explore the full forest stretch, never the town at the other end of the road.
+			for i in range(2,route.size()-2,2):
+				if route[i].x<865.0 or route[i].y> -155.0:
+					continue
+				for depth in [23,27,30,34,41,48]:
+					candidates.append(Vector2i(i-nearest,depth))
 		for candidate in candidates:
 			var i := clampi(nearest+candidate.x,2,route.size()-3)
 			var forward := route[i-2].direction_to(route[i+2])
@@ -478,9 +481,11 @@ func build_connector_sites() -> void:
 			for side in [int(spec[2]),-int(spec[2])]:
 				var inward: Vector2 = forward.orthogonal()*side
 				var center := route[i]+inward*float(candidate.y)
+				if forest_stop and (center.x<865.0 or center.y> -155.0):
+					continue
 				var yaw := atan2(-inward.x,-inward.y)
 				var start := route[i]+inward*6.05
-				var entry := center-inward*10.0
+				var entry := center-inward*(dimensions.y*.5-.5)
 				var free := true
 				for f in [.22,.50,.78]:
 					var q := start.lerp(entry,f)
@@ -489,15 +494,15 @@ func build_connector_sites() -> void:
 						break
 				if not free:
 					continue
-				if not connector_greenery_clear(center,yaw,center.distance_to(start)):
+				if not connector_greenery_clear(center,yaw,center.distance_to(start),dimensions*.5,drive_half):
 					blocked_by_greenery += 1
 					continue
-				if not reserve_back_lot(center,Vector2(20,21),yaw,2.4):
+				if not reserve_back_lot(center,dimensions,yaw,2.4):
 					continue
-				var edge := forward*3.1
+				var edge := forward*drive_half
 				connector_ground_quad(start-edge,start+edge,entry+edge,entry-edge,.132,Color("#69676b"))
-				add_connector_site(center,yaw,str(spec[3]),int(spec[4]))
-				connector_sites.append({"road":int(spec[0]),"center":center,"entry":entry,"title":str(spec[3]),"yaw":yaw,"kind":int(spec[4])})
+				add_connector_site(center,yaw,str(spec[3]),int(spec[4]),dimensions)
+				connector_sites.append({"road":int(spec[0]),"center":center,"entry":entry,"verge":start,"prop_scale":dimensions/Vector2(20,21),"title":str(spec[3]),"yaw":yaw,"kind":int(spec[4])})
 				found = true
 				break
 			if found:
@@ -523,12 +528,13 @@ func connector_ground_quad(a: Vector2,b: Vector2,c: Vector2,d: Vector2,lift: flo
 func connector_prop(frame: Transform3D,x: float,z: float) -> Vector3:
 	return at(planar(frame*Vector3(x,0,z)))+Vector3.UP*.15
 
-func add_connector_site(center: Vector2,yaw: float,title: String,kind: int) -> void:
-	var frame := Transform3D(Basis(Vector3.UP,yaw),at(center))
+func add_connector_site(center: Vector2,yaw: float,title: String,kind: int,dimensions: Vector2) -> void:
+	var local_scale := Vector3(dimensions.x/20.0,1.0,dimensions.y/21.0)
+	var frame := Transform3D(Basis(Vector3.UP,yaw).scaled_local(local_scale),at(center))
 	var surface: Color = [Color("#918273"),Color("#857b66"),Color("#676a6a")][kind]
 	if title.begins_with("ROUTE"):
 		surface = Color("#727975")
-	var corners := oriented_lot(center,Vector2(20,21),yaw)
+	var corners := oriented_lot(center,dimensions,yaw)
 	connector_ground_quad(corners[0],corners[1],corners[2],corners[3],.142,surface)
 	if kind==2:
 		# Wider stripes read as service bays, not the visitor's compact spaces.
