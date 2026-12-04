@@ -77,15 +77,20 @@ func verify_projectile() -> void:
 	expect(slow_ok and scene.hero.health==health,"Focus slows the visible projectile without applying damage at launch")
 	await frames(59)
 	expect(not is_instance_valid(shot) and scene.hero.health<health,"The projectile applies damage only after reaching the player")
+	await frames(22)
 	target = scene.hero.global_position+Vector3.UP*1.10
 	from = target-Vector3.FORWARD*3.1
 	var miss := Flight.new()
 	miss.launch(scene.intelligence,enemy,scene.hero,from,Vector3.FORWARD,6.0,[enemy.get_rid()],true)
 	health = scene.hero.health
-	await tap(&"dodge")
-	await frames(75)
-	expect(scene.hero.global_position.distance_to(target-Vector3.UP*1.10)>.45 and scene.hero.health==health,
-		"The touch dodge moves the hero out of the slowed trajectory")
+	var home: Vector2 = scene.display.joy_home
+	touch(0,home,true)
+	drive_stick(Vector2.RIGHT)
+	await frames(36)
+	touch(0,home,false)
+	await frames(39)
+	expect(absf(scene.hero.global_position.x-target.x)>.45 and scene.hero.health==health,
+		"The original touch stick moves the hero out of the slowed trajectory")
 	scene.intelligence.enabled = true
 
 func board() -> void:
@@ -151,16 +156,18 @@ func run() -> void:
 	await frames(18)
 	expect(scene.phase==scene.Phase.WAKE and scene.cine.current and not scene.hero.is_physics_processing(),
 		"Opening starts at ground level in the expanded island")
-	expect(await wait_for_phase(scene.Phase.RISE,160),"Eyelids open before the movement lesson")
+	expect(await wait_for_phase(scene.Phase.RISE,220),"Eyelids open before the movement lesson")
 	var home: Vector2 = scene.display.joy_home
 	touch(0,home,true)
 	drive_stick(Vector2.UP)
-	expect(await wait_for_phase(scene.Phase.LOOK,105),"Touch stick starts the first-person get-up")
+	expect(await wait_for_phase(scene.Phase.LOOK,105) and scene.camera.camera.current,
+		"Touch stick starts the get-up and switches to the third-person camera once standing")
 	touch(0,home,false)
 	var look_zone := Vector2(843,265)
 	touch(1,look_zone,true)
 	drag(1,look_zone+Vector2(79,35),Vector2(79,35))
-	expect(await wait_for_phase(scene.Phase.PHOTO,30),"The look lesson waits for an actual touch camera turn")
+	expect(await wait_for_phase(scene.Phase.PHOTO,30) and scene.camera.camera.current,
+		"The player looks around and approaches the photo in third person")
 	drag(1,look_zone,Vector2(-79,-35))
 	touch(1,look_zone,false)
 	await frames(5)
@@ -178,40 +185,47 @@ func run() -> void:
 		print("Pickup state ",scene.phase," stick=",scene.control.stick," touch=",scene.display.origins,
 			" distance=",scene.hero.global_position.distance_to(scene.photo_on_ground.global_position),
 			" control=",scene.display.buttons)
-	expect(scene.phase==scene.Phase.MEMORY and scene.held_photo.visible,"Interaction reveals the printed portrait in hand")
+	expect(scene.phase==scene.Phase.MEMORY and scene.held_photo.visible and scene.cine.current,
+		"Interaction cuts to first person for the printed portrait in hand")
 	if scene.phase!=scene.Phase.MEMORY:
 		quit(1)
 		return
-	expect(await wait_for_phase(scene.Phase.FLYBY,120),"Photo leads into the slow-motion flyby")
-	expect(await wait_for_phase(scene.Phase.FIGHT,135),"External dodge hands the camera back to gameplay")
+	await frames(240)
+	expect(scene.phase==scene.Phase.MEMORY,"The print stays in view before the ambush")
+	expect(await wait_for_phase(scene.Phase.LISTEN,90) and not scene.held_photo.visible,
+		"The photo is lowered before the wide exterior beat")
+	expect(scene.cine.cull_mask==scene.camera.camera.cull_mask,
+		"The cinematic camera excludes the gameplay effects mask")
+	expect(await wait_for_phase(scene.Phase.FLYBY,115),"The exterior beat leads into slow motion")
+	expect(await wait_for_phase(scene.Phase.FIGHT,295) and scene.camera.camera.current,
+		"The scripted near miss hands the camera back to third-person gameplay")
+	expect(scene.display.buttons.has(&"run") and scene.display.buttons.has(&"jump") and not scene.display.buttons.has(&"dodge"),
+		"Combat restores the original movement buttons")
 	expect(scene.checkpoint==scene.Checkpoint.AMBUSH and scene.fight_wave.remaining()==2 and scene.minimap.objective==scene.getaway,
 		"The ambush checkpoint and map objective activate")
 	scene.hero.health = 0.0
 	await frames(50)
 	expect(scene.checkpoint==scene.Checkpoint.AMBUSH and scene.hero.health==100.0 and scene.fight_wave.remaining()==2,
 		"Defeat restarts at the beginning of the fight")
-	await tap(&"dodge")
-	await frames(50)
-	expect(scene.lesson==1,"Touch dodge completes the first combat lesson")
 	await tap(&"attack")
 	await frames(60)
-	expect(scene.lesson==2,"The light attack lesson recognizes a real swing")
+	expect(scene.lesson==1,"The light attack lesson recognizes a real swing")
 	await tap(&"heavy")
 	await frames(64)
-	expect(scene.lesson==3,"The heavy attack lesson recognizes a real heavy swing")
+	expect(scene.lesson==2,"The heavy attack lesson recognizes a real heavy swing")
 	await tap(&"claws")
 	await frames(60)
-	expect(scene.lesson==4,"Touch claws complete the standard wave lessons")
+	expect(scene.lesson==3,"Touch claws complete the standard wave lessons")
 	await defeat_wave(&"task_standard",2)
 	await frames(47)
 	await tap(&"rage")
 	await frames(5)
-	expect(scene.abilities.rage_active and scene.hero.combat.damage_multiplier>1.0 and scene.lesson==5,"Touch activates the original Rage")
+	expect(scene.abilities.rage_active and scene.hero.combat.damage_multiplier>1.0 and scene.lesson==4,"Touch activates the original Rage")
 	await defeat_wave(&"task_mobile",2)
 	await frames(47)
 	await tap(&"focus_ability")
 	await frames(4)
-	expect(scene.abilities.focus_active and scene.intelligence.actor_time_scale<1.0 and scene.lesson==6,"Touch activates the original Focus")
+	expect(scene.abilities.focus_active and scene.intelligence.actor_time_scale<1.0 and scene.lesson==5,"Touch activates the original Focus")
 	if scene.spawner.enemies.is_empty() or scene.phase!=scene.Phase.FIGHT:
 		quit(1)
 		return

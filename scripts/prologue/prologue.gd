@@ -2,7 +2,7 @@ extends "res://scripts/island/island.gd"
 
 signal prologue_completed
 
-enum Phase { WAKE, RISE, LOOK, PHOTO, MEMORY, FLYBY, EVADE, FIGHT, GET_CAR, CHASE, COMPLETE }
+enum Phase { WAKE, RISE, LOOK, PHOTO, MEMORY, LISTEN, FLYBY, EVADE, FIGHT, GET_CAR, CHASE, COMPLETE }
 enum Checkpoint { NONE, AMBUSH, ESCAPE }
 
 const WAKE_POINT := Vector2(1002,-329)
@@ -17,10 +17,16 @@ const TARGETS := [
 	[Vector2(996,-347),Vector2(1007,-348)],
 	[Vector2(1003,-344)]
 ]
-const WAVE_GOALS := [4,5,6]
+const WAVE_GOALS := [3,4,5]
+const WAKE_DURATION := 3.35
+const MEMORY_DURATION := 4.65
+const LISTEN_DURATION := 1.65
+const FLYBY_DURATION := 2.45
+const EVADE_DURATION := 2.15
 const PHOTO: Texture2D = preload("res://assets/prologue/joanne_memory.jpg")
 const SIREN: AudioStreamWAV = preload("res://assets/prologue/task_force_siren.wav")
 const REPORT: AudioStreamWAV = preload("res://assets/audio/pulse.wav")
+const NEAR_MISS: AudioStreamWAV = preload("res://assets/audio/swing_fist.wav")
 
 var phase := Phase.WAKE
 var phase_time := 0.0
@@ -28,16 +34,19 @@ var checkpoint := Checkpoint.NONE
 var display: PrologueHUD
 var cine := Camera3D.new()
 var held_photo: Node3D
-var photo_on_ground: MeshInstance3D
+var photo_on_ground: Node3D
 var flyby: MeshInstance3D
 var car_marker: Label3D
 var ambience := AudioStreamPlayer.new()
 var breath := AudioStreamPlayer.new()
 var reinforcement_call := AudioStreamPlayer.new()
-var wake_yaw := PI
-var wake_pitch := -.20
 var look_origin := Vector2.ZERO
 var rise_started := false
+var memory_yaw := PI
+var memory_pitch := -.20
+var beat_origin := Vector3.ZERO
+var ambush_spawn: Vector3
+var near_miss_played := false
 var fight_wave: TaskForceEncounter
 var wave_index := 0
 var wave_delay := 0.0
@@ -74,6 +83,7 @@ func _ready() -> void:
 	stage.add_child(cine)
 	cine.near = .035
 	cine.far = camera.camera.far
+	cine.cull_mask = camera.camera.cull_mask
 	cine.fov = 58.0
 	cine.make_current()
 	control.stick = Vector2.ZERO
@@ -81,7 +91,8 @@ func _ready() -> void:
 	build_photo_scene()
 	dress_opening()
 	make_soundscape()
-	place_eyes(.34)
+	place_eyes(.34,PI,-.20)
+	ambush_spawn = island.at(AMBUSH_POINT)+Vector3.UP*.04
 	install_car_marker()
 
 func wants_legacy_layout() -> bool:
@@ -150,6 +161,8 @@ func _process(delta: float) -> void:
 	display.searching = pursuit.state==TaskForcePursuit.State.SEARCHING
 	display.blink = int(phase_time*5.0)%2==0
 	display.end_opacity = smoothstep(0.0,1.3,phase_time) if phase==Phase.COMPLETE else 0.0
+	if not paused:
+		display.letterbox = move_toward(display.letterbox,float(display.cinematic),delta*3.1)
 	display.queue_redraw()
 
 func handle(command: String) -> void:
@@ -161,7 +174,7 @@ func handle(command: String) -> void:
 		get_tree().call_deferred(&"change_scene_to_file",alternative_scene)
 	elif command in ["pause","change_map"]:
 		super.handle(command)
-		if not paused and phase==Phase.COMPLETE:
+		if not paused and (display.cinematic or phase==Phase.COMPLETE):
 			control.blocked = true
 			control.focus()
 		display.update_spotlight()
@@ -183,37 +196,34 @@ func _physics_process(delta: float) -> void:
 		if hero.global_position.y<island.SEA_LEVEL-.05:
 			restart_after_defeat()
 			return
-	if phase>=Phase.FIGHT:
+	if camera.camera.current:
 		hero.camera_yaw = camera.yaw
 	match phase:
 		Phase.WAKE:
-			var opening := smoothstep(.34,2.55,phase_time)
-			display.set_lids(opening,2.8*(1.0-opening))
-			place_eyes(.30)
-			cine.rotate_y(sin(phase_time*1.75)*opening*.12)
+			var opening := smoothstep(.56,WAKE_DURATION-.26,phase_time)
+			var blink := .37*exp(-pow((phase_time-1.83)*8.0,2.0))
+			display.set_lids(opening*(1.0-blink),2.8*(1.0-opening))
+			place_eyes(.30,PI+sin(phase_time*1.45)*opening*.10,-.20)
 			cine.rotation.z = .055*(1.0-opening)
-			if phase_time>=2.60:
+			if phase_time>=WAKE_DURATION:
 				set_phase(Phase.RISE)
 				display.set_mode(PrologueHUD.Mode.EXPLORE)
 		Phase.RISE:
 			tick_rise(delta)
 		Phase.LOOK:
-			read_first_person()
-			place_eyes(1.59)
 			display.hint("Guardati intorno" if not control.desktop else "Guardati intorno · Mouse","intorno",&"look")
-			if Vector2(angle_difference(look_origin.x,wake_yaw),wake_pitch-look_origin.y).length()>.25:
+			if Vector2(angle_difference(look_origin.x,camera.yaw),camera.pitch-look_origin.y).length()>.25:
 				set_phase(Phase.PHOTO)
 		Phase.PHOTO:
 			tick_photo()
 		Phase.MEMORY:
-			place_eyes(1.59)
-			held_photo.rotation.z = -.05+sin(phase_time*2.7)*.034
-			if phase_time>=1.57:
-				begin_flyby()
+			tick_memory()
+		Phase.LISTEN:
+			tick_listen(delta)
 		Phase.FLYBY:
 			tick_flyby()
 		Phase.EVADE:
-			tick_evade()
+			tick_evade(delta)
 		Phase.FIGHT:
 			abilities.tick(delta,control)
 			tick_fight(delta)
@@ -225,72 +235,62 @@ func _physics_process(delta: float) -> void:
 func set_phase(next: Phase) -> void:
 	phase = next
 	phase_time = 0.0
-	display.cinematic = next in [Phase.MEMORY,Phase.FLYBY,Phase.EVADE]
+	display.cinematic = next in [Phase.MEMORY,Phase.LISTEN,Phase.FLYBY,Phase.EVADE]
 	display.hint()
 
 func tick_rise(delta: float) -> void:
 	if not rise_started:
-		place_eyes(.34)
+		place_eyes(.34,PI,-.20)
 		display.hint("Alzati" if not control.desktop else "Alzati · W","Alzati",&"stick")
 		if control.move_vector().y<-.45:
 			rise_started = true
 			phase_time = 0.0
-			hero.graph.play(&"get_up_front",0.0,.11)
+			hero.graph.play(&"get_up_front",0.0,.14,false,.76)
 			display.hint()
 		return
 	hero.graph.tick(delta)
-	var duration := minf(1.18,hero.graph.duration)
-	place_eyes(lerpf(.34,1.59,smoothstep(.03,duration,phase_time)))
+	var duration := hero.graph.duration
+	var progress := smoothstep(.03,duration,phase_time)
+	place_eyes(lerpf(.34,1.59,progress),PI,lerpf(-.27,-.16,progress))
 	if phase_time>=duration:
+		breath.volume_db = -32.0
 		hero.set_physics_process(true)
-		hero.set_camera_visibility(false)
-		hero.camera_yaw = wake_yaw
-		look_origin = Vector2(wake_yaw,wake_pitch)
+		use_gameplay_camera(PI,-.24)
+		look_origin = Vector2(camera.yaw,camera.pitch)
 		set_phase(Phase.LOOK)
 
-func read_first_person() -> void:
-	var look := control.take_look()
-	wake_yaw = wrapf(wake_yaw-look.x*.0031,-PI,PI)
-	wake_pitch = clampf(wake_pitch-look.y*.0028,-1.05,.48)
-	hero.camera_yaw = wake_yaw
+func use_gameplay_camera(heading: float, tilt: float) -> void:
+	camera.yaw = heading
+	camera.pitch = tilt
+	camera.look_ahead = Vector3.ZERO
+	camera.global_position = hero.global_position+Vector3.UP*camera.target_height
+	hero.camera_yaw = heading
+	hero.set_camera_visibility(true)
+	camera.set_physics_process(true)
+	camera.camera.make_current()
 
-func place_eyes(height: float) -> void:
+func place_eyes(height: float, heading: float, tilt: float) -> void:
 	var drift := Vector3(sin(phase_time*1.6)*.018,sin(phase_time*2.4)*.018,0)
 	cine.global_position = hero.global_position+Vector3.UP*height+drift
-	cine.rotation = Vector3(wake_pitch,wake_yaw+PI,0)
+	cine.rotation = Vector3(tilt,heading+PI,0)
 
 func tick_photo() -> void:
-	read_first_person()
-	place_eyes(1.59)
 	var close := hero.global_position.distance_to(photo_on_ground.global_position)<1.9
 	display.set_mode(PrologueHUD.Mode.EXPLORE,close)
 	var pickup := control.take(&"vehicle")
 	if close:
 		display.hint("Raccogli la foto" if not control.desktop else "Raccogli la foto · E","foto",&"vehicle")
 		if pickup:
-			photo_on_ground.hide()
-			held_photo.show()
-			hero.set_physics_process(false)
-			control.stick = Vector2.ZERO
-			set_phase(Phase.MEMORY)
-			display.set_mode(PrologueHUD.Mode.OPENING)
+			begin_memory()
 	else:
 		var region := Rect2()
-		if not cine.is_position_behind(photo_on_ground.global_position):
-			region = Rect2(cine.unproject_position(photo_on_ground.global_position)-Vector2.ONE*22,Vector2.ONE*44)
+		if not camera.camera.is_position_behind(photo_on_ground.global_position):
+			region = Rect2(camera.camera.unproject_position(photo_on_ground.global_position)-Vector2.ONE*22,Vector2.ONE*44)
 		display.hint("Raccogli la foto","foto",&"subject",region)
 
 func build_photo_scene() -> void:
-	var print_mesh := QuadMesh.new()
-	print_mesh.size = Vector2(.42,.30)
-	var paper := StandardMaterial3D.new()
-	paper.albedo_texture = PHOTO
-	paper.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	paper.cull_mode = BaseMaterial3D.CULL_DISABLED
-	photo_on_ground = MeshInstance3D.new()
+	photo_on_ground = make_print()
 	photo_on_ground.name = "Foto a terra"
-	photo_on_ground.mesh = print_mesh
-	photo_on_ground.material_override = paper
 	photo_on_ground.rotation = Vector3(-PI*.5,0,.25)
 	stage.add_child(photo_on_ground)
 	photo_on_ground.global_position = island.at(PHOTO_POINT)+Vector3.UP*.075
@@ -302,33 +302,53 @@ func build_photo_scene() -> void:
 	marker.outline_size = 10
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	photo_on_ground.add_child(marker)
-	marker.position.y = .45
 	marker.set_as_top_level(true)
 	marker.global_position = photo_on_ground.global_position+Vector3.UP*.47
-	held_photo = Node3D.new()
+	held_photo = make_print()
 	cine.add_child(held_photo)
-	held_photo.position = Vector3(0,-.13,-.56)
+	held_photo.position = Vector3(0,-.36,-.58)
+	var porcelain := Color("#d9dce1")
+	for side in [-1,1]:
+		var hand := SphereMesh.new()
+		hand.radius = .049
+		hand.height = .122
+		var grip := prop(hand,porcelain)
+		grip.position = Vector3(side*.222,-.100,.018)
+		grip.rotation.z = side*-.44
+		held_photo.add_child(grip)
+		var thumb_mesh := SphereMesh.new()
+		thumb_mesh.radius = .021
+		thumb_mesh.height = .059
+		var thumb := prop(thumb_mesh,porcelain)
+		thumb.position = Vector3(side*.198,-.097,.041)
+		thumb.rotation.z = side*.58
+		held_photo.add_child(thumb)
+		var arm_mesh := CapsuleMesh.new()
+		arm_mesh.radius = .048
+		arm_mesh.height = .33
+		var forearm := prop(arm_mesh,porcelain)
+		forearm.position = Vector3(side*.261,-.232,.105)
+		forearm.rotation = Vector3(-.57,0,-side*.26)
+		held_photo.add_child(forearm)
+	held_photo.hide()
+
+func make_print() -> Node3D:
+	var print_frame := Node3D.new()
+	var print_mesh := QuadMesh.new()
+	print_mesh.size = Vector2(.418,.418*float(PHOTO.get_height())/PHOTO.get_width())
+	var border := BoxMesh.new()
+	border.size = Vector3(print_mesh.size.x+.028,print_mesh.size.y+.049,.004)
+	print_frame.add_child(prop(border,Color("#e9dfc9")))
+	var paper := StandardMaterial3D.new()
+	paper.albedo_texture = PHOTO
+	paper.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var print_copy := MeshInstance3D.new()
 	print_copy.mesh = print_mesh
 	print_copy.material_override = paper
-	held_photo.add_child(print_copy)
-	for side in [-1,1]:
-		var hand := SphereMesh.new()
-		hand.radius = .053
-		hand.height = .128
-		var grip := prop(hand,Color("#d2bca7"))
-		grip.position = Vector3(side*.209,-.104,.020)
-		grip.rotation.z = side*-.44
-		held_photo.add_child(grip)
-		var sleeve_mesh := CylinderMesh.new()
-		sleeve_mesh.top_radius = .047
-		sleeve_mesh.bottom_radius = .063
-		sleeve_mesh.height = .30
-		var sleeve := prop(sleeve_mesh,Color("#303641"))
-		sleeve.position = Vector3(side*.265,-.232,.105)
-		sleeve.rotation = Vector3(-.57,0,-side*.26)
-		held_photo.add_child(sleeve)
-	held_photo.hide()
+	print_copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	print_copy.position = Vector3(0,.009,.0025)
+	print_frame.add_child(print_copy)
+	return print_frame
 
 func prop(mesh: Mesh,color: Color) -> MeshInstance3D:
 	var visual := MeshInstance3D.new()
@@ -354,27 +374,76 @@ func dress_opening() -> void:
 		model.scale = Vector3.ONE*detail[2]
 		stage.add_child(model)
 
-func begin_flyby() -> void:
+func begin_memory() -> void:
+	beat_origin = hero.global_position
+	memory_yaw = camera.yaw
+	memory_pitch = clampf(camera.pitch,-.39,-.18)
+	photo_on_ground.hide()
+	held_photo.show()
+	set_phase(Phase.MEMORY)
+	display.set_mode(PrologueHUD.Mode.OPENING)
+	hero.set_physics_process(false)
+	hero.set_camera_visibility(false)
+	camera.set_physics_process(false)
+	control.blocked = true
+	control.pending.clear()
+	control.looking = Vector2.ZERO
+	cine.fov = 49.0
+	tick_memory()
+	cine.make_current()
+
+func tick_memory() -> void:
+	var lift := smoothstep(.08,.99,phase_time)
+	var lower := smoothstep(MEMORY_DURATION-.52,MEMORY_DURATION,phase_time)
+	var steady := lift*(1.0-lower)
+	place_eyes(1.59,memory_yaw,lerpf(memory_pitch,-.30,steady))
+	held_photo.position = Vector3(sin(phase_time*1.52)*.006,lerpf(-.41,.001,steady),lerpf(-.55,-.49,steady))
+	held_photo.rotation = Vector3(lerpf(-.28,.035,steady),-.045,.032+sin(phase_time*1.9)*.018)
+	if phase_time>=MEMORY_DURATION:
+		begin_listen()
+
+func begin_listen() -> void:
 	held_photo.hide()
+	set_phase(Phase.LISTEN)
+	hero.rotation.y = PI+.27
+	hero.set_camera_visibility(true)
+	hero.graph.fade_action()
+	cine.fov = 43.0
+	tick_listen(0.0)
+
+func tick_listen(delta: float) -> void:
+	var glance := smoothstep(.25,LISTEN_DURATION-.25,phase_time)
+	hero.rotation.y = lerpf(PI+.27,PI,glance)
+	hero.graph.tick(delta)
+	cine.global_position = beat_origin+Vector3(lerpf(-1.28,-.85,glance),1.68,lerpf(2.46,2.1,glance))
+	cine.look_at(beat_origin+Vector3(.34,1.51,-4.5))
+	ambience.volume_db = lerpf(-22.0,-38.0,glance)
+	breath.volume_db = lerpf(-32.0,-22.0,glance)
+	if phase_time>=LISTEN_DURATION:
+		begin_flyby()
+
+func begin_flyby() -> void:
 	set_phase(Phase.FLYBY)
 	flyby = make_flyby_round()
 	stage.add_child(flyby)
-	cine.fov = 29.0
+	cine.fov = 31.0
 	if settings.sound:
-		ambience.volume_db = -34.0
-		feedback.play(REPORT,hero.global_position+Vector3(0,1.3,-4),-19.0)
+		feedback.play(REPORT,beat_origin+Vector3(0,1.42,-3.6),-10.0)
+	tick_flyby()
 
 func tick_flyby() -> void:
-	var position_on_path := lerpf(-3.3,-.24,smoothstep(0.0,.92,phase_time))
-	flyby.global_position = hero.global_position+Vector3(.34,1.43,position_on_path)
-	cine.global_position = flyby.global_position+Vector3(.56,.10,.46)
-	cine.look_at(flyby.global_position)
-	if phase_time>=.92:
+	var flight := clampf(phase_time/FLYBY_DURATION,0.0,1.0)
+	var position_on_path := lerpf(-4.75,-1.03,flight)
+	flyby.global_position = beat_origin+Vector3(.055,1.44,position_on_path)
+	flyby.rotation.z = flight*TAU*1.15
+	cine.global_position = flyby.global_position+Vector3(lerpf(.72,.59,flight),.10,lerpf(.44,.55,flight))
+	cine.look_at(flyby.global_position+Vector3(0,0,.062))
+	if phase_time>=FLYBY_DURATION:
 		set_phase(Phase.EVADE)
-		hero.set_camera_visibility(true)
-		hero.rotation.y = PI
-		hero.graph.play(&"idle_neutral",.06,.08)
-		cine.fov = 45.0
+		near_miss_played = false
+		flyby.scale = Vector3.ONE*.62
+		cine.fov = 47.0
+		tick_evade(0.0)
 
 func make_flyby_round() -> MeshInstance3D:
 	var contour := [
@@ -406,20 +475,31 @@ func make_flyby_round() -> MeshInstance3D:
 	visual.material_override = material
 	return visual
 
-func tick_evade() -> void:
-	var slip := smoothstep(0.0,.46,phase_time)
-	var origin: Vector3 = island.at(AMBUSH_POINT)
-	hero.global_position = origin+Vector3(-slip*.74,.035,0)
-	hero.visual.rotation.z = -.31*sin(PI*slip)
-	hero.graph.tick(get_physics_process_delta_time())
-	flyby.global_position = origin+Vector3(.36,1.43,lerpf(-1.0,9.0,phase_time/.50))
-	cine.global_position = origin+Vector3(3.2,1.88,2.5)
-	cine.look_at(hero.global_position+Vector3.UP*1.02)
-	if phase_time>=.50:
+func tick_evade(delta: float) -> void:
+	var step := smoothstep(.27,.91,phase_time)
+	var lean := smoothstep(.27,.67,phase_time)*(1.0-smoothstep(.88,1.70,phase_time))
+	var spot := Vector2(beat_origin.x-step*.83,beat_origin.z+step*.18)
+	hero.global_position = island.at(spot)+Vector3.UP*(.04-lean*.105)
+	hero.visual.rotation.z = -.30*lean
+	if not near_miss_played and phase_time>=.31:
+		near_miss_played = true
+		hero.graph.play(&"hit_react_right",.13,.37,true,.62)
+		if settings.sound:
+			feedback.play(NEAR_MISS,beat_origin+Vector3(.20,1.44,.6),-7.5)
+	hero.graph.tick(delta)
+	var slow_step := clampf(phase_time/.70,0.0,1.0)
+	flyby.global_position = beat_origin+Vector3(.055,1.44,lerpf(-1.03,1.05,slow_step)+maxf(0.0,phase_time-.70)*27.0)
+	flyby.visible = phase_time<.98
+	var arc := smoothstep(0.0,EVADE_DURATION,phase_time)
+	cine.global_position = beat_origin+Vector3(lerpf(2.90,2.37,arc),lerpf(1.78,1.70,arc),lerpf(-1.69,-2.14,arc))
+	cine.look_at(hero.global_position+Vector3(.10,1.06,0))
+	ambience.volume_db = lerpf(-38.0,-22.0,smoothstep(.66,1.74,phase_time))
+	breath.volume_db = lerpf(-22.0,-35.0,smoothstep(.66,1.74,phase_time))
+	if phase_time>=EVADE_DURATION:
 		hero.visual.rotation.z = 0.0
 		flyby.queue_free()
-		ambience.volume_db = -22.0
 		breath.stop()
+		ambush_spawn = hero.global_position
 		begin_ambush()
 
 func install_car_marker() -> void:
@@ -440,17 +520,11 @@ func begin_ambush() -> void:
 	intelligence.reset_events()
 	abilities.reset()
 	fleet.set_physics_process(false)
-	fleet.leave_to(island.at(AMBUSH_POINT))
-	hero.reset_at(island.at(AMBUSH_POINT)+Vector3.UP*.04)
+	fleet.leave_to(ambush_spawn)
+	hero.reset_at(ambush_spawn)
 	hero.rotation.y = PI
-	hero.dodge = HeroDodge.new()
 	hero.set_physics_process(true)
-	hero.set_camera_visibility(true)
-	camera.yaw = PI
-	camera.pitch = -.23
-	camera.global_position = hero.global_position+Vector3.UP*camera.target_height
-	camera.set_physics_process(true)
-	camera.camera.make_current()
+	use_gameplay_camera(PI,-.23)
 	control.blocked = false
 	control.stick = Vector2.ZERO
 	control.pending.clear()
@@ -507,17 +581,16 @@ func update_lesson() -> void:
 	if lesson>=WAVE_GOALS[wave_index]:
 		display.hint()
 		return
-	var actions := [&"dodge",&"attack",&"heavy",&"claws",&"rage",&"focus_ability"]
-	var words := ["Schiva","Attacca","Attacco pesante","Artigli","Rage","Focus"]
-	var keys := ["C","Clic sinistro","Clic destro","Q","R","F"]
+	var actions := [&"attack",&"heavy",&"claws",&"rage",&"focus_ability"]
+	var words := ["Attacca","Attacco pesante","Artigli","Rage","Focus"]
+	var keys := ["Clic sinistro","Clic destro","Q","R","F"]
 	var done := false
 	match lesson:
-		0: done = hero.dodge.used
-		1: done = swings.x>observed_swings.x
-		2: done = swings.y>observed_swings.y
-		3: done = hero.claws.state==ClawRig.State.EXTENDED
-		4: done = abilities.rage_active
-		5: done = abilities.focus_active
+		0: done = swings.x>observed_swings.x
+		1: done = swings.y>observed_swings.y
+		2: done = hero.claws.state==ClawRig.State.EXTENDED
+		3: done = abilities.rage_active
+		4: done = abilities.focus_active
 	if done:
 		lesson += 1
 		observed_swings = swings
@@ -526,8 +599,6 @@ func update_lesson() -> void:
 	else:
 		var word: String = words[lesson]
 		var tip := word
-		if lesson==0:
-			tip += " al segnale «!»"
 		if control.desktop:
 			tip += " · "+keys[lesson]
 		display.hint(tip,word,actions[lesson])
@@ -643,7 +714,7 @@ func make_soundscape() -> void:
 	ambience.volume_db = -22.0
 	ambience.play()
 	breath.stream = soundscape(true)
-	breath.volume_db = -17.0
+	breath.volume_db = -19.0
 	breath.play()
 
 func soundscape(is_breath: bool) -> AudioStreamWAV:

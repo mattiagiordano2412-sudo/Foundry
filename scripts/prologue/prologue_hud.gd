@@ -3,11 +3,6 @@ extends SandboxHUD
 
 const Tutorial := preload("res://scripts/prologue/tutorial_overlay.gd")
 const LIDS := preload("res://assets/prologue/eyelids.gdshader")
-const NAMES := {
-	&"attack": "ATTACCO", &"heavy": "PESANTE", &"claws": "ARTIGLI",
-	&"jump": "SALTO", &"dodge": "SCHIVA", &"rage": "RAGE", &"focus_ability": "FOCUS",
-	&"vehicle": "SALI", &"vehicle_brake": "FRENO"
-}
 enum Mode { OPENING, EXPLORE, COMBAT, ON_FOOT, DRIVING, END }
 
 var mode := Mode.OPENING
@@ -30,6 +25,7 @@ var current_word := ""
 var current_action := &""
 var end_opacity := 0.0
 var cinematic := false
+var letterbox := 0.0
 
 func build_panels() -> void:
 	super.build_panels()
@@ -63,14 +59,7 @@ func layout() -> void:
 		Mode.EXPLORE:
 			buttons.clear()
 			if photo_near:
-				buttons[&"vehicle"] = [Vector2(right-83,bottom-82),46.0]
-		Mode.COMBAT:
-			buttons.erase(&"run")
-			buttons[&"dodge"] = [Vector2(right-181,bottom-164),36.0]
-		Mode.ON_FOOT:
-			buttons.clear()
-			if can_board:
-				buttons[&"vehicle"] = [Vector2(right-82,bottom-83),49.0]
+				buttons[&"vehicle"] = [Vector2(right-72,bottom-295),40.0]
 		Mode.DRIVING:
 			buttons.erase(&"vehicle")
 	update_spotlight()
@@ -105,6 +94,8 @@ func update_spotlight() -> void:
 	overlay.show_hint("" if in_pause else current_tip,current_word,focus,safe_margin.w+15.0)
 
 func _input(event: InputEvent) -> void:
+	if cinematic and not in_pause:
+		return
 	if mode==Mode.END and not in_pause:
 		if event is InputEventScreenTouch and event.pressed or event is InputEventKey and event.pressed and event.physical_keycode==KEY_ENTER or event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 			command.emit("prologue_leave")
@@ -122,10 +113,11 @@ func _draw() -> void:
 			center_text(font,"Prologo completato",size*.5-Vector2(0,10),30,INK)
 			center_text(font,"Tocca per tornare all’isola" if not desktop else "Invio per tornare all’isola",size*.5+Vector2(0,31),15,MUTED)
 		return
-	if cinematic and not in_pause:
-		var height := size.y*.073
+	if letterbox>.0 and not in_pause:
+		var height := size.y*.082*letterbox
 		draw_rect(Rect2(0,0,size.x,height),Color("#0b0d13"))
 		draw_rect(Rect2(0,size.y-height,size.x,height),Color("#0b0d13"))
+	if cinematic and not in_pause:
 		return
 	var anchor := Vector2(safe_margin.x,safe_margin.y)
 	var pause_center: Vector2 = at[&"pause"].get_center()
@@ -150,15 +142,4 @@ func _draw() -> void:
 			draw_string(font,anchor+Vector2(0,106),"TI CERCANO",HORIZONTAL_ALIGNMENT_LEFT,-1,12,MUTED)
 	if desktop or in_pause or mode==Mode.OPENING:
 		return
-	draw_circle(joy_home,72,GLASS)
-	draw_arc(joy_home,72,0,TAU,48,MUTED,1.3,true)
-	draw_circle(joy_home+joy,25,Color(.85,.91,.96,.43))
-	for action in buttons:
-		var spot: Array = buttons[action]
-		var center: Vector2 = spot[0]
-		var radius: float = spot[1]
-		var active: bool = action in origins.values()
-		draw_circle(center,radius,Color("#6b513c") if active else GLASS)
-		draw_arc(center,radius,0,TAU,36,ACCENT if active else MUTED,1.3,true)
-		var caption: String = "FOTO" if photo_near and action==&"vehicle" else NAMES[action]
-		center_text(font,caption,center+Vector2(0,4),11,INK)
+	draw_touch_controls(font,"FOTO" if photo_near else "")

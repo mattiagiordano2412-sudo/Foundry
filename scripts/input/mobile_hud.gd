@@ -351,6 +351,12 @@ func _draw() -> void:
 	draw_ability_bar(font, bars + Vector2(108.0,0), "FOCUS  [F]" if desktop else "FOCUS", ability_charge.y, FOCUS_COLOR)
 	if not ability_hint.is_empty():
 		center_text(font,ability_hint,bars+Vector2(102,58),14,INK)
+	draw_touch_controls(font)
+	if desktop:
+		var hint := "WASD   ·   SPAZIO FRENO   ·   E SCENDI   ·   ESC" if is_driving else "WASD   ·   SHIFT   ·   SPAZIO   ·   CLICK   ·   Q   ·   F1   ·   ESC"
+		center_text(font,hint,Vector2(size.x*.5,size.y-safe_margin.w),12,INK)
+
+func draw_touch_controls(font: Font, interaction_label := "") -> void:
 	draw_circle(joy_home,72,Color(.04,.07,.10,.53),true,-1,true)
 	draw_arc(joy_home,72,0,TAU,64,Color(.83,.90,.96,.53),1.5,true)
 	draw_arc(joy_home,55,0,TAU,64,Color(.83,.90,.96,.23),1,true)
@@ -371,11 +377,9 @@ func _draw() -> void:
 			continue
 		draw_icon(point-Vector2(0,7),key, on)
 		var label: String = {&"attack":"ATTACCO",&"heavy":"PESANTE",&"claws":"ARTIGLI",&"jump":"SALTO",&"run":("SPRINT" if quadruped else "CORSA"),
-			&"vehicle":("SCENDI" if is_driving else "SALI"),&"vehicle_brake":"FRENO"}[key]
+			&"vehicle":("SCENDI" if is_driving else "SALI") if interaction_label.is_empty() else interaction_label,
+			&"vehicle_brake":"FRENO"}[key]
 		center_text(font,label,point+Vector2(0,24 if key == &"attack" else 21),12 if key == &"attack" else 10,INK)
-	if desktop:
-		var hint := "WASD   ·   SPAZIO FRENO   ·   E SCENDI   ·   ESC" if is_driving else "WASD   ·   SHIFT   ·   SPAZIO   ·   CLICK   ·   Q   ·   F1   ·   ESC"
-		center_text(font,hint,Vector2(size.x*.5,size.y-safe_margin.w),12,INK)
 
 func draw_ability_bar(font: Font, point: Vector2, title: String, charge: float, color: Color) -> void:
 	draw_rect(Rect2(point,Vector2(96,34)),GLASS)

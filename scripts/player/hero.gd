@@ -32,7 +32,6 @@ var support_point := Vector3.ZERO
 var support_ankle := -1
 var harm := HurtboxRig.new()
 var health := 100.0
-var dodge: HeroDodge
 var movement_multiplier := 1.0
 var damage_taken_multiplier := 1.0
 var condition := LocalCondition.new()
@@ -55,7 +54,7 @@ func attack_telegraph() -> bool:
 
 func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int, zone: StringName,
 		kind: StringName, source: CharacterBody3D) -> bool:
-	if health<=0.0 or strike==last_hit or (dodge != null and dodge.avoids_damage()):
+	if health<=0.0 or strike==last_hit:
 		return false
 	last_hit = strike
 	health = maxf(0,health-damage*damage_taken_multiplier)
@@ -114,25 +113,19 @@ func _physics_process(delta: float) -> void:
 	var running := controls.running()
 	var grounded := is_on_floor()
 	var local := Vector3(-command.x,0,-command.y).rotated(Vector3.UP,camera_yaw)
-	if dodge != null and not controls.blocked:
-		dodge.tick(delta, controls.take(&"dodge"), local, Vector3.RIGHT.rotated(Vector3.UP, camera_yaw),
-			grounded and not combat.committed() and claws.stable())
-	var dodging := dodge != null and dodge.dodging()
 	ground_memory = tuning.coyote_time if grounded else maxf(0,ground_memory-delta)
-	if controls.take(&"jump") and not dodging:
+	if controls.take(&"jump"):
 		jump_window = tuning.jump_buffer
-	if controls.take(&"claws") and not dodging:
+	if controls.take(&"claws"):
 		claws.request()
 		combat.request_mode_switch()
 	var attack_request := controls.consume_attack(delta,tuning.attack_hold)
-	if dodging:
-		attack_request = 0
 	if combat.paused_for>0.0:
 		if attack_request>0:
 			combat.buffer(attack_request==2)
 		combat.paused_for = maxf(0.0,combat.paused_for-delta) if combat.paused_for>delta+0.00001 else 0.0
 		return
-	if controls.attack_started and not dodging:
+	if controls.attack_started:
 		controls.attack_started = false
 		if grounded and command.length()<.10 and idle_guard<=0 and claws.stable() and not combat.committed():
 			var prefix := "claw_" if claws.state==ClawRig.State.EXTENDED else "unarmed_"
@@ -148,8 +141,6 @@ func _physics_process(delta: float) -> void:
 	var desired := local*pace*movement_multiplier
 	if (airborne or not grounded) and air_pace>0 and running and local.length()>.83:
 		desired = local.normalized()*air_pace
-	if dodging:
-		desired = dodge.direction * lerpf(3.2, 8.9, dodge.remaining / HeroDodge.LENGTH)
 	if attack_request>0:
 		combat.buffer(attack_request==2)
 	var horizontal := Vector2(velocity.x,velocity.z).length()
@@ -164,7 +155,7 @@ func _physics_process(delta: float) -> void:
 		# arm follow-through instead of sliding in the grounded recovery pose.
 		graph.preserve_stride(graph.current)
 	var locked := not combat.active.is_empty()
-	if jump_window > 0.0 and ground_memory > 0.0 and takeoff < 0.0 and not locked and claws.stable() and not dodging:
+	if jump_window > 0.0 and ground_memory > 0.0 and takeoff < 0.0 and not locked and claws.stable():
 		air_feral = quad_active and graph.quad_mix>.38
 		takeoff = (.075 if air_feral else .10) if grounded else .017
 		jump_window = 0.0
@@ -201,11 +192,11 @@ func _physics_process(delta: float) -> void:
 		traction = maxf(traction,tuning.braking*1.35)
 	if not grounded or airborne:
 		traction *= tuning.air_control
-	planar = desired if dodging else planar.move_toward(desired, traction*delta)
+	planar = planar.move_toward(desired, traction*delta)
 	velocity.x = planar.x
 	velocity.z = planar.z
 	var is_moving := desired.length() > 0.32
-	if is_moving and not locked and not dodging:
+	if is_moving and not locked:
 		var target := atan2(desired.x, desired.z)
 		var heading := angle_difference(rotation.y, target)
 		var max_turn := 9.0 if running else 12.6
@@ -297,10 +288,6 @@ func _physics_process(delta: float) -> void:
 		if idle_guard==0 and graph.current==&"" and speed<.18 and is_on_floor():
 			var prefix := "claw_" if claws.state==ClawRig.State.EXTENDED else "unarmed_"
 			graph.play(StringName(prefix+"combat_exit"),.09,.12)
-	if dodging:
-		var evasive_lean := sin(PI * dodge.remaining / HeroDodge.LENGTH)
-		lean.z -= .34 * evasive_lean * dodge.direction.dot(global_basis.x)
-		weight.y -= .12 * evasive_lean
 	var animation_delta := delta if combat.paused_for <= 0.0 else 0.0
 	var armed := claws.state==ClawRig.State.EXTENDED
 	var step_direction := Vector2.UP
