@@ -4,7 +4,8 @@ on:
   push:
     branches: [codex/foundry-night-pass]
     paths:
-      - 'scripts/island/**'
+      - 'scripts/island/metro_surfaces.gd'
+      - 'scripts/island/metro_buildings.gd'
       - 'assets/night_props/**'
       - 'tools/validation/review_connector_sites.gd'
 

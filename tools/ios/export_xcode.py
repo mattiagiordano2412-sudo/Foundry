@@ -12,6 +12,15 @@ from consolidate_packs import consolidate
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def checked_godot(args, timeout):
+    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, timeout=timeout)
+    print(result.stdout, end="", flush=True)
+    # A Godot --script parse error can exit zero without running the SceneTree.
+    if result.returncode or re.search(r"^\s*(?:SCRIPT ERROR:|ERROR: Failed to load script)", result.stdout, re.M):
+        raise SystemExit(f"Godot validation failed: {args[-1] if '--script' not in args else args[args.index('--script')+1]}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
@@ -38,15 +47,15 @@ def main():
         preset = re.sub(r'^application/bundle_identifier=.*$', f'application/bundle_identifier="{bundle}"', preset, flags=re.M)
         preset += "application/export_project_only=true\n"
         (source / "export_presets.cfg").write_text(preset)
-        subprocess.run(["godot", "--headless", "--editor", "--path", work, "--import"], check=True)
+        checked_godot(["godot", "--headless", "--editor", "--path", work, "--import"], timeout=300)
         (source / "tests").mkdir()
         for test in ("wave_mode_test.gd", "locomotion_target_test.gd", "drivable_fleet_test.gd", "unhinged_map_test.gd", "vehicle_downhill_test.gd", "prologue_test.gd",
                      "biped_footwork_test.gd", "sprint_jump_test.gd", "slope_foot_contact_test.gd",
                      "combat_voice_priority_test.gd", "connector_sites_test.gd",
                      "minimap_cache_test.gd", "combat_overhaul_test.gd"):
             shutil.copy2(ROOT / "tests" / test, source / "tests" / test)
-            subprocess.run(["godot", "--headless", "--path", work, "--fixed-fps", "60",
-                            "--script", f"tests/{test}", "--", "--empty"], check=True, timeout=120)
+            checked_godot(["godot", "--headless", "--path", work, "--fixed-fps", "60",
+                           "--script", f"tests/{test}", "--", "--empty"], timeout=120)
         subprocess.run(["godot", "--headless", "--path", work, "--export-debug", "iOS",
                         str(destination / "AlphaSandbox.ipa")], check=True)
     project = destination / "AlphaSandbox.xcodeproj" / "project.pbxproj"

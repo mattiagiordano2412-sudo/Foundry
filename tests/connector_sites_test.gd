@@ -37,6 +37,15 @@ func run() -> void:
 			check(await walk_into_site(scene,land,entry,center),"reach the rest stop on foot: "+str(site.title))
 	check(roads.size()>=4,"pull-offs span four different road links")
 	check(land.connector_prop_count>=sites.size()*3,"each pull-off instantiates authored low-poly props")
+	var solid := land.get_node_or_null("ConnectorPropCollision") as StaticBody3D
+	check(is_instance_valid(solid) and solid.get_child_count()>=sites.size(),"solid roadside props have small collision boxes")
+	if is_instance_valid(solid) and solid.get_child_count()>0:
+		var shape := solid.get_child(0) as CollisionShape3D
+		var point := PhysicsPointQueryParameters3D.new()
+		point.position = shape.global_position
+		point.collision_mask = 1
+		var solids := scene.get_world_3d().direct_space_state.intersect_point(point,8)
+		check(solids.any(func(hit: Dictionary): return hit.collider==solid),"a decorative solid actually blocks passage")
 	check(scene.fleet.cars.size()==15,"all original drivable vehicles are still present")
 	quit(1 if issues else 0)
 
@@ -44,14 +53,14 @@ func walk_into_site(scene: Node,land: Node,entry: Vector2,center: Vector2) -> bo
 	var start: Vector3 = land.at(entry)
 	scene.hero.reset_at(start+Vector3.UP*.075)
 	scene.control.stick = Vector2.ZERO
-	for i in 10:
+	for settle_frame in 10:
 		await physics_frame
-	for i in 430:
+	for approach_frame in 430:
 		var p := Vector2(scene.hero.global_position.x,scene.hero.global_position.z)
 		var offset := center-p
 		if offset.length()<.32:
 			scene.control.stick = Vector2.ZERO
-			for i in 4:
+			for grounded_frame in 4:
 				await physics_frame
 			return scene.hero.is_on_floor()
 		var local := Vector3(offset.x,0,offset.y).rotated(Vector3.UP,-scene.camera.yaw)
