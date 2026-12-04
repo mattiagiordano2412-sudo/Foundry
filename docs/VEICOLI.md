@@ -174,3 +174,26 @@ Per la revisione successiva ad `aa5fb68`, ogni frontale ha un profilo proprio di
 In `reference_front_landmarks.json` sono registrati i centri dei mozzi, l’altezza della gomma vicina e i punti del cofano, del muso e della lente rilevati sulla tavola. `review_vehicle_models.gd -- --match-reference` usa le ruote per calibrare la vista ortogonale in Godot. `compose_front_proportions.py` accosta le catture e, con `--baseline-project`, confronta il bordo proiettato dei GLB con quello della reference. Le misure in pixel descrivono questa inquadratura e dipendono anche dal modo in cui l’illustrazione rappresenta la prospettiva.
 
 [Auto 01–07](previews/vehicles/fronts/proporzioni-1.jpg) · [Auto 08–14](previews/vehicles/fronts/proporzioni-2.jpg) · [Scarti dell’ingombro frontale](previews/vehicles/fronts/ingombro-frontale-proiettato.csv)
+
+### Carrozzerie viste da tutti i lati
+
+I raccordi tra cofano e parafanghi sono stati smussati a partire dalla versione `1bab992`. I profili di coda e delle vetrature sono in `tools/blender/vehicle_pipeline/coachwork_profiles.py`. I profili posteriori estendono lo stile della reference a tre quarti anteriore. Le giunzioni di portiere, le fasce laterali e i bordi dei passaruota seguono le superfici della carrozzeria. Le barre sul tetto hanno piedini ancorati al tetto e i terminali di scarico sono collegati al sottoscocca.
+
+| Auto | Controllo e correzione |
+|---|---|
+| Pickup | Cassone aperto con fianchi formati, fondo nervato e sponda con maniglia. |
+| Fuoristrada corto | Cofano raccordato alle spalle alte, bordi protettivi ai passaruota e coda corta con barra scura. |
+| Station wagon | Cofano disteso, ottiche posteriori orizzontali e barre sul tetto più basse. |
+| SUV familiare | Spalle anteriori più piene, portellone avvolgente e fanali posteriori alti. |
+| Furgone da lavoro | Due porte posteriori con chiusura e cerniere, fari verticali e fascia di protezione. |
+| Utilitaria anni ’90 | Vetri laterali rastremati, lamiera sopra i passaruota e bordo del portellone arrotondato. |
+| Compatta cittadina | Superficie continua dell’abitacolo, finestrini laterali più ampi e coda ovale. |
+| Berlina usata | Giunzione del bagagliaio, ottiche posteriori orizzontali e usura aderente al sottoporta. |
+| Lowrider | Cornici brillanti, coda con pinne e due ottiche per lato. |
+| Muscle car | Cofano raccordato alle spalle, traversa scura posteriore e tre elementi ottici per lato. |
+| Coupé sportiva | Presa laterale sagomata sulla fiancata, fanali sottili e diffusore con doppio scarico. |
+| Taxi | Scacchi modellati sulla lamiera, portiere leggibili e bagagliaio a tre volumi. |
+| Furgoncino | Porte di carico asimmetriche, fanali arrotondati e paraurti corto. |
+| Monovolume | Vetratura curva, coda bicolore e guide del tetto aderenti. |
+
+`compose_coachwork_review.py` accosta le catture prima e dopo dalla stessa camera Godot per ogni auto. La rassegna include i sei lati principali, quattro viste a tre quarti e le due pose a fondo sterzo.
