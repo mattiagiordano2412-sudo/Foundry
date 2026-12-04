@@ -85,8 +85,8 @@ func build_world() -> DirectionalLight3D:
 	var light := daylight()
 	var world: WorldEnvironment = get_children().filter(func(node): return node is WorldEnvironment)[0]
 	world.environment.fog_density = .00019
-	world.environment.ambient_light_energy = .41
-	light.light_energy = .65
+	world.environment.ambient_light_energy = .42
+	light.light_energy = .70
 	return light
 
 func canal_x(z: float) -> float:
@@ -171,13 +171,14 @@ func terrain_color(p: Vector2, height: float, incline: float) -> Color:
 	color = color.lerp(Color("#24462c"),woods*.83)
 	var stone := maxf(0,height+noise*95.0)
 	var rock := Color("#9997a0").lerp(Color("#6d7785"),.5+noise*.5)
-	color = color.lerp(rock,maxf(smoothstep(.25,.65,incline),smoothstep(102,167,stone)))
+	color = color.lerp(rock,maxf(smoothstep(.31,.73,incline),smoothstep(140,224,stone)))
 	color = color.lerp(Color("#d8b27f"),maxf(beach_factor(p),1.0-smoothstep(-2.10,-.62,height)))
 	return color
 
 func build_tiles() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://assets/island_ground.gdshader")
+	material.set_shader_parameter("terrain_detail",GROUND_DETAIL)
 	for ty in range(0,SAMPLE_GRID.y-1,TILE):
 		for tx in range(0,SAMPLE_GRID.x-1,TILE):
 			var vertices := PackedVector3Array()
@@ -316,6 +317,7 @@ func regional_strip(points: PackedVector2Array, width: float, lift: float, color
 		if not material_cache.has(&"regional_asphalt"):
 			var asphalt := ShaderMaterial.new()
 			asphalt.shader = preload("res://assets/island_asphalt.gdshader")
+			asphalt.set_shader_parameter("terrain_detail",GROUND_DETAIL)
 			asphalt.set_shader_parameter("base_color",ASPHALT)
 			material_cache[&"regional_asphalt"] = asphalt
 		material = material_cache[&"regional_asphalt"]
@@ -370,6 +372,7 @@ func lake_surface(center: Vector2, radii: Vector2, altitude: float) -> void:
 			mesh.add_vertex(Vector3(p.x,altitude,p.y))
 	var material := ShaderMaterial.new()
 	material.shader = ocean_shader
+	material.set_shader_parameter("terrain_detail",GROUND_DETAIL)
 	material.set_shader_parameter("teal",Color("#2bb9c5"))
 	material.set_shader_parameter("deep",Color("#19769b"))
 	material.set_shader_parameter("tiling",.57)

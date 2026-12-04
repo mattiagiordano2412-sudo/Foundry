@@ -12,6 +12,7 @@ const ESCAPE_RESUME := Vector2(1002,-370)
 const NAVIGATION_WINDOW := Rect2(964,-410,83,104)
 const FERN := preload("res://assets/island_packs/nature/Fern_1.gltf")
 const ROCK := preload("res://assets/island_packs/nature/Rock_Big_1.gltf")
+const Wardrobe := preload("res://scripts/graphics/production_finish.gd")
 const TARGETS := [
 	[Vector2(998,-341),Vector2(1005,-344)],
 	[Vector2(996,-347),Vector2(1007,-348)],
@@ -326,7 +327,7 @@ func build_photo_scene() -> void:
 		var arm_mesh := CapsuleMesh.new()
 		arm_mesh.radius = .048
 		arm_mesh.height = .33
-		var forearm := prop(arm_mesh,porcelain)
+		var forearm := prop(arm_mesh,Wardrobe.HERO_JACKET)
 		forearm.position = Vector3(side*.261,-.232,.105)
 		forearm.rotation = Vector3(-.57,0,-side*.26)
 		held_photo.add_child(forearm)
@@ -373,6 +374,20 @@ func dress_opening() -> void:
 		model.rotation.y = detail[3]
 		model.scale = Vector3.ONE*detail[2]
 		stage.add_child(model)
+	var patches := MultiMesh.new()
+	patches.transform_format = MultiMesh.TRANSFORM_3D
+	patches.mesh = island.grass_mesh
+	patches.instance_count = 64 if not mobile_profile else 38
+	for i in patches.instance_count:
+		var side := 1.0 if i%2==0 else -1.0
+		var offset := Vector2(side*(1.55+fposmod(i*1.713,6.6)),4.9-fposmod(i*.883,21.0))
+		var pose := Transform3D(Basis(Vector3.UP,i*2.39).scaled(Vector3.ONE*(.65+(i%6)*.17)),island.at(WAKE_POINT+offset))
+		patches.set_instance_transform(i,pose)
+	var ground_cover := MultiMeshInstance3D.new()
+	ground_cover.multimesh = patches
+	ground_cover.material_override = island.scenery_finish(island.Finish.LEAVES,Color("#8b9b48"))
+	ground_cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stage.add_child(ground_cover)
 
 func begin_memory() -> void:
 	beat_origin = hero.global_position

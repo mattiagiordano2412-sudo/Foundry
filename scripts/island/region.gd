@@ -162,16 +162,6 @@ func flush() -> void:
 		add_child(display)
 	glass_batches.clear()
 
-func pine(p: Vector3, scale_value: float, shade: float, blocks := false) -> void:
-	if not lean_rendering or blocks:
-		super.pine(p,scale_value,shade,blocks)
-		return
-	var dark := shade>.50
-	var green := Color("#467442") if dark else Color("#72963d")
-	column(p+Vector3.UP*scale_value*.70,.24*scale_value,.13*scale_value,scale_value*1.4,WOOD,6)
-	column(p+Vector3.UP*scale_value*1.96,scale_value*1.24,.17*scale_value,scale_value*1.94,green,7)
-	column(p+Vector3.UP*scale_value*3.00,scale_value*.84,.11*scale_value,scale_value*1.70,green.lightened(.16),7)
-
 func modern_tower(p: Vector3, footprint: Vector2, height: float, style: int, coast: bool) -> void:
 	var w := footprint.x
 	var d := footprint.y

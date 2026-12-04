@@ -2,6 +2,7 @@ class_name TaskForceGear
 extends RefCounted
 
 const MODEL: PackedScene = preload("res://assets/characters/task_force_gear.glb")
+const Finish := preload("res://scripts/graphics/production_finish.gd")
 const COMMON := {
 	&"Head": &"Head",
 	&"Chest": &"Chest",
@@ -28,6 +29,7 @@ static func equip(rig: Skeleton3D, archetype: StringName) -> void:
 
 static func mount(kit: Node, rig: Skeleton3D, piece: StringName, bone: StringName) -> void:
 	var mesh := kit.get_node(NodePath(piece)) as MeshInstance3D
+	Finish.finish_armor(mesh)
 	var rest := rig.get_bone_global_rest(rig.find_bone(bone))
 	var offset := rest.affine_inverse() * mesh.transform
 	var socket := BoneAttachment3D.new()

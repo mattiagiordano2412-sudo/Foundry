@@ -542,6 +542,9 @@ func add_woodlands() -> void:
 				blob(p+Vector3.UP*(1.72*strength),Vector3(10.3,6.65,10.5)*strength,color,zone_rng.randf()*TAU)
 			if i%13==0:
 				shrub(p+Vector3(.9,.05,2),1.25)
+				for k in range(2 if lean_rendering else 4):
+					var footprint := point+Vector2.from_angle(k*2.38+i)*(.75+k*.46)
+					grass_patch(at(footprint),.64+k*.16,k*2.04+i)
 				record("Boschetto integrato nel paesaggio",&"paesaggio",p)
 			if i%47==0:
 				crag(p+Vector3(-4,.65,0),Vector3(5,2.3,4.6),RIDGE_ROCK,zone_rng.randf())

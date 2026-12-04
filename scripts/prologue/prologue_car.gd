@@ -48,8 +48,14 @@ func mark_patrol() -> void:
 		badge.rotation.y = side * PI * .5
 	var hood := add_badge(Vector3(0, 1.313, .87), 1.38)
 	hood.rotation.x = -PI * .5 - .16
-	mark_lens(visual, Vector3(-.25,2.01,-.20), Vector3(.43,.11,.24), Color("#ce343e"))
-	mark_lens(visual, Vector3(.25,2.01,-.20), Vector3(.43,.11,.24), Color("#447dc5"))
+	mark_lens(visual,Vector3(0,1.98,-.20),Vector3(1.05,.10,.29),Color("#232a32"))
+	for side in [-1,1]:
+		var tint := Color("#ce343e") if side<0 else Color("#447dc5")
+		mark_lens(visual,Vector3(side*.31,1.935,-.20),Vector3(.151,.090,.21),Color("#353a42"))
+		mark_lens(visual,Vector3(side*.251,2.045,-.20),Vector3(.42,.10,.242),tint)
+		for i in [-1,0,1]:
+			mark_lens(visual,Vector3(side*.251+i*.127,2.057,-.072),Vector3(.092,.050,.016),tint.lightened(.31))
+	mark_lens(visual,Vector3(0,2.04,-.20),Vector3(.106,.092,.257),Color("#d0d5d9"))
 	red = beacon(Vector3(-.25,2.12,-.20), Color("#f64656"))
 	blue = beacon(Vector3(.25,2.12,-.20), Color("#5398ff"))
 	red.hide()

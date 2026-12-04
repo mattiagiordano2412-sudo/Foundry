@@ -49,12 +49,7 @@ var shopfronts: Array[Dictionary] = []
 var tower_inventory: Array[Dictionary] = []
 var street_groups: Array[Dictionary] = []
 var scene_sectors := {}
-var colored_scenery := StandardMaterial3D.new()
-
 func assemble() -> void:
-	colored_scenery.vertex_color_use_as_albedo = true
-	colored_scenery.vertex_color_is_srgb = true
-	colored_scenery.roughness = .86
 	super.assemble()
 	complete_blocks()
 	flush()
@@ -68,6 +63,7 @@ func assemble() -> void:
 			var batch := MultiMesh.new()
 			batch.transform_format = MultiMesh.TRANSFORM_3D
 			batch.use_colors = key[2]
+			batch.use_custom_data = key[2]
 			batch.mesh = key[0]
 			batch.instance_count = instances.size()
 			for i in instances.size():
@@ -77,35 +73,49 @@ func assemble() -> void:
 				batch.set_instance_transform(i,pose)
 				if key[2]:
 					batch.set_instance_color(i,item[1])
+					batch.set_instance_custom_data(i,Color(float(item[2])/float(Finish.GLAZING),0,0))
 			var display := MultiMeshInstance3D.new()
 			display.multimesh = batch
 			if key[2]:
-				display.material_override = colored_scenery
+				display.material_override = scenery_finish(Finish.PAINT,Color.WHITE,true)
 			if not key[1]:
 				display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if key[3]>0.0:
 				display.visibility_range_end = key[3]
-				display.visibility_range_end_margin = 15.0
+				display.visibility_range_end_margin = 15.0 if key[3]!=pine_lod_distance() else 0.0
+			if key[4]>0.0:
+				display.visibility_range_begin = key[4]
 			anchor.add_child(display)
 	scene_sectors.clear()
 
 func complete_blocks() -> void:
 	pass
 
-func batch_scenery(mesh: Mesh,pose: Transform3D,color: Color,casts: bool,tinted: bool,range_end: float) -> void:
+func batch_scenery(mesh: Mesh,pose: Transform3D,color: Color,casts: bool,tinted: bool,range_end: float,finish := Finish.PAINT,range_begin := 0.0) -> void:
 	var sector := Vector2i(floori(pose.origin.x/144),floori(pose.origin.z/144))
-	var key := [mesh,casts,tinted,range_end]
+	var key := [mesh,casts,tinted,range_end,range_begin]
 	if not scene_sectors.has(sector):
 		scene_sectors[sector] = {}
 	var sector_batches: Dictionary = scene_sectors[sector]
 	if not sector_batches.has(key):
 		sector_batches[key] = []
-	sector_batches[key].append([pose,color])
+	sector_batches[key].append([pose,color,finish])
 
 func piece(mesh: Mesh,point: Vector3,dimensions: Vector3,color: Color,basis := Basis.IDENTITY) -> void:
+	var pose := Transform3D(basis.scaled_local(dimensions),point)
+	var finish := material_finish(mesh,color)
+	if mesh is ArrayMesh and mesh in crowns:
+		batch_scenery(mesh,pose,color,casts_shadow(dimensions),true,pine_lod_distance(),finish)
+		batch_scenery(distant_crown,pose,color,false,true,0.0,finish,pine_lod_distance())
+		return
 	var largest := dimensions[dimensions.max_axis_index()]
+	if mesh==palm_canopy or mesh==palm_trunk:
+		largest *= 4.5
 	var range_end := 104.0 if largest<1.4 else (207.0 if largest<4.2 else 0.0)
-	batch_scenery(mesh,Transform3D(basis.scaled_local(dimensions),point),color,casts_shadow(dimensions),true,range_end)
+	batch_scenery(mesh,pose,color,casts_shadow(dimensions),true,range_end,finish)
+
+func pine_lod_distance() -> float:
+	return 135.0 if lean_rendering else 187.0
 
 func lettering(text: String,p: Vector3,height: float,color := WHITE,yaw := 0.0) -> void:
 	super.lettering(text,p,height,color,yaw)
@@ -147,6 +157,7 @@ func elevation(shape: int, style: int, palette: int) -> Mesh:
 	material.set_shader_parameter("glazing",[.45,.66,.42,.55,.73][style])
 	material.set_shader_parameter("curtain",palette in [District.FINANCIAL,District.OCEAN] and style in [1,3,4])
 	material.set_shader_parameter("masonry",palette in [District.MARKET,District.CANAL,District.SERVICE])
+	material.set_shader_parameter("finish_detail",SCENERY_DETAIL)
 	material.set_shader_parameter("lite",lean_rendering)
 	var mesh := ArrayMesh.new()
 	var walls := SurfaceTool.new()
@@ -221,6 +232,7 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 	if district in [District.HILLS,District.MARINA] and style%4==0:
 		roof_wings(t,h,w,d,color)
 	street_elevation_trim(t,Vector3(w,h,d),color,accent,style,district)
+	return_facades(t,Vector2(w,d),color,style,shops>0)
 	if shops>0:
 		shop_row(t,w,d*.5,shops,district,style)
 	else:
@@ -229,6 +241,25 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 		rear_services(t,w,d,style)
 	record("Edificio "+str(district)+"/"+str(style%7),&"edificio",p)
 	record("Fondazioni, attici e ingressi",&"dettaglio",p)
+
+func return_facades(t: Transform3D, size: Vector2, stone: Color, style: int, retail: bool) -> void:
+	var yaw := t.basis.get_euler().y
+	var glass_edge := METRO_LIGHT.lerp(stone,.28)
+	for side in [-1,1]:
+		var wall_x: float = side*size.x*.5
+		box(t*Vector3(wall_x,3.55,0),Vector3(.28,.28,size.y+.11),stone.lightened(.18),false,yaw)
+		box(t*Vector3(wall_x,.41,0),Vector3(.20,.43,size.y-.14),stone.darkened(.21),false,yaw)
+		for i in [0,1] if retail and style%3!=0 else [0]:
+			var z: float = size.y*(.30-i*.28)
+			var width := minf(2.8,size.y*.24)
+			box(t*Vector3(wall_x,1.88,z),Vector3(.31,1.66,width+.22),glass_edge,false,yaw)
+			box(t*Vector3(wall_x+side*.176,1.88,z),Vector3(.070,1.42,width),METRO_GLASS,false,yaw)
+			box(t*Vector3(wall_x+side*.23,1.88,z),Vector3(.082,1.45,.058),METRO_DEEP,false,yaw)
+			box(t*Vector3(wall_x+side*.21,1.10,z),Vector3(.41,.125,width+.32),glass_edge,false,yaw)
+		if style%3==0:
+			var casing: float = wall_x+side*.13
+			box(t*Vector3(casing,.99,-size.y*.29),Vector3(.30,1.77,.49),stone.darkened(.30),false,yaw)
+			box(t*Vector3(casing+side*.16,1.34,-size.y*.29),Vector3(.07,.22,.21),METRO_LIGHT,false,yaw)
 
 func street_elevation_trim(t: Transform3D,dims: Vector3,stone: Color,accent: Color,style: int,district: int) -> void:
 	var yaw := t.basis.get_euler().y
@@ -303,6 +334,8 @@ func shop_row(t: Transform3D,width: float,front: float,count: int,district: int,
 		var display_x := (.14 if type%2==0 else -.14)*bay_w
 		var door_frame := METRO_LIGHT if type%3==0 else METRO_DEEP
 		box(frame*Vector3(door_x,1.32,.10),Vector3(bay_w*.245,2.38,.095),door_frame,false,yaw)
+		box(frame*Vector3(door_x,1.35,.174),Vector3(bay_w*.17,1.94,.043),METRO_GLASS,false,yaw)
+		box(frame*Vector3(door_x+bay_w*.071,1.22,.234),Vector3(.051,.29,.104),METRO_BRONZE,false,yaw)
 		box(frame*Vector3(door_x,1.4,.155),Vector3(bay_w*.196,1.88,.027),Color("#49616a"),false,yaw)
 		box(frame*Vector3(door_x+bay_w*.065,1.12,.18),Vector3(.067,.24,.055),METRO_BRONZE,false,yaw)
 		box(frame*Vector3(display_x,1.52,.111),Vector3(bay_w*.54,2.09,.075),METRO_DEEP,false,yaw)
@@ -312,7 +345,7 @@ func shop_row(t: Transform3D,width: float,front: float,count: int,district: int,
 				for n in 8:
 					box(frame*Vector3(display_x,.62+n*.25,.192),Vector3(bay_w*.485,.026,.024),accent.lightened(.16),false,yaw)
 		else:
-			box(frame*Vector3(display_x,1.64,.15),Vector3(bay_w*.481,1.84,.041),Color("#769198").lerp(accent,.24),false,yaw)
+			box(frame*Vector3(display_x,1.64,.15),Vector3(bay_w*.481,1.84,.041),METRO_GLASS,false,yaw)
 			box(frame*Vector3(display_x,.82,.18),Vector3(bay_w*.45,.45,.06),accent.lightened(.12),false,yaw)
 			box(frame*Vector3(display_x+bay_w*.045,1.56,.18),Vector3(.051,1.83,.045),door_frame,false,yaw)
 			if not lean_rendering:
@@ -382,6 +415,7 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 	var coastal := district in [District.OCEAN,District.MARINA]
 	box(t*Vector3(0,plinth_h*.5-.17,0),Vector3(w,plinth_h+.34,d),color,true,yaw)
 	shop_row(t,w,d*.5,maxi(3,roundi(w/6.1)),district,style)
+	return_facades(t,Vector2(w,d),color,style,true)
 	box(t*Vector3(0,plinth_h+.08,0),Vector3(w+.62,.65,d+.81),METRO_LIGHT,false,yaw)
 	var shaft_h := h-plinth_h
 	var tier_p := t*Vector3(0,plinth_h,0)

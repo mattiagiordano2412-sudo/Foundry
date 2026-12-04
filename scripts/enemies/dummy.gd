@@ -5,6 +5,7 @@ signal landed(point: Vector3)
 signal neutralized(enemy: SandboxDummy)
 enum State { IDLE, HIT_REACTION, STAGGER, RAGDOLL, GETTING_UP, DEFEATED }
 const MODEL: PackedScene = preload("res://assets/characters/enemy.glb")
+const Finish := preload("res://scripts/graphics/production_finish.gd")
 var identity := 0
 var impact_hold := 0.0
 var flash_remaining := 0.0
@@ -74,8 +75,7 @@ func setup(id_number: int, reduced := false, setup_profile: EnemyProfile = null,
 	visual = MODEL.instantiate() as Node3D
 	visual.scale = Vector3.ONE*profile.size
 	add_child(visual)
-	if profile.key!=&"training" or team!=&"":
-		apply_look(faction)
+	apply_look(faction)
 	add_child(graph)
 	graph.setup(visual,false,profile.key!=&"training",profile.style)
 	if profile.is_task_force():
@@ -102,15 +102,7 @@ func apply_look(faction: StringName) -> void:
 	var color := profile.color
 	if faction==&"red" or faction==&"blue":
 		color = color.lerp(Color("#cc674e") if faction==&"red" else Color("#5896bf"),.74)
-	var rubber := StandardMaterial3D.new()
-	rubber.albedo_color = color
-	rubber.roughness = .62
-	for instance in visual.find_children("*","MeshInstance3D",true,false):
-		var mesh_instance := instance as MeshInstance3D
-		for surface in mesh_instance.mesh.get_surface_count():
-			var material := mesh_instance.mesh.surface_get_material(surface)
-			if material!=null and "Oxide" in material.resource_name:
-				mesh_instance.set_surface_override_material(surface,rubber)
+	Finish.dress(visual,2 if profile.is_task_force() else 1,color)
 
 func sync_hurtboxes() -> void:
 	harm.sync_pose()

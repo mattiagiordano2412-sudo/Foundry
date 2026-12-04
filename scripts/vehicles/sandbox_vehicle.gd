@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const Surfaces := preload("res://scripts/vehicles/road_surface.gd")
 const Effects := preload("res://scripts/vehicles/vehicle_effects.gd")
+const Finish := preload("res://scripts/graphics/production_finish.gd")
 
 enum Tune {
 	ACCELERATION, BRAKE, ASPHALT_GRIP, DIRT_GRIP, STEERING,
@@ -70,9 +71,14 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 	for part: MeshInstance3D in visual.find_children("*","MeshInstance3D",true,false):
 		for index in part.mesh.get_surface_count():
 			var source := part.get_active_material(index) as StandardMaterial3D
-			if not source or source.resource_name not in ["Tail brake lens","Reverse lens"]:
+			if not source:
+				continue
+			if source.resource_name not in ["Tail brake lens","Reverse lens"]:
+				Finish.finish_vehicle(part,index,source)
 				continue
 			var lens := source.duplicate() as StandardMaterial3D
+			lens.roughness = .24
+			lens.metallic_specular = .56
 			lens.emission_enabled = true
 			lens.emission = lens.albedo_color
 			lens.emission_energy_multiplier = 0.0
@@ -81,6 +87,7 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 				brake_lenses.append(lens)
 			else:
 				reverse_lenses.append(lens)
+	Finish.register_vehicle(visual,model,vehicle_id,span)
 	effects = Effects.new()
 	add_child(effects)
 	effects.setup(vehicle_id,visual,rear_wheels,radius)

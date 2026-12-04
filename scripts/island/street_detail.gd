@@ -381,6 +381,8 @@ func forest_closeup() -> void:
 				continue
 			pack_piece("pine2" if n%2==0 else "pine4",origin,Vector3(4.3,8.5+zone_rng.randf()*7.2,4.5),zone_rng.randf()*TAU)
 			pack_piece("fern",origin+Vector3(-1.5,.04,0),Vector3(1.35,1.05,1.35),zone_rng.randf()*TAU)
+			for i in 3:
+				grass_patch(at(Vector2(x+sin(i*2.34+n)*1.6,z+i*.65)),.85+i*.16,n+i*2.61)
 			if n%3==0:
 				pack_piece("rock",origin+Vector3(-.7,0,1.75),Vector3(4.4,3.0,3.9),n*.8)
 				pack_piece("bush",origin+Vector3(1.1,0,1.1),Vector3(1.75,1.4,1.75),n*.33)
@@ -428,6 +430,9 @@ func beach_approach() -> void:
 		var palm_point := at(stair+Vector2(side*6.9,-12.1))
 		palm(palm_point,1.56)
 		shrub(palm_point+Vector3(side*.9,.05,1.9),1.25)
+		for i in 8:
+			var patch := stair+Vector2(side*(5.6+i*.67),-11.2-i*.94)
+			grass_patch(at(patch),.73+i%3*.14,i*2.11)
 	for k in 5:
 		var point := at(Vector2(-255+k*12.3,-963-float(k%2)*6.7))
 		umbrella(point,PASTELS[k%4],1.29)

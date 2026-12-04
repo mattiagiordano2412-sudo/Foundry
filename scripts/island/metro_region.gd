@@ -494,6 +494,7 @@ func metro_paving_polygon(points: PackedVector2Array,lift: float,color: Color) -
 		st.add_vertex(Vector3(p.x,ground(p)+lift,p.y))
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://assets/island_paving.gdshader")
+	material.set_shader_parameter("finish_detail",SCENERY_DETAIL)
 	material.set_shader_parameter("base_color",color)
 	material.set_shader_parameter("tile_size",Vector2(1.20,.95))
 	material.set_shader_parameter("joints",.24)
