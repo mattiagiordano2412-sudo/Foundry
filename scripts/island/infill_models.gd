@@ -29,6 +29,15 @@ const SOURCES := {
 	&"guard": "/polymolly/guard-tower.glb",
 	&"checkpoint": "/polymolly/checkpoint-booth.glb",
 	&"crane": "/polymolly/sts-crane.glb",
+	&"shelter": "../street_furniture/shelter.glb",
+	&"kiosk": "../street_furniture/kiosk.glb",
+	&"parklet": "../street_furniture/parklet.glb",
+	&"utility_props": "../street_furniture/utility.glb",
+	&"bicycle_rack": "../street_furniture/rack.glb",
+	&"trail_board": "../street_furniture/trail_board.glb",
+	&"guard_rail": "../street_furniture/rail.glb",
+	&"pickup_point": "../street_furniture/pickup_point.glb",
+
 }
 
 var library: Dictionary = {}

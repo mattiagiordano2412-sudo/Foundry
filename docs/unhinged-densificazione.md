@@ -26,6 +26,14 @@ Le sei immagini originali sono state confrontate con le catture nella build aggi
 | Bosco | Le rocce sulla riva e la schiuma sotto la cascata rendono leggibile il bacino dietro il ponte. |
 | Lido | I due lati della discesa sono segnati da palme e fioriere, con la passeggiata a sinistra e il faro oltre la spiaggia. |
 
+## Strade secondarie e varietà urbana
+
+Il ciclo successivo parte da `97778bc` e interviene lungo il circuito e i sette raccordi. Le fermate e le rastrelliere accompagnano il centro, gli armadi tecnici e le protezioni segnano i piazzali produttivi, le bacheche e le barriere basse scandiscono gli accessi al bosco e alla costa. A Piccola Città, cassette postali e sedute stanno lungo i fronti delle case. I piccoli gruppi seguono le curve reali e lasciano libere carreggiata, passaggi pedonali e accessi ai veicoli.
+
+Diciotto edifici del centro mantengono le basi esistenti e adottano sei famiglie di volumetria e prospetti. Tra questi ci sono uffici curvi, loft in mattoni, cornici orizzontali, torri a gradoni, telai color rame ossidato e terrazze piantumate. Finestre, davanzali, canne fumarie e tubazioni danno dettaglio anche ai fianchi delle case e dei capannoni.
+
+Il sorgente del nuovo arredo è `tools/blender/sources/unhinged_street_furniture.blend`. La procedura Python conserva i pezzi modificabili in Blender e produce GLB con un materiale e colori per vertice, riutilizzati come istanze in Godot. Il comando di cattura `--routes` riprende sette punti fuori dalle inquadrature originali.
+
 ## Sorgenti e verifiche
 
 - `scripts/island/infill.gd` definisce i lotti in metri. Le verifiche di ingombro leggono le collisioni preesistenti, i sentieri, le piazzole dei veicoli e gli assi stradali prima delle nuove collocazioni.

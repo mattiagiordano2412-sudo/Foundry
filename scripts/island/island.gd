@@ -1,6 +1,6 @@
 extends "res://scripts/sandbox.gd"
 
-const Districts := preload("res://scripts/island/infill.gd")
+const Districts := preload("res://scripts/island/streetscape.gd")
 const Garage := preload("res://scripts/vehicles/fleet.gd")
 const IslandMap := preload("res://scripts/island/minimap.gd")
 

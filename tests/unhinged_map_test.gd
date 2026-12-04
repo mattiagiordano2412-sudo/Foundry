@@ -111,6 +111,11 @@ func run() -> void:
 		quit(1)
 		return
 	expect(island.hero.is_on_floor(),"scene starts on solid ground with the existing 15 vehicles")
+	if island.island.detailed:
+		var coverage: Array[int] = island.island.dressed_routes
+		expect(coverage.size()==island.island.road_segments.size() and coverage.min()>0,
+			"roadside furniture reaches the circuit and every connector")
+		print("Roadside clusters by route: ",coverage,"; furniture: ",island.island.roadside_placements)
 	var clear := true
 	for car: SandboxVehicle in island.fleet.cars:
 		var floor := closest_ground(Vector2(car.position.x,car.position.z))

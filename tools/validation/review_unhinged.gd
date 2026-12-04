@@ -16,6 +16,17 @@ const VIEWS := [
 	["08b-campanile",Vector3(87,1.73,74),Vector3(111,4.4,67),59.0],
 ]
 
+# Street-level views away from the six reference compositions. Y is height above terrain.
+const ROUTE_VIEWS := [
+	["11-centro-viale-nord",Vector3(-100.0,1.78,-99.0),Vector3(-100.3,4.8,-60.0),59.0],
+	["12-centro-viale-sud",Vector3(-101.1,1.79,-18.0),Vector3(-104.0,5.1,-54.0),60.0],
+	["13-centro-via-est",Vector3(34.15,1.77,-68.5),Vector3(25.0,3.5,-41.0),58.0],
+	["14-porto-raccordo-ovest",Vector3(-155.4,1.73,-48.0),Vector3(-151.9,2.6,-21.0),59.0],
+	["15-raccordo-officine",Vector3(-62.0,1.74,22.0),Vector3(-29.0,2.87,23.5),62.0],
+	["16-base-e-bosco",Vector3(66.0,1.78,26.0),Vector3(94.0,2.5,26.0),61.0],
+	["17-piccola-citta-costa",Vector3(65.3,1.78,129.0),Vector3(95.0,2.6,132.0),61.0],
+]
+
 func _initialize() -> void:
 	call_deferred(&"capture")
 
@@ -29,6 +40,7 @@ func capture() -> void:
 	var output := args[output_index]
 	var overview := "--overview-only" in args
 	var six := "--six" in args
+	var routes := "--routes" in args
 	var wanted := ""
 	var shot_index := args.find("--shot") + 1
 	if shot_index > 0 and shot_index < args.size():
@@ -49,11 +61,16 @@ func capture() -> void:
 	view.far = 900
 	scene.add_child(view)
 	view.make_current()
-	for shot in VIEWS:
+	for shot in ROUTE_VIEWS if routes else VIEWS:
 		if overview or (not wanted.is_empty() and wanted!=shot[0]) or (six and shot[0] not in ["01-porto","02-foresta","03-citta-ricca","04-officine","05-spiaggia","06-aerodromo"]):
 			continue
-		view.position = shot[1]
-		view.look_at(shot[2])
+		var camera_point: Vector3 = shot[1]
+		var target: Vector3 = shot[2]
+		if routes:
+			camera_point.y += scene.island.ground(Vector2(camera_point.x,camera_point.z))
+			target.y += scene.island.ground(Vector2(target.x,target.z))
+		view.position = camera_point
+		view.look_at(target)
 		view.fov = shot[3]
 		await draw_frame()
 		print("Render ",shot[0],": ",RenderingServer.viewport_get_render_info(root.get_viewport_rid(),RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE,RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)," draw calls")
@@ -69,7 +86,7 @@ func capture() -> void:
 	await draw_frame()
 	if not save_view(output,"09-isola"):
 		return
-	if overview or six:
+	if overview or six or routes:
 		quit()
 		return
 	scene.hud.show()
