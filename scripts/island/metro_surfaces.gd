@@ -1,5 +1,9 @@
 extends "res://scripts/island/metro_places.gd"
 
+const NightProps := preload("res://scripts/island/night_props.gd")
+var connector_sites: Array[Dictionary] = []
+var connector_prop_count := 0
+
 const CITY_SURFACE := [
 	[Vector2(-1376,-571),Vector2(184,115),-.28,.51],
 	[Vector2(-1571,-422),Vector2(137,208),-.29,.85],
@@ -150,6 +154,7 @@ func complete_blocks() -> void:
 	for service in ROUTE_SERVICES:
 		roadside_service(road_segments[service[0]],service[1],service[2],service[3])
 	super.complete_blocks()
+	build_connector_sites()
 	connecting_fronts()
 	urban_crossings()
 
@@ -382,3 +387,92 @@ func connecting_fronts() -> void:
 				if k%7==2 and scope!=4:
 					signboard(place,["CENTRO","MARINA","AERODROMO","VIA COSTIERA","PARCO"][i%5],turn)
 	flush()
+
+func build_connector_sites() -> void:
+	for spec in [
+		[0,Vector2(134,-837),1,"BELVEDERE DEL LIDO",0],
+		[0,Vector2(569,-532),-1,"ACCESSO AERODROMO",2],
+		[1,Vector2(-1062,710),1,"BELVEDERE DELLE COLLINE",0],
+		[2,Vector2(-659,158),-1,"SOSTA DELLA VALLE",1],
+		[4,Vector2(481,655),1,"PARCO DEL CANALE",1],
+		[5,Vector2(943,-211),-1,"SOSTA DEL BOSCO",1],
+		[7,Vector2(-321,754),1,"BAY 07 / OFFICINE",2],
+		[8,Vector2(144,1009),-1,"ROUTE 09 / DEPOSITO",2],
+	]:
+		var route: PackedVector2Array = road_segments[spec[0]]
+		var target: Vector2 = spec[1]
+		var nearest := 2
+		var distance := INF
+		for i in range(2,route.size()-2):
+			var d := route[i].distance_squared_to(target)
+			if d<distance:
+				nearest = i
+				distance = d
+		var found := false
+		for offset in [0,-5,5,-11,11,-18,18,-27,27]:
+			var i := clampi(nearest+int(offset),2,route.size()-3)
+			var forward := route[i-2].direction_to(route[i+2])
+			if forward.length_squared()<.95:
+				continue
+			for side in [int(spec[2]),-int(spec[2])]:
+				var inward: Vector2 = forward.orthogonal()*side
+				var center := route[i]+inward*35.0
+				var yaw := atan2(-inward.x,-inward.y)
+				var start := route[i]+inward*6.05
+				var entry := center-inward*10.0
+				var free := true
+				for f in [.22,.50,.78]:
+					var q := start.lerp(entry,f)
+					if point_reserved(q,4.0) or forestry_path(q) or is_road_lane(q,1.5):
+						free = false
+						break
+				if not free or not reserve_back_lot(center,Vector2(20,21),yaw,2.4):
+					continue
+				var edge := forward*3.1
+				connector_ground_quad(start-edge,start+edge,entry+edge,entry-edge,.132,Color("#69676b"))
+				add_connector_site(center,yaw,str(spec[3]),int(spec[4]))
+				connector_sites.append({"road":int(spec[0]),"center":center,"entry":entry,"title":str(spec[3]),"yaw":yaw,"kind":int(spec[4])})
+				found = true
+				break
+			if found:
+				break
+	connector_prop_count = NightProps.new().dress(self,connector_sites)
+	print("Connector pull-offs: ",connector_sites.size(),"; external prop instances: ",connector_prop_count)
+
+func connector_ground_quad(a: Vector2,b: Vector2,c: Vector2,d: Vector2,lift: float,tint: Color) -> void:
+	var rows := maxi(1,ceili(maxf(a.distance_to(d),b.distance_to(c))/2.6))
+	var cols := maxi(1,ceili(maxf(a.distance_to(b),d.distance_to(c))/2.6))
+	for row in rows:
+		var v0 := float(row)/rows
+		var v1 := float(row+1)/rows
+		for col in cols:
+			var u0 := float(col)/cols
+			var u1 := float(col+1)/cols
+			ground_patch(PackedVector2Array([a.lerp(b,u0).lerp(d.lerp(c,u0),v0),
+				a.lerp(b,u1).lerp(d.lerp(c,u1),v0),a.lerp(b,u1).lerp(d.lerp(c,u1),v1),
+				a.lerp(b,u0).lerp(d.lerp(c,u0),v1)]),lift,tint)
+
+func connector_prop(frame: Transform3D,x: float,z: float) -> Vector3:
+	return at(planar(frame*Vector3(x,0,z)))+Vector3.UP*.15
+
+func add_connector_site(center: Vector2,yaw: float,title: String,kind: int) -> void:
+	var frame := Transform3D(Basis(Vector3.UP,yaw),at(center))
+	var surface: Color = [Color("#918273"),Color("#7f7864"),Color("#676a6a")][kind]
+	var corners := oriented_lot(center,Vector2(20,21),yaw)
+	connector_ground_quad(corners[0],corners[1],corners[2],corners[3],.142,surface)
+	for x in [-8.0,-5.3,-2.6,.1]:
+		box(connector_prop(frame,x,4.2),Vector3(.095,.023,4.8),METRO_LIGHT,false,yaw)
+	signboard(connector_prop(frame,6.8,8.0),title,yaw)
+	lamp(connector_prop(frame,8.1,-.8),yaw)
+	if kind==2:
+		for x in [2.4,4.3,6.2]:
+			barrel(connector_prop(frame,x,-7.3),Color("#b18c4f"))
+	elif kind==1:
+		pine(connector_prop(frame,-6.8,-6.2),1.35,.67)
+		pine(connector_prop(frame,7.1,-6.7),1.12,.42)
+		outdoor_table(connector_prop(frame,2.8,-4.0),yaw,Color("#54776d"))
+	else:
+		for x in [-5.0,0.0,5.0]:
+			box(connector_prop(frame,x,-8.1)+Vector3.UP*.27,Vector3(3.9,.54,.67),METRO_STONE,false,yaw)
+		broadleaf(connector_prop(frame,7.1,-6.8),1.10)
+	record("Sosta di collegamento: "+title,&"struttura",frame.origin)

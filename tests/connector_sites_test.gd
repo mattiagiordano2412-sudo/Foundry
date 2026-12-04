@@ -1,0 +1,39 @@
+extends SceneTree
+
+var issues := 0
+
+func _initialize() -> void:
+	call_deferred(&"run")
+
+func check(passed: bool,label: String) -> void:
+	print(("PASS " if passed else "FAIL ")+label)
+	issues += int(not passed)
+
+func run() -> void:
+	change_scene_to_file("res://scenes/island/unhinged.tscn")
+	await scene_changed
+	var scene := current_scene
+	scene.settings.sound = false
+	var land: Node = scene.island
+	for i in 12:
+		await physics_frame
+	var sites: Array = land.connector_sites
+	var roads := {}
+	check(sites.size()>=4,"new pull-offs make previously empty roadside lots useful")
+	for site in sites:
+		var center: Vector2 = site.center
+		var entry: Vector2 = site.entry
+		roads[site.road] = true
+		check(not land.is_road_lane(center,6.0) and not land.is_road_lane(entry,1.0),
+			"new pull-off keeps the road clear: "+str(site.title))
+		var connected := true
+		for fraction in [0.0,.25,.5,.75,1.0]:
+			var p := entry.lerp(center,float(fraction))
+			var ground: Vector3 = land.at(p)
+			var ray := PhysicsRayQueryParameters3D.create(ground+Vector3.UP*.65,ground-Vector3.UP*.48,1)
+			connected = connected and not scene.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+		check(connected,"continuous solid approach: "+str(site.title))
+	check(roads.size()>=4,"pull-offs span four different road links")
+	check(land.connector_prop_count>=sites.size()*3,"each pull-off instantiates authored low-poly props")
+	check(scene.fleet.cars.size()==15,"all original drivable vehicles are still present")
+	quit(1 if issues else 0)

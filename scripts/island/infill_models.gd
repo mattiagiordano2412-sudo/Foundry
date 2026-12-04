@@ -3,6 +3,14 @@ extends RefCounted
 
 const ROOT := "res://assets/island/infill"
 const SOURCES := {
+	&"night_bus_stop": "/../../night_props/bus_stop.glb",
+	&"night_dumpster": "/../../night_props/dumpster.glb",
+	&"night_box": "/../../night_props/box.glb",
+	&"night_bench": "/../../night_props/bench.glb",
+	&"night_mailbox": "/../../night_props/mailbox.glb",
+	&"night_fence_piece": "/../../night_props/fence_piece.glb",
+	&"night_power_box": "/../../night_props/power_box.glb",
+	&"night_planter_bushes": "/../../night_props/planter_bushes.glb",
 	&"corner": "/city/Building_Large_2.gltf",
 	&"brick": "/city/Building_Medium_2_001.gltf",
 	&"arcade": "/city/Building_Small_1.gltf",
@@ -151,4 +159,3 @@ func finish(parent: Node3D, mobile: bool) -> void:
 			display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(display, true)
 	queue.clear()
-

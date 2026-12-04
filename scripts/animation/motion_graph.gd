@@ -261,10 +261,14 @@ func tick(delta: float, speed := 0.0, walk := 2.25, run := 4.85, guard := 0, att
 			tree.set("parameters/SideSteps/blend_position",locomotion_direction)
 			tree.set("parameters/Direction/blend_amount",direction_mix)
 			gait_speed = lerpf(gait_speed,.60/(.56*cycle),direction_mix)
+		var gait_weight := smoothstep(.14,1.13,speed_blend)
+		if is_hero:
+			gait_weight = smoothstep(.10,.78,speed_blend)
+			gait_speed *= lerpf(.76,1.0,gait_weight)
 		var cadence := clampf(speed_blend/gait_speed,0.0,2.05)
 		tree.set("parameters/Gait/blend_position", run_mix)
 		tree.set("parameters/Cadence/scale", cadence)
-		tree.set("parameters/Locomotion/blend_amount", smoothstep(0.14, 1.13, speed_blend))
+		tree.set("parameters/Locomotion/blend_amount", gait_weight)
 	pose.restore_base()
 	tree.advance(delta)
 	if is_hero or is_npc:

@@ -224,11 +224,15 @@ func _physics_process(delta: float) -> void:
 				graph.play(&"turn_left" if heading > 0 else &"turn_right", 0.10, 0.19)
 			elif not was_moving:
 				graph.play(stride_clip,.10,.18)
+		if grounded and not airborne and takeoff<0 and graph.current in [&"turn_left",&"turn_right",&"pivot_180"] and graph.action_time>=minf(.18,graph.duration*.34) and absf(heading)<.52 and planar.length_squared()>.32:
+			graph.preserve_stride(graph.current)
 		if absf(heading) < 0.40:
 			pivot_pending = false
 	elif was_moving and grounded and not locked and takeoff<0 and graph.current in [&"",&"walk_start",&"run_start"]:
 		var stop := &"run_stop" if horizontal>2.8 or graph.current==&"run_start" else &"walk_stop"
 		graph.play(stop,.10,.20)
+	if not is_moving and not locked and grounded and planar.length_squared()<.04:
+		pivot_pending = false
 	was_moving = is_moving
 	var raw_turn := angle_difference(previous_heading,rotation.y)/maxf(delta,.001)
 	turn_speed = lerpf(turn_speed,raw_turn,1.0-exp(-20.0*delta))
@@ -344,6 +348,9 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 	var mix := graph.run_mix
 	var hip_drop := .034*mix*smoothstep(3.2,5.7,speed)*(1.0-graph.quad_mix) if grounded and gait_visible else 0.0
 	var duty := lerpf(lerpf(lerpf(.56,.43,mix),.56,graph.direction_mix),.25,graph.quad_mix)
+	var biped_contact := graph.quad_mix<.30
+	var stance_start := .46 if biped_contact else .68
+	var stance_hold := .34 if biped_contact else .51
 	var rig_inverse := rig.global_basis.inverse()
 	var local_up := (rig_inverse*Vector3.UP).normalized()
 	graph.pose.add_offset(&"Pelvis",rig_inverse*Vector3.DOWN*hip_drop)
@@ -386,13 +393,13 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 				if gait_visible:
 					# Retain the animated toe roll and only tilt against the ramp
 					# while the foot is near its planted part of the stride.
-					var stance_weight := 1.0-smoothstep(duty*.74,duty,phase) if speed>.68 else 1.0
+					var stance_weight := 1.0-smoothstep(duty*.74,duty,phase) if speed>stance_start else 1.0
 					var normal := (rig_inverse*Vector3(contact.normal)).normalized()
 					var tilt_angle := local_up.angle_to(normal)
 					if tilt_angle>.01:
 						tilt = Quaternion.IDENTITY.slerp(Quaternion(local_up,normal),
 							contact_weight*stance_weight*minf(1.0,deg_to_rad(14.0)/tilt_angle))
-			var stance := phase<duty and gait_visible and speed>(.51 if planted[i] else .68)
+			var stance := phase<duty and gait_visible and speed>(stance_hold if planted[i] else stance_start)
 			if stance and (not planted[i] or point.distance_squared_to(foot_anchors[i])>.23):
 				foot_anchors[i] = point
 				if not planted[i] and phase < .13 and not contact.is_empty():
@@ -405,7 +412,7 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 				# Keep the middle of stance planted. Release progressively as the work
 				# transfers to the toes, and let very sharp pivots take a fresh step.
 				var grip := smoothstep(.015,.11,portion)*(1.0-smoothstep(.85,1.0,portion))
-				grip *= tuning.foot_plant_strength*smoothstep(.48,.97,speed)*(1.0-smoothstep(2.4,8.0,absf(turn_speed))*.79)
+				grip *= tuning.foot_plant_strength*smoothstep(.34 if biped_contact else .48,.97,speed)*(1.0-smoothstep(2.4,8.0,absf(turn_speed))*.79)
 				support_weight = grip
 				correction += slide.limit_length(lerpf(.24,.36,mix))*grip
 		else:

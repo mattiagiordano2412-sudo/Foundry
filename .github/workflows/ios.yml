@@ -2,7 +2,7 @@ name: Alpha Sandbox iOS
 
 on:
   push:
-    branches: [pine-creek-ios, codex/unhinged-island, codex/foundry-combined-ipa, codex/foundry-ios-lossless, codex/foundry-combat-prologue]
+    branches: [pine-creek-ios, codex/unhinged-island, codex/foundry-combined-ipa, codex/foundry-ios-lossless, codex/foundry-combat-prologue, codex/foundry-night-pass]
   workflow_dispatch:
     inputs:
       signed:
@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           export SIGNED_BUILD="$SIGNED_REQUESTED"
-          if [[ "$GITHUB_REF_NAME" == codex/foundry-ios-lossless || "$GITHUB_REF_NAME" == codex/foundry-combat-prologue ]]; then
+          if [[ "$GITHUB_REF_NAME" == codex/foundry-ios-lossless || "$GITHUB_REF_NAME" == codex/foundry-combat-prologue || "$GITHUB_REF_NAME" == codex/foundry-night-pass ]]; then
             export SIGNED_BUILD=false
           elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
             if [[ -n "$APPLE_TEAM_ID" && -n "$IOS_CERTIFICATE_BASE64" &&
@@ -93,6 +93,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ github.ref_name == 'codex/unhinged-island' && 'UNHINGED-iPhone' || 'Pine-Creek-iPhone' }}-${{ steps.build.outputs.signed == 'true' && 'signed' || 'unsigned' }}
-          path: ${{ steps.build.outputs.ipa }}
+          path: |
+            ${{ steps.build.outputs.ipa }}
+            docs/FOUNDRY-NIGHT-ASSET-CREDITS.txt
           if-no-files-found: error
           retention-days: 14
