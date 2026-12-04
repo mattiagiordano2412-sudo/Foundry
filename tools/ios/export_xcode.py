@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import tempfile
 
+from consolidate_packs import consolidate
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -27,6 +29,7 @@ def main():
         for directory in ("assets", "scenes", "scripts"):
             shutil.copytree(ROOT / directory, source / directory)
         shutil.copy2(ROOT / "project.godot", source)
+        consolidate(source)
         presets = (ROOT / "export_presets.cfg").read_text()
         start = presets.index('[preset.1]')
         end = presets.index('[preset.2]')
@@ -37,7 +40,7 @@ def main():
         (source / "export_presets.cfg").write_text(preset)
         subprocess.run(["godot", "--headless", "--editor", "--path", work, "--import"], check=True)
         (source / "tests").mkdir()
-        for test in ("wave_mode_test.gd", "locomotion_target_test.gd", "drivable_fleet_test.gd", "unhinged_map_test.gd"):
+        for test in ("wave_mode_test.gd", "locomotion_target_test.gd", "drivable_fleet_test.gd", "unhinged_map_test.gd", "prologue_test.gd"):
             shutil.copy2(ROOT / "tests" / test, source / "tests" / test)
             subprocess.run(["godot", "--headless", "--path", work, "--fixed-fps", "60",
                             "--script", f"tests/{test}", "--", "--empty"], check=True, timeout=120)
@@ -47,7 +50,9 @@ def main():
     pack = destination / "AlphaSandbox.pck"
     if not project.is_file() or not pack.is_file() or pack.stat().st_size == 0:
         raise SystemExit("Godot did not generate the Xcode project and game data")
+    print(f"iOS Godot pack: {pack.stat().st_size} bytes", flush=True)
 
 
 if __name__ == "__main__":
     main()
+

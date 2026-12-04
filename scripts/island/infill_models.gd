@@ -128,9 +128,18 @@ func finish(parent: Node3D, mobile: bool) -> void:
 		multi.use_colors = true
 		multi.mesh = library[batch[0]].mesh
 		multi.instance_count = copies.size()
+		var mesh_bounds := multi.mesh.get_aabb()
+		var batch_bounds := AABB()
 		for i in copies.size():
-			multi.set_instance_transform(i, copies[i][0])
+			var instance_transform: Transform3D = copies[i][0]
+			multi.set_instance_transform(i, instance_transform)
 			multi.set_instance_color(i, copies[i][1])
+			var instance_bounds := instance_transform * mesh_bounds
+			batch_bounds = instance_bounds if i == 0 else batch_bounds.merge(instance_bounds)
+		# Static props never move. Keep all geometry within a conservative
+		# bound and avoid asking the renderer to recalculate it.
+		if batch_bounds.has_volume():
+			multi.custom_aabb = batch_bounds.grow(0.10)
 		var display := MultiMeshInstance3D.new()
 		display.name = "%s_%s_%s" % [batch[0], batch[1].x, batch[1].y]
 		display.multimesh = multi
@@ -142,3 +151,4 @@ func finish(parent: Node3D, mobile: bool) -> void:
 			display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(display, true)
 	queue.clear()
+
