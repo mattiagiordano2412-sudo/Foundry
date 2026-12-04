@@ -154,8 +154,48 @@ func run() -> void:
 		if fleet.active:
 			fleet.leave_to(position)
 		car.transform = car.spawn_pose
+	await blocked_exit_keeps_driver()
 	await frames(5)
 	print("RESULT failures=%d" % failures)
 	unload_current_scene()
 	await process_frame
 	quit(failures)
+
+func transfer_test_box(point: Vector3, dimensions: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	collider.shape = shape
+	body.add_child(collider)
+	town.add_child(body)
+	body.global_position = point
+	return body
+
+func blocked_exit_keeps_driver() -> void:
+	var fleet: Node = town.fleet
+	var car: SandboxVehicle = fleet.cars[0]
+	var center: Vector3 = town.home+Vector3.UP*8.0
+	var platform := transfer_test_box(center,Vector3(10,.3,10))
+	car.park_at(center+Vector3.UP*.18,0.0)
+	town.camera.camera.fov = town.camera.base_fov+6.0
+	fleet.enter(car)
+	await frames(12)
+	check(absf(town.camera.camera.fov-town.camera.base_fov)<3.0,"entering a car clears inherited sprint zoom")
+	var started: bool = fleet.try_leave()
+	check(started,"start exiting through a clear door")
+	if not started:
+		fleet.leave_to(town.home)
+		platform.queue_free()
+		return
+	var intended: Vector3 = fleet.transfer.standing
+	await frames(5)
+	var blocker := transfer_test_box(intended+Vector3.UP*.8,Vector3(.58,1.6,.62))
+	await frames(4)
+	var alternate: Vector3 = fleet.safe_exit()
+	check(alternate.is_finite() and alternate.distance_to(intended)>.3,"a different exit exists after the animated door becomes blocked")
+	await frames(44)
+	check(fleet.active==car and not town.hero.visible,"late blockage returns to the seat instead of teleporting to a new exit")
+	blocker.queue_free()
+	fleet.leave_to(town.home)
+	platform.queue_free()

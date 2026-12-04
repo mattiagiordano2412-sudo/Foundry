@@ -3,6 +3,10 @@ name: Foundry night visual review
 on:
   push:
     branches: [codex/foundry-night-pass]
+    paths:
+      - 'scripts/island/**'
+      - 'assets/night_props/**'
+      - 'tools/validation/review_connector_sites.gd'
 
 permissions:
   contents: read

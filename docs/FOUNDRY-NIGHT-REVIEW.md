@@ -1,0 +1,22 @@
+# Foundry: revisione notturna, 4–5 dicembre 2026
+
+Metodo: analisi del problema, modifica minima, verifica giocabile o riproducibile, seconda revisione, controllo dell’orario. Priorità all’esistente. Non rilasciare una build con test falliti; conservare la più recente che ha superato i controlli. Ore indicate in Italia.
+
+| Finestra massima | Passata | Criteri |
+| --- | --- | --- |
+| fino alle 00:45 | Mappa | Accessi e carreggiate liberi, lotti con una funzione, viste prima/dopo dalla stessa camera |
+| fino alle 01:45 | Animazione e combattimento | Piedi visibili a velocità bassa, appoggi e ripartenze, cambio direzione, salto durante corsa, continuità del controllo |
+| fino alle 02:45 | Guida, camera e prologo | Pendii, telecamera entrando in auto, portiera bloccata, respawn con tocchi ancora attivi |
+| fino alle 03:45 | Revisione incrociata | Percorso prologo → città → raccordi; recuperi dei comandi, collisioni, peso e fluidità da verificare separatamente |
+| 03:45–04:30 se stabile | HUD | Reference visiva, leggibilità dei tasti in orizzontale, nessuna regressione delle aree touch |
+| 04:30–05:00 | Ultimo collaudo | Test, SHA dell’IPA non firmata e problemi rimasti |
+
+## Evidenze e punti da beta
+
+- **Collegamenti ripetitivi tra quartieri.** La prima passata trovava solo tre piazzole su due strade: test fallito. Seconda passata: sette piazzole con accessi solidi e 24 istanze di asset, corsie testate libere. Visuale da rivedere sulle catture, non basta il numero di oggetti.
+- **Camminata lenta e girata.** Confermati passo sostenuto, caviglia animata e ritorno della falcata dopo il piede piantato nella girata a 180°. Rivedere pendenze e continuità dello sprint dopo il salto.
+- **Ripresa dopo morte nel prologo.** Un checkpoint ripetuto poteva conservare il dito assegnato al joystick se non cambiava modalità HUD. Test con due dita mantenute attraverso la morte e una nuova dopo il respawn.
+- **Transizione dall’auto.** Una portiera bloccata mentre l’animazione è in corso poteva far finire l’uscita dall’altro lato. Verificare che il personaggio rientri invece del salto attraverso la carrozzeria. Verificare anche la fine dello zoom da sprint entrando.
+- **Combattimento e guida.** Già coperti in CI movimento durante jab/pesante, piede d’appoggio a impatto, Focus, attacco interrotto, frenata su una discesa pavimentata e fuga del prologo. Ancora da osservare a schermo margini di contatto, colpo su pareti, camera su marciapiedi e reazione quando il nemico entra nella visuale.
+- **Resa da gioco finito.** Da rivedere sui fotogrammi: omogeneità degli asset, texture ripetute, facciate laterali, continuità delle luci e leggibilità degli ingressi. Meglio rifinire zone già aperte prima di aggiungerne.
+- **Prestazioni iPhone.** IPA misurabile e test Godot/macOS ripetibili; frame pacing, autonomia e resa su un iPhone fisico ancora non misurate.

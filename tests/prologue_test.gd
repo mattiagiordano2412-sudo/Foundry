@@ -203,10 +203,24 @@ func run() -> void:
 		"Combat restores the original movement buttons")
 	expect(scene.checkpoint==scene.Checkpoint.AMBUSH and scene.fight_wave.remaining()==2 and scene.minimap.objective==scene.getaway,
 		"The ambush checkpoint and map objective activate")
+	touch(6,home,true)
+	drag(6,home+Vector2(0,-52),Vector2(0,-52))
+	touch(7,look_zone,true)
+	await frames(2)
+	expect(scene.display.joy_id==6 and scene.display.look_id==7,"hold move and look through defeat")
 	scene.hero.health = 0.0
 	await frames(50)
 	expect(scene.checkpoint==scene.Checkpoint.AMBUSH and scene.hero.health==100.0 and scene.fight_wave.remaining()==2,
 		"Defeat restarts at the beginning of the fight")
+	expect(scene.display.joy_id<0 and scene.display.look_id<0 and scene.control.stick.is_zero_approx(),
+		"checkpoint clears the move and look pointers even when the combat mode stays active")
+	touch(8,home,true)
+	drag(8,home+Vector2(0,-52),Vector2(0,-52))
+	await frames(2)
+	expect(scene.display.joy_id==8 and scene.control.stick.y<-.3,"a new finger moves after retrying the same fight")
+	touch(8,home,false)
+	touch(6,home,false)
+	touch(7,look_zone,false)
 	await tap(&"attack")
 	await frames(60)
 	expect(scene.lesson==1,"The light attack lesson recognizes a real swing")

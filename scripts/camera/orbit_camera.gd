@@ -79,5 +79,8 @@ func _physics_process(delta: float) -> void:
 		var speed: float = Vector2(target.get_real_velocity().x,target.get_real_velocity().z).length()
 		var feral_fov: float = 6.0*smoothstep(5.8,target.tuning.quad_speed,speed)*target.graph.quad_mix
 		camera.fov = lerpf(camera.fov,base_fov+feral_fov,1.0-exp(-5.4*delta))+impact_fov*.36
-		impact_fov = move_toward(impact_fov,0.0,delta*5.5)
 		target.set_camera_visibility(actual_distance > 0.55)
+	else:
+		# A sprint or hit pulse must not leave the driving view permanently zoomed.
+		camera.fov = lerpf(camera.fov,base_fov,1.0-exp(-5.4*delta))
+	impact_fov = move_toward(impact_fov,0.0,delta*5.5)

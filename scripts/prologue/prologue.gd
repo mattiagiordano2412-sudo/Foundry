@@ -539,6 +539,13 @@ func install_car_marker() -> void:
 	car_marker.position.y = 2.2
 	car_marker.hide()
 
+func release_checkpoint_input() -> void:
+	display.release_all()
+	control.pending.clear()
+	control.looking = Vector2.ZERO
+	control.blocked = false
+	control.focus()
+
 func begin_ambush() -> void:
 	clear_patrols()
 	spawner.clear()
@@ -550,11 +557,7 @@ func begin_ambush() -> void:
 	hero.rotation.y = PI
 	hero.set_physics_process(true)
 	use_gameplay_camera(PI,-.23)
-	control.blocked = false
-	control.stick = Vector2.ZERO
-	control.pending.clear()
-	control.cancel_attack()
-	control.focus()
+	release_checkpoint_input()
 	defeat_time = 0.0
 	lesson = 0
 	swings = Vector2i.ZERO
@@ -643,9 +646,7 @@ func begin_escape(retry: bool) -> void:
 		getaway.stop()
 		getaway.park_at(Vector3(car_spawn.x,car_spawn.y,car_spawn.z),car_spawn.w)
 	fleet.set_physics_process(true)
-	control.blocked = false
-	control.pending.clear()
-	control.focus()
+	release_checkpoint_input()
 	defeat_time = 0.0
 	set_phase(Phase.GET_CAR)
 	checkpoint = Checkpoint.ESCAPE

@@ -75,7 +75,8 @@ func finish_transfer(completed: SeatTransfer) -> void:
 	if completed.into_car:
 		enter(completed.car)
 		return
-	var landing := safe_exit()
+	# Do not finish at a different door than the visible exit animation.
+	var landing := safe_exit(completed.standing)
 	if landing.is_finite():
 		leave_to(landing)
 		return
@@ -166,7 +167,7 @@ func try_leave() -> bool:
 	start_transfer(active,landing,false)
 	return true
 
-func safe_exit() -> Vector3:
+func safe_exit(preferred: Vector3 = Vector3.INF) -> Vector3:
 	if not active:
 		return Vector3.INF
 	var car := active
@@ -181,6 +182,8 @@ func safe_exit() -> Vector3:
 		if floor.is_empty() or floor.normal.y<.76 or absf(floor.position.y-spot.y)>.45:
 			continue
 		var landing: Vector3 = floor.position+Vector3.UP*.028
+		if preferred.is_finite() and landing.distance_squared_to(preferred)>.25*.25:
+			continue
 		var reach := PhysicsRayQueryParameters3D.create(car.global_position+Vector3.UP*.83,landing+Vector3.UP*.83,1,[car.get_rid(),hero.get_rid()])
 		if not world.intersect_ray(reach).is_empty():
 			continue
