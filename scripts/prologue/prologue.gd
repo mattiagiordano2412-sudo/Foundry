@@ -1,91 +1,170 @@
-extends "res://scripts/sandbox.gd"
+extends "res://scripts/island/island.gd"
 
 signal prologue_completed
 
-enum Phase { WAKE, FIGHT, GET_CAR, CHASE, COMPLETE }
+enum Phase { WAKE, RISE, LOOK, PHOTO, MEMORY, FLYBY, EVADE, FIGHT, GET_CAR, CHASE, COMPLETE }
 enum Checkpoint { NONE, AMBUSH, ESCAPE }
 
-const EXIT_CAR := Vector3(9.35, .04, 12.35)
-const ESCAPE_RESUME := Vector3(2.1, .035, 6.7)
-const PATROL_STARTS := [Vector3(-3.9,.04,5.1), Vector3(-2.2,.04,9.0)]
-const AGENTS := [&"task_standard", &"task_mobile", &"task_heavy"]
+const WAKE_POINT := Vector2(1002,-329)
+const PHOTO_POINT := Vector2(1002,-334)
+const AMBUSH_POINT := Vector2(1000,-336)
+const ESCAPE_RESUME := Vector2(1002,-370)
+const NAVIGATION_WINDOW := Rect2(964,-410,83,104)
+const FERN := preload("res://assets/island_packs/nature/Fern_1.gltf")
+const ROCK := preload("res://assets/island_packs/nature/Rock_Big_1.gltf")
 const TARGETS := [
-	[Vector3(.34,.035,1.43), Vector3(-2.55,.035,3.8)],
-	[Vector3(4.5,.035,5.4), Vector3(-4.42,.035,6.1)],
-	[Vector3(.75,.035,7.8)]
+	[Vector2(998,-341),Vector2(1005,-344)],
+	[Vector2(996,-347),Vector2(1007,-348)],
+	[Vector2(1003,-344)]
 ]
+const WAVE_GOALS := [4,5,6]
+const PHOTO: Texture2D = preload("res://assets/prologue/joanne_memory.jpg")
 const SIREN: AudioStreamWAV = preload("res://assets/prologue/task_force_siren.wav")
-const FIGHT_OBJECTIVE := "Neutralizza gli agenti della Task Force"
-const ESCAPE_OBJECTIVE := "Prendi un’auto e semina la Task Force"
+const REPORT: AudioStreamWAV = preload("res://assets/audio/pulse.wav")
 
 var phase := Phase.WAKE
-var checkpoint := Checkpoint.NONE
 var phase_time := 0.0
+var checkpoint := Checkpoint.NONE
+var display: PrologueHUD
+var cine := Camera3D.new()
+var held_photo: Node3D
+var photo_on_ground: MeshInstance3D
+var flyby: MeshInstance3D
+var car_marker: Label3D
+var ambience := AudioStreamPlayer.new()
+var breath := AudioStreamPlayer.new()
+var reinforcement_call := AudioStreamPlayer.new()
+var wake_yaw := PI
+var wake_pitch := -.20
+var look_origin := Vector2.ZERO
+var rise_started := false
+var fight_wave: TaskForceEncounter
 var wave_index := 0
 var wave_delay := 0.0
-var fight_wave: TaskForceEncounter
-var getaway: PrologueCar
+var lesson := 0
+var swings := Vector2i.ZERO
+var observed_swings := Vector2i.ZERO
+var announced := 0.0
 var patrols: Array[PrologueCar] = []
 var pursuit := TaskForcePursuit.new()
-var car_marker: Label3D
-var display: PrologueHUD
-var wake_end := 2.19
-
+var getaway: SandboxVehicle
+var escape_road := PackedVector2Array()
+var start_car_index := 0
+var car_spawn: Vector4
 
 func _ready() -> void:
+	settings = settings.duplicate()
 	settings.enable_admin = false
-	initial_training = 0
-	spawn_limit = Rect2(-42,-24,84,90)
-	display = PrologueHUD.new()
 	hud.free()
-	hud = display
-	display.alternate_map_title = "Torna a Pine Creek"
+	display = PrologueHUD.new()
 	display.offer_prologue = false
+	hud = display
 	super._ready()
-	hero.dodge = HeroDodge.new()
+	display.subheading.text = "Prologo in pausa"
+	display.set_mode(PrologueHUD.Mode.OPENING)
+	minimap.enabled = false
+	fleet.set_physics_process(false)
+	getaway = fleet.cars[0]
 	intelligence.enabled = false
-	control.blocked = true
+	intelligence.physical_task_force_shots = true
+	hero.combat.swing.connect(note_swing)
 	hero.set_physics_process(false)
-	hero.graph.play(&"get_up_front", 0.0, .13)
-	wake_end = maxf(2.19, .92 + hero.graph.duration)
-	camera.pitch = -.46
-	camera.distance = 3.15
-	camera.shake = .16
-	display.objective = "Riprendi conoscenza"
+	hero.set_camera_visibility(false)
+	camera.set_physics_process(false)
+	stage.add_child(cine)
+	cine.near = .035
+	cine.far = camera.camera.far
+	cine.fov = 58.0
+	cine.make_current()
+	control.stick = Vector2.ZERO
+	display.set_lids(0.0,2.8)
+	build_photo_scene()
+	dress_opening()
+	make_soundscape()
+	place_eyes(.34)
+	install_car_marker()
 
+func wants_legacy_layout() -> bool:
+	return false
+
+func prepare_island() -> void:
+	home = island.at(WAKE_POINT)+Vector3.UP*.025
+	home_yaw = PI
+	spawn_limit = NAVIGATION_WINDOW
+	alternative_scene = "res://scenes/island/unhinged.tscn"
+	stage.set_meta(&"navigation_bake_bounds",NAVIGATION_WINDOW)
+	stage.set_meta(&"navigation_ground_source",sample_forest_floor)
+	var route: PackedVector2Array = island.road_segments[5]
+	for i in range(route.size()-1,0,-1):
+		escape_road.append(route[i])
+		if route[i].distance_to(Vector2(910,-380))<2.8:
+			break
+	var high_road: PackedVector2Array = island.road_segments[0]
+	for i in range(high_road.size()-1,0,-1):
+		if escape_road[-1].distance_squared_to(high_road[i])>.5:
+			escape_road.append(high_road[i])
+		if high_road[i].x<570:
+			break
+	start_car_index = nearest_road(Vector2(1009,-390))
+	car_spawn = car_placement(start_car_index,2.1)
+
+func sample_forest_floor(bounds: Rect2) -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	var cell := 2.0
+	for z in range(ceili(bounds.size.y/cell)):
+		for x in range(ceili(bounds.size.x/cell)):
+			var corner := bounds.position+Vector2(x,z)*cell
+			var a: Vector3 = island.at(corner)
+			var b: Vector3 = island.at(corner+Vector2(cell,0))
+			var c: Vector3 = island.at(corner+Vector2(0,cell))
+			var d: Vector3 = island.at(corner+Vector2(cell,cell))
+			faces.append_array(PackedVector3Array([a,b,d,a,d,c]))
+	return faces
+
+func fleet_placements() -> Array[Vector4]:
+	return [car_spawn]
+
+func nearest_road(point: Vector2) -> int:
+	var best := 0
+	var distance := INF
+	for i in escape_road.size():
+		var error := point.distance_squared_to(escape_road[i])
+		if error<distance:
+			distance = error
+			best = i
+	return best
+
+func car_placement(index: int, shoulder: float) -> Vector4:
+	var heading := escape_road[maxi(0,index-1)].direction_to(escape_road[mini(index+1,escape_road.size()-1)])
+	var point := escape_road[index]+heading.orthogonal()*shoulder
+	return Vector4(point.x,island.ground(point)+.14,point.y,atan2(heading.x,heading.y))
 
 func _process(delta: float) -> void:
 	if control.take(&"pause"):
 		commands.append("pause")
 	if not paused:
 		abilities.update_view(delta)
-	display.set_abilities(Vector2(abilities.rage_charge / abilities.rage_capacity,
-		abilities.focus_charge / abilities.focus_capacity), abilities.hint if abilities.hint_time > 0 else "")
-	display.rage_active = abilities.rage_active
-	display.focus_active = abilities.focus_active
-	display.refresh(spawner.enemies.size(), hero.claws.state, false, false, hero.graph.current, 0.0,
-		hero.health, hero.quad_active)
-	display.wake_time = phase_time
+	display.set_abilities(Vector2(abilities.rage_charge/abilities.rage_capacity,abilities.focus_charge/abilities.focus_capacity),"")
+	display.refresh(spawner.enemies.size(),hero.claws.state,false,false,hero.graph.current,0.0,hero.health,hero.quad_active)
 	display.wanted = pursuit.level
-	display.searching = pursuit.state == TaskForcePursuit.State.SEARCHING
-	display.blink = int(phase_time * 5.0) % 2 == 0
-	display.can_retry = checkpoint != Checkpoint.NONE
+	display.searching = pursuit.state==TaskForcePursuit.State.SEARCHING
+	display.blink = int(phase_time*5.0)%2==0
+	display.end_opacity = smoothstep(0.0,1.3,phase_time) if phase==Phase.COMPLETE else 0.0
 	display.queue_redraw()
 
-
 func handle(command: String) -> void:
-	if command == "prologue_retry":
-		if checkpoint != Checkpoint.NONE:
-			if paused:
-				super.handle("pause")
-			restart_after_defeat()
-		return
-	if command == "pause" or command == "change_map":
+	if command=="prologue_retry" and checkpoint!=Checkpoint.NONE:
+		if paused:
+			super.handle("pause")
+		restart_after_defeat()
+	elif command=="prologue_leave" and phase==Phase.COMPLETE:
+		get_tree().call_deferred(&"change_scene_to_file",alternative_scene)
+	elif command in ["pause","change_map"]:
 		super.handle(command)
-		if not paused and phase == Phase.WAKE:
+		if not paused and phase==Phase.COMPLETE:
 			control.blocked = true
 			control.focus()
-
+		display.update_spotlight()
 
 func _physics_process(delta: float) -> void:
 	var batch := commands
@@ -94,313 +173,501 @@ func _physics_process(delta: float) -> void:
 		handle(command)
 	if paused:
 		return
-	hero.camera_yaw = camera.yaw
-	if phase in [Phase.FIGHT, Phase.GET_CAR]:
-		if hero.health <= 0.0:
+	phase_time += delta
+	if phase in [Phase.FIGHT,Phase.GET_CAR]:
+		if hero.health<=0.0:
 			defeat_time += delta
-			if defeat_time > .75:
+			if defeat_time>.75:
 				restart_after_defeat()
 			return
-		if hero.position.y < -3.0:
+		if hero.global_position.y<island.SEA_LEVEL-.05:
 			restart_after_defeat()
 			return
-	phase_time += delta
+	if phase>=Phase.FIGHT:
+		hero.camera_yaw = camera.yaw
 	match phase:
 		Phase.WAKE:
-			hero.graph.tick(delta if phase_time >= .92 else 0.0)
-			camera.pitch = lerpf(-.46, -.21, smoothstep(1.0, wake_end, phase_time))
-			if phase_time >= wake_end:
-				begin_ambush()
+			var opening := smoothstep(.34,2.55,phase_time)
+			display.set_lids(opening,2.8*(1.0-opening))
+			place_eyes(.30)
+			cine.rotate_y(sin(phase_time*1.75)*opening*.12)
+			cine.rotation.z = .055*(1.0-opening)
+			if phase_time>=2.60:
+				set_phase(Phase.RISE)
+				display.set_mode(PrologueHUD.Mode.EXPLORE)
+		Phase.RISE:
+			tick_rise(delta)
+		Phase.LOOK:
+			read_first_person()
+			place_eyes(1.59)
+			display.hint("Guardati intorno" if not control.desktop else "Guardati intorno · Mouse","intorno",&"look")
+			if Vector2(angle_difference(look_origin.x,wake_yaw),wake_pitch-look_origin.y).length()>.25:
+				set_phase(Phase.PHOTO)
+		Phase.PHOTO:
+			tick_photo()
+		Phase.MEMORY:
+			place_eyes(1.59)
+			held_photo.rotation.z = -.05+sin(phase_time*2.7)*.034
+			if phase_time>=1.57:
+				begin_flyby()
+		Phase.FLYBY:
+			tick_flyby()
+		Phase.EVADE:
+			tick_evade()
 		Phase.FIGHT:
-			abilities.tick(delta, control)
+			abilities.tick(delta,control)
 			tick_fight(delta)
 		Phase.GET_CAR:
 			tick_get_car()
-		Phase.CHASE, Phase.COMPLETE:
-			drive_car(delta)
-			if getaway.integrity <= 0.0:
-				if phase == Phase.COMPLETE:
-					getaway.integrity = 100.0
-				else:
-					restart_after_defeat()
-				return
-			if phase == Phase.CHASE:
-				pursuit.tick(delta, getaway, intelligence)
-				if pursuit.state == TaskForcePursuit.State.CLEAR:
-					finish_prologue()
+		Phase.CHASE:
+			tick_chase(delta)
 
+func set_phase(next: Phase) -> void:
+	phase = next
+	phase_time = 0.0
+	display.cinematic = next in [Phase.MEMORY,Phase.FLYBY,Phase.EVADE]
+	display.hint()
+
+func tick_rise(delta: float) -> void:
+	if not rise_started:
+		place_eyes(.34)
+		display.hint("Alzati" if not control.desktop else "Alzati · W","Alzati",&"stick")
+		if control.move_vector().y<-.45:
+			rise_started = true
+			phase_time = 0.0
+			hero.graph.play(&"get_up_front",0.0,.11)
+			display.hint()
+		return
+	hero.graph.tick(delta)
+	var duration := minf(1.18,hero.graph.duration)
+	place_eyes(lerpf(.34,1.59,smoothstep(.03,duration,phase_time)))
+	if phase_time>=duration:
+		hero.set_physics_process(true)
+		hero.set_camera_visibility(false)
+		hero.camera_yaw = wake_yaw
+		look_origin = Vector2(wake_yaw,wake_pitch)
+		set_phase(Phase.LOOK)
+
+func read_first_person() -> void:
+	var look := control.take_look()
+	wake_yaw = wrapf(wake_yaw-look.x*.0031,-PI,PI)
+	wake_pitch = clampf(wake_pitch-look.y*.0028,-1.05,.48)
+	hero.camera_yaw = wake_yaw
+
+func place_eyes(height: float) -> void:
+	var drift := Vector3(sin(phase_time*1.6)*.018,sin(phase_time*2.4)*.018,0)
+	cine.global_position = hero.global_position+Vector3.UP*height+drift
+	cine.rotation = Vector3(wake_pitch,wake_yaw+PI,0)
+
+func tick_photo() -> void:
+	read_first_person()
+	place_eyes(1.59)
+	var close := hero.global_position.distance_to(photo_on_ground.global_position)<1.9
+	display.set_mode(PrologueHUD.Mode.EXPLORE,close)
+	var pickup := control.take(&"vehicle")
+	if close:
+		display.hint("Raccogli la foto" if not control.desktop else "Raccogli la foto · E","foto",&"vehicle")
+		if pickup:
+			photo_on_ground.hide()
+			held_photo.show()
+			hero.set_physics_process(false)
+			control.stick = Vector2.ZERO
+			set_phase(Phase.MEMORY)
+			display.set_mode(PrologueHUD.Mode.OPENING)
+	else:
+		var region := Rect2()
+		if not cine.is_position_behind(photo_on_ground.global_position):
+			region = Rect2(cine.unproject_position(photo_on_ground.global_position)-Vector2.ONE*22,Vector2.ONE*44)
+		display.hint("Raccogli la foto","foto",&"subject",region)
+
+func build_photo_scene() -> void:
+	var print_mesh := QuadMesh.new()
+	print_mesh.size = Vector2(.42,.30)
+	var paper := StandardMaterial3D.new()
+	paper.albedo_texture = PHOTO
+	paper.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paper.cull_mode = BaseMaterial3D.CULL_DISABLED
+	photo_on_ground = MeshInstance3D.new()
+	photo_on_ground.name = "Foto a terra"
+	photo_on_ground.mesh = print_mesh
+	photo_on_ground.material_override = paper
+	photo_on_ground.rotation = Vector3(-PI*.5,0,.25)
+	stage.add_child(photo_on_ground)
+	photo_on_ground.global_position = island.at(PHOTO_POINT)+Vector3.UP*.075
+	var marker := Label3D.new()
+	marker.text = "◇"
+	marker.font_size = 30
+	marker.pixel_size = .008
+	marker.modulate = Color("#ffdc99")
+	marker.outline_size = 10
+	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	photo_on_ground.add_child(marker)
+	marker.position.y = .45
+	marker.set_as_top_level(true)
+	marker.global_position = photo_on_ground.global_position+Vector3.UP*.47
+	held_photo = Node3D.new()
+	cine.add_child(held_photo)
+	held_photo.position = Vector3(0,-.13,-.56)
+	var print_copy := MeshInstance3D.new()
+	print_copy.mesh = print_mesh
+	print_copy.material_override = paper
+	held_photo.add_child(print_copy)
+	for side in [-1,1]:
+		var hand := SphereMesh.new()
+		hand.radius = .053
+		hand.height = .128
+		var grip := prop(hand,Color("#d2bca7"))
+		grip.position = Vector3(side*.209,-.104,.020)
+		grip.rotation.z = side*-.44
+		held_photo.add_child(grip)
+		var sleeve_mesh := CylinderMesh.new()
+		sleeve_mesh.top_radius = .047
+		sleeve_mesh.bottom_radius = .063
+		sleeve_mesh.height = .30
+		var sleeve := prop(sleeve_mesh,Color("#303641"))
+		sleeve.position = Vector3(side*.265,-.232,.105)
+		sleeve.rotation = Vector3(-.57,0,-side*.26)
+		held_photo.add_child(sleeve)
+	held_photo.hide()
+
+func prop(mesh: Mesh,color: Color) -> MeshInstance3D:
+	var visual := MeshInstance3D.new()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = .52
+	visual.mesh = mesh
+	visual.material_override = material
+	return visual
+
+func dress_opening() -> void:
+	for detail in [
+		[FERN,Vector2(1000.5,-330.7),.67,-.8],
+		[FERN,Vector2(1003.1,-330.7),.55,.9],
+		[FERN,Vector2(1004.1,-332.1),.83,.41],
+		[FERN,Vector2(1000.5,-335.7),.57,-1.7],
+		[ROCK,Vector2(1000.6,-332.6),.21,1.3],
+		[ROCK,Vector2(1002.8,-336.9),.18,-.34],
+	]:
+		var model: Node3D = detail[0].instantiate()
+		model.position = island.at(detail[1])
+		model.rotation.y = detail[3]
+		model.scale = Vector3.ONE*detail[2]
+		stage.add_child(model)
+
+func begin_flyby() -> void:
+	held_photo.hide()
+	set_phase(Phase.FLYBY)
+	flyby = make_flyby_round()
+	stage.add_child(flyby)
+	cine.fov = 29.0
+	if settings.sound:
+		ambience.volume_db = -34.0
+		feedback.play(REPORT,hero.global_position+Vector3(0,1.3,-4),-19.0)
+
+func tick_flyby() -> void:
+	var position_on_path := lerpf(-3.3,-.24,smoothstep(0.0,.92,phase_time))
+	flyby.global_position = hero.global_position+Vector3(.34,1.43,position_on_path)
+	cine.global_position = flyby.global_position+Vector3(.56,.10,.46)
+	cine.look_at(flyby.global_position)
+	if phase_time>=.92:
+		set_phase(Phase.EVADE)
+		hero.set_camera_visibility(true)
+		hero.rotation.y = PI
+		hero.graph.play(&"idle_neutral",.06,.08)
+		cine.fov = 45.0
+
+func make_flyby_round() -> MeshInstance3D:
+	var contour := [
+		Vector2(-.147,.038),Vector2(-.135,.052),Vector2(-.116,.052),
+		Vector2(-.111,.047),Vector2(-.089,.052),Vector2(.016,.052),
+		Vector2(.065,.039),Vector2(.105,.019),Vector2(.117,.004)
+	]
+	var tones := [Color("#8d5430"),Color("#e0a84a"),Color("#8e592c"),
+		Color("#c39151"),Color("#dca957"),Color("#b8794b"),Color("#ad693f"),Color("#965b3c")]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ring in contour.size()-1:
+		for side in 12:
+			for index in [Vector2i(ring,side),Vector2i(ring+1,side),Vector2i(ring,side+1),
+					Vector2i(ring,side+1),Vector2i(ring+1,side),Vector2i(ring+1,side+1)]:
+				var step: Vector2 = contour[index.x]
+				var radius := Vector2.from_angle(index.y*TAU/12)*step.y
+				surface.set_color(tones[ring])
+				surface.add_vertex(Vector3(radius.x,radius.y,step.x))
+	surface.generate_normals()
+	var visual := MeshInstance3D.new()
+	visual.mesh = surface.commit()
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	material.metallic = .23
+	material.roughness = .33
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	visual.material_override = material
+	return visual
+
+func tick_evade() -> void:
+	var slip := smoothstep(0.0,.46,phase_time)
+	var origin: Vector3 = island.at(AMBUSH_POINT)
+	hero.global_position = origin+Vector3(-slip*.74,.035,0)
+	hero.visual.rotation.z = -.31*sin(PI*slip)
+	hero.graph.tick(get_physics_process_delta_time())
+	flyby.global_position = origin+Vector3(.36,1.43,lerpf(-1.0,9.0,phase_time/.50))
+	cine.global_position = origin+Vector3(3.2,1.88,2.5)
+	cine.look_at(hero.global_position+Vector3.UP*1.02)
+	if phase_time>=.50:
+		hero.visual.rotation.z = 0.0
+		flyby.queue_free()
+		ambience.volume_db = -22.0
+		breath.stop()
+		begin_ambush()
+
+func install_car_marker() -> void:
+	car_marker = Label3D.new()
+	car_marker.text = "◆  AUTO"
+	car_marker.font_size = 42
+	car_marker.pixel_size = .008
+	car_marker.outline_size = 12
+	car_marker.modulate = Color("#ffd086")
+	car_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	getaway.add_child(car_marker)
+	car_marker.position.y = 2.2
+	car_marker.hide()
 
 func begin_ambush() -> void:
-	clear_vehicles()
+	clear_patrols()
 	spawner.clear()
 	intelligence.reset_events()
-	set_driver(false)
-	reset_player()
+	abilities.reset()
+	fleet.set_physics_process(false)
+	fleet.leave_to(island.at(AMBUSH_POINT))
+	hero.reset_at(island.at(AMBUSH_POINT)+Vector3.UP*.04)
+	hero.rotation.y = PI
 	hero.dodge = HeroDodge.new()
-	defeat_time = 0.0
-	camera.distance = settings.camera_distance
+	hero.set_physics_process(true)
+	hero.set_camera_visibility(true)
+	camera.yaw = PI
+	camera.pitch = -.23
+	camera.global_position = hero.global_position+Vector3.UP*camera.target_height
+	camera.set_physics_process(true)
+	camera.camera.make_current()
 	control.blocked = false
+	control.stick = Vector2.ZERO
+	control.pending.clear()
+	control.cancel_attack()
 	control.focus()
-	phase = Phase.FIGHT
-	checkpoint = Checkpoint.AMBUSH
-	phase_time = 0.0
+	defeat_time = 0.0
+	lesson = 0
+	swings = Vector2i.ZERO
+	observed_swings = Vector2i.ZERO
 	wave_index = 0
-	wave_delay = .45
-	intelligence.enabled = false
-	display.objective = FIGHT_OBJECTIVE
-	display.update_input(PrologueHUD.Mode.COMBAT)
+	wave_delay = .68
+	set_phase(Phase.FIGHT)
+	checkpoint = Checkpoint.AMBUSH
+	display.can_retry = true
+	display.objective = "Allontanati dall’area"
+	display.set_mode(PrologueHUD.Mode.COMBAT)
+	minimap.enabled = true
+	minimap.actor_override = null
+	minimap.objective = getaway
+	car_marker.show()
+	intelligence.enabled = true
 	spawn_wave()
 
+func note_swing(_sharp: bool,heavy: bool) -> void:
+	if phase==Phase.FIGHT:
+		if heavy:
+			swings.y += 1
+		else:
+			swings.x += 1
 
 func spawn_wave() -> void:
 	var squad: Array[SandboxDummy] = []
-	for point: Vector3 in TARGETS[wave_index]:
-		var heading := EnemyNavigation.planar(point - hero.global_position).normalized()
-		squad.append(spawner.spawn_at(point, heading, intelligence.profiles[AGENTS[wave_index]], &"task_force"))
+	for p: Vector2 in TARGETS[wave_index]:
+		var point: Vector3 = island.at(p)+Vector3.UP*.06
+		squad.append(spawner.spawn_at(point,EnemyNavigation.planar(point-hero.global_position).normalized(),
+			intelligence.profiles[TaskForceEncounter.ROSTER[wave_index]],&"task_force"))
 	fight_wave = TaskForceEncounter.new()
 	fight_wave.start(squad)
 
-
 func tick_fight(delta: float) -> void:
-	intelligence.enabled = phase_time >= 1.12
-	update_combat_hint()
-	if not fight_wave.cleared:
+	update_lesson()
+	if not fight_wave.cleared or lesson<WAVE_GOALS[wave_index]:
 		return
-	if wave_index == TARGETS.size() - 1:
+	if wave_index==TARGETS.size()-1:
 		begin_escape(false)
 	else:
 		wave_delay -= delta
-		if wave_delay <= 0.0:
+		if wave_delay<=0.0:
 			wave_index += 1
-			wave_delay = .60
+			wave_delay = .68
 			spawn_wave()
 
-
-func update_combat_hint() -> void:
-	if wave_index == 0:
-		if phase_time < 3.8 and not hero.dodge.used:
-			display.tutorial = "C  ·  Schiva quando vedi «!»" if control.desktop else "Schiva quando vedi «!»"
-		elif hero.claws.state == ClawRig.State.RETRACTED:
-			display.tutorial = "Q  ·  Estrai gli artigli" if control.desktop else "Tocca Artigli per estrarli"
-		else:
-			display.tutorial = ""
-	elif wave_index == 1 and not abilities.shown_rage:
-		display.tutorial = "R  ·  Rage potenzia attacchi e velocità" if control.desktop else "Tocca Rage per potenziare attacchi e velocità"
-	elif wave_index == 2 and not abilities.shown_focus:
-		display.tutorial = "F  ·  Focus rallenta e mette in evidenza gli agenti" if control.desktop else "Tocca Focus per rallentare e mettere in evidenza gli agenti"
+func update_lesson() -> void:
+	if lesson>=WAVE_GOALS[wave_index]:
+		display.hint()
+		return
+	var actions := [&"dodge",&"attack",&"heavy",&"claws",&"rage",&"focus_ability"]
+	var words := ["Schiva","Attacca","Attacco pesante","Artigli","Rage","Focus"]
+	var keys := ["C","Clic sinistro","Clic destro","Q","R","F"]
+	var done := false
+	match lesson:
+		0: done = hero.dodge.used
+		1: done = swings.x>observed_swings.x
+		2: done = swings.y>observed_swings.y
+		3: done = hero.claws.state==ClawRig.State.EXTENDED
+		4: done = abilities.rage_active
+		5: done = abilities.focus_active
+	if done:
+		lesson += 1
+		observed_swings = swings
+	if lesson>=WAVE_GOALS[wave_index]:
+		display.hint()
 	else:
-		display.tutorial = ""
-
+		var word: String = words[lesson]
+		var tip := word
+		if lesson==0:
+			tip += " al segnale «!»"
+		if control.desktop:
+			tip += " · "+keys[lesson]
+		display.hint(tip,word,actions[lesson])
 
 func begin_escape(retry: bool) -> void:
-	clear_vehicles()
+	clear_patrols()
+	intelligence.enabled = false
+	intelligence.reset_events()
+	abilities.reset()
 	if retry:
 		spawner.clear()
-		intelligence.reset_events()
-		set_driver(false)
-		reset_player()
-		hero.position = ESCAPE_RESUME
-		camera.global_position = hero.global_position + Vector3.UP * 1.13
-	intelligence.enabled = false
-	abilities.reset()
-	fight_wave = null
-	defeat_time = 0.0
+		fleet.leave_to(island.at(ESCAPE_RESUME))
+		hero.reset_at(island.at(ESCAPE_RESUME)+Vector3.UP*.045)
+		hero.set_physics_process(true)
+		hero.set_camera_visibility(true)
+		camera.yaw = PI
+		getaway.stop()
+		getaway.park_at(Vector3(car_spawn.x,car_spawn.y,car_spawn.z),car_spawn.w)
+	fleet.set_physics_process(true)
 	control.blocked = false
+	control.pending.clear()
 	control.focus()
-	phase = Phase.GET_CAR
+	defeat_time = 0.0
+	set_phase(Phase.GET_CAR)
 	checkpoint = Checkpoint.ESCAPE
-	phase_time = 0.0
-	getaway = make_car(EXIT_CAR, false)
-	for point: Vector3 in PATROL_STARTS:
-		var car := make_car(point, true)
-		patrols.append(car)
-		car.alarm(true, 0.0, SIREN if settings.sound else null)
-	car_marker = Label3D.new()
-	car_marker.name = "GetawayMarker"
-	car_marker.text = "▼  AUTO"
-	car_marker.font_size = 44
-	car_marker.outline_size = 12
-	car_marker.modulate = Color("#ffcd8b")
-	car_marker.outline_modulate = Color("#231b20")
-	car_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	car_marker.pixel_size = .007
-	car_marker.position.y = 2.08
-	getaway.add_child(car_marker)
-	display.objective = ESCAPE_OBJECTIVE
-	display.tutorial = "I rinforzi stanno arrivando" if not retry else ""
-	display.update_input(PrologueHUD.Mode.ON_FOOT)
-
-
-func make_car(point: Vector3, patrol: bool) -> PrologueCar:
-	var car := PrologueCar.new()
-	car.configure(patrol, control, point, .67 if patrol else 0.0)
-	car.name = "TaskForcePatrol" if patrol else "GetawayCar"
-	stage.add_child(car, true)
-	return car
-
+	display.can_retry = true
+	display.objective = "Raggiungi l’auto"
+	display.set_mode(PrologueHUD.Mode.ON_FOOT)
+	minimap.actor_override = null
+	minimap.objective = getaway
+	car_marker.show()
+	announced = 2.2 if not retry else 0.0
+	if not retry and settings.sound:
+		reinforcement_call.play()
+	for i in 2:
+		var spot := car_placement(maxi(0,start_car_index-4-i*5),-1.6+float(i)*3.2)
+		var patrol := PrologueCar.new()
+		patrol.name = "TaskForcePatrol"
+		patrol.configure(true,control,Vector3(spot.x,spot.y,spot.z),spot.w)
+		stage.add_child(patrol,true)
+		patrol.alarm(true,float(i)*.12,SIREN if settings.sound else null)
+		patrols.append(patrol)
 
 func tick_get_car() -> void:
-	var nearby := can_board_getaway()
-	display.update_input(PrologueHUD.Mode.ON_FOOT, nearby)
-	var interact := control.take(&"vehicle")
-	if nearby:
-		display.tutorial = "E  ·  Sali in auto" if control.desktop else "Tocca Sali per guidare"
-		if interact:
-			begin_chase()
-	elif phase_time > 2.6:
-		display.tutorial = ""
-	for car in patrols:
-		car.alarm(true, phase_time, SIREN if settings.sound else null)
-
-
-func can_board_getaway() -> bool:
-	if hero.global_position.distance_squared_to(getaway.global_position) > 16.0:
-		return false
-	for side in [-1,1]:
-		var door := getaway.to_global(Vector3(side * (getaway.span.x*.5+.16),0,.22))
-		if hero.global_position.distance_squared_to(door) < 1.65 * 1.65:
-			var ray := PhysicsRayQueryParameters3D.create(hero.global_position + Vector3.UP * .85,
-				door + Vector3.UP * .85, 1, [getaway.get_rid(), hero.get_rid()])
-			if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
-				return true
-	return false
-
+	if phase_time>=2.2 and reinforcement_call.playing:
+		reinforcement_call.stop()
+	if fleet.active==getaway:
+		begin_chase()
+	elif fleet.transfer:
+		display.hint()
+	elif fleet.nearest_car()==getaway:
+		display.hint("Sali in auto" if not control.desktop else "Sali in auto · E","Sali",&"vehicle")
+	elif phase_time<announced:
+		display.hint("Arrivano i rinforzi","rinforzi")
+	else:
+		display.hint()
 
 func begin_chase() -> void:
-	car_marker.hide()
-	getaway.sit()
-	set_driver(true)
-	phase = Phase.CHASE
-	phase_time = 0.0
-	camera.target = getaway
-	camera.follow_heading = true
-	camera.target_height = maxf(1.0, getaway.span.y * .71)
-	camera.collision.exclude = [getaway.get_rid()]
-	camera.yaw = getaway.rotation.y
-	camera.distance = 5.2 + getaway.span.z * .24
-	camera.pitch = -.22
-	control.cancel_attack()
-	pursuit.start(patrols, getaway.global_position, SIREN if settings.sound else null)
+	reinforcement_call.stop()
+	set_phase(Phase.CHASE)
+	display.set_mode(PrologueHUD.Mode.DRIVING)
 	display.objective = "Semina la Task Force"
-	display.tutorial = "Svolta per interrompere il contatto visivo"
-	display.update_input(PrologueHUD.Mode.DRIVING)
+	minimap.objective = null
+	minimap.actor_override = getaway
+	car_marker.hide()
+	pursuit.road = escape_road
+	pursuit.start(patrols,getaway.global_position,SIREN if settings.sound else null)
+	control.pending.erase(&"vehicle")
 
-
-func set_driver(driving: bool) -> void:
-	hero.set_physics_process(not driving)
-	hero.set_camera_visibility(not driving)
-	hero.harm.set_enabled(not driving)
-	hero.collision_layer = 0 if driving else 2
-	hero.collision_mask = 0 if driving else 3
-	hero.set_meta(&"unavailable", driving)
-	if not driving:
-		camera.target = hero
-		camera.follow_heading = false
-		camera.target_height = 1.13
-		camera.collision.exclude = []
-		camera.distance = settings.camera_distance
-
-
-func drive_car(delta: float) -> void:
-	for action in [&"jump",&"claws",&"attack",&"heavy",&"rage",&"focus_ability",&"vehicle",&"dodge"]:
-		control.take(action)
-	getaway.drive(delta, control.move_vector(), control.vehicle_brake or Input.is_physical_key_pressed(KEY_SPACE))
-	display.car_integrity = getaway.integrity
-	display.speed_kmh = roundi(absf(getaway.speed) * 3.6)
-	if phase == Phase.CHASE and phase_time > 3.8:
-		display.tutorial = ""
-
+func tick_chase(delta: float) -> void:
+	# Leave the boarding action to the original fleet controller. The escape
+	# uses the same steering, pedals and driving camera as free roam.
+	control.take(&"vehicle")
+	if getaway.global_position.y<island.SEA_LEVEL+.04 or getaway.global_position.distance_to(Vector3(car_spawn.x,car_spawn.y,car_spawn.z))>1050:
+		restart_after_defeat()
+		return
+	pursuit.tick(delta,getaway,intelligence)
+	if pursuit.state==TaskForcePursuit.State.CLEAR:
+		finish_prologue()
 
 func finish_prologue() -> void:
-	phase = Phase.COMPLETE
-	phase_time = 0.0
-	display.objective = "Prologo completato"
-	display.tutorial = ""
+	set_phase(Phase.COMPLETE)
+	display.set_mode(PrologueHUD.Mode.END)
+	display.objective = ""
+	control.blocked = true
+	control.focus()
+	getaway.stop()
+	fleet.set_physics_process(false)
+	minimap.enabled = false
 	prologue_completed.emit()
 
-
-func clear_vehicles() -> void:
-	for car in patrols:
-		car.alarm(false, 0.0, null)
-		car.queue_free()
+func clear_patrols() -> void:
+	for patrol in patrols:
+		patrol.alarm(false,0.0,null)
+		patrol.queue_free()
 	patrols.clear()
-	if is_instance_valid(getaway):
-		getaway.queue_free()
-	getaway = null
 	pursuit = TaskForcePursuit.new()
-
 
 func restart_after_defeat() -> void:
 	match checkpoint:
 		Checkpoint.AMBUSH: begin_ambush()
 		Checkpoint.ESCAPE: begin_escape(true)
 
+func make_soundscape() -> void:
+	add_child(ambience)
+	add_child(breath)
+	add_child(reinforcement_call)
+	reinforcement_call.stream = SIREN
+	reinforcement_call.volume_db = -26.0
+	if not settings.sound:
+		return
+	ambience.stream = soundscape(false)
+	ambience.volume_db = -22.0
+	ambience.play()
+	breath.stream = soundscape(true)
+	breath.volume_db = -17.0
+	breath.play()
 
-func build_arena() -> void:
-	super.build_arena()
-	for child in stage.get_children():
-		if child is StaticBody3D:
-			stage.remove_child(child)
-			child.free()
-	var world := stage.find_children("*", "WorldEnvironment", false, false)[0] as WorldEnvironment
-	var sky := world.environment.sky.sky_material as ProceduralSkyMaterial
-	sky.sky_top_color = Color("#3d4968")
-	sky.sky_horizon_color = Color("#bd9189")
-	sky.ground_horizon_color = Color("#747488")
-	world.environment.ambient_light_color = Color("#bfc8ed")
-	world.environment.ambient_light_energy = .66
-	world.environment.fog_light_color = Color("#8f899e")
-	world.environment.fog_density = .006
-	main_light.light_color = Color("#efb489")
-	main_light.light_energy = .77
-	stage_color = Color("#697080")
-	var asphalt := surface(Color("#333744"))
-	var trim := surface(Color("#525b66"))
-	var steel := surface(Color("#4b596a"))
-	var cargo := surface(Color("#584c50"))
-	var yellow := surface(Color("#b8a074"))
-	block("Pavimentazione", Vector3(0,-.22,21), Vector3(86,.44,92), 0.0, asphalt)
-	for sign in [-1,1]:
-		block("Muro perimetrale",Vector3(sign*42.7,1.3,21),Vector3(.60,2.6,92),0.0,trim)
-		block("Muro perimetrale",Vector3(0,1.3,21+sign*45.7),Vector3(86,2.6,.60),0.0,trim)
-		block("Parete del deposito",Vector3(sign*8.15,2.2,-2.8),Vector3(.50,4.4,14.4),0.0,steel)
-		block("Riparo",Vector3(sign*4.52,.62,-3.3),Vector3(1.70,1.24,2.0),0.0,cargo)
-		block("Pilastro",Vector3(sign*6.6,1.9,5.75),Vector3(.63,3.8,.78),0.0,trim)
-		stripe(Vector3(sign*6.2,.013,-.6),Vector3(.09,.016,12.5),yellow)
-	block("Parete di fondo",Vector3(0,2.2,-10.0),Vector3(16.7,4.4,.53),0.0,steel)
-	block("Trave uscita",Vector3(0,4.0,5.75),Vector3(13.72,.38,.76),0.0,steel)
-	block("Magazzino ovest",Vector3(-17,2.25,17.0),Vector3(15,4.5,12),0.0,cargo)
-	block("Officina",Vector3(0,2.55,28.2),Vector3(13.2,5.1,13),0.0,steel)
-	block("Terminal merci",Vector3(21,3.0,28.8),Vector3(12.0,6.0,15.2),0.0,cargo)
-	block("Container nord",Vector3(-18,1.8,46.6),Vector3(15.6,3.6,11.0),0.0,steel)
-	block("Deposito nord",Vector3(13,2.8,48.5),Vector3(11.6,5.6,13.2),0.0,steel)
-	for z in range(10,65,4):
-		stripe(Vector3(10.73,.014,z),Vector3(.12,.018,1.75),yellow)
-		stripe(Vector3(-7.3,.014,z),Vector3(.10,.018,1.55),yellow)
-	for x in range(-38,40,4):
-		stripe(Vector3(x,.015,56.9),Vector3(1.55,.018,.10),yellow)
-	for i in 3:
-		stripe(Vector3(EXIT_CAR.x + (i-1)*.86,.016,EXIT_CAR.z-2.0),Vector3(.38,.02,.14),yellow)
-	add_yard_light(Vector3(0,3.52,-2.5), Color("#e3bc9c"), 11.4)
-	add_yard_light(Vector3(5.93,3.32,6.45), Color("#ffb772"), 12.0)
-	add_yard_light(Vector3(9.39,3.90,15.2), Color("#a5c4ff"), 13.0)
-
-
-func stripe(point: Vector3, dimensions: Vector3, material: Material) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = dimensions
-	mesh.material = material
-	var paint := MeshInstance3D.new()
-	paint.mesh = mesh
-	paint.position = point
-	paint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	stage.add_child(paint)
-
-
-func add_yard_light(point: Vector3, color: Color, reach: float) -> void:
-	var light := OmniLight3D.new()
-	light.position = point
-	light.light_color = color
-	light.light_energy = 1.6
-	light.omni_range = reach
-	stage.add_child(light)
+func soundscape(is_breath: bool) -> AudioStreamWAV:
+	const RATE := 16000
+	var seconds := 4 if is_breath else 8
+	var samples := PackedByteArray()
+	samples.resize(RATE*seconds*2)
+	var random := RandomNumberGenerator.new()
+	random.seed = 81823 if is_breath else 87251
+	var noise := 0.0
+	var breeze := 0.0
+	for i in RATE*seconds:
+		var time := float(i)/RATE
+		var white := random.randf_range(-1,1)
+		noise = lerpf(noise,white,.20)
+		breeze = lerpf(breeze,white,.012)
+		var envelope := pow(maxf(0.0,sin(TAU*time/4.0)),.72)
+		var bird := exp(-pow((time-2.0)*9.0,2.0))+exp(-pow((time-5.8)*11.0,2.0))
+		var wave := noise*envelope*.63+breeze*.19 if is_breath else breeze*.58+noise*.17+bird*sin(TAU*(1850.0*time+20.0*sin(time*4.0)))*.10
+		samples.encode_s16(i*2,roundi(clampf(wave,-1.0,1.0)*32760))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = RATE*seconds
+	stream.data = samples
+	return stream

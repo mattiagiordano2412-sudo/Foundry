@@ -171,7 +171,15 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 		side_velocity -= turn_rate*slip*delta*3.1
 	if floor_hit:
 		side_velocity *= exp(-grip*(1.0-.82*slip)*delta)
-	velocity = global_basis.z*longitudinal+global_basis.x*side_velocity+Vector3.UP*(velocity.y-19.0*delta)
+	var drive := global_basis.z*longitudinal+global_basis.x*side_velocity
+	var floor_normal := get_floor_normal() if floor_hit else Vector3.UP
+	if floor_hit and floor_normal.y<.999:
+		# Follow the surface tangent on climbs instead of feeding a horizontal
+		# vector into the next uphill triangle at every physics step.
+		drive.y = -(floor_normal.x*drive.x+floor_normal.z*drive.z)/floor_normal.y
+		velocity = drive-floor_normal*.055
+	else:
+		velocity = drive+Vector3.UP*(velocity.y-19.0*delta)
 	move_and_slide()
 	speed = get_real_velocity().dot(global_basis.z)
 	if is_on_wall():

@@ -1,6 +1,7 @@
 class_name EnemyRanged
 extends RefCounted
 
+const Flight := preload("res://scripts/prologue/task_force_projectile.gd")
 const TASK_PISTOL: PackedScene = preload("res://assets/characters/task_force_pistol.glb")
 
 var weapon: Node3D
@@ -93,6 +94,12 @@ func pulse(target: CharacterBody3D, reaction: float, provoked: bool) -> bool:
 	shots += 1
 	var spread := (.21+reaction*.12)*(1.0-profile.accuracy)
 	var direction := (center-from).normalized().rotated(Vector3.UP,sin(float(shots*83+actor.get_instance_id()%71))*spread)
+	if profile.is_task_force() and world.physical_task_force_shots:
+		var shot := Flight.new()
+		shot.launch(world,actor,target,from,direction,profile.range_m+0.38,ray.exclude,provoked)
+		world.sound(&"shot",from,12.0,actor)
+		world.fired.emit(from,from,false)
+		return true
 	ray.from = from
 	ray.to = from+direction*profile.range_m
 	var collision := actor.get_world_3d().direct_space_state.intersect_ray(ray)

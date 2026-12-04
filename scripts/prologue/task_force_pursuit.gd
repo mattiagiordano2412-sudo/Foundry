@@ -3,8 +3,8 @@ extends RefCounted
 
 enum State { CLEAR, SIGHTED, SEARCHING }
 
-const SEARCH_SECONDS := 5.0
-const SIGHT_RANGE := 20.0
+const SEARCH_SECONDS := 6.0
+const SIGHT_RANGE := 37.0
 
 var state := State.CLEAR
 var level := 0
@@ -15,6 +15,7 @@ var pursuers: Array[PrologueCar] = []
 var paths: Array[EnemyNavigation] = []
 var siren: AudioStreamWAV
 var visibility_ray := PhysicsRayQueryParameters3D.new()
+var road := PackedVector2Array()
 
 
 func start(vehicles: Array[PrologueCar], point: Vector3, alarm: AudioStreamWAV) -> void:
@@ -31,7 +32,7 @@ func start(vehicles: Array[PrologueCar], point: Vector3, alarm: AudioStreamWAV) 
 		paths.append(EnemyNavigation.new())
 
 
-func tick(delta: float, target: PrologueCar, world: EnemyWorld) -> void:
+func tick(delta: float, target: SandboxVehicle, world: EnemyWorld) -> void:
 	if state == State.CLEAR:
 		return
 	elapsed += delta
@@ -49,14 +50,11 @@ func tick(delta: float, target: PrologueCar, world: EnemyWorld) -> void:
 	for i in pursuers.size():
 		var car := pursuers[i]
 		var point := last_seen
-		# Give the second vehicle its own path through the open yard.
-		if i == 1 and state == State.SIGHTED:
-			point -= target.global_basis.x * 2.2
 		drive_pursuer(car, paths[i], point, world, delta)
 		car.alarm(state != State.CLEAR, elapsed + i * .12, siren)
 
 
-func can_see(target: PrologueCar, world: EnemyWorld) -> bool:
+func can_see(target: SandboxVehicle, world: EnemyWorld) -> bool:
 	var destination := target.global_position + Vector3.UP * .92
 	var exclude: Array[RID] = [target.get_rid()]
 	for car in pursuers:
@@ -86,7 +84,14 @@ func drive_pursuer(car: PrologueCar, path: EnemyNavigation, point: Vector3, worl
 		return
 	var distance := EnemyNavigation.planar(point - car.global_position).length()
 	var heading := EnemyNavigation.planar(point - car.global_position)
-	if not clear_line(car.global_position + Vector3.UP * .85, point + Vector3.UP * .85, world):
+	if road.size()>1:
+		var current := closest_road(car.global_position)
+		var target := closest_road(point)
+		if absi(target-current)>3:
+			var follow := clampi(current+(4 if target>current else -4),0,road.size()-1)
+			var next := road[follow]
+			heading = Vector3(next.x-car.global_position.x,0,next.y-car.global_position.z)
+	elif not clear_line(car.global_position + Vector3.UP * .85, point + Vector3.UP * .85, world):
 		heading = path.steer(car, world, point, 7.5, delta)
 	var angle := 0.0
 	if heading.length_squared() > .36:
@@ -94,3 +99,14 @@ func drive_pursuer(car: PrologueCar, path: EnemyNavigation, point: Vector3, worl
 	var steering := clampf(angle * 1.30, -1.0, 1.0)
 	var throttle := (1.0 - .52 * smoothstep(.34, 1.7, absf(angle))) * smoothstep(1.7, 5.4, distance)
 	car.drive(delta, Vector2(-steering, -throttle), distance < 1.7)
+
+func closest_road(point: Vector3) -> int:
+	var best := 0
+	var distance := INF
+	var planar := Vector2(point.x,point.z)
+	for i in road.size():
+		var candidate := road[i].distance_squared_to(planar)
+		if candidate<distance:
+			distance = candidate
+			best = i
+	return best

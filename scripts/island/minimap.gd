@@ -10,6 +10,9 @@ const SECTORS := [
 ]
 var plan: Node3D
 var player: Node3D
+var objective: Node3D
+var actor_override: Node3D
+var enabled := true
 var hud: Control
 var refresh := 0.0
 var bounds := BOUNDS
@@ -39,7 +42,7 @@ func layout_map() -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	visible = not hud.show_admin and not hud.in_pause
+	visible = enabled and not hud.show_admin and not hud.in_pause
 	refresh -= delta
 	if visible and refresh<=0.0:
 		refresh = .12
@@ -72,8 +75,14 @@ func _draw() -> void:
 		var width := font.get_string_size(sector[1],HORIZONTAL_ALIGNMENT_LEFT,-1,9).x
 		draw_string(font,p+Vector2(-width*.5,11),sector[1],HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("#fff6e2"))
 	draw_string(font,Vector2(size.x-18,15),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,12)
-	var position_on_map := map_point(Vector2(player.global_position.x,player.global_position.z))
-	var forward := player.global_basis.z
+	if is_instance_valid(objective):
+		var marker := map_point(Vector2(objective.global_position.x,objective.global_position.z))
+		draw_circle(marker,6.0,Color("#263340"))
+		draw_circle(marker,4.0,Color("#ffcb73"))
+		draw_string(font,marker+Vector2(7,-4),"AUTO",HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#ffdc99"))
+	var actor := actor_override if is_instance_valid(actor_override) else player
+	var position_on_map := map_point(Vector2(actor.global_position.x,actor.global_position.z))
+	var forward := actor.global_basis.z
 	var direction := Vector2(forward.x,forward.z).normalized()
 	var side := direction.orthogonal()
 	draw_colored_polygon(PackedVector2Array([position_on_map+direction*6,position_on_map-direction*4+side*3.7,position_on_map-direction*4-side*3.7]),Color("#fff4d8"))

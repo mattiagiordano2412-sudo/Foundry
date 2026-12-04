@@ -1,159 +1,245 @@
 extends SceneTree
 
-var scene: Node3D
+const Flight := preload("res://scripts/prologue/task_force_projectile.gd")
+var scene: Node
 var failures := 0
 var completed := 0
-
 
 func _initialize() -> void:
 	run.call_deferred()
 
-
-func expect(condition: bool, message: String) -> void:
-	print(("PASS " if condition else "FAIL ") + message)
-	failures += int(not condition)
-
+func expect(value: bool,message: String) -> void:
+	print(("PASS " if value else "FAIL ")+message)
+	failures += int(not value)
 
 func frames(count: int) -> void:
 	for i in count:
 		await physics_frame
 
+func wait_for_phase(expected: int,limit: int) -> bool:
+	for i in limit:
+		if scene.phase==expected:
+			return true
+		await physics_frame
+	return false
 
-func defeat_wave(expected: StringName, amount: int) -> void:
+func touch(index: int,point: Vector2,pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = point
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+func drag(index: int,point: Vector2,relative: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = point
+	event.relative = relative
+	event.screen_relative = relative
+	Input.parse_input_event(event)
+
+func tap(action: StringName) -> void:
+	if not scene.display.buttons.has(action):
+		expect(false,"touch button available for "+str(action))
+		return
+	var point: Vector2 = scene.display.buttons[action][0]
+	touch(2,point,true)
+	await frames(2)
+	touch(2,point,false)
+
+func drive_stick(axis: Vector2) -> void:
+	var home: Vector2 = scene.display.joy_home
+	var offset := axis*62
+	drag(0,home+offset,offset)
+
+func defeat_wave(expected: StringName,amount: int) -> void:
 	var active: Array[SandboxDummy] = []
 	for enemy: SandboxDummy in scene.spawner.enemies:
-		if enemy.health > 0.0:
+		if enemy.health>0.0:
 			active.append(enemy)
-	expect(active.size() == amount and active.all(func(agent: SandboxDummy): return agent.profile.key == expected),
-		"Wave contains only %d %s" % [amount, expected])
+	expect(active.size()==amount and active.all(func(agent: SandboxDummy): return agent.profile.key==expected),
+		"Wave contains only %d %s" % [amount,expected])
 	for enemy in active:
-		enemy.receive_hit(999, Vector3(0,.15,5.4), enemy.global_position + Vector3.UP,
-			scene.intelligence.next_event(), &"Chest", &"claw", scene.hero)
+		enemy.receive_hit(999,Vector3(0,.15,5.4),enemy.global_position+Vector3.UP,
+			scene.intelligence.next_event(),&"Chest",&"claw",scene.hero)
 
+func verify_projectile() -> void:
+	var enemy: SandboxDummy = scene.spawner.enemies[-1]
+	scene.intelligence.enabled = false
+	scene.intelligence.reset_events()
+	var target: Vector3 = scene.hero.global_position+Vector3.UP*1.10
+	var from := target-Vector3.RIGHT*2.7
+	var shot := Flight.new()
+	shot.launch(scene.intelligence,enemy,scene.hero,from,Vector3.RIGHT,7.0,[enemy.get_rid()],true)
+	var health: float = scene.hero.health
+	await frames(8)
+	var slow_ok := is_instance_valid(shot) and shot.global_position.distance_to(from)>.25 and shot.global_position.distance_to(from)<.75
+	expect(slow_ok and scene.hero.health==health,"Focus slows the visible projectile without applying damage at launch")
+	await frames(59)
+	expect(not is_instance_valid(shot) and scene.hero.health<health,"The projectile applies damage only after reaching the player")
+	target = scene.hero.global_position+Vector3.UP*1.10
+	from = target-Vector3.FORWARD*3.1
+	var miss := Flight.new()
+	miss.launch(scene.intelligence,enemy,scene.hero,from,Vector3.FORWARD,6.0,[enemy.get_rid()],true)
+	health = scene.hero.health
+	await tap(&"dodge")
+	await frames(75)
+	expect(scene.hero.global_position.distance_to(target-Vector3.UP*1.10)>.45 and scene.hero.health==health,
+		"The touch dodge moves the hero out of the slowed trajectory")
+	scene.intelligence.enabled = true
 
 func board() -> void:
-	scene.hero.position = scene.getaway.position + Vector3(-1.6,.035,0)
-	scene.control.push(&"vehicle")
-	await frames(2)
-	expect(scene.phase == scene.Phase.CHASE and scene.pursuit.level == 3 and
-		not scene.hero.is_physics_processing() and scene.camera.target == scene.getaway,
-		"Boarding starts a level-three pursuit and hands control to the fleet vehicle")
+	var point: Vector3 = scene.getaway.to_global(Vector3(-scene.getaway.span.x*.5-.72,0,.24))
+	scene.hero.reset_at(scene.island.at(Vector2(point.x,point.z))+Vector3.UP*.04)
+	await frames(12)
+	await tap(&"vehicle")
+	expect(await wait_for_phase(scene.Phase.CHASE,65),"Touch boarding plays the fleet transfer and starts the chase")
+	expect(scene.fleet.active==scene.getaway and scene.camera.target==scene.getaway,
+		"Existing fleet owns the getaway controls and camera")
 
-
-func drive_until_clear() -> bool:
-	var goals := [Vector3(9.35,0,38.5), Vector3(3.0,0,39.6),
-		Vector3(2.0,0,57.4), Vector3(-7.0,0,58.4), Vector3(-31.0,0,57.8)]
-	var next_goal := 0
-	var patrol_start: Vector3 = scene.patrols[0].position
-	var patrol_moved := false
-	for i in 840:
+func verify_road_escape() -> void:
+	var route: PackedVector2Array = scene.escape_road
+	var car: SandboxVehicle = scene.getaway
+	var first: Vector3 = car.global_position
+	var lead: PrologueCar = scene.patrols[0]
+	var patrol_start: Vector3 = lead.global_position
+	var home: Vector2 = scene.display.joy_home
+	touch(0,home,true)
+	var travelled := false
+	for i in 1450:
 		await physics_frame
-		if scene.phase != scene.Phase.CHASE:
+		if scene.phase!=scene.Phase.CHASE:
 			break
-		var car: PrologueCar = scene.getaway
-		var offset := EnemyNavigation.planar(goals[next_goal] - car.position)
-		if offset.length() < 2.4 and next_goal < goals.size() - 1:
-			next_goal += 1
-			offset = EnemyNavigation.planar(goals[next_goal] - car.position)
-		var heading := angle_difference(car.rotation.y, atan2(offset.x, offset.z))
-		var goal_speed := lerpf(3.5, 14.0, smoothstep(2.6, 14.0, offset.length()))
-		goal_speed *= lerpf(1.0, .62, smoothstep(.5, 1.9, absf(heading)))
-		var throttle := 1.0 if car.speed < goal_speed else -.55
-		scene.control.stick = Vector2(-clampf(heading * 2.1, -1.0, 1.0), -throttle)
-		patrol_moved = patrol_moved or patrol_start.distance_to(scene.patrols[0].position) > 3.0
-	return patrol_moved
-
+		var point := Vector2(car.global_position.x,car.global_position.z)
+		var cursor: int = scene.nearest_road(point)
+		var next := mini(cursor+4,route.size()-1)
+		var offset: Vector2 = route[next]-point
+		var yaw := angle_difference(car.rotation.y,atan2(offset.x,offset.y))
+		var steering := -clampf(yaw*2.2,-1.0,1.0)
+		var throttle := clampf((18.0-car.speed)*.27,0.0,1.0)*lerpf(1.0,.62,clampf(absf(steering),0,1))
+		drive_stick(Vector2(steering,-throttle).limit_length())
+		if i%150==0:
+			print("Escape tick ",i," car=",point," wanted=",scene.pursuit.level,
+				" waypoint=",route[next]," steering=",steering," speed=",car.speed," stick=",scene.control.stick,
+				" patrol=",lead.global_position," grounded=",car.is_on_floor())
+			if i>200 and absf(car.speed)<.2:
+				for k in car.get_slide_collision_count():
+					var hit := car.get_slide_collision(k)
+					var body := hit.get_collider() as CollisionObject3D
+					var shape := body.shape_owner_get_owner(body.shape_find_owner(hit.get_collider_shape_index())) as CollisionShape3D
+					print("Contact ",hit.get_position()," ",hit.get_normal()," ",body.get_path()," ",
+						shape.global_position if shape else "")
+		travelled = travelled or first.distance_to(car.global_position)>32.0
+	touch(0,home,false)
+	expect(travelled and patrol_start.distance_to(lead.global_position)>10.0,
+		"Touch steering drives the getaway on the island roads with active patrols")
+	expect(scene.phase==scene.Phase.COMPLETE and scene.pursuit.level==0 and completed==1,
+		"Escape completes once, when wanted reaches zero")
 
 func run() -> void:
+	root.size = Vector2i(1260,690)
+	root.content_scale_size = Vector2i(1260,690)
 	scene = load("res://scenes/prologue/prologue.tscn").instantiate()
 	scene.settings.sound = false
 	root.add_child(scene)
 	current_scene = scene
+	scene.control.desktop = false
+	scene.display.desktop = false
+	scene.display.layout()
 	scene.prologue_completed.connect(func(): completed += 1)
-	await frames(30)
-	expect(scene.phase == scene.Phase.WAKE and scene.control.blocked and
-		scene.hero.graph.current == &"get_up_front" and scene.display.wake_time > .25,
-		"Opening holds gameplay while the memory and wake-up animation run")
-	await frames(150)
-	expect(scene.phase == scene.Phase.FIGHT and not scene.control.blocked and
-		scene.checkpoint == scene.Checkpoint.AMBUSH and scene.fight_wave.remaining() == 2,
-		"Control returns at the ambush checkpoint with two standard agents")
-	var first_id: int = scene.spawner.enemies[0].identity
+	Engine.max_fps = 0
+	await frames(18)
+	expect(scene.phase==scene.Phase.WAKE and scene.cine.current and not scene.hero.is_physics_processing(),
+		"Opening starts at ground level in the expanded island")
+	expect(await wait_for_phase(scene.Phase.RISE,160),"Eyelids open before the movement lesson")
+	var home: Vector2 = scene.display.joy_home
+	touch(0,home,true)
+	drive_stick(Vector2.UP)
+	expect(await wait_for_phase(scene.Phase.LOOK,105),"Touch stick starts the first-person get-up")
+	touch(0,home,false)
+	var look_zone := Vector2(843,265)
+	touch(1,look_zone,true)
+	drag(1,look_zone+Vector2(79,35),Vector2(79,35))
+	expect(await wait_for_phase(scene.Phase.PHOTO,30),"The look lesson waits for an actual touch camera turn")
+	drag(1,look_zone,Vector2(-79,-35))
+	touch(1,look_zone,false)
+	await frames(5)
+	touch(0,home,true)
+	drive_stick(Vector2.UP)
+	for i in 260:
+		if scene.display.photo_near:
+			break
+		await frames(1)
+	touch(0,home,false)
+	expect(scene.display.photo_near and scene.hero.global_position.distance_to(scene.photo_on_ground.global_position)<1.9,
+		"The player walks to the photo with the touch stick")
+	await tap(&"vehicle")
+	if scene.phase!=scene.Phase.MEMORY:
+		print("Pickup state ",scene.phase," stick=",scene.control.stick," touch=",scene.display.origins,
+			" distance=",scene.hero.global_position.distance_to(scene.photo_on_ground.global_position),
+			" control=",scene.display.buttons)
+	expect(scene.phase==scene.Phase.MEMORY and scene.held_photo.visible,"Interaction reveals the printed portrait in hand")
+	if scene.phase!=scene.Phase.MEMORY:
+		quit(1)
+		return
+	expect(await wait_for_phase(scene.Phase.FLYBY,120),"Photo leads into the slow-motion flyby")
+	expect(await wait_for_phase(scene.Phase.FIGHT,135),"External dodge hands the camera back to gameplay")
+	expect(scene.checkpoint==scene.Checkpoint.AMBUSH and scene.fight_wave.remaining()==2 and scene.minimap.objective==scene.getaway,
+		"The ambush checkpoint and map objective activate")
 	scene.hero.health = 0.0
 	await frames(50)
-	expect(scene.phase == scene.Phase.FIGHT and scene.hero.health == 100.0 and
-		scene.spawner.enemies[0].identity != first_id and scene.fight_wave.remaining() == 2,
+	expect(scene.checkpoint==scene.Checkpoint.AMBUSH and scene.hero.health==100.0 and scene.fight_wave.remaining()==2,
 		"Defeat restarts at the beginning of the fight")
-
-	scene.control.push(&"dodge")
-	await frames(6)
-	var before: float = scene.hero.health
-	var hit: bool = scene.hero.receive_hit(13.0, Vector3.BACK, scene.hero.global_position + Vector3.UP,
-		scene.intelligence.next_event(), &"Chest", &"pulse", scene.spawner.enemies[0])
-	expect(scene.hero.dodge.used and not hit and scene.hero.health == before, "Dodge evades damage within its active window")
-	await frames(26)
-	scene.control.push(&"claws")
-	scene.control.push(&"rage")
-	await frames(55)
-	expect(scene.hero.claws.state == ClawRig.State.EXTENDED and scene.abilities.rage_active and
-		scene.hero.combat.damage_multiplier > 1.0 and scene.hero.movement_multiplier > 1.0,
-		"Combat uses original claws and Pine Creek Rage modifiers")
-	await defeat_wave(&"task_standard", 2)
-	await frames(42)
-	await defeat_wave(&"task_mobile", 2)
-	await frames(45)
-	scene.control.push(&"focus_ability")
-	await frames(3)
-	expect(scene.abilities.focus_active and scene.intelligence.actor_time_scale < 1.0,
-		"Pine Creek Focus slows the Task Force during the final wave")
-	await defeat_wave(&"task_heavy", 1)
-	await frames(3)
-	expect(scene.phase == scene.Phase.GET_CAR and scene.checkpoint == scene.Checkpoint.ESCAPE and
-		scene.patrols.size() == 2 and scene.display.objective == scene.ESCAPE_OBJECTIVE and not scene.abilities.focus_active,
-		"Last enemy starts the escape objective and saves the second checkpoint")
-	var patrol: PrologueCar = scene.patrols[0]
-	expect(patrol.visual.scene_file_path.ends_with("task_force_4x4.glb") and patrol.wheels.size() == 4 and
-		patrol.visual.find_children("TaskForceCrest*", "Node3D", false, false).size() == 3,
-		"Patrol uses the black fleet 4×4, its four wheel pivots and three faction marks")
-	scene.control.push(&"vehicle")
-	await frames(2)
-	expect(scene.phase == scene.Phase.GET_CAR, "The car cannot be boarded from across the yard")
+	await tap(&"dodge")
+	await frames(50)
+	expect(scene.lesson==1,"Touch dodge completes the first combat lesson")
+	await tap(&"attack")
+	await frames(60)
+	expect(scene.lesson==2,"The light attack lesson recognizes a real swing")
+	await tap(&"heavy")
+	await frames(64)
+	expect(scene.lesson==3,"The heavy attack lesson recognizes a real heavy swing")
+	await tap(&"claws")
+	await frames(60)
+	expect(scene.lesson==4,"Touch claws complete the standard wave lessons")
+	await defeat_wave(&"task_standard",2)
+	await frames(47)
+	await tap(&"rage")
+	await frames(5)
+	expect(scene.abilities.rage_active and scene.hero.combat.damage_multiplier>1.0 and scene.lesson==5,"Touch activates the original Rage")
+	await defeat_wave(&"task_mobile",2)
+	await frames(47)
+	await tap(&"focus_ability")
+	await frames(4)
+	expect(scene.abilities.focus_active and scene.intelligence.actor_time_scale<1.0 and scene.lesson==6,"Touch activates the original Focus")
+	if scene.spawner.enemies.is_empty() or scene.phase!=scene.Phase.FIGHT:
+		quit(1)
+		return
+	await verify_projectile()
+	await defeat_wave(&"task_heavy",1)
+	expect(await wait_for_phase(scene.Phase.GET_CAR,12),"The last agent starts the escape checkpoint")
+	expect(scene.checkpoint==scene.Checkpoint.ESCAPE and scene.patrols.size()==2 and scene.minimap.objective==scene.getaway,
+		"The car remains on the minimap and two Task Force patrols arrive")
 	await board()
-	scene.getaway.integrity = 0.0
-	await frames(3)
-	expect(scene.phase == scene.Phase.GET_CAR and scene.spawner.enemies.is_empty() and
-		scene.hero.is_physics_processing() and scene.getaway.integrity == 100.0 and scene.pursuit.level == 0,
-		"A wreck retries the escape checkpoint without replaying combat")
-	await board()
-
-	scene.control.stick = Vector2.UP
-	var start: Vector3 = scene.getaway.position
-	await frames(94)
-	expect(scene.getaway.global_position.z > start.z + 3.0 and scene.getaway.speed > 2.0,
-		"The fleet pickup accelerates through the player input")
-	scene.control.stick = Vector2.ZERO
-	# Put the pursuers on opposite sides of the workshop to make the occlusion
-	# and reacquisition checks independent of vehicle acceleration and timing.
-	scene.getaway.park_at(Vector3(9.35,.04,28.2), 0.0)
-	scene.getaway.velocity = Vector3.ZERO
-	for car in scene.patrols:
-		car.park_at(Vector3(-8.1,.04,28.2), PI / 2.0)
-		car.velocity = Vector3.ZERO
-	await frames(12)
-	expect(scene.pursuit.state == TaskForcePursuit.State.SEARCHING and scene.display.searching and scene.pursuit.level > 0,
-		"Workshop occlusion causes a flashing search instead of immediately clearing wanted")
-	scene.patrols[0].park_at(Vector3(9.35,.04,21.5), 0.0)
-	scene.patrols[0].velocity = Vector3.ZERO
-	await frames(6)
-	expect(scene.pursuit.state == TaskForcePursuit.State.SIGHTED and scene.pursuit.level == 3 and not scene.display.searching,
-		"Reacquisition restores level three and stops the search flash")
+	if scene.patrols.is_empty():
+		quit(1)
+		return
 	scene.restart_after_defeat()
+	await frames(8)
+	expect(scene.phase==scene.Phase.GET_CAR and scene.spawner.enemies.is_empty(),"Escape restart returns to before boarding")
 	await board()
-	var patrol_moved := await drive_until_clear()
-	expect(patrol_moved, "Patrols actively pursue the getaway while the player drives the route")
-	expect(scene.phase == scene.Phase.COMPLETE and scene.pursuit.level == 0 and
-		scene.display.wanted == 0 and completed == 1, "The mission completes once when wanted is cleared")
-	scene.queue_free()
-	await process_frame
+	var car: SandboxVehicle = scene.getaway
+	for patrol: PrologueCar in scene.patrols:
+		patrol.park_at(car.global_position+Vector3(0,0,85),0.0)
+	await frames(8)
+	expect(scene.pursuit.state==TaskForcePursuit.State.SEARCHING and scene.display.searching,"Losing sight starts the flashing search")
+	var pursuer: PrologueCar = scene.patrols[0]
+	pursuer.park_at(car.global_position-car.global_basis.z*6.0,car.rotation.y)
+	await frames(8)
+	expect(scene.pursuit.state==TaskForcePursuit.State.SIGHTED and scene.pursuit.level==3,"Reacquisition restores active pursuit")
+	scene.restart_after_defeat()
+	await frames(8)
+	await board()
+	await verify_road_escape()
 	print("Prologue checks: %d failures" % failures)
 	quit(1 if failures else 0)

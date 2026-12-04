@@ -32,6 +32,7 @@ const REGION_PARKING: Array[Vector4] = [
 var legacy_layout := false
 var island: Districts
 var fleet: Garage
+var minimap: Control
 var mobile_profile := false
 var previous_fps: int
 var previous_scale: float
@@ -39,7 +40,7 @@ var previous_msaa: Viewport.MSAA
 var previous_lod_threshold: float
 
 func _ready() -> void:
-	legacy_layout = legacy_layout or "--island-legacy" in OS.get_cmdline_user_args()
+	legacy_layout = wants_legacy_layout()
 	mobile_profile = OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args()
 	previous_fps = Engine.max_fps
 	previous_scale = get_viewport().scaling_3d_scale
@@ -61,10 +62,10 @@ func _ready() -> void:
 	fleet.name = "Fleet"
 	stage.add_child(fleet)
 	fleet.surface_map.record_features(island.map_features)
-	fleet.install_at(PARKING if legacy_layout else regional_parking(),hero,camera,hud,control)
-	var map := IslandMap.new()
-	hud.add_child(map)
-	map.setup(island,hero,hud)
+	fleet.install_at(fleet_placements(),hero,camera,hud,control)
+	minimap = IslandMap.new()
+	hud.add_child(minimap)
+	minimap.setup(island,hero,hud)
 	hud.subheading.text = "Isola in pausa"
 
 func build_arena() -> void:
@@ -80,6 +81,16 @@ func build_arena() -> void:
 	island.detailed = not "--island-blockout" in OS.get_cmdline_user_args()
 	main_light = island.build_world()
 	island.assemble()
+	prepare_island()
+
+func prepare_island() -> void:
+	pass
+
+func wants_legacy_layout() -> bool:
+	return legacy_layout or "--island-legacy" in OS.get_cmdline_user_args()
+
+func fleet_placements() -> Array[Vector4]:
+	return PARKING if legacy_layout else regional_parking()
 
 func regional_parking() -> Array[Vector4]:
 	var positions := REGION_PARKING.duplicate()
