@@ -76,7 +76,7 @@ func run() -> void:
 			output = arg.trim_prefix("--output=")
 	if not output.is_empty():
 		DirAccess.make_dir_recursive_absolute(output)
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://scenes/hood/pine_creek_hood.tscn")
 	await scene_changed
 	town = current_scene
 	hero = town.hero

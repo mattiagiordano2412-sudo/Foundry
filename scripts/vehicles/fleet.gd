@@ -18,18 +18,26 @@ var message_time := 0.0
 var message := ""
 
 func install(town_map: Node3D, player: SandboxHero, view: OrbitCamera, scope: SandboxHUD, input: SandboxInput) -> void:
+	var placements: Array[Vector4] = []
+	for index in Catalog.ENTRIES.size():
+		var point := Catalog.world_position(index,town_map.district)
+		placements.append(Vector4(point.x,point.y,point.z,Catalog.ENTRIES[index][4]))
+	surface_map.setup(town_map)
+	install_at(placements,player,view,scope,input)
+
+func install_at(placements: Array[Vector4], player: SandboxHero, view: OrbitCamera, scope: SandboxHUD, input: SandboxInput) -> void:
 	hero = player
 	camera = view
 	hud = scope
 	controls = input
 	follow_distance = camera.distance
 	on_foot_height = camera.target_height
-	surface_map.setup(town_map)
-	for index in Catalog.ENTRIES.size():
+	for index in placements.size():
 		var entry: Array = Catalog.ENTRIES[index]
+		var placement := placements[index]
 		var car := SandboxVehicle.new()
 		car.build(entry,Models.SIZES[entry[0]],surface_map,input)
-		car.park_at(Catalog.world_position(index,town_map.district)+Vector3.UP*.021,entry[4])
+		car.park_at(Vector3(placement.x,placement.y+.021,placement.z),placement.w)
 		add_child(car)
 		cars.append(car)
 	process_physics_priority = 2

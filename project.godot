@@ -1,10 +1,10 @@
 config_version=5
 
 [application]
-config/name="Alpha Sandbox | Pine Creek e Hood"
+config/name="UNHINGED | Isola"
 config/version="0.6.0-beta.3"
 config/icon="res://assets/icon.png"
-run/main_scene="res://scenes/hood/pine_creek_hood.tscn"
+run/main_scene="res://scenes/island/unhinged.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [display]

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="310" viewBox="0 0 640 310">
+  <defs>
+    <linearGradient id="pink" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#e79ae0"/>
+      <stop offset="1" stop-color="#b467c6"/>
+    </linearGradient>
+    <path id="name" d="M149 130 Q129 110 108 136 Q88 161 80 192 Q68 236 99 242 Q125 248 151 200 Q172 156 149 130 Z M197 222 Q218 161 229 135 Q249 150 248 213 Q277 202 301 135 M318 219 Q342 162 356 139 Q355 130 343 132 Q387 106 415 140 Q439 165 399 200 Q373 224 319 228 M433 226 Q451 168 478 138 Q509 107 517 149 Q514 190 527 216 M447 183 Q481 161 517 174" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </defs>
+  <path d="M97 86 L84 37 L110 55 L134 22 L143 58 L170 45 L157 89 Z" fill="none" stroke="#53d7bd" stroke-width="10" stroke-linejoin="round" />
+  <path d="M556 189 Q600 179 586 156 M549 213 L580 207 M69 252 Q114 274 171 252" fill="none" stroke="#503663" stroke-width="18" stroke-linecap="round"/>
+  <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#name" transform="translate(9 9)" stroke="#4b355b" stroke-width="61"/>
+  <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#name" stroke="#483355" stroke-width="59"/>
+  <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#name" stroke="url(#pink)" stroke-width="44"/>
+  <path d="M97 160 L109 143 M229 143 L223 153 M268 200 L291 156 M360 226 L385 214 M479 144 L490 135 M530 198 L532 207" stroke="#f7bce8" stroke-width="6" stroke-linecap="round" fill="none" opacity=".67"/>
+  <circle cx="569" cy="126" r="6" fill="#53d7bd"/><circle cx="586" cy="113" r="3" fill="#53d7bd"/>
+</svg>

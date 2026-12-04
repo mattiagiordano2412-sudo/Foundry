@@ -1,3 +1,9 @@
+# UNHINGED · Isola giocabile
+
+Premi **F5** in Godot 4.7.2 per entrare nella città ricca e raggiungere la coupé blu. Premi **E** vicino alla portiera. In auto usa **WASD** e **Spazio** per frenare. Su touch usa il joystick e i pulsanti **Sali**, **Freno** e **Scendi**. La minimappa è orientata a nord.
+
+[Percorso, punti d’interesse e verifiche](docs/isola.md) · [Vista dell’isola](docs/previews/island/09-isola.png) · [Crediti della mappa](docs/crediti-isola.md)
+
 # Pine Creek e Hood · Beta 0.6.0-beta.3
 
 Dallo spawn di Pine Creek raggiungi le cabine, il distributore e il sentiero del lago. La strada di contea porta alla hood, con quattro isolati, la via commerciale e il campetto. Il varco verso il giardino porta al cortile dell’officina e al vicolo di ritorno. **Pausa → Vai all’arena di prova** apre l’arena con i suoi bersagli e strumenti. **Admin → Avvia / ferma ondate** attiva gli scontri progressivi di Pine Creek.
@@ -12,7 +18,7 @@ Sandbox 3D in terza persona per Godot 4.7.2. Include movimento analogico, salto 
 
 ## Avvio
 
-Apri `project.godot` con Godot 4.7.2, attendi l’importazione e premi **F5** per entrare nella mappa collegata dallo spawn di Pine Creek. Premi **F6** dalla scena `Sandbox` per aprire direttamente l’arena. Esegui questi comandi dalla radice del progetto.
+Apri `project.godot` con Godot 4.7.2 e attendi l’importazione. **F5** apre UNHINGED. Per aprire direttamente Pine Creek e Hood o l’arena, usa **F6** dalla rispettiva scena. Puoi anche raggiungere Pine Creek e Hood dal menu Pausa di UNHINGED. Esegui questi comandi dalla radice del progetto.
 
 ```sh
 godot --headless --editor --path . --import

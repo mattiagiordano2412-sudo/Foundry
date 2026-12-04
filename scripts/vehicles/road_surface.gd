@@ -5,17 +5,20 @@ var lanes: Array[Dictionary] = []
 var paving: Array[PackedVector2Array] = []
 
 func setup(town_map: Node3D) -> void:
-	for feature in town_map.map_features:
-		if feature.kind=="roads":
-			record_lane(feature.points,feature.width)
-		elif feature.kind=="paving":
-			paving.append(feature.outline)
+	record_features(town_map.map_features)
 	for road in HoodLayout.GEOMETRY.roads:
 		var points := PackedVector2Array()
 		for point in road[1]:
 			var world: Vector3 = town_map.district.to_global(Vector3(point[0],0,-point[1]))
 			points.append(Vector2(world.x,world.z))
 		record_lane(points,road[0])
+
+func record_features(features: Array[Dictionary]) -> void:
+	for feature in features:
+		if feature.kind=="roads":
+			record_lane(feature.points,feature.width)
+		elif feature.kind=="paving":
+			paving.append(feature.outline)
 
 func record_lane(points: PackedVector2Array, width: float) -> void:
 	var bounds := Rect2(points[0],Vector2.ZERO)
