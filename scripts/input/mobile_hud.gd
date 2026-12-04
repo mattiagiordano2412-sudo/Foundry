@@ -204,7 +204,7 @@ func release_all() -> void:
 		input.touch_running = false
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and input:
+	if input and (what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED):
 		release_all()
 		header_mouse = &""
 		finish_touch_emulation()

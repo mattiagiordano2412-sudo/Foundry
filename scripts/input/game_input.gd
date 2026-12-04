@@ -97,5 +97,11 @@ func _input(event: InputEvent) -> void:
 				focus()
 
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
+		# iOS may suspend between a touch press and the next physics tick.
+		# Never replay queued interactions or an old camera delta on return.
+		stick = Vector2.ZERO
+		vehicle_brake = false
+		looking = Vector2.ZERO
+		pending.clear()
 		cancel_attack()
