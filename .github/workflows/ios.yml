@@ -2,7 +2,7 @@ name: Alpha Sandbox iOS
 
 on:
   push:
-    branches: [pine-creek-ios, codex/unhinged-island]
+    branches: [pine-creek-ios, codex/unhinged-island, codex/foundry-combined-ipa]
   workflow_dispatch:
     inputs:
       signed:
@@ -94,3 +94,4 @@ jobs:
           path: ${{ steps.build.outputs.ipa }}
           if-no-files-found: error
           retention-days: 14
+
