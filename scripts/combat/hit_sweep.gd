@@ -3,6 +3,8 @@ extends RefCounted
 
 const WORLD := 1
 const HURTBOX := 4
+const NORMAL_HIT_QUERY := 16
+const PACKED_HIT_QUERY := 96
 var shape := CapsuleShape3D.new()
 var sphere := SphereShape3D.new()
 var query := PhysicsShapeQueryParameters3D.new()
@@ -44,7 +46,12 @@ func strike(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, radius
 		shape.radius = radius
 		shape.height = maxf(radius*2,segment.length()+radius*2)
 		query.transform = Transform3D(orientation,(from+endpoint)*.5)
-		for result in space.intersect_shape(query,16):
+		var nearby := space.intersect_shape(query,NORMAL_HIT_QUERY)
+		# Physics returns candidates in no useful contact order. In a crowd,
+		# expand only saturated queries so a closer enemy isn't discarded.
+		if nearby.size()==NORMAL_HIT_QUERY:
+			nearby = space.intersect_shape(query,PACKED_HIT_QUERY)
+		for result in nearby:
 			var area: Area3D = result.collider
 			var shape_node := area.get_child(0) as CollisionShape3D
 			var capsule := shape_node.shape as CapsuleShape3D
