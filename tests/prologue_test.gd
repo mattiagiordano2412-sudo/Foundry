@@ -225,7 +225,7 @@ func run() -> void:
 	await frames(47)
 	await tap(&"focus_ability")
 	await frames(4)
-	expect(scene.abilities.focus_active and scene.intelligence.actor_time_scale<1.0 and scene.lesson==5,"Touch activates the original Focus")
+	expect(scene.abilities.focus_active and is_equal_approx(scene.intelligence.actor_time_scale,.40) and scene.lesson==5,"Touch activates the original Focus")
 	if scene.spawner.enemies.is_empty() or scene.phase!=scene.Phase.FIGHT:
 		quit(1)
 		return

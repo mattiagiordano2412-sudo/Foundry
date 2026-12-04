@@ -108,7 +108,11 @@ func tick_intent(delta: float, grounded: bool, in_air: bool, running: bool, late
 
 	if grounded:
 		air_spent = false
-	if recovering and graph.current == &"":
+	if not active.is_empty() and (graph.current != active_name or not graph.tree.active):
+		# A replaced or stopped one-shot can no longer reach its recovery
+		# marker. Drop the movement lock without touching the new animation.
+		release_interrupted_attack()
+	if recovering and not String(graph.current).ends_with("_recovery"):
 		recovering = false
 	if claws.stable() and claws.wanted == (claws.state == ClawRig.State.EXTENDED):
 		mode_switch_pending = false
@@ -221,13 +225,18 @@ func finish(obstacle: bool) -> void:
 	else:
 		graph.fade_action()
 
-func cancel_airborne() -> void:
+func release_interrupted_attack() -> void:
 	assisted_target = null
 	active = {}
 	active_name = &""
 	previous.clear()
+	struck.clear()
 	clear_intent()
+	paused_for = 0.0
 	recovering = false
+
+func cancel_airborne() -> void:
+	release_interrupted_attack()
 	graph.fade_action()
 
 func land() -> void:

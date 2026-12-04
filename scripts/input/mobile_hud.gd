@@ -235,7 +235,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var id: int = event.index
 		queue_redraw()
-		if not event.pressed:
+		if event.canceled or not event.pressed:
 			var action: StringName = origins.get(id,&"")
 			var was_running := action == &"run"
 			origins.erase(id)

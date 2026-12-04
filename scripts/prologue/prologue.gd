@@ -201,11 +201,13 @@ func _physics_process(delta: float) -> void:
 		hero.camera_yaw = camera.yaw
 	match phase:
 		Phase.WAKE:
-			var opening := smoothstep(.56,WAKE_DURATION-.26,phase_time)
-			var blink := .37*exp(-pow((phase_time-1.83)*8.0,2.0))
-			display.set_lids(opening*(1.0-blink),2.8*(1.0-opening))
-			place_eyes(.30,PI+sin(phase_time*1.45)*opening*.10,-.20)
-			cine.rotation.z = .055*(1.0-opening)
+			var opening := smoothstep(.32,1.35,phase_time)*.58+smoothstep(1.38,WAKE_DURATION-.27,phase_time)*.42
+			var blink := .43*exp(-pow((phase_time-1.48)*8.6,2.0))+.16*exp(-pow((phase_time-2.37)*11.0,2.0))
+			var settle := smoothstep(1.05,WAKE_DURATION-.17,phase_time)
+			display.set_lids(opening*(1.0-blink),2.8*(1.0-settle))
+			place_eyes(lerpf(.27,.34,settle),PI+sin(phase_time*1.55)*opening*(1.0-settle)*.17,lerpf(-.30,-.20,settle))
+			cine.rotation.z = .105*(1.0-settle)
+			cine.fov = lerpf(64.0,58.0,settle)
 			if phase_time>=WAKE_DURATION:
 				set_phase(Phase.RISE)
 				display.set_mode(PrologueHUD.Mode.EXPLORE)
@@ -411,8 +413,12 @@ func tick_memory() -> void:
 	var lift := smoothstep(.08,.99,phase_time)
 	var lower := smoothstep(MEMORY_DURATION-.52,MEMORY_DURATION,phase_time)
 	var steady := lift*(1.0-lower)
+	var recognition := smoothstep(.79,2.05,phase_time)*(1.0-lower)
 	place_eyes(1.59,memory_yaw,lerpf(memory_pitch,-.30,steady))
-	held_photo.position = Vector3(sin(phase_time*1.52)*.006,lerpf(-.41,.001,steady),lerpf(-.55,-.49,steady))
+	cine.fov = lerpf(49.0,43.0,recognition)
+	ambience.volume_db = lerpf(-22.0,-29.0,recognition)
+	breath.volume_db = lerpf(-32.0,-27.0,recognition)
+	held_photo.position = Vector3(sin(phase_time*1.52)*.006,lerpf(-.41,.001,steady),lerpf(-.55,-.49,steady)-.035*recognition)
 	held_photo.rotation = Vector3(lerpf(-.28,.035,steady),-.045,.032+sin(phase_time*1.9)*.018)
 	if phase_time>=MEMORY_DURATION:
 		begin_listen()
@@ -430,9 +436,10 @@ func tick_listen(delta: float) -> void:
 	var glance := smoothstep(.25,LISTEN_DURATION-.25,phase_time)
 	hero.rotation.y = lerpf(PI+.27,PI,glance)
 	hero.graph.tick(delta)
-	cine.global_position = beat_origin+Vector3(lerpf(-1.28,-.85,glance),1.68,lerpf(2.46,2.1,glance))
-	cine.look_at(beat_origin+Vector3(.34,1.51,-4.5))
-	ambience.volume_db = lerpf(-22.0,-38.0,glance)
+	cine.global_position = beat_origin+Vector3(lerpf(-1.63,-1.12,glance),lerpf(1.69,1.55,glance),lerpf(2.68,2.26,glance))
+	cine.look_at(beat_origin+Vector3(lerpf(.21,.56,glance),1.43,-3.35))
+	cine.fov = lerpf(46.0,41.0,glance)
+	ambience.volume_db = lerpf(-22.0,-40.0,glance)
 	breath.volume_db = lerpf(-32.0,-22.0,glance)
 	if phase_time>=LISTEN_DURATION:
 		begin_flyby()
@@ -508,6 +515,9 @@ func tick_evade(delta: float) -> void:
 	var arc := smoothstep(0.0,EVADE_DURATION,phase_time)
 	cine.global_position = beat_origin+Vector3(lerpf(2.90,2.37,arc),lerpf(1.78,1.70,arc),lerpf(-1.69,-2.14,arc))
 	cine.look_at(hero.global_position+Vector3(.10,1.06,0))
+	var recoil := exp(-pow((phase_time-.65)*8.8,2.0))
+	cine.rotate_object_local(Vector3.BACK,-.045*recoil)
+	cine.fov = lerpf(47.0,53.0,arc)+2.0*recoil
 	ambience.volume_db = lerpf(-38.0,-22.0,smoothstep(.66,1.74,phase_time))
 	breath.volume_db = lerpf(-22.0,-35.0,smoothstep(.66,1.74,phase_time))
 	if phase_time>=EVADE_DURATION:

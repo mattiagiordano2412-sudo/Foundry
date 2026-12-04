@@ -97,7 +97,43 @@ func run() -> void:
 	check(hero.combat.assisted_target==null,"attack recovery releases the target")
 	control.push(&"focus_ability")
 	await frames(4)
-	check(is_equal_approx(arena.intelligence.actor_time_scale,.65),"Focus applies the restored 35 percent NPC slowdown")
+	check(is_equal_approx(arena.intelligence.actor_time_scale,.40),"Focus slows NPC movement and AI to 40 percent speed")
+	arena.abilities.focus_charge = .001
+	await frames(4)
+	check(not arena.abilities.focus_active and is_equal_approx(arena.intelligence.actor_time_scale,1.0),
+		"NPCs return to full speed when Focus ends")
+
+	arena.spawner.clear()
+	arena.reset_player()
+	control.stick = Vector2.ZERO
+	await frames(12)
+	control.push(&"heavy")
+	await frames(4)
+	check(not hero.combat.active.is_empty(),"heavy starts before interruption")
+	hero.graph.clear()
+	var before_unlock := hero.global_position
+	control.stick = Vector2.UP
+	await frames(18)
+	check(hero.combat.active.is_empty() and not hero.combat.committed() and hero.global_position.distance_to(before_unlock)>.15,
+		"interrupted attack releases movement without a reset")
+
+	arena.hud.release_all()
+	var pointer := InputEventScreenTouch.new()
+	pointer.index = 3
+	pointer.pressed = true
+	pointer.position = arena.hud.joy_home-Vector2(0,51)
+	arena.hud._input(pointer)
+	check(arena.hud.joy_id==3 and control.stick.length()>.3,"touch joystick is held before cancellation")
+	var cancelled := InputEventScreenTouch.new()
+	cancelled.index = 3
+	cancelled.pressed = true
+	cancelled.canceled = true
+	cancelled.position = pointer.position
+	arena.hud._input(cancelled)
+	pointer.index = 4
+	arena.hud._input(pointer)
+	check(arena.hud.joy_id==4 and control.stick.length()>.3,"touch joystick recovers after a canceled finger")
+	arena.hud.release_all()
 
 	arena.spawner.clear()
 	arena.reset_player()
@@ -127,4 +163,3 @@ func run() -> void:
 	check(short_contacts==0 and long_contacts>0,
 		"only the longer feral bound uses the hand plant")
 	quit(0 if failures==0 else 1)
-

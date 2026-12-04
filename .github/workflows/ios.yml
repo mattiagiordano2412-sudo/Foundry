@@ -2,7 +2,7 @@ name: Alpha Sandbox iOS
 
 on:
   push:
-    branches: [pine-creek-ios, codex/unhinged-island, codex/foundry-combined-ipa, codex/foundry-ios-lossless]
+    branches: [pine-creek-ios, codex/unhinged-island, codex/foundry-combined-ipa, codex/foundry-ios-lossless, codex/foundry-combat-prologue]
   workflow_dispatch:
     inputs:
       signed:
@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           export SIGNED_BUILD="$SIGNED_REQUESTED"
-          if [[ "$GITHUB_REF_NAME" == codex/foundry-ios-lossless ]]; then
+          if [[ "$GITHUB_REF_NAME" == codex/foundry-ios-lossless || "$GITHUB_REF_NAME" == codex/foundry-combat-prologue ]]; then
             export SIGNED_BUILD=false
           elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
             if [[ -n "$APPLE_TEAM_ID" && -n "$IOS_CERTIFICATE_BASE64" &&
@@ -96,5 +96,3 @@ jobs:
           path: ${{ steps.build.outputs.ipa }}
           if-no-files-found: error
           retention-days: 14
-
-
