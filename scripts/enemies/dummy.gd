@@ -2,8 +2,10 @@ class_name SandboxDummy
 extends CharacterBody3D
 
 signal landed(point: Vector3)
+signal neutralized(enemy: SandboxDummy)
 enum State { IDLE, HIT_REACTION, STAGGER, RAGDOLL, GETTING_UP, DEFEATED }
 const MODEL: PackedScene = preload("res://assets/characters/enemy.glb")
+const Finish := preload("res://scripts/graphics/production_finish.gd")
 var identity := 0
 var impact_hold := 0.0
 var flash_remaining := 0.0
@@ -73,10 +75,11 @@ func setup(id_number: int, reduced := false, setup_profile: EnemyProfile = null,
 	visual = MODEL.instantiate() as Node3D
 	visual.scale = Vector3.ONE*profile.size
 	add_child(visual)
-	if profile.key!=&"training" or team!=&"":
-		apply_look(faction)
+	apply_look(faction)
 	add_child(graph)
 	graph.setup(visual,false,profile.key!=&"training",profile.style)
+	if profile.is_task_force():
+		TaskForceGear.equip(graph.skeleton, profile.key)
 	for name in [&"Foot_L",&"Foot_R"]:
 		ankles.append(graph.skeleton.find_bone(name))
 	graph.variation_seed = identity
@@ -99,15 +102,7 @@ func apply_look(faction: StringName) -> void:
 	var color := profile.color
 	if faction==&"red" or faction==&"blue":
 		color = color.lerp(Color("#cc674e") if faction==&"red" else Color("#5896bf"),.74)
-	var rubber := StandardMaterial3D.new()
-	rubber.albedo_color = color
-	rubber.roughness = .62
-	for instance in visual.find_children("*","MeshInstance3D",true,false):
-		var mesh_instance := instance as MeshInstance3D
-		for surface in mesh_instance.mesh.get_surface_count():
-			var material := mesh_instance.mesh.surface_get_material(surface)
-			if material!=null and "Oxide" in material.resource_name:
-				mesh_instance.set_surface_override_material(surface,rubber)
+	Finish.dress(visual,2 if profile.is_task_force() else 1,color)
 
 func sync_hurtboxes() -> void:
 	harm.sync_pose()
@@ -138,6 +133,7 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 	protector.start(region,to_local(contact))
 	if brain!=null:
 		brain.on_impact(impulse,source,contact,kind)
+	var was_alive := health > 0.0
 	if not infinite:
 		health = maxf(0, health-damage)
 	var local := global_basis.inverse() * impulse
@@ -194,6 +190,8 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 		sync_hurtboxes()
 	if hit_tuning!=null and hit_tuning.effects and not hit_tuning.low_power and hit_tuning.hit_flash_time>0:
 		show_impact_flash(hit_tuning.hit_flash_time)
+	if was_alive and health <= 0.0:
+		neutralized.emit(self)
 	return true
 
 func show_impact_flash(duration: float) -> void:

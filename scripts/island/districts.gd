@@ -5,6 +5,9 @@ const TEAL := Color("#128b87")
 const ORANGE := Color("#ec772e")
 const RED := Color("#b9483d")
 const DOCK_BLUE := Color("#436780")
+var palm_canopy: ArrayMesh
+var palm_trunk: ArrayMesh
+
 func assemble() -> void:
 	assemble_core()
 	if detailed:
@@ -45,6 +48,7 @@ func paving(center: Vector3, dimensions: Vector2, color: Color) -> void:
 	mesh.size = dimensions
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://assets/island_paving.gdshader")
+	material.set_shader_parameter("finish_detail",SCENERY_DETAIL)
 	material.set_shader_parameter("base_color",color if color!=ASPHALT else ASPHALT.lightened(.025))
 	material.set_shader_parameter("tile_size",Vector2(1.25,1.08) if color!=ASPHALT else Vector2(11.0,8.0))
 	material.set_shader_parameter("joints",.32 if color!=ASPHALT else .013)
@@ -68,11 +72,18 @@ func dock_warehouse(p: Vector3, w: float, depth: float, color: Color, title: Str
 	var focus_brick := color.r>color.b*1.52
 	var facade := ShaderMaterial.new()
 	facade.shader = preload("res://assets/island_facade.gdshader")
+	facade.set_shader_parameter("finish_detail",SCENERY_DETAIL)
 	facade.set_shader_parameter("base_color",color)
 	facade.set_shader_parameter("brick",focus_brick)
 	for side in [-1,1]:
 		facade_panel(tr*Vector3(side*(w*.25+2.2),h*.5,depth*.5+.255),Vector2(w*.5-4.39,h),yaw,facade)
 		facade_panel(tr*Vector3(side*(w*.5+.005),h*.5,0),Vector2(depth,h),yaw+side*PI*.5,facade)
+		var wall_x: float = side*(w*.5+.055)
+		box(tr*Vector3(wall_x,.45,0),Vector3(.138,.91,depth+.12),IVORY.darkened(.11),false,yaw)
+		for station in [-.29,0.0,.29]:
+			box(tr*Vector3(wall_x,3.54,depth*station),Vector3(.23,1.08,2.77),IVORY,false,yaw)
+			box(tr*Vector3(wall_x+side*.13,3.54,depth*station),Vector3(.05,.81,2.48),GLASS,false,yaw)
+			box(tr*Vector3(wall_x+side*.17,3.55,depth*station),Vector3(.065,.87,.073),METAL,false,yaw)
 	facade_panel(tr*Vector3(0,h-.6,depth*.5+.266),Vector2(8.81,1.21),yaw,facade)
 	box(tr*Vector3(0,h+.14,depth*.5+.34),Vector3(w+.46,.35,.27),IVORY,false,yaw)
 	lettering(title,tr*Vector3(0,5.42,depth*.5+.35),.52,WHITE,yaw)
@@ -100,6 +111,9 @@ func dock_warehouse(p: Vector3, w: float, depth: float, color: Color, title: Str
 			box(tr*Vector3(stripe,h+.44,z),Vector3(.7,.5,.75),METAL,false,yaw)
 	for x in [-4.24,4.24]:
 		column(tr*Vector3(x,.48,depth*.5+.64),.14,.135,.82,YELLOW,12)
+		luminous_box(tr*Vector3(x,4.43,depth*.5+.40),Vector3(.36,.14,.12),yaw)
+	for i in 12:
+		box(tr*Vector3((i-5.5)*.51,.157,depth*.5+1.26),Vector3(.31,.018,.32),YELLOW,false,yaw)
 
 func facade_panel(p: Vector3,dims: Vector2,yaw: float,material: ShaderMaterial) -> void:
 	var panel := QuadMesh.new()
@@ -136,7 +150,15 @@ func container(p: Vector3, color: Color, yaw := 0.0, collides := true) -> void:
 		for side in [-1,1]:
 			for index in 12:
 				box(tr*Vector3(side*1.29,1.29,(index-5.5)*.49),Vector3(.13,2.40,.095),color.lightened(.12),false,yaw)
-		lettering("U N  /  CARGO",tr*Vector3(0,1.58,3.06),.20,WHITE,yaw)
+		var end_z := 3.053
+		box(tr*Vector3(0,1.30,end_z),Vector3(2.40,2.44,.05),color.darkened(.12),false,yaw)
+		for side in [-1,1]:
+			box(tr*Vector3(side*.62,1.33,end_z+.033),Vector3(1.13,2.26,.058),color.lightened(.025),false,yaw)
+			box(tr*Vector3(side*.39,1.27,end_z+.078),Vector3(.052,2.29,.068),METAL.lightened(.17),false,yaw)
+			box(tr*Vector3(side*.37,.89,end_z+.12),Vector3(.27,.064,.071),METAL,false,yaw)
+			for y in [.41,2.18]:
+				box(tr*Vector3(side*1.12,y,end_z+.082),Vector3(.17,.115,.09),METAL,false,yaw)
+		lettering("U N  /  CARGO",tr*Vector3(.64,1.68,end_z+.066),.147,WHITE,yaw)
 
 func port() -> void:
 	slab(Vector3(-180,0,-94),38,59,Color("#a5a6a4"))
@@ -191,7 +213,7 @@ func port_access() -> void:
 	port_ramp_section(west,lip)
 	port_ramp_section(lip,east)
 
-func port_ramp_section(start: Vector3,finish: Vector3) -> void:
+func port_ramp_section(start: Vector3,finish: Vector3,tread := ASPHALT) -> void:
 	var direction := finish-start
 	var yaw := -atan2(direction.z,direction.x)
 	var pitch := atan2(direction.y,Vector2(direction.x,direction.z).length())
@@ -199,7 +221,7 @@ func port_ramp_section(start: Vector3,finish: Vector3) -> void:
 	var length := direction.length()
 	var top := (start+finish)*.5
 	box_collision(top-frame.y*.105,Vector3(length,.21,7.2),frame)
-	piece(cube,top-frame.y*.105,Vector3(length,.212,7.2),ASPHALT,frame)
+	piece(cube,top-frame.y*.105,Vector3(length,.212,7.2),tread,frame)
 	var corner := frame.z*3.65
 	var outline := PackedVector2Array([Vector2((start-corner).x,(start-corner).z),Vector2((finish-corner).x,(finish-corner).z),
 		Vector2((finish+corner).x,(finish+corner).z),Vector2((start+corner).x,(start+corner).z)])
@@ -265,6 +287,13 @@ func crane(p: Vector3) -> void:
 			box(p+Vector3(x,2.35+i*.86,-5.1),Vector3(1.43,.12,.92),ORANGE)
 		beam(p+Vector3(-.72,1.0,-6.1),p+Vector3(2.18,13.60,-5.1),.115,YELLOW)
 		box(p+Vector3(-13.1,9.30,0),Vector3(2.4,.30,4.0),YELLOW)
+		box(p+Vector3(-13.1,14.82,0),Vector3(2.9,.76,1.77),METAL)
+		for z in [-.55,.55]:
+			box(p+Vector3(-16.1,15.77,z),Vector3(2.40,.56,.52),ORANGE.darkened(.18))
+		for y in [12.26,12.81]:
+			box(p+Vector3(-2,y,4.50),Vector3(3.14,.051,.041),METAL)
+		for x in [-2.87,-1.84,-.81]:
+			box(p+Vector3(x,12.34,4.504),Vector3(.07,1.25,.056),METAL)
 
 func ship(p: Vector3) -> void:
 	var facing := Basis(Vector3.UP,PI)
@@ -505,6 +534,7 @@ func fountain_water(p: Vector3, radius: float) -> void:
 	disk.rings = 0
 	var water_material := ShaderMaterial.new()
 	water_material.shader = ocean_shader
+	water_material.set_shader_parameter("terrain_detail",GROUND_DETAIL)
 	water_material.set_shader_parameter("teal",Color("#17c4d2"))
 	water_material.set_shader_parameter("deep",Color("#0d8caa"))
 	water_material.set_shader_parameter("tiling",2.5)
@@ -558,6 +588,7 @@ func industry() -> void:
 		box(wall+Vector3.UP*2.7,Vector3(.34,5.4,8.7),BRICK,true)
 		var brick_material := ShaderMaterial.new()
 		brick_material.shader = preload("res://assets/island_facade.gdshader")
+		brick_material.set_shader_parameter("finish_detail",SCENERY_DETAIL)
 		brick_material.set_shader_parameter("base_color",BRICK)
 		brick_material.set_shader_parameter("brick",true)
 		facade_panel(wall+Vector3(.176,2.7,0),Vector2(8.7,5.4),PI*.5,brick_material)
@@ -724,58 +755,104 @@ func sailboat(p: Vector3) -> void:
 	surface(canvas.commit(),fabric)
 
 func palm(p: Vector3, factor: float) -> void:
-	var tip := p+Vector3(.67,4.55,.18)*factor
-	for i in 7:
-		var offset := i/7.0
-		var point := p.lerp(tip,offset)
-		column(point+Vector3.UP*.31*factor,.28*factor,.23*factor,.68*factor,WOOD.lightened(.025*(i%3)),7)
-	for i in 9:
-		var yaw := TAU*i/9.0
-		palm_frond(tip,yaw,factor*(.86+.25*sin(i*2.4)),Color("#789e3a").lightened(.041*(i%4)))
+	if palm_canopy==null:
+		palm_canopy = build_palm_canopy()
+		palm_trunk = build_palm_trunk()
+	var yaw := fposmod(p.x*.62+p.z*.38,TAU)
+	var basis := Basis(Vector3.UP,yaw)
+	var green := Color("#719240").lerp(Color("#9ba34d"),.5+.5*sin(p.z*.41+p.x*.15))
+	piece(palm_trunk,p,Vector3.ONE*factor,WOOD,basis)
+	piece(palm_canopy,p+basis*Vector3(.66,4.55,.18)*factor,Vector3.ONE*factor,green,basis)
 
-func palm_frond(p: Vector3,yaw: float,factor: float,green: Color) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for row in 6:
-		for side in [-1.0,1.0]:
-			var start := row/6.0
-			var finish := (row+1)/6.0
-			var a := frond_point(p,yaw,factor,start,0)
-			var b := frond_point(p,yaw,factor,start,side)
-			var c := frond_point(p,yaw,factor,finish,side)
-			var d := frond_point(p,yaw,factor,finish,0)
-			st.set_color(green.darkened(.12) if side<0.0 else green)
-			for vertex in [a,b,c,a,c,d]:
-				st.add_vertex(vertex)
-	st.generate_normals()
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.roughness = .87
-	surface(st.commit(),material)
+func build_palm_trunk() -> ArrayMesh:
+	var trunk := SurfaceTool.new()
+	trunk.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array[PackedVector3Array] = []
+	var segments := 8 if lean_rendering else 11
+	for row in segments+1:
+		var t := float(row)/segments
+		var sway := Vector3(.66*t*t,4.55*t,.18*t)
+		var radius := lerpf(.30,.155,t)*(.94 if row%3==2 else 1.06)
+		var ring := PackedVector3Array()
+		for i in 8:
+			var edge := Vector2.from_angle(i*TAU/8.0)*radius
+			ring.append(sway+Vector3(edge.x,.03*cos(i*TAU/8.0),edge.y))
+		rings.append(ring)
+	for row in range(1,rings.size()):
+		for i in 8:
+			var next := (i+1)%8
+			trunk.set_smooth_group(-1)
+			trunk.set_color(Color.WHITE.darkened(.24 if row%3==2 else .06*(i%3)))
+			for corner in [rings[row-1][i],rings[row-1][next],rings[row][next],
+					rings[row-1][i],rings[row][next],rings[row][i]]:
+				trunk.add_vertex(corner)
+	trunk.generate_normals()
+	return trunk.commit()
 
-func frond_point(p: Vector3,yaw: float,factor: float,t: float,side: float) -> Vector3:
-	var wing := sin(t*PI)*.40
-	var arc := sin(t*PI)*.67-t*t*.85-absf(side)*wing*.64
-	return p+Vector3(t*2.65,arc,side*wing).rotated(Vector3.UP,yaw)*factor
+func build_palm_canopy() -> ArrayMesh:
+	var crown := SurfaceTool.new()
+	crown.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var leaves := 6 if lean_rendering else 8
+	var segments := 5 if lean_rendering else 6
+	for leaf in leaves:
+		var yaw := TAU*leaf/leaves+.12*sin(leaf*4.5)
+		var size_value := .78+.23*sin(leaf*2.7)+leaf%3*.045
+		var lift := .24 if leaf%3==0 else -.10
+		for row in segments:
+			for side in [-1.0,1.0]:
+				var start := float(row)/segments
+				var finish := (row+1.0)/segments
+				var a := frond_point(yaw,size_value,start,0,lift)
+				var b := frond_point(yaw,size_value,start,side,lift)
+				var c := frond_point(yaw,size_value,finish,side,lift)
+				var d := frond_point(yaw,size_value,finish,0,lift)
+				crown.set_smooth_group(-1)
+				crown.set_color(Color.WHITE.darkened(.10 if side<0.0 else .025))
+				for vertex in [a,b,c,a,c,d]:
+					crown.add_vertex(vertex)
+				crown.set_color(Color.WHITE.darkened(.25 if side<0.0 else .17))
+				for vertex in [c,b,a,d,c,a]:
+					crown.add_vertex(vertex+Vector3.DOWN*.026)
+	crown.generate_normals()
+	return crown.commit()
+
+func frond_point(yaw: float, factor: float, t: float, side: float, lift: float) -> Vector3:
+	var wing := sin(t*PI)*(.30+.24*float(roundi(t*(5 if lean_rendering else 6))%2))
+	var arc := sin(t*PI)*.74-t*t*(.94-lift)-absf(side)*wing*.64+t*lift
+	return Vector3(t*3.06,arc,side*wing).rotated(Vector3.UP,yaw)*factor
 
 func umbrella(p: Vector3, color: Color, span := 1.0) -> void:
+	var lively := [Color("#be386b"),Color("#e6803b"),Color("#298b99"),Color("#7f659f")]
+	if color.s<.42:
+		color = color.lerp(lively[posmod(floori(p.x*.62+p.z*.29),lively.size())],.79)
 	column(p+Vector3.UP*.91,.06,.06,1.82,WOOD,8)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 10:
-		var a := TAU*i/10.0
-		var b := TAU*(i+1)/10.0
+	for i in 8:
+		var a := TAU*i/8.0
+		var b := TAU*(i+1)/8.0
 		var edge := p+Vector3(cos(a)*1.20*span,1.59,sin(a)*1.20*span)
 		var next := p+Vector3(cos(b)*1.20*span,1.59,sin(b)*1.20*span)
-		st.set_color(color if i%2==0 else WHITE)
-		for point in [p+Vector3.UP*2.03,edge,next,edge,next,next-Vector3.UP*.13,edge,next-Vector3.UP*.13,edge-Vector3.UP*.13]:
+		var crown := p+Vector3.UP*2.09
+		var back := crown.lerp(edge,.54)+Vector3.UP*.105
+		var front := crown.lerp(next,.54)+Vector3.UP*.105
+		var shade := color if i%2==0 else Color("#eacfae")
+		st.set_color(shade)
+		for point in [crown,back,front,back,edge,next,back,next,front]:
+			st.add_vertex(point)
+		st.set_color(shade.darkened(.19))
+		var skirt := edge-Vector3.UP*.177
+		var skirt_end := next-Vector3.UP*.177
+		var hem := (skirt+skirt_end)*.5+Vector3.UP*.062
+		for point in [edge,next,hem,edge,hem,skirt,next,skirt_end,hem]:
 			st.add_vertex(point)
 	st.generate_normals()
 	var fabric := StandardMaterial3D.new()
 	fabric.vertex_color_use_as_albedo = true
 	fabric.cull_mode = BaseMaterial3D.CULL_DISABLED
+	fabric.roughness = .86
 	surface(st.commit(),fabric)
+	column(p+Vector3.UP*2.115,.103,.057,.091,METAL,8)
 	for side in [-.67,.67]:
 		box(p+Vector3(side,.15,.78),Vector3(.61,.20,1.18),WOOD)
 		beam(p+Vector3(side,.27,.39),p+Vector3(side,.65,-.04),.12,WOOD,.62)
@@ -908,16 +985,17 @@ func airfield() -> void:
 	box(tower_point+Vector3(0,9.84,2.96),Vector3(5.44,1.46,.11),GLASS)
 	box(tower_point+Vector3.UP*10.99,Vector3(6.32,.48,6.1),IVORY)
 	beam(tower_point+Vector3.UP*11.1,tower_point+Vector3.UP*14.1,.09,METAL)
-	var radar := Vector3(65.0,11.3,-94.5)
-	for side in [-1,1]:
-		for z in [-1,1]:
-			beam(radar+Vector3(side*2.7,0,z*2.7),radar+Vector3(side*1.8,7.3,z*1.8),.19,METAL)
-			beam(radar+Vector3(side*2.7,0,z*2.7),radar+Vector3(-side*1.8,7.3,z*1.8),.13,METAL)
-	box(radar+Vector3.UP*7.15,Vector3(5,.35,5),METAL)
-	for side in [-1,1]:
-		beam(radar+Vector3(-2.44,7.63,2.44*side),radar+Vector3(2.44,7.63,2.44*side),.085,YELLOW)
-		beam(radar+Vector3(side*2.44,7.63,-2.44),radar+Vector3(side*2.44,7.63,2.44),.085,YELLOW)
-	radar_dome(radar+Vector3.UP*9.73)
+	if not has_meta(&"dedicated_radome"):
+		var radar := Vector3(65.0,11.3,-94.5)
+		for side in [-1,1]:
+			for z in [-1,1]:
+				beam(radar+Vector3(side*2.7,0,z*2.7),radar+Vector3(side*1.8,7.3,z*1.8),.19,METAL)
+				beam(radar+Vector3(side*2.7,0,z*2.7),radar+Vector3(-side*1.8,7.3,z*1.8),.13,METAL)
+		box(radar+Vector3.UP*7.15,Vector3(5,.35,5),METAL)
+		for side in [-1,1]:
+			beam(radar+Vector3(-2.44,7.63,2.44*side),radar+Vector3(2.44,7.63,2.44*side),.085,YELLOW)
+			beam(radar+Vector3(side*2.44,7.63,-2.44),radar+Vector3(side*2.44,7.63,2.44),.085,YELLOW)
+		radar_dome(radar+Vector3.UP*9.73)
 	signboard(Vector3(39,.1,-49),"AERODROMO  /  ACCESSO",0.0)
 	if detailed:
 		fence(Vector3(42,0,-47),Vector3(47,0,-47))
@@ -998,6 +1076,10 @@ func hangar(p: Vector3, width: float, length: float, title: String) -> void:
 	var side_wall := Color("#a9a8a8")
 	for side in [-1,1]:
 		box(p+Vector3(side*width*.5,spring*.5,0),Vector3(.26,spring,length),side_wall,true)
+		if detailed:
+			box(p+Vector3(side*(width*.5+.12),.44,0),Vector3(.17,.86,length),side_wall.darkened(.18))
+			for rib in range(-3,4):
+				box(p+Vector3(side*(width*.5+.18),spring*.55,length*rib/7.8),Vector3(.18,spring*.98,.136),IVORY)
 	box(p+Vector3(0,spring*.5,-length*.5),Vector3(width,spring,.36),side_wall,true)
 	for i in 12:
 		var a := PI-step*i

@@ -21,6 +21,9 @@ const DIFFICULTIES := [&"Training", &"Easy", &"Normal", &"Hard"]
 @export var magazine := 4
 @export var accuracy := .75
 @export var range_m := 10.0
+@export var aim_speed := 1.0
+@export var shot_pause := 0.0
+@export var relocate_after_shot := false
 @export var traits: Dictionary = {}
 
 static func make(archetype: StringName) -> EnemyProfile:
@@ -42,9 +45,15 @@ static func make(archetype: StringName) -> EnemyProfile:
 	profile.magazine = entry.get("magazine",4)
 	profile.accuracy = entry.get("accuracy",.75)
 	profile.range_m = entry.get("range",10.0)
+	profile.aim_speed = entry.get("aim_speed", 1.0)
+	profile.shot_pause = entry.get("shot_pause", 0.0)
+	profile.relocate_after_shot = entry.get("relocate_after_shot", false)
 	for i in LIBRARY.data.traits.size():
 		profile.traits[StringName(LIBRARY.data.traits[i])] = float(entry.traits[i])
 	return profile
+
+func is_task_force() -> bool:
+	return faction == &"task_force"
 
 func individual(identity: int) -> Dictionary:
 	var result := {}

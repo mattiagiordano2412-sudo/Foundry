@@ -53,6 +53,22 @@ func spawn_all_types() -> int:
 		spawn_at(slots[i],heading,profiles[i],&"")
 	return slots.size()
 
+func spawn_task_force() -> Array[SandboxDummy]:
+	var squad: Array[SandboxDummy] = []
+	var roster := TaskForceEncounter.ROSTER
+	if enemies.size() + roster.size() > tuning.max_enemies:
+		return squad
+	var heading := hero.global_basis.z
+	var center := hero.global_position + heading * 3.2
+	var prior_height := placement.height
+	placement.height = 1.90
+	var slots := find_slots(roster.size(), center, heading)
+	placement.height = prior_height
+	if slots.size() == roster.size():
+		for i in roster.size():
+			squad.append(spawn_at(slots[i], heading, intelligence.profiles[roster[i]], &"task_force"))
+	return squad
+
 func find_slots(number: int, center: Vector3, heading: Vector3,
 		reserved := PackedVector3Array()) -> PackedVector3Array:
 	var slots := PackedVector3Array()
@@ -79,7 +95,7 @@ func find_slots(number: int, center: Vector3, heading: Vector3,
 			slots.append(candidate)
 	return slots
 
-func spawn_at(point: Vector3, heading: Vector3, profile: EnemyProfile, team: StringName) -> void:
+func spawn_at(point: Vector3, heading: Vector3, profile: EnemyProfile, team: StringName) -> SandboxDummy:
 	var enemy := SandboxDummy.new()
 	enemy.name = "Dummy_%03d" % next_id
 	enemy.position = to_local(point)
@@ -92,6 +108,7 @@ func spawn_at(point: Vector3, heading: Vector3, profile: EnemyProfile, team: Str
 	enemies.append(enemy)
 	next_id += 1
 	spawned.emit(enemy)
+	return enemy
 
 func too_close(point: Vector3, reserved := PackedVector3Array()) -> bool:
 	if hero.global_position.distance_squared_to(point) < 0.90:

@@ -5,9 +5,11 @@ uniform vec4 teal : source_color = vec4(0.06, 0.61, 0.70, 1.0);
 uniform vec4 deep : source_color = vec4(0.02, 0.30, 0.53, 1.0);
 uniform float tiling = 0.38;
 uniform float deep_mix = 0.42;
+uniform float shelf_depth = 0.79;
 uniform bool lite = false;
 uniform bool use_bathymetry = false;
 uniform sampler2D bathymetry : filter_linear, repeat_disable;
+uniform sampler2D terrain_detail : repeat_enable, filter_linear_mipmap;
 uniform vec2 terrain_origin = vec2(-220.0, -199.0);
 uniform vec2 terrain_span = vec2(441.6, 400.8);
 varying vec3 world;
@@ -18,10 +20,11 @@ void vertex() {
 
 void fragment() {
 	vec2 p = world.xz * tiling;
+	vec4 surface_detail = texture(terrain_detail,world.xz*.107+vec2(TIME*.035,-TIME*.018));
 	float glints = 0.0;
 	if (!lite) {
-		float ripple_a = p.x * 0.65 + p.y * 1.2 + sin(p.x * 0.91 - TIME * 0.42) * 1.15 + TIME * 1.05;
-		float ripple_b = p.x * 1.37 - p.y * 0.39 + sin(p.y * 1.65 + TIME * 0.56) * 0.91 - TIME * 0.77;
+		float ripple_a = p.x * 0.65 + p.y * 1.2 + sin(p.x * 0.91 - TIME * 0.42) * 1.15 + TIME * 1.05 + surface_detail.g*.70;
+		float ripple_b = p.x * 1.37 - p.y * 0.39 + sin(p.y * 1.65 + TIME * 0.56) * 0.91 - TIME * 0.77 + surface_detail.r*.58;
 		float distance_fade = 1.0 - smoothstep(25.0, 170.0, distance(CAMERA_POSITION_WORLD, world));
 		vec2 slope = vec2(cos(ripple_a), cos(ripple_b));
 		NORMAL = normalize(NORMAL + (TANGENT * slope.x + BINORMAL * slope.y) * mix(0.022, 0.12, distance_fade));
@@ -32,17 +35,20 @@ void fragment() {
 	float foam = 0.0;
 	if (use_bathymetry) {
 		vec2 shore_uv = (world.xz - terrain_origin) / terrain_span;
-		float floor_y = -4.0;
+		float floor_y = -5.0;
 		if (all(greaterThanEqual(shore_uv, vec2(0.0))) && all(lessThanEqual(shore_uv, vec2(1.0)))) {
 			floor_y = texture(bathymetry, shore_uv).r;
 		}
 		float water_depth = world.y - floor_y;
-		depth = smoothstep(0.07, 0.79, water_depth);
-		float surf = sin(water_depth * 31.0 - TIME * 1.24 + drift * 4.0 + sin(p.x * 1.9) * 0.35);
-		foam = smoothstep(0.46, 0.94, surf) * (1.0 - smoothstep(0.18, 0.62, water_depth));
+		depth = smoothstep(0.13, shelf_depth, water_depth);
+		float surf = sin(water_depth * 31.0 - TIME * 1.24 + drift * 4.0 + surface_detail.a * 2.4);
+		float wash = 1.0 - smoothstep(0.18, 0.62, water_depth);
+		float lacing = smoothstep(.44,.67,surface_detail.b);
+		foam = max(smoothstep(0.46, 0.94, surf)*wash, wash*lacing*.55);
 	}
 	float horizon = pow(1.0 - max(dot(VIEW, NORMAL), 0.0), 5.0);
 	ALBEDO = mix(teal.rgb, deep.rgb, depth * 0.92);
+	ALBEDO *= 1.0 + drift * mix(.115,.065,depth) + (surface_detail.g-.5)*mix(.19,.035,depth);
 	ALBEDO = mix(ALBEDO, vec3(0.48, 0.72, 0.85), horizon * 0.28);
 	ALBEDO = mix(ALBEDO, vec3(0.65, 0.93, 0.98), glints);
 	ALBEDO = mix(ALBEDO, vec3(0.90, 0.97, 0.98), foam * 0.91);

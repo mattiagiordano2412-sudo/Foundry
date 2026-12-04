@@ -3,9 +3,10 @@ extends Node3D
 
 signal fired(from: Vector3, to: Vector3, contact: bool)
 signal impacted(point: Vector3, strength: float)
-const FACTIONS := [&"player",&"neutral",&"hostile",&"guard",&"civilian",&"red",&"blue"]
+const FACTIONS := [&"player",&"neutral",&"hostile",&"guard",&"civilian",&"task_force",&"red",&"blue"]
 var relations := {
-	&"player": {&"hostile":-1},
+	&"player": {&"hostile":-1,&"task_force":-1},
+	&"task_force": {&"player":-1},
 	&"hostile": {&"player":-1,&"guard":-1,&"civilian":-1},
 	&"guard": {&"hostile":-1},
 	&"civilian": {&"hostile":-1},
@@ -21,6 +22,7 @@ var sound_id := 0
 var event_id := 1000000
 var simulation_time := 0.0
 var actor_time_scale := 1.0
+var physical_task_force_shots := false
 var region: NavigationRegion3D
 var navigation_ready := false
 var playable_bounds := Rect2(-23.4,-23.4,46.8,46.8)
@@ -54,10 +56,17 @@ func make_navigation(arena: Node3D) -> void:
 	mesh.agent_max_climb = .40
 	mesh.agent_max_slope = 42.0
 	var source := NavigationMeshSourceGeometryData3D.new()
+	var window: Rect2 = arena.get_meta(&"navigation_bake_bounds",Rect2())
+	var ground_source: Callable = arena.get_meta(&"navigation_ground_source",Callable())
+	if ground_source.is_valid():
+		source.add_faces(ground_source.call(window),Transform3D.IDENTITY)
 	for body in arena.find_children("*","StaticBody3D",true,false):
 		if body is StaticBody3D and (body as StaticBody3D).collision_layer==1:
 			for collider in body.get_children():
 				if not collider is CollisionShape3D or not collider.shape is BoxShape3D:
+					continue
+				var local: Vector3 = arena.to_local(collider.global_position)
+				if window.has_area() and not window.has_point(Vector2(local.x,local.z)):
 					continue
 				var block := BoxMesh.new()
 				block.size = (collider.shape as BoxShape3D).size
@@ -144,6 +153,10 @@ func remove(actor: CharacterBody3D) -> void:
 
 func reset_events() -> void:
 	noises.clear()
+	for child in get_children():
+		if child.is_in_group(&"task_force_projectiles"):
+			child.set_physics_process(false)
+			child.queue_free()
 	for object in dropped:
 		if is_instance_valid(object):
 			object.queue_free()

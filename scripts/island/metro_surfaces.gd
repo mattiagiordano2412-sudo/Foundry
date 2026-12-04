@@ -1,0 +1,384 @@
+extends "res://scripts/island/metro_places.gd"
+
+const CITY_SURFACE := [
+	[Vector2(-1376,-571),Vector2(184,115),-.28,.51],
+	[Vector2(-1571,-422),Vector2(137,208),-.29,.85],
+	[Vector2(-1502,-213),Vector2(124,144),.53,.81],
+	[Vector2(-1130,-481),Vector2(291,155),.22,.96],
+	[Vector2(-1159,-272),Vector2(270,144),.37,.94],
+	[Vector2(-1125,-105),Vector2(329,125),.27,.92],
+	[Vector2(-814,-295),Vector2(199,195),.42,.84],
+	[Vector2(-758,-509),Vector2(166,112),-.41,.76],
+	[Vector2(-1190,130),Vector2(190,79),.25,.68],
+	[Vector2(-1232,51),Vector2(194,124),.32,.82],
+	[Vector2(-480,548),Vector2(145,134),-.20,.90],
+	[Vector2(102,611),Vector2(119,134),.05,.93],
+	[Vector2(329,622),Vector2(177,138),.30,.90],
+	[Vector2(1011,859),Vector2(139,134),.35,.67],
+	[Vector2(1164,606),Vector2(170,157),.29,.88],
+	[Vector2(1270,810),Vector2(248,168),.35,.95],
+	[Vector2(1489,862),Vector2(115,188),.27,.90],
+	[Vector2(1230,1019),Vector2(191,101),.50,.90],
+	[Vector2(-1540,-890),Vector2(175,101),.51,.91],
+]
+const POCKET_GREEN := [
+	[Vector2(-710,-220),Vector2(41,32)],
+	[Vector2(-1208,-347),Vector2(35,25)],
+	[Vector2(-1223,91),Vector2(61,23)],
+	[Vector2(-1095,-257),Vector2(22,28)],
+	[Vector2(-700,612),Vector2(30,26)],
+	[Vector2(326,123),Vector2(36,30)],
+	[Vector2(660,940),Vector2(38,28)],
+	[Vector2(970,939),Vector2(25,33)],
+	[Vector2(1000,566),Vector2(36,29)],
+	[Vector2(1343,860),Vector2(18,31)],
+]
+const SERVICE_LOTS := [
+	[Vector2(-1481,-384),Vector2(31,20),.33,District.MARKET],
+	[Vector2(-1356,-578),Vector2(32,23),.24,District.FINANCIAL],
+	[Vector2(-1163,-561),Vector2(30,19),.54,District.FINANCIAL],
+	[Vector2(-1244,-256),Vector2(24,18),.22,District.CIVIC],
+	[Vector2(-1350,-151),Vector2(32,19),.31,District.RAIL],
+	[Vector2(-1127,-101),Vector2(31,21),-.48,District.RAIL],
+	[Vector2(-1026,-281),Vector2(31,19),.63,District.CIVIC],
+	[Vector2(-876,-303),Vector2(37,21),-.39,District.MARKET],
+	[Vector2(-829,-469),Vector2(27,15),.17,District.CANAL],
+	[Vector2(-634,-569),Vector2(37,23),-.47,District.CANAL],
+	[Vector2(-982,167),Vector2(36,23),.42,District.HILLS],
+	[Vector2(-1210,590),Vector2(26,16),-.31,District.HILLS],
+	[Vector2(-531,607),Vector2(32,20),-.53,District.SERVICE],
+	[Vector2(-294,476),Vector2(29,20),.45,District.SERVICE],
+	[Vector2(375,654),Vector2(30,21),-.22,District.CANAL],
+	[Vector2(373,822),Vector2(35,25),.39,District.CANAL],
+	[Vector2(564,456),Vector2(28,20),.45,District.CANAL],
+	[Vector2(872,288),Vector2(36,22),.33,District.LIDO],
+	[Vector2(1148,490),Vector2(32,20),.40,District.OCEAN],
+	[Vector2(1282,602),Vector2(36,24),.32,District.OCEAN],
+	[Vector2(1146,756),Vector2(27,20),.42,District.MARINA],
+	[Vector2(1202,875),Vector2(30,20),.38,District.MARINA],
+	[Vector2(1384,841),Vector2(37,20),1.25,District.OCEAN],
+	[Vector2(1299,926),Vector2(31,21),.55,District.MARINA],
+]
+const COACH_COLORS := [
+	Color("#9ca5a5"),Color("#4c7085"),Color("#a06754"),Color("#cec4aa"),
+	Color("#60616c"),Color("#9a9364"),Color("#587d74")
+]
+const NEIGHBORHOOD_PLACES := [
+	[Vector2(-1640,-527),Vector2(36,30),-.28,0],
+	[Vector2(-1447,-278),Vector2(36,27),.53,1],
+	[Vector2(-1004,-73),Vector2(39,26),-.30,2],
+	[Vector2(-675,-368),Vector2(38,25),.57,3],
+	[Vector2(-927,329),Vector2(34,24),.32,2],
+	[Vector2(-1125,476),Vector2(29,22),.48,3],
+	[Vector2(-741,787),Vector2(39,28),-.33,1],
+	[Vector2(-546,783),Vector2(36,24),.30,1],
+	[Vector2(302,442),Vector2(41,32),.43,0],
+	[Vector2(301,943),Vector2(47,24),.16,2],
+	[Vector2(785,396),Vector2(39,25),.48,3],
+	[Vector2(871,475),Vector2(38,29),.43,0],
+	[Vector2(963,987),Vector2(39,29),.34,2],
+	[Vector2(1508,871),Vector2(40,24),.45,3],
+	[Vector2(1087,1162),Vector2(32,23),.28,1],
+]
+const TRANSIT_CROSSINGS := [
+	[Vector2(-1260,-371),Vector2(-1.0,.07),14.0],
+	[Vector2(-1144,-375),Vector2(.99,-.04),13.3],
+	[Vector2(-1079,-375),Vector2(1.0,.04),13.1],
+	[Vector2(-1456,-66),Vector2(1.0,.28),8.8],
+	[Vector2(-1362,-319),Vector2(-1.0,.29),9.2],
+	[Vector2(-1223,-294),Vector2(1.0,.15),9.8],
+	[Vector2(-1084,-44),Vector2(1.0,-.08),10.0],
+	[Vector2(1201,807),Vector2(1.0,-.05),12.2],
+	[Vector2(1268,800),Vector2(1.0,-.17),11.9],
+	[Vector2(1447,801),Vector2(.99,.16),10.2],
+	[Vector2(1050,869),Vector2(.92,.44),9.0],
+	[Vector2(1362,1030),Vector2(.95,-.31),10.9],
+	[Vector2(-1256,636),Vector2(1.0,-.20),8.0],
+	[Vector2(731,172),Vector2(.95,.29),9.1],
+	[Vector2(769,688),Vector2(.47,.88),8.8],
+]
+const ROUTE_SERVICES := [
+	[0,Vector2(-485,-688),1,0],
+	[0,Vector2(-332,-772),-1,1],
+	[0,Vector2(314,-782),-1,2],
+	[1,Vector2(-1248,531),-1,0],
+	[4,Vector2(483,467),-1,1],
+	[5,Vector2(957,-327),1,2],
+	[6,Vector2(1100,1144),1,0],
+]
+
+func terrain_color(p: Vector2,height: float,incline: float) -> Color:
+	var region_color := super.terrain_color(p,height,incline)
+	if height<.45 or height>25.0 or incline>.28:
+		return region_color
+	var coverage := 0.0
+	for entry in CITY_SURFACE:
+		var center: Vector2 = entry[0]
+		var offset := p-center
+		if absf(offset.x)>350.0 or absf(offset.y)>250.0:
+			continue
+		var radius: Vector2 = entry[1]
+		var distance := (offset.rotated(entry[2])/radius).length_squared()
+		if distance<1.0:
+			var weight: float = entry[3]
+			coverage = maxf(coverage,(1.0-smoothstep(.57,1.0,distance))*weight)
+	if coverage<.01:
+		return region_color
+	for entry in POCKET_GREEN:
+		var distance: float = ((p-entry[0])/entry[1]).length_squared()
+		if distance<1.0:
+			coverage *= smoothstep(.44,1.0,distance)
+	var grain := contours.get_noise_2dv(p*.73)
+	var wear := contours.get_noise_2dv(p*.16)
+	var substrate := Color("#777d7e").lerp(Color("#b0a599"),.42+wear*.34+grain*.19)
+	return region_color.lerp(substrate,coverage)
+
+func complete_blocks() -> void:
+	block_rng.seed = 856113
+	for area in reserved_lots:
+		index_parcel(area)
+	for i in SERVICE_LOTS.size():
+		var entry: Array = SERVICE_LOTS[i]
+		var dims: Vector2 = entry[1]
+		var yaw: float = entry[2]
+		var center: Vector2 = entry[0]
+		if reserve_back_lot(center,dims,yaw,1.25):
+			car_park(center,dims,yaw,i,entry[3])
+	for i in NEIGHBORHOOD_PLACES.size():
+		var entry: Array = NEIGHBORHOOD_PLACES[i]
+		place_neighborhood_court(entry[0],entry[1],entry[2],entry[3],i)
+	for service in ROUTE_SERVICES:
+		roadside_service(road_segments[service[0]],service[1],service[2],service[3])
+	super.complete_blocks()
+	connecting_fronts()
+	urban_crossings()
+
+func urban_crossings() -> void:
+	for index in TRANSIT_CROSSINGS.size():
+		var entry: Array = TRANSIT_CROSSINGS[index]
+		var point: Vector2 = entry[0]
+		var heading: Vector2 = entry[1].normalized()
+		var width: float = entry[2]
+		if away_from_road(point,4.0):
+			continue
+		var lateral := heading.orthogonal()
+		var yaw := atan2(heading.x,heading.y)
+		var stripes := floori(width/1.1)
+		for i in stripes:
+			var q := point+lateral*(i-(stripes-1)*.5)*.98
+			box(at(q)+Vector3.UP*.15,Vector3(.51,.022,2.1),METRO_LIGHT,false,yaw)
+		for side in [-1,1]:
+			var q: Vector2 = point+heading*4.2*side
+			box(at(q)+Vector3.UP*.15,Vector3(width*.90,.025,.27),METRO_LIGHT,false,yaw)
+			var curb: Vector2 = point+lateral*side*(width*.5+2.55)
+			if not away_from_road(curb,width*.5+1.6) or point_reserved(curb,.56):
+				continue
+			var pos := at(curb)+Vector3.UP*.14
+			ground_patch(oriented_lot(curb,Vector2(1.42,2.55),yaw),.162,Color("#caae70"))
+			if index%3==0:
+				crossing_signal(pos,yaw+side*PI*.5)
+			else:
+				bollard(pos+Vector3(heading.x*1.52,0,heading.y*1.52))
+
+func crossing_signal(p: Vector3,yaw: float) -> void:
+	var t := Transform3D(Basis(Vector3.UP,yaw),p)
+	column(p+Vector3.UP*1.91,.094,.084,3.8,METRO_DEEP,8)
+	box(t*Vector3(0,3.55,.14),Vector3(.28,.92,.28),METRO_DEEP,false,yaw)
+	for i in 3:
+		var signal_color: Color = [Color("#508256"),Color("#a29458"),Color("#c55e51")][i]
+		var q := t*Vector3(0,3.26+i*.29,.295)
+		column(q,.086,.090,.042,signal_color,10,t.basis*Basis(Vector3.RIGHT,PI*.5))
+	box(t*Vector3(0,1.66,.092),Vector3(.115,.19,.09),METRO_DEEP,false,yaw)
+
+func roadside_service(route: PackedVector2Array,marker: Vector2,side: int,style: int) -> void:
+	var nearest := 1
+	var distance := INF
+	for i in range(1,route.size()-1):
+		var error := route[i].distance_squared_to(marker)
+		if error<distance:
+			nearest = i
+			distance = error
+	for delta in [0,-5,5,-11,11,-18,18,-27,27,-36,36]:
+		var i := clampi(nearest+delta,1,route.size()-2)
+		var forward := route[i-1].direction_to(route[i+1])
+		var inward := forward.orthogonal()*side
+		var yaw := atan2(-inward.x,-inward.y)
+		var center := route[i]+inward*(29.0 if absi(delta)<11 else 34.0)
+		var dims := Vector2(26.0,28.0)
+		var approach := route[i]+inward*7.0
+		var entrance := center-inward*12.7
+		var driveway_clear := true
+		for p in [approach.lerp(entrance,.38),approach.lerp(entrance,.74)]:
+			if intersects_parcel(Rect2(p-Vector2(2.9,2.9),Vector2(5.8,5.8))):
+				driveway_clear = false
+				break
+		if not driveway_clear or not reserve_back_lot(center,dims,yaw,2.5):
+			continue
+		var base := at(center)
+		var t := Transform3D(Basis(Vector3.UP,yaw),base)
+		var edge := forward*3.0
+		var driveway := PackedVector2Array([approach-edge,approach+edge,entrance+edge,entrance-edge])
+		ground_patch(driveway,.129,Color("#64636a"))
+		ground_patch(oriented_lot(center,dims,yaw),.139,Color("#67656a"))
+		var room := at(planar(t*Vector3(0,0,-6.8)))
+		var ward := [District.MARKET,District.LIDO,District.SERVICE][style] as int
+		open_store(room,yaw,ward,[6,9,10][style],11.5,8.4)
+		for x in [-10.2,10.2]:
+			var q := at(planar(t*Vector3(x,0,1.1)))+Vector3.UP*.15
+			lamp(q,yaw)
+			bench(q-t.basis.z*2.35,yaw)
+			flower_box(q+t.basis.z*4.1,Vector2(1.75,3.8),yaw)
+		for j in 3:
+			var slot := t*Vector3(-10.2,0,3.6+j*2.9)
+			slot.y = ground(planar(slot))+.16
+			box(slot,Vector3(4.10,.018,.09),METRO_LIGHT,false,yaw)
+		var park := t*Vector3(-10.2,0,5.05)
+		park.y = ground(planar(park))+.153
+		metro_parked_car(park,yaw+PI*.5,style+1)
+		if style==1:
+			var cover := t*Vector3(7.5,3.5,7.40)
+			box(cover,Vector3(7.1,.38,7.25),Color("#c7755a"),false,yaw)
+			for x in [-2.7,2.7]:
+				var post := at(planar(cover+t.basis.x*x))
+				box(post+Vector3.UP*1.72,Vector3(.33,3.44,.35),METRO_LIGHT,true,yaw)
+				box(post+Vector3.UP*.64+t.basis.z*.66,Vector3(.54,1.30,.49),METRO_DEEP,true,yaw)
+		else:
+			var terrace := at(planar(t*Vector3(7.8,0,8.4)))+Vector3.UP*.15
+			cafe_chairs(terrace,yaw,2,RETAIL_COLORS[style+2])
+		record("Area di sosta sull'arteria con accesso, servizi e arredi",&"struttura",base)
+		return
+
+func place_neighborhood_court(origin: Vector2,dims: Vector2,yaw: float,kind: int,index: int) -> void:
+	var center := origin
+	if not reserve_back_lot(center,dims,yaw,1.6):
+		var found := false
+		for i in 8:
+			center = origin+Vector2.from_angle(i*TAU/8.0+index*.17)*16.2
+			if reserve_back_lot(center,dims,yaw,1.6):
+				found = true
+				break
+		if not found:
+			return
+	var base := at(center)
+	var t := Transform3D(Basis(Vector3.UP,yaw),base)
+	var tint: Color = [Color("#8d826e"),Color("#ab8366"),Color("#b7ad9c"),Color("#a3a29b")][kind]
+	ground_patch(oriented_lot(center,dims,yaw),.139,tint)
+	var plants := PackedVector2Array()
+	for q in [Vector2(-.46,.04),Vector2(-.16,-.16),Vector2(.33,-.075),Vector2(.47,.13),Vector2(.42,.34),Vector2(-.42,.34)]:
+		plants.append(planar(t*Vector3(q.x*dims.x,0,q.y*dims.y)))
+	ground_patch(plants,.155,Color("#687e43"))
+	var rows: int = 3 if kind==3 else 4
+	for i in rows:
+		var edge := t*Vector3(lerpf(-.36,.36,float(i)/float(rows-1))*dims.x,0,dims.y*.25)
+		edge.y = ground(planar(edge))+.152
+		if kind in [0,2]:
+			palm(edge,1.42+float(i%3)*.10)
+		else:
+			broadleaf(edge,1.43+float(i%3)*.09)
+		if i%2==0:
+			bench(edge-t.basis.z*1.98,yaw+PI)
+		if i%3==0:
+			lamp(edge+t.basis.z*2.51,yaw)
+		var table := edge-t.basis.z*(dims.y*.51)
+		table.y = ground(planar(table))+.14
+		match kind:
+			0:
+				market_stall(table,yaw,District.MARKET,i+index%4)
+			1:
+				outdoor_table(table,yaw,RETAIL_COLORS[(index+i)%12])
+				umbrella(table+Vector3.UP*.57,RETAIL_COLORS[(index+i)%12],1.22)
+			2:
+				if i%2==0:
+					flower_box(table,Vector2(2.84,1.37),yaw)
+				else:
+					bicycle_racks(table,yaw)
+			3:
+				box(table+Vector3.UP*.15,Vector3(4.5,.20,1.12),METRO_LIGHT,false,yaw)
+				box(table+Vector3.UP*1.33,Vector3(3.6,2.1,.20),COACH_COLORS[i],false,yaw)
+				lettering(["COSTA","PACIFIC","UNHINGED"][i],table+t.basis.z*.13+Vector3.UP*1.55,.29,WHITE,yaw)
+	record(["Mercato di rione","Caffè e giardino comune","Sosta ciclabile con aiuole","Corte con installazioni pubbliche"][kind],&"struttura",base)
+	record("Percorsi di corte e arredo di quartiere",&"dettaglio",base)
+
+func car_park(center: Vector2,dims: Vector2,yaw: float,id: int,district: int) -> void:
+	var p := at(center)
+	var t := Transform3D(Basis(Vector3.UP,yaw),p)
+	ground_patch(oriented_lot(center,dims,yaw),.139,Color("#5f6065"))
+	var front := -dims.y*.5
+	var length := dims.y*.44
+	var count := floori((dims.x-4.8)/2.6)
+	var grid_size := count*2.6
+	for i in count+1:
+		var row := front+length*.5+1.1
+		var line := t*Vector3(i*2.6-grid_size*.5,0,row)
+		line.y = ground(planar(line))+.16
+		box(line,Vector3(.093,.025,length-.11),Color("#c8c0aa"),false,yaw)
+		if i<count and (i+id)%4 in [0,1]:
+			var park := t*Vector3((i+.5)*2.6-grid_size*.5,0,row+1.89)
+			park.y = ground(planar(park))+.14
+			metro_parked_car(park,yaw+(PI if i%2 else 0.0),(i+id)%7)
+	for side in [-1,1]:
+		var place := t*Vector3(side*(dims.x*.5-1.10),0,1.3)
+		place.y = ground(planar(place))+.14
+		lamp(place,yaw+side*PI*.5)
+		var landscaping := place+t.basis.z*3.6
+		landscaping.y = ground(planar(landscaping))+.14
+		flower_box(landscaping,Vector2(1.65,4.35),yaw)
+		if district in [District.OCEAN,District.MARINA]:
+			palm(landscaping,.98)
+		else:
+			broadleaf(landscaping,.93)
+	var poster := t*Vector3(-dims.x*.31,.55,dims.y*.5-.98)
+	poster.y = ground(planar(poster))+.14
+	signboard(poster,"P / "+["CENTRO","MERCATO","STAZIONE","LUNGOMARE"][id%4],yaw)
+	record("Parcheggio asfaltato con stalli, auto e accesso",&"struttura",p)
+
+func metro_parked_car(p: Vector3,yaw: float,style: int) -> void:
+	var t := Transform3D(Basis(Vector3.UP,yaw),p)
+	var color: Color = COACH_COLORS[style]
+	var length := 3.80+float(style%4)*.26
+	var top := 1.37+float(style%3)*.14
+	var cabin := 1.93+(style%3)*.21
+	var body_dims := Vector3(1.70,.57,length)
+	box(t*Vector3(0,.60,0),body_dims,color,true,yaw)
+	box(t*Vector3(0,.94,-.21),Vector3(1.47,.33,cabin),color.darkened(.07),false,yaw)
+	box(t*Vector3(0,(top+.98)*.5,-.32),Vector3(1.34,top-.99,cabin*.77),Color("#2f414c"),false,yaw)
+	box(t*Vector3(0,top-.023,-.34),Vector3(1.37,.12,cabin*.78),color,false,yaw)
+	for side in [-1,1]:
+		for z in [-length*.33,length*.33]:
+			var wheel := t*Vector3(side*.85,.35,z)
+			var frame := t.basis*Basis(Vector3.BACK,PI*.5)
+			column(wheel,.33,.33,.18,Color("#323439"),12,frame)
+			column(wheel+t.basis.x*side*.101,.21,.21,.035,METRO_ROOF,10,frame)
+		box(t*Vector3(side*.60,.63,length*.50+.012),Vector3(.36,.16,.038),WHITE,false,yaw)
+		box(t*Vector3(side*.60,.63,-length*.50-.012),Vector3(.36,.15,.038),Color("#bd5d54"),false,yaw)
+
+func connecting_fronts() -> void:
+	for i in 9:
+		var curve: PackedVector2Array = road_segments[i]
+		for k in range(14,curve.size()-10,12):
+			var heading := curve[k-2].direction_to(curve[k+2])
+			var normal := heading.orthogonal()
+			var scope := frontage_kind(curve[k])
+			if scope==0:
+				continue
+			for side in [-1,1]:
+				var p: Vector2 = curve[k]+normal*side*9.8
+				if ground(p)<.88 or point_reserved(p,1.35) or not away_from_road(p,8.05):
+					continue
+				var turn := atan2(heading.x,heading.y)
+				var place := at(p)+Vector3.UP*.13
+				if k%3==2:
+					lamp(place,turn+side*PI*.5)
+				var dims := Vector2(3.55,1.29)
+				if k%5==1:
+					var abutment := place+Vector3(normal.x*side*1.35,0,normal.y*side*1.35)
+					abutment.y = ground(planar(abutment))+.12
+					if not point_reserved(planar(abutment),1.35):
+						flower_box(abutment,dims,turn)
+						if scope==1 or scope==2:
+							palm(abutment,1.02)
+						else:
+							broadleaf(abutment,.94)
+				if k%7==2 and scope!=4:
+					signboard(place,["CENTRO","MARINA","AERODROMO","VIA COSTIERA","PARCO"][i%5],turn)
+	flush()

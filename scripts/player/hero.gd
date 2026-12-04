@@ -5,6 +5,7 @@ signal stepped(point: Vector3, load: float)
 signal touched_down(point: Vector3, speed: float)
 
 const MODEL: PackedScene = preload("res://assets/characters/player.glb")
+const Finish := preload("res://scripts/graphics/production_finish.gd")
 var tuning: SandboxTuning
 var controls: SandboxInput
 var camera_yaw := 0.0
@@ -85,6 +86,7 @@ func setup(input: SandboxInput, settings: SandboxTuning) -> void:
 	add_child(capsule)
 	visual = MODEL.instantiate() as Node3D
 	add_child(visual)
+	Finish.dress(visual,0,Color.WHITE)
 	add_child(graph)
 	graph.setup(visual,true)
 	for name in [&"Foot_L",&"Foot_R"]:

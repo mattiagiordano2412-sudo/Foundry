@@ -5,6 +5,7 @@ const PROP_CELL := 18.0
 const EastTrail := preload("res://scripts/forest_town/east_trail.gd")
 const MAP_MATERIALS := "res://assets/environment/map_materials/"
 const DISTRICT := preload("res://scenes/hood/hood.tscn")
+const Finish := preload("res://scripts/graphics/production_finish.gd")
 const SOUTH_LINK := [Vector2(0,-46), Vector2(0,-52), Vector2(-1,-57),
 	Vector2(-4,-62), Vector2(-10,-67), Vector2(-16,-69.5), Vector2(-23,-70), Vector2(-54,-70)]
 const LOOP := [
@@ -84,6 +85,7 @@ func material(html: String, tile := "") -> StandardMaterial3D:
 	if not tile.is_empty() and ResourceLoader.exists(KIT + tile + ".png"):
 		result.albedo_texture = load(KIT + tile + ".png")
 		result.uv1_scale = Vector3(.37,.37,1) if tile=="grass" else Vector3(.72,.72,1)
+		Finish.roughen(result,BaseMaterial3D.TEXTURE_CHANNEL_ALPHA,.96)
 	return result
 
 func revised_material(texture: String, tint: Color, scale: float) -> StandardMaterial3D:
@@ -91,7 +93,7 @@ func revised_material(texture: String, tint: Color, scale: float) -> StandardMat
 	result.albedo_color = tint
 	result.albedo_texture = load(MAP_MATERIALS+texture+".png")
 	result.uv1_scale = Vector3(1.0/scale,1.0/scale,1)
-	result.roughness = .88
+	Finish.roughen(result,BaseMaterial3D.TEXTURE_CHANNEL_ALPHA,.94)
 	return result
 
 func road_sign(p: Vector3, yaw: float, title: String, detail: String) -> void:
@@ -418,6 +420,9 @@ func model_mesh(key: String) -> Mesh:
 					timber.albedo_color = timber.albedo_color.lerp(Color.WHITE,.40) if hood_open else timber.albedo_color
 					wood_surfaces[surface.resource_name] = timber
 				mesh.surface_set_material(index,wood_surfaces[surface.resource_name])
+			var applied := mesh.surface_get_material(index) as StandardMaterial3D
+			if applied:
+				mesh.surface_set_material(index,Finish.environment_finish(applied))
 		catalog[key] = mesh
 		asset.free()
 	return catalog[key]

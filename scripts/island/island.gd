@@ -1,6 +1,9 @@
 extends "res://scripts/sandbox.gd"
 
-const Districts := preload("res://scripts/island/streetscape.gd")
+const Region := preload("res://scripts/island/region.gd")
+const DetailedRegion := preload("res://scripts/island/metro_surfaces.gd")
+const Districts := preload("res://scripts/island/districts.gd")
+const Streetscape := preload("res://scripts/island/streetscape.gd")
 const Garage := preload("res://scripts/vehicles/fleet.gd")
 const IslandMap := preload("res://scripts/island/minimap.gd")
 
@@ -16,8 +19,21 @@ const PARKING: Array[Vector4] = [
 	Vector4(71,.0,13,PI*.5),
 ]
 
+const REGION_PARKING: Array[Vector4] = [
+	Region.START_PARKING, Vector4(-1136,1.56,-295,PI*.5),
+	Vector4(-1074,1.56,-215,-PI*.5), Vector4(1045,1.56,625,-PI*.5),
+	Vector4(1260,1.56,708,PI*.5), Vector4(1387,1.56,885,PI*.5),
+	Vector4(-1458,9.0,226,0), Vector4(-922,1.56,797,PI*.5),
+	Vector4(166,1.56,602,PI), Vector4(-321,1.56,583,0),
+	Vector4(-1145,1.56,-450,PI*.5), Vector4(-1244,1.56,-532,-PI*.5),
+	Vector4(-1655.55,1.615,-895.7,PI), Vector4(658,38.17,-455,PI*.5),
+	Vector4(822,1.56,300,PI*.5),
+]
+
+@export var legacy_layout := false
 var island: Districts
 var fleet: Garage
+var minimap: Control
 var mobile_profile := false
 var previous_fps: int
 var previous_scale: float
@@ -25,6 +41,7 @@ var previous_msaa: Viewport.MSAA
 var previous_lod_threshold: float
 
 func _ready() -> void:
+	legacy_layout = wants_legacy_layout()
 	mobile_profile = OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args()
 	previous_fps = Engine.max_fps
 	previous_scale = get_viewport().scaling_3d_scale
@@ -33,36 +50,60 @@ func _ready() -> void:
 	if mobile_profile:
 		settings = settings.duplicate()
 		settings.low_power = true
-	home = Vector3(-106.3,.10,-33.5)
+	home = Vector3(-106.3,.10,-33.5) if legacy_layout else Region.START
 	home_yaw = PI
 	initial_training = 0
-	spawn_limit = Rect2(-133,-98,103,114)
+	spawn_limit = Rect2(-133,-98,103,114) if legacy_layout else Region.CITY_GRID.grow(10)
 	alternative_scene = "res://scenes/hood/pine_creek_hood.tscn"
 	hud.map_heading = "UNHINGED"
 	hud.alternate_map_title = "Pine Creek e Hood"
+	if get_scene_file_path() != "res://scenes/prologue/prologue.tscn":
+		hud.island_switch_title = "Torna a Metropoli" if legacy_layout else "Vai a UNHINGED compatta"
 	super._ready()
 	apply_power_mode()
 	fleet = Garage.new()
 	fleet.name = "Fleet"
 	stage.add_child(fleet)
 	fleet.surface_map.record_features(island.map_features)
-	fleet.install_at(PARKING,hero,camera,hud,control)
-	var map := IslandMap.new()
-	hud.add_child(map)
-	map.setup(island,hero,hud)
+	fleet.install_at(fleet_placements(),hero,camera,hud,control)
+	minimap = IslandMap.new()
+	hud.add_child(minimap)
+	minimap.setup(island,hero,hud)
 	hud.subheading.text = "Isola in pausa"
 
 func build_arena() -> void:
 	stage.name = "IslandStage"
-	stage.set_meta(&"ground_navigation_only",true)
+	stage.set_meta(&"ground_navigation_only",legacy_layout)
+	if not legacy_layout:
+		stage.set_meta(&"navigation_bake_bounds",Region.CITY_GRID.grow(15))
 	stage.set_meta(&"async_navigation_bake",true)
-	island = Districts.new()
+	island = Streetscape.new() if legacy_layout else DetailedRegion.new()
 	island.name = "Districts"
 	island.lean_rendering = mobile_profile
 	stage.add_child(island)
 	island.detailed = not "--island-blockout" in OS.get_cmdline_user_args()
 	main_light = island.build_world()
 	island.assemble()
+	prepare_island()
+
+func prepare_island() -> void:
+	pass
+
+func wants_legacy_layout() -> bool:
+	return legacy_layout or "--island-legacy" in OS.get_cmdline_user_args()
+
+func fleet_placements() -> Array[Vector4]:
+	return PARKING if legacy_layout else regional_parking()
+
+func regional_parking() -> Array[Vector4]:
+	var positions := REGION_PARKING.duplicate()
+	for index in positions.size():
+		if index==12:
+			continue # This spot is on the raised deck of the retained dock.
+		var spot: Vector4 = positions[index]
+		spot.y = island.road_height(Vector2(spot.x,spot.z),10)+.14
+		positions[index] = spot
+	return positions
 
 func apply_power_mode() -> void:
 	var reduced := settings.low_power
@@ -74,7 +115,7 @@ func apply_power_mode() -> void:
 	main_light.directional_shadow_max_distance = 31.0 if reduced else 108.0
 	main_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if reduced else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	if is_instance_valid(camera.camera):
-		camera.camera.far = 325.0 if reduced else 560.0
+		camera.camera.far = (325.0 if reduced else 560.0) if legacy_layout else (570.0 if reduced else 2150.0)
 
 func _exit_tree() -> void:
 	if not is_inside_tree():
@@ -94,3 +135,13 @@ func reset_player() -> void:
 	if fleet:
 		fleet.leave_to(home)
 	super.reset_player()
+
+func handle(cmd: String) -> void:
+	if cmd != "switch_island":
+		super.handle(cmd)
+		return
+	if paused and get_tree().current_scene==self:
+		get_tree().paused = false
+		Engine.time_scale = 1.0
+		var path := "res://scenes/island/unhinged.tscn" if legacy_layout else "res://scenes/island/unhinged_compact.tscn"
+		get_tree().call_deferred(&"change_scene_to_file",path)

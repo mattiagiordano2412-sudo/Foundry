@@ -79,6 +79,7 @@ REVERSE = mat('Reverse lens',(205,212,206),.44)
 BLACK = mat('Deep recess',(25,29,32),.93)
 STEEL = mat('Warm brushed exhaust alloy',(163,148,132),.43,.30)
 LAMP = mat('Warm lamp lenses',(255,231,173),.47)
+LAMP_REED = mat('Reeded lamp lens optics',(200,172,119),.30,.16)
 AMBER = mat('Amber indicators',(241,150,55),.55)
 TAIL = mat('Tail brake lens',(174,43,38),.38)
 SEAT = mat('Brown saddle',(107,67,48),.82)
@@ -618,6 +619,10 @@ def round_lamp(x,y,z,r,style):
     lens = sphere('Crowned round lens',(x,y-.026,z),(r,.034,r),LAMP)
     lens.rotation_euler.x = -.19
     sphere('Reflector insert',(x,y-.053,z+.016),(r*.51,.013,r*.53),REFLECTOR)
+    for row in (-.39,-.08,.24):
+        half = r*sqrt(1-row*row)*.67
+        line('Radial lamp lens rib',[(x-half,y-.055,z+row*r),(x,y-.060,z+row*r),
+             (x+half,y-.055,z+row*r)],.009,LAMP_REED)
 
 
 def tailpipe(key,index,end,tip,radius):
@@ -730,6 +735,11 @@ def build_car(key,design,paint):
             cube('Full depth headlamp cluster',(sign*w*.335,nose-.027,z_front-.076),
                  (width+.063,.158,height),CHROME if style=='suv' else WINDOW_SEAL,.053)
             cube('Molded cream headlamp lens',(sign*w*.309,nose-.103,z_front-.058),(width*.825,.059,height*.78),LAMP,.046)
+            for reed in (-.265,-.14,-.01,.12,.245):
+                point = (sign*w*.309+width*reed,nose-.133,z_front-.058)
+                cube('Pressed optics inside headlamp',point,(.008,.007,height*.58),LAMP_REED,.003)
+            cube('Horizontal headlamp cutoff',(sign*w*.309,nose-.139,z_front-.089),
+                 (width*.72,.008,.018),REFLECTOR,.006)
             if style=='pickup':
                 cube('Amber indicator under the main lamp',(sign*w*.318,nose-.117,z_front-.257),
                      (.133,.057,.068),AMBER,.024)
@@ -754,6 +764,8 @@ def build_car(key,design,paint):
             cube('Rear lamp bezel',(sign*tail_x,tail+.007,z_tail-.069),(w*.165,.092,tail_h+.027),FRAME,.046)
             cube('Brake lens',(sign*tail_x,tail+.055,z_tail-.069),(w*.142,.048,tail_h),TAIL,.037)
             cube('Reverse lens',(sign*tail_x,tail+.077,z_tail-.103),(w*.081,.022,.033),REVERSE,.009)
+            cube('Rear reflector gasket',(sign*tail_x,tail+.080,z_tail-.040),
+                 (w*.126,.014,.016),MOLD,.005)
         mirror_y = ys[0]+l*.127
         mirror_z = point_on(samples,mirror_y/l)+.16
         cube('Mirror arm',(sign*w*.485,mirror_y,mirror_z),(.17,.115,.049),FRAME,.02)
@@ -761,6 +773,9 @@ def build_car(key,design,paint):
         mirror_dims = (.206,.185,.196) if style in ('workvan','delivery') else (.184,.169,.145)
         cube('Mirror housing',(sign*w*.535,mirror_y,mirror_z+.039),mirror_dims,mirror_material,.066)
         cube('Mirror insert',(sign*w*.548,mirror_y+.085,mirror_z+.035),(.149,.020,.071),GLASS,.024)
+        if style in ('pickup','workvan','delivery','trail','suv'):
+            cube('Corner running reflector',(sign*w*.427,nose-.125,z_front-bumper_drop-.048),
+                 (.112,.038,.045),AMBER,.012)
         for y in ([ys[1]+.27] if style in ('low','sport','muscle','city','hatch','pickup') else [ys[1]+.25,(ys[1]+ys[2])*.5+.29]):
             pos = point_on(samples,y/l)-.129
             cube('Door pull',(sign*w*.501,y,pos),(.034,.144,.045),CHROME,.016)
@@ -826,7 +841,13 @@ def build_car(key,design,paint):
         cube('Open load floor',(0,(bottom+back)*.5,1.069),(w*.81,back-bottom,.043),FRAME,.015)
         for side in (-1,1):
             cube('Pickup bed rails',(side*w*.421,(bottom+back)*.5,1.210),(.117,back-bottom,.299),paint,.067)
+            cube('Black rail cap with a tie rail',(side*w*.423,(bottom+back)*.5,1.361),
+                 (.127,back-bottom+.064,.054),FRAME,.018)
         cube('Tailgate',(0,back,1.204),(w*.89,.139,.341),paint,.061)
+        for i in range(-4,5):
+            cube('Pressed bed liner rib',(i*w*.082,(bottom+back)*.5,1.094),
+                 (.054,back-bottom-.10,.017),ARCH_GREY,.007)
+        cube('Tailgate inset handle',(0,back+.074,1.227),(.231,.029,.079),FRAME,.012)
     if style=='muscle':
         scoop_z = point_on(samples,-.30)
         curved_patch('Raised hood with faired scoop',lambda u,v:((u-.5)*.64,-l*.394+v*.72,
@@ -969,6 +990,8 @@ def build_bike(key,paint):
         sphere('Brake lever end',(side*.415,-.425,1.253),(.021,.017,.017),STEEL)
     lamp_parts = mesh_objects()
     cylinder('Speedometer cup',(0,-.393,1.155),(0,-.435,1.272),.069,.075,FRAME)
+    cylinder('Brushed speedometer bezel',(0,-.435,1.269),(0,-.438,1.285),.077,.071,CHROME,20)
+    line('Speedometer needle',[(0,-.438,1.286),(.025,-.458,1.290),(.042,-.475,1.292)],.009,AMBER)
     cylinder('Round headlamp housing',(0,-.407,1.027),(0,-.601,1.053),.117,.143,FRAME)
     sphere('Convex cream headlight',(0,-.603,1.052),(.118,.041,.117),REFLECTOR)
     for x in (-.060,.060):

@@ -32,6 +32,9 @@ var has_panicked := false
 var can_taunt_at := 0.0
 var next_call_at := 0.0
 var fresh_target := false
+var relocation := Vector3.ZERO
+var relocation_left := 0.0
+var relocation_side := 1.0
 var search_step := 0
 var search_time := 0.0
 var search_heading := Vector3.BACK
@@ -131,7 +134,7 @@ func tick(delta: float) -> Vector3:
 	var heard := now<memory.heard_until and direction.length()>.32
 	phase_left = maxf(0,phase_left-delta)
 	think_left -= delta
-	var fear_value := morale.fear(traits,memory.friends) if world.fear_enabled else 0.0
+	var fear_value := morale.fear(traits,memory.friends) if world.fear_enabled and not profile.is_task_force() else 0.0
 	if fear_value<.18:
 		has_panicked = false
 	if state==&"surrender" and fear_value<.36 and not memory.visible:
@@ -149,6 +152,13 @@ func tick(delta: float) -> Vector3:
 	var attack_enabled := world.attacks_enabled and not world.navigation_only
 	var ranged := profile.armed and world.weapons_enabled and not combat.weapon.lost and attack_enabled
 	var threatening: bool = memory.visible and distance<1.6 and memory.target.has_method(&"attack_telegraph") and memory.target.attack_telegraph()
+	if relocation_left > 0.0:
+		relocation_left -= delta
+		if memory.visible and distance > 2.0 and EnemyNavigation.planar(relocation - actor.global_position).length_squared() > .36:
+			set_state(&"reposition","Cambia posizione dopo lo sparo")
+			forecast = move_for_state(delta,known,heard,last,direction,distance)
+			return forecast
+		relocation_left = 0.0
 	if think_left<=0.0:
 		think_left = .16 if not far else .26
 		var aligned := direction.length_squared()>.015 and actor.global_basis.z.dot(direction.normalized())>.62
@@ -220,6 +230,13 @@ func commit(next: StringName) -> void:
 		graph.play(&"npc_look_around",.19,.25)
 		can_taunt_at = world.simulation_time
 
+func queue_relocation(opponent: CharacterBody3D) -> void:
+	var radial := EnemyNavigation.planar(actor.global_position - opponent.global_position)
+	var radius := clampf(radial.length(), 3.75, 5.2)
+	relocation = opponent.global_position + radial.normalized().rotated(Vector3.UP, .58 * relocation_side) * radius
+	relocation_side *= -1.0
+	relocation_left = 1.20
+
 func move_for_state(delta: float, known: bool, heard: bool, last: Vector3, offset: Vector3, distance: float) -> Vector3:
 	var speed: float = profile.speed*actor.condition.move_capacity
 	var focus := offset.normalized() if offset.length_squared()>.02 else facing
@@ -257,10 +274,13 @@ func move_for_state(delta: float, known: bool, heard: bool, last: Vector3, offse
 			destination = last-focus*radius
 			speed *= .78 if distance<3.0 else 1.12
 		&"reposition":
-			destination = world.coordinator.slot_position(actor,memory.target,last,1.34)
-			if distance<1.20:
-				destination = last-focus*1.13
-			speed *= .57
+			if relocation_left > 0.0:
+				destination = relocation
+			else:
+				destination = world.coordinator.slot_position(actor,memory.target,last,1.34)
+				if distance<1.20:
+					destination = last-focus*1.13
+				speed *= .57
 		&"retreat",&"flee":
 			var perpendicular := Vector3(-focus.z,0,focus.x)*(1.0 if actor.get_instance_id()%2==0 else -1.0)
 			destination = actor.global_position-focus*(4.6 if state==&"flee" else 2.0)+perpendicular*.94

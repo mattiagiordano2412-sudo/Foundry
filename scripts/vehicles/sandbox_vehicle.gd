@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const Surfaces := preload("res://scripts/vehicles/road_surface.gd")
 const Effects := preload("res://scripts/vehicles/vehicle_effects.gd")
+const Finish := preload("res://scripts/graphics/production_finish.gd")
 
 enum Tune {
 	ACCELERATION, BRAKE, ASPHALT_GRIP, DIRT_GRIP, STEERING,
@@ -36,7 +37,7 @@ var controls: SandboxInput
 var surfaces: Surfaces
 var spawn_pose := Transform3D.IDENTITY
 
-func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_controls: SandboxInput) -> void:
+func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_controls: SandboxInput, model_override: PackedScene = null) -> void:
 	vehicle_id = spec[0]
 	name = vehicle_id
 	display_name = spec[1]
@@ -58,7 +59,7 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 	collider.shape = chassis
 	collider.position.y = chassis.size.y*.5
 	add_child(collider)
-	var model: PackedScene = load("res://assets/vehicles/"+vehicle_id+".glb")
+	var model: PackedScene = model_override if model_override != null else load("res://assets/vehicles/"+vehicle_id+".glb")
 	visual = model.instantiate() as Node3D
 	add_child(visual)
 	for wheel: Node3D in visual.find_children("*_Wheel*","Node3D",true,false):
@@ -70,9 +71,14 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 	for part: MeshInstance3D in visual.find_children("*","MeshInstance3D",true,false):
 		for index in part.mesh.get_surface_count():
 			var source := part.get_active_material(index) as StandardMaterial3D
-			if not source or source.resource_name not in ["Tail brake lens","Reverse lens"]:
+			if not source:
+				continue
+			if source.resource_name not in ["Tail brake lens","Reverse lens"]:
+				Finish.finish_vehicle(part,index,source)
 				continue
 			var lens := source.duplicate() as StandardMaterial3D
+			lens.roughness = .24
+			lens.metallic_specular = .56
 			lens.emission_enabled = true
 			lens.emission = lens.albedo_color
 			lens.emission_energy_multiplier = 0.0
@@ -81,6 +87,7 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 				brake_lenses.append(lens)
 			else:
 				reverse_lenses.append(lens)
+	Finish.register_vehicle(visual,model,vehicle_id,span)
 	effects = Effects.new()
 	add_child(effects)
 	effects.setup(vehicle_id,visual,rear_wheels,radius)
@@ -171,7 +178,15 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 		side_velocity -= turn_rate*slip*delta*3.1
 	if floor_hit:
 		side_velocity *= exp(-grip*(1.0-.82*slip)*delta)
-	velocity = global_basis.z*longitudinal+global_basis.x*side_velocity+Vector3.UP*(velocity.y-19.0*delta)
+	var drive := global_basis.z*longitudinal+global_basis.x*side_velocity
+	var floor_normal := get_floor_normal() if floor_hit else Vector3.UP
+	if floor_hit and floor_normal.y<.999:
+		# Follow the surface tangent on climbs instead of feeding a horizontal
+		# vector into the next uphill triangle at every physics step.
+		drive.y = -(floor_normal.x*drive.x+floor_normal.z*drive.z)/floor_normal.y
+		velocity = drive-floor_normal*.055
+	else:
+		velocity = drive+Vector3.UP*(velocity.y-19.0*delta)
 	move_and_slide()
 	speed = get_real_velocity().dot(global_basis.z)
 	if is_on_wall():

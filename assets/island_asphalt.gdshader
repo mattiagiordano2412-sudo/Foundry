@@ -1,0 +1,21 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley;
+
+uniform vec4 base_color : source_color = vec4(.25,.25,.27,1.);
+uniform sampler2D terrain_detail : repeat_enable, filter_linear_mipmap;
+varying vec3 world;
+
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 p = world.xz;
+	vec4 detail = texture(terrain_detail, p * 0.39);
+	float large_patch = 0.5 + 0.5 * sin(p.x*.31 + sin(p.y*.17)) * sin(p.y*.27 + cos(p.x*.19));
+	float resurfaced = smoothstep(.87,.98,sin(p.x*.114) * sin(p.y*.151 + sin(p.x*.29)));
+	float age = 0.82 + detail.r * 0.27 + large_patch * 0.10 - resurfaced * 0.14;
+	ALBEDO = base_color.rgb * age;
+	ROUGHNESS = mix(.83, .98, detail.r);
+	SPECULAR = .22;
+}

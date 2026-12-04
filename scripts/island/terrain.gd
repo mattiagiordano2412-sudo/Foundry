@@ -146,6 +146,7 @@ func terrain_mesh() -> void:
 	st.generate_normals()
 	var terrain_material := ShaderMaterial.new()
 	terrain_material.shader = preload("res://assets/island_ground.gdshader")
+	terrain_material.set_shader_parameter("terrain_detail",GROUND_DETAIL)
 	surface(st.commit(),terrain_material,true)
 	bathymetry = ImageTexture.create_from_image(
 		Image.create_from_data(columns,rows,false,Image.FORMAT_RF,elevations.to_byte_array()))
@@ -155,6 +156,7 @@ func water(rect: Rect2, y: float, light: Color, dark: Color, rate: float, fade: 
 	mesh.size = rect.size
 	var material := ShaderMaterial.new()
 	material.shader = ocean_shader
+	material.set_shader_parameter("terrain_detail",GROUND_DETAIL)
 	material.set_shader_parameter("teal",light)
 	material.set_shader_parameter("deep",dark)
 	material.set_shader_parameter("tiling",rate)

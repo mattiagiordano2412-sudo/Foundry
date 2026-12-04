@@ -27,6 +27,21 @@ const ROUTE_VIEWS := [
 	["17-piccola-citta-costa",Vector3(65.3,1.78,129.0),Vector3(95.0,2.6,132.0),61.0],
 ]
 
+const REGIONAL_VIEWS := [
+	["01-porto",Vector3(-1654.9,3.27,-919.1),Vector3(-1662.2,5.75,-889.1),56.0],
+	["02-foresta",Vector3(1185,7.2,-363),Vector3(1220,8,-544),53.0],
+	["03-downtown",Vector3(-1204,3.2,-374),Vector3(-1160,8,-352),59.0],
+	["04-collina",Vector3(-1466,70,727),Vector3(-1270,48,659),62.0],
+	["05-spiaggia",Vector3(-235,2.1,-945),Vector3(-208,-.2,-986),57.0],
+	["06-aerodromo",Vector3(658.8,39.79,-564.3),Vector3(667.7,42.7,-594),56.0],
+	["07-deposito",Vector3(-459,3.1,571),Vector3(-472,4.0,547),58.0],
+	["08-borgo",Vector3(748,3.25,261),Vector3(776,5.2,181),58.0],
+	["11-marina",Vector3(1376,4.0,1057),Vector3(1265,12,855),63.0],
+	["12-stadio",Vector3(300,3.2,690),Vector3(310,12,620),62.0],
+	["13-canale",Vector3(-170,3.6,813),Vector3(-100,2,702),62.0],
+	["14-foce",Vector3(-220,3.1,1190),Vector3(-159,2,1245),58.0],
+]
+
 func _initialize() -> void:
 	call_deferred(&"capture")
 
@@ -48,7 +63,7 @@ func capture() -> void:
 	DirAccess.make_dir_recursive_absolute(output)
 	root.size = Vector2i(1280,720)
 	root.content_scale_size = Vector2i(1280,720)
-	change_scene_to_file("res://scenes/island/unhinged.tscn")
+	change_scene_to_file("res://scenes/island/unhinged_compact.tscn" if routes else "res://scenes/island/unhinged.tscn")
 	await scene_changed
 	var scene := current_scene
 	if not scene.island or not scene.fleet:
@@ -58,10 +73,10 @@ func capture() -> void:
 	scene.hud.hide()
 	scene.hero.hide()
 	var view := Camera3D.new()
-	view.far = 900
+	view.far = 900 if scene.legacy_layout else 9500
 	scene.add_child(view)
 	view.make_current()
-	for shot in ROUTE_VIEWS if routes else VIEWS:
+	for shot in (ROUTE_VIEWS if routes else (VIEWS if scene.legacy_layout else REGIONAL_VIEWS)):
 		if overview or (not wanted.is_empty() and wanted!=shot[0]) or (six and shot[0] not in ["01-porto","02-foresta","03-citta-ricca","04-officine","05-spiaggia","06-aerodromo"]):
 			continue
 		var camera_point: Vector3 = shot[1]
@@ -80,9 +95,17 @@ func capture() -> void:
 		quit()
 		return
 	view.projection = Camera3D.PROJECTION_ORTHOGONAL
-	view.size = 446.0
-	view.position = Vector3(-11,435,-7)
-	view.rotation_degrees = Vector3(-90,0,0)
+	if scene.legacy_layout:
+		view.size = 446.0
+		view.position = Vector3(-11,435,-7)
+		view.rotation_degrees = Vector3(-90,0,0)
+	else:
+		view.position = Vector3(0,2810,3800)
+		view.look_at(Vector3(0,0,0))
+		view.size = 2650
+		for child in scene.island.get_children():
+			if child is WorldEnvironment:
+				child.environment.fog_enabled = false
 	await draw_frame()
 	if not save_view(output,"09-isola"):
 		return
@@ -105,7 +128,7 @@ func draw_frame() -> void:
 func save_view(output: String, filename: String) -> bool:
 	var path := output.path_join(filename+".png")
 	var frame := root.get_texture().get_image()
-	if filename=="09-isola":
+	if filename=="09-isola" and "--island-legacy" in OS.get_cmdline_user_args():
 		var side := frame.get_height()
 		frame = frame.get_region(Rect2i((frame.get_width()-side)/2,0,side,side))
 	var result := frame.save_png(path)

@@ -128,7 +128,9 @@ func setup(model: Node3D, hero: bool, npc := false, archetype: StringName = &"")
 	else:
 		graph.add_node(&"Idle",animation(&"idle_neutral"),Vector2(-380,0))
 	action_source = animation(&"idle_neutral")
-	graph.add_node(&"ActionClip", action_source, Vector2(-170, 230))
+	graph.add_node(&"ActionClip", action_source, Vector2(-320, 230))
+	graph.add_node(&"ActionSpeed", AnimationNodeTimeScale.new(), Vector2(-120, 230))
+	graph.connect_node(&"ActionSpeed", 0, &"ActionClip")
 	shot = AnimationNodeOneShot.new()
 	shot.fadein_time = 0.065
 	shot.fadeout_time = 0.12
@@ -142,7 +144,7 @@ func setup(model: Node3D, hero: bool, npc := false, archetype: StringName = &"")
 				shot.set_filter_path(path,true)
 	graph.add_node(&"Action", shot, Vector2(90, 40))
 	graph.connect_node(&"Action", 0, &"Locomotion" if hero or npc else &"Idle")
-	graph.connect_node(&"Action", 1, &"ActionClip")
+	graph.connect_node(&"Action", 1, &"ActionSpeed")
 	graph.connect_node(&"output", 0, &"Action")
 	tree.tree_root = graph
 	tree.active = true
@@ -153,7 +155,7 @@ func animation(clip: StringName) -> AnimationNodeAnimation:
 	node.animation = clip
 	return node
 
-func play(clip: StringName, fade_in := 0.065, fade_out := 0.12, upper := false) -> void:
+func play(clip: StringName, fade_in := 0.065, fade_out := 0.12, upper := false, playback_speed := 1.0) -> void:
 	assert(player.has_animation(clip), "Animation missing: " + str(clip))
 	var replacing := current != &"" and current != clip and (
 		action_time < duration or player.get_animation(current).loop_mode != Animation.LOOP_NONE)
@@ -165,7 +167,8 @@ func play(clip: StringName, fade_in := 0.065, fade_out := 0.12, upper := false) 
 	shot.fadein_time = 0.0 if replacing else fade_in
 	shot.fadeout_time = fade_out
 	action_source.animation = clip
-	duration = player.get_animation(clip).length
+	tree.set("parameters/ActionSpeed/scale", playback_speed)
+	duration = player.get_animation(clip).length / playback_speed
 	action_time = 0.0
 	current = clip
 	tree.set("parameters/Action/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)

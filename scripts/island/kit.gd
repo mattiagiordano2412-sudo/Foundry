@@ -10,6 +10,11 @@ const WOOD := Color("#9e5e37")
 const METAL := Color("#394a58")
 const GLASS := Color("#2177ac")
 const ROCK := Color("#88868f")
+const SCENERY_DETAIL := preload("res://assets/environment/detail/scenery.png")
+const GROUND_DETAIL := preload("res://assets/environment/detail/terrain.png")
+const FINISH_SHADER := preload("res://assets/scenery_finish.gdshader")
+
+enum Finish { PAINT, MINERAL, TIMBER, LEAVES, METAL, GLAZING }
 
 var detailed := true
 var lean_rendering := false
@@ -21,11 +26,19 @@ var cube := BoxMesh.new()
 var rock_mesh: ArrayMesh
 var rounded: ArrayMesh
 var cliff_mesh: ArrayMesh
+var crowns: Array[ArrayMesh] = []
+var distant_crown: ArrayMesh
+var finishes := {}
+var grass_mesh: ArrayMesh
 
 func start_kit() -> void:
 	rng.seed = 238415
 	rounded = bevel_mesh()
 	cliff_mesh = build_cliff_mesh()
+	for i in 3:
+		crowns.append(pine_crown(i,7 if lean_rendering else 9,3 if lean_rendering else 4))
+	distant_crown = pine_crown(1,5,2)
+	grass_mesh = build_grass()
 	var source := SphereMesh.new()
 	source.radial_segments = 8
 	source.rings = 3
@@ -86,6 +99,35 @@ func build_cliff_mesh() -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
+func build_grass() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in (5 if lean_rendering else 7):
+		var yaw := i*2.39
+		var lean := Vector3(cos(yaw),0,sin(yaw))
+		var spread := lean.cross(Vector3.UP)
+		var height := .29+.24*(.5+.5*cos(i*4.2))
+		var foot := lean*.155
+		var bend := foot+Vector3.UP*height*.61+lean*.10
+		var tip := foot+Vector3.UP*height+lean*.26
+		var left := foot-spread*.051
+		var right := foot+spread*.051
+		var left_bend := bend-spread*.036
+		var right_bend := bend+spread*.036
+		st.set_smooth_group(-1)
+		st.set_color(Color.WHITE.darkened(.21+float(i%3)*.07))
+		for vertex in [left,right,right_bend,left,right_bend,left_bend,right_bend,right,left,left_bend,right_bend,left]:
+			st.add_vertex(vertex)
+		st.set_color(Color.WHITE.lightened(.10))
+		for vertex in [left_bend,right_bend,tip,tip,right_bend,left_bend]:
+			st.add_vertex(vertex)
+	st.generate_normals()
+	return st.commit()
+
+func grass_patch(p: Vector3,size_value: float,yaw: float) -> void:
+	var color := Color("#687b36").lerp(Color("#9fa64c"),.5+.5*sin(p.z*.623+p.x*.72))
+	piece(grass_mesh,p,Vector3.ONE*size_value,color,Basis(Vector3.UP,yaw))
+
 func mat(color: Color) -> StandardMaterial3D:
 	if not material_cache.has(color):
 		var material := StandardMaterial3D.new()
@@ -93,6 +135,31 @@ func mat(color: Color) -> StandardMaterial3D:
 		material.roughness = .86
 		material_cache[color] = material
 	return material_cache[color]
+
+func material_finish(mesh: Mesh, color: Color) -> Finish:
+	if color==GLASS or color==Color("#366985"):
+		return Finish.GLAZING
+	if color.g>color.r*.99 and color.g>color.b*1.24:
+		return Finish.LEAVES
+	if mesh==cliff_mesh or color==ROCK or color==IVORY or color==ASPHALT:
+		return Finish.MINERAL
+	if color==WOOD or color==Color("#705139") or color==Color("#855b3c"):
+		return Finish.TIMBER
+	if color==METAL or (color.r<.41 and color.b>color.r*1.18):
+		return Finish.METAL
+	return Finish.PAINT
+
+func scenery_finish(finish: Finish, color: Color, instanced := false) -> ShaderMaterial:
+	var key := [finish,color,instanced]
+	if not finishes.has(key):
+		var material := ShaderMaterial.new()
+		material.shader = FINISH_SHADER
+		material.set_shader_parameter("finish_detail",SCENERY_DETAIL)
+		material.set_shader_parameter("base_color",color)
+		material.set_shader_parameter("finish",finish)
+		material.set_shader_parameter("instanced_finish",instanced)
+		finishes[key] = material
+	return finishes[key]
 
 func piece(mesh: Mesh, point: Vector3, dimensions: Vector3, color: Color, basis := Basis.IDENTITY) -> void:
 	var key := [mesh, color, casts_shadow(dimensions)]
@@ -111,7 +178,7 @@ func flush() -> void:
 		for index in transforms.size():
 			multi.set_instance_transform(index, transforms[index])
 		instance.multimesh = multi
-		instance.material_override = mat(key[1])
+		instance.material_override = scenery_finish(material_finish(key[0],key[1]),key[1])
 		if not key[2]:
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(instance)
@@ -180,9 +247,11 @@ func lettering(copy: String, point: Vector3, height: float, color := WHITE, yaw 
 	add_child(label)
 
 func pine(p: Vector3, scale_value: float, shade: float, blocks := false) -> void:
-	var bark := Color("#705139")
-	var green := Color("#7d9d38").lerp(Color("#386a37"),snappedf(shade,.2))
-	column(p+Vector3.UP*scale_value*.92,.29*scale_value,.19*scale_value,1.84*scale_value,bark,7)
+	var green := Color("#91a74a").lerp(Color("#446e43"),shade)
+	var form := posmod(floori(p.x*.81)+floori(p.z*1.81),crowns.size())
+	var yaw := fposmod(p.x*.57+p.z*.41,TAU)
+	column(p+Vector3.UP*scale_value*1.12,.27*scale_value,.12*scale_value,2.24*scale_value,Color("#705139"),7)
+	piece(crowns[form],p,Vector3.ONE*scale_value,green,Basis(Vector3.UP,yaw))
 	if blocks:
 		var collider := CollisionShape3D.new()
 		var trunk := CylinderShape3D.new()
@@ -191,11 +260,42 @@ func pine(p: Vector3, scale_value: float, shade: float, blocks := false) -> void
 		collider.shape = trunk
 		collider.position = p+Vector3.UP*scale_value
 		solid.add_child(collider)
-	for tier in 3:
-		var radius := [1.32,1.05,.72][tier] as float
-		var tier_center := (2.12+tier*.87)*scale_value
-		column(p+Vector3.UP*(tier_center-.63*scale_value),radius*scale_value,radius*.98*scale_value,.22*scale_value,green.darkened(.16),8)
-		column(p+Vector3.UP*tier_center,radius*scale_value,radius*.16*scale_value,1.42*scale_value,green.lightened(.04*tier),8)
+
+func pine_crown(form: int, sides: int, tiers: int) -> ArrayMesh:
+	var canopy := SurfaceTool.new()
+	canopy.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for tier in tiers:
+		var height_in_crown := float(tier)/(tiers-1.0)
+		var radius := lerpf(1.34,.57,height_in_crown)*(1.0+.06*sin(form*1.7+tier))
+		var bottom := 1.4+height_in_crown*2.15
+		var tip := Vector3(.10*sin(form+tier),bottom+1.53,.08*cos(form-tier*.82))
+		var lower := PackedVector3Array()
+		var shoulder := PackedVector3Array()
+		for i in sides:
+			var angle := TAU*i/sides + tier*.39 + sin(i*3.1+form)*.15
+			var spread := radius*(1.0+sin(i*4.17+tier*2.0+form)*.13)
+			var leaf := Vector2.from_angle(angle)*spread
+			lower.append(Vector3(leaf.x,bottom+.14*sin(i*2.14+tier),leaf.y))
+			shoulder.append(Vector3(leaf.x*.69,bottom+.52+.11*cos(i*2.38+form),leaf.y*.69))
+		for i in sides:
+			var next := (i+1)%sides
+			canopy.set_smooth_group(-1)
+			canopy.set_color(Color.WHITE.darkened(.31+float(i%3)*.035))
+			if tiers>2:
+				for vertex in [lower[i],Vector3(0,bottom+.14,0),lower[next]]:
+					canopy.add_vertex(vertex)
+			canopy.set_color(Color.WHITE.darkened(.095+float(i%3)*.040))
+			var panels := [lower[i],lower[next],shoulder[next],lower[i],shoulder[next],shoulder[i]]
+			if tiers==2:
+				panels = [lower[i],lower[next],tip]
+			for vertex in panels:
+				canopy.add_vertex(vertex)
+			if tiers>2:
+				canopy.set_color(Color.WHITE.darkened(.025+float(i%3)*.036))
+				for vertex in [shoulder[i],shoulder[next],tip]:
+					canopy.add_vertex(vertex)
+	canopy.generate_normals()
+	return canopy.commit()
 
 func broadleaf(p: Vector3, scale_value: float) -> void:
 	column(p+Vector3.UP*1.14*scale_value,.23,.15,2.4*scale_value,WOOD,7)
@@ -219,12 +319,16 @@ func lamp(p: Vector3, yaw := 0.0) -> void:
 	column(dome-Vector3.UP*.076,.241,.242,.029,Color("#ffebaf"),16)
 
 func bench(p: Vector3, yaw := 0.0) -> void:
+	var frame := Transform3D(Basis(Vector3.UP,yaw),p)
 	for side in [-.63,.63]:
-		box(p+Vector3(side,.23,0).rotated(Vector3.UP,yaw),Vector3(.11,.46,.51),METAL,false,yaw)
+		box(frame*Vector3(side,.035,0),Vector3(.17,.072,.63),METAL,false,yaw)
+		beam(frame*Vector3(side,.04,.22),frame*Vector3(side,.48,.12),.071,METAL,.083)
+		beam(frame*Vector3(side,.04,-.21),frame*Vector3(side,.82,-.26),.072,METAL,.083)
+		beam(frame*Vector3(side,.67,-.23),frame*Vector3(side,.64,.18),.063,METAL,.065)
 	for z in [-.18,0.0,.18]:
-		box(p+Vector3(0,.48,z).rotated(Vector3.UP,yaw),Vector3(1.65,.095,.15),WOOD,false,yaw)
+		box(frame*Vector3(0,.48,z),Vector3(1.65,.076,.157),WOOD,false,yaw)
 	for y in [.67,.84]:
-		box(p+Vector3(0,y,-.24).rotated(Vector3.UP,yaw),Vector3(1.65,.13,.09),WOOD,false,yaw)
+		box(frame*Vector3(0,y,-.264),Vector3(1.65,.133,.073),WOOD,false,yaw)
 
 func signboard(p: Vector3, text: String, yaw := 0.0) -> void:
 	var width := .46+text.length()*.19

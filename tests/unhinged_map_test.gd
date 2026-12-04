@@ -101,9 +101,10 @@ func mobile_controls() -> void:
 	expect(island.fleet.active==null and island.hero.is_on_floor(),"exit on foot using the touch control")
 
 func run() -> void:
-	change_scene_to_file("res://scenes/island/unhinged.tscn")
-	await scene_changed
-	island = current_scene
+	# The coordinates in this regression test describe the original compact island.
+	island = load("res://scenes/island/unhinged_compact.tscn").instantiate()
+	root.add_child(island)
+	current_scene = island
 	island.settings.sound = false
 	await frames(20)
 	if not island.fleet or island.fleet.cars.size()!=15:
