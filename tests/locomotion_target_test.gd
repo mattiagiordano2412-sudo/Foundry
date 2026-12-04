@@ -30,6 +30,16 @@ func run() -> void:
 			&"bipedal_to_feral_transition",&"feral_jump_takeoff",&"feral_jump_landing"]:
 		check(hero.graph.player.has_animation(clip) and hero.graph.player.get_animation(clip).get_track_count()>0,
 			"iOS entry scene loads "+String(clip))
+	# The entry point can be a cinematic with deliberately disabled input.
+	# Exercise free movement in the shipped open-world scene instead.
+	change_scene_to_file("res://scenes/island/unhinged.tscn")
+	await scene_changed
+	arena = current_scene
+	arena.settings.sound = false
+	hero = arena.hero
+	control = arena.control
+	control.desktop = false
+	await frames(12)
 	control.stick = Vector2.UP
 	await frames(5)
 	check(hero.graph.current==&"walk_start","touch stick starts walk animation")
@@ -117,3 +127,4 @@ func run() -> void:
 	check(short_contacts==0 and long_contacts>0,
 		"only the longer feral bound uses the hand plant")
 	quit(0 if failures==0 else 1)
+
