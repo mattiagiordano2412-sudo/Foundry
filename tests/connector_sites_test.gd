@@ -44,7 +44,7 @@ func run() -> void:
 		var point := PhysicsPointQueryParameters3D.new()
 		point.position = shape.global_position
 		point.collision_mask = 1
-		var solids := scene.get_world_3d().direct_space_state.intersect_point(point,8)
+		var solids: Array[Dictionary] = scene.get_world_3d().direct_space_state.intersect_point(point,8)
 		check(solids.any(func(hit: Dictionary): return hit.collider==solid),"a decorative solid actually blocks passage")
 	check(scene.fleet.cars.size()==15,"all original drivable vehicles are still present")
 	quit(1 if issues else 0)
@@ -69,3 +69,4 @@ func walk_into_site(scene: Node,land: Node,entry: Vector2,center: Vector2) -> bo
 	scene.control.stick = Vector2.ZERO
 	print("Blocked approach from ",entry," to ",center," at ",scene.hero.global_position)
 	return false
+
