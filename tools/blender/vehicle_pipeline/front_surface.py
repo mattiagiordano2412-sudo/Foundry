@@ -50,8 +50,12 @@ def mapping(w, nose_y, style):
         y = (depth_start*(1-t*t*(3-2*t))+depth_end*t*t*(3-2*t)
              +t*(1-t)**2*height*tangent_a+t*t*(t-1)*height*tangent_b)
         corner = min(1.05,abs(x)/(w*.5))
-        sweep = profile.sweep*corner**2.25
-        return Vector((x,nose_y+y+sweep+depth,profile.bottom+z*(profile.top-profile.bottom)))
+        _,rise,corner_curve = profile.loft
+        sweep = profile.sweep*corner**(corner_curve*2.7)*(.86+.24*z)
+        shoulder = rise*corner**2*sin(pi*z*.84)**2
+        height = profile.bottom+z*(profile.top-profile.bottom)+shoulder
+        front_x = x*(1-profile.taper*corner**1.25*(.84+.16*sin(pi*z)))
+        return Vector((front_x,nose_y+y+sweep+depth,height))
 
     return at
 
@@ -80,6 +84,47 @@ def opening_outline(spec, w, side):
                       (-.32,-.48),(.09,-.39),(.35,-.14)),
             'petal': ((.50,.12),(.39,.39),(.17,.48),(-.24,.49),(-.46,.36),(-.50,.10),
                       (-.42,-.31),(-.19,-.48),(.17,-.41),(.40,-.24)),
+            'pickup_lamp': ((.5,0),(.46,.35),(.34,.48),(-.32,.50),(-.46,.37),(-.50,.09),
+                            (-.47,-.37),(-.34,-.49),(.31,-.49),(.46,-.36)),
+            'wagon_lamp': ((.5,0),(.486,.414),(.43,.48),(-.46,.5),(-.50,.407),(-.50,-.389),
+                           (-.435,-.49),(.43,-.49),(.488,-.389)),
+            'suv_lamp': ((.50,.13),(.44,.36),(.29,.48),(-.39,.49),(-.49,.38),(-.50,-.27),
+                         (-.43,-.44),(-.31,-.50),(.28,-.48),(.43,-.31)),
+            'work_lamp': ((.50,.22),(.44,.41),(.31,.44),(-.43,.5),(-.50,.38),(-.50,-.40),
+                          (-.43,-.50),(.31,-.49),(.45,-.39)),
+            'hatch_lamp': ((.50,.22),(.41,.44),(.33,.48),(-.40,.48),(-.49,.34),(-.50,-.33),
+                           (-.40,-.47),(.31,-.50),(.47,-.36)),
+            'sedan_lamp': ((.50,.09),(.47,.33),(.37,.45),(-.43,.49),(-.50,.34),(-.50,-.39),
+                           (-.41,-.49),(.38,-.50),(.48,-.33)),
+            'taxi_lamp': ((.50,.01),(.49,.29),(.38,.47),(-.42,.5),(-.49,.39),(-.50,-.39),
+                          (-.41,-.49),(.35,-.49),(.47,-.33)),
+            'delivery_lamp': ((.50,.23),(.39,.46),(.15,.50),(-.34,.49),(-.49,.37),(-.50,-.28),
+                              (-.41,-.44),(-.28,-.49),(.29,-.46),(.46,-.27)),
+            'pickup_grille': ((.50,.07),(.47,.40),(.37,.49),(-.37,.49),(-.47,.40),(-.50,.07),
+                              (-.46,-.37),(-.37,-.49),(.37,-.49),(.46,-.37)),
+            'slot': ((.48,.06),(.47,.38),(.31,.48),(-.31,.48),(-.47,.38),(-.48,.06),
+                     (-.42,-.39),(-.27,-.49),(.27,-.49),(.42,-.39)),
+            'wagon_grille': ((.50,0),(.485,.442),(.42,.49),(-.42,.49),(-.485,.442),(-.50,0),
+                             (-.485,-.440),(-.42,-.49),(.42,-.49),(.485,-.44)),
+            'truck_grille': ((.50,.27),(.45,.43),(.36,.49),(-.36,.49),(-.45,.43),(-.50,.27),
+                             (-.44,-.29),(-.30,-.46),(0,-.50),(.30,-.46),(.44,-.29)),
+            'van_grille': ((.50,.20),(.44,.40),(.31,.49),(-.31,.49),(-.44,.40),(-.50,.20),
+                           (-.434,-.39),(-.32,-.49),(.32,-.49),(.434,-.39)),
+            'sedan_grille': ((.50,.29),(.443,.436),(.31,.49),(-.31,.49),(-.443,.436),(-.50,.29),
+                             (-.41,-.35),(-.32,-.48),(.32,-.48),(.41,-.35)),
+            'muscle_grille': ((.50,.03),(.49,.38),(.41,.49),(-.41,.49),(-.49,.38),(-.50,.03),
+                              (-.477,-.34),(-.406,-.49),(.406,-.49),(.477,-.34)),
+            'taxi_grille': ((.50,.22),(.48,.41),(.34,.49),(-.34,.49),(-.48,.41),(-.50,.22),
+                            (-.45,-.32),(-.34,-.47),(.34,-.47),(.45,-.32)),
+            'delivery_grille': ((.50,.18),(.44,.39),(.28,.50),(-.28,.50),(-.44,.39),(-.50,.18),
+                                (-.41,-.28),(-.27,-.47),(.27,-.47),(.41,-.28)),
+            'hatch_mouth': ((.50,.18),(.45,.40),(.28,.47),(-.28,.47),(-.45,.40),(-.50,.18),
+                            (-.46,-.24),(-.27,-.43),(0,-.49),(.27,-.43),(.46,-.24)),
+            'city_mouth': ((.50,.28),(.44,.44),(.28,.48),(-.28,.48),(-.44,.44),(-.50,.28),
+                           (-.42,-.25),(-.29,-.42),(0,-.50),(.29,-.42),(.42,-.25)),
+            'minivan_mouth': ((.50,.15),(.44,.37),(.29,.45),(-.29,.45),(-.44,.37),(-.50,.15),
+                              (-.42,-.30),(-.23,-.47),(0,-.50),(.23,-.47),(.42,-.30)),
+
         }
         points = soften_ring([Vector(p) for p in outlines[spec.shape]],2,.45)
     return [Vector((side*w*(spec.x+spec.width*x),spec.z+spec.height*z+spec.tilt*x)) for x,z in points]
@@ -107,13 +152,13 @@ def split_optics(spec, x, z):
     return 'lens'
 
 
-def add_nose(verts, faces, slots, guide, width, length, style, materials):
+def add_nose(verts, faces, slots, guide, width, nose_y, style, materials):
     """Fill the front ring with constrained triangles and fitted openings.
 
     The first ring comes from the body. The visible rim and the cavity
     walls reuse its coordinates. No flat nose caps sit behind the skin.
     """
-    at = mapping(width,-length*.5,style)
+    at = mapping(width,nose_y,style)
     indices = {label: idx for idx,label in enumerate(materials)}
 
     def triangle(a,b,c,material):
@@ -239,21 +284,21 @@ def attach_opening(verts, at, spec, group, side, outline, outer, width, ring_fac
             is_low = spec.kind=='low_grid'
             for direction in (-1,1):
                 for location in ((.281,.386) if is_low else (.260,.365)):
-                    optical_circle(wide=width*.099,tall=.293 if is_low else .307,
+                    optical_circle(wide=width*.099,tall=.340 if is_low else .329,
                                    point=Vector((direction*location*width,spec.z)),
-                                   depth=.017,vertex=vertex,ring_faces=ring_faces,triangle=triangle)
+                                   depth=.012,vertex=vertex,ring_faces=ring_faces,triangle=triangle)
         return
 
     if spec.kind=='recovery':
-        casing = scaled_ring(.975,-.011)
-        shoulder = scaled_ring(.865,-.026)
-        socket = scaled_ring(.683,-.027)
-        inset = scaled_ring(.613,-.013)
+        casing = scaled_ring(.975,-.018)
+        shoulder = scaled_ring(.919,-.064)
+        socket = scaled_ring(.733,-.070)
+        inset = scaled_ring(.651,-.061)
         ring_faces(outer,casing,'offroad')
         ring_faces(casing,shoulder,'offroad')
         ring_faces(shoulder,socket,'grey')
         ring_faces(socket,inset,'trim')
-        fan(inset,'offroad',-.012)
+        fan(inset,'offroad',-.059)
         return
 
     optical = spec.kind not in ('amber','fog')

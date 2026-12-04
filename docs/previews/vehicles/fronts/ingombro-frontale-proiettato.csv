@@ -1,0 +1,15 @@
+modello,bordo reference (px),prima (px),dopo (px),scarto prima (px),scarto dopo (px)
+Pickup,13,-39,2,52,11
+Fuoristrada,15,9,11,6,4
+Station wagon,12,-21,5,33,7
+SUV familiare,13,-33,6,46,7
+Furgone da lavoro,9,-43,-1,52,10
+Utilitaria anni ’90,15,-27,7,42,8
+Compatta,28,-6,29,34,1
+Berlina usata,9,-24,5,33,4
+Lowrider,4,-9,-1,13,5
+Muscle car,10,-3,7,13,3
+Coupé sportiva,14,-42,5,56,9
+Taxi,9,-38,-1,47,10
+Furgoncino,20,-30,12,50,8
+Monovolume,12,-49,1,61,11

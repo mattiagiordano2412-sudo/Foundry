@@ -54,9 +54,10 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 	safe_margin = .015
 	var collider := CollisionShape3D.new()
 	var chassis := BoxShape3D.new()
-	chassis.size = Vector3(span.x*.91,span.y*.84,span.z*.95)
+	var front_setback := float(dimensions.get("front_setback",0.0))
+	chassis.size = Vector3(span.x*.91,span.y*.84,span.z*.95-front_setback)
 	collider.shape = chassis
-	collider.position.y = chassis.size.y*.5
+	collider.position = Vector3(0,chassis.size.y*.5,-front_setback*.5)
 	add_child(collider)
 	var model: PackedScene = load("res://assets/vehicles/"+vehicle_id+".glb")
 	visual = model.instantiate() as Node3D

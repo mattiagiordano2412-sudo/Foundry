@@ -20,28 +20,58 @@ class Nose:
     bumper: tuple
     # Rocker, bumper corner, side shoulder, lamp corner, bonnet shoulder, crown.
     contour: tuple
+    # Transition length as a fraction of body length, fender rise, corner exponent.
+    loft: tuple
+    # The face narrows toward its leading corners while the fenders keep their track.
+    taper: float = 0
 
 
-SQUARE = ((.74,.016),(.93,.102),(1,.366),(.983,.729),(.892,.921),(.58,.988))
-ANGULAR = ((.73,.019),(.956,.133),(1,.397),(.974,.706),(.907,.911),(.59,.989))
-ROUND = ((.64,.027),(.893,.148),(1,.360),(.988,.662),(.854,.867),(.57,.975))
-AERO = ((.765,.023),(.954,.117),(1,.364),(.977,.695),(.848,.905),(.55,.977))
-
+# Hand-set cross-sections, from the bottom center up to the hood crown.
+# The separate loft controls describe how far the shape continues backwards,
+# how much the fenders stand above the centre and how the leading corners turn.
 NOSES = {
-    'pickup':   Nose(.548,1.201,.952,.129,(.286,.052,.006,.030,.057,.080,.139),(.452,'plastic'),SQUARE),
-    'trail':    Nose(.557,1.215,.931,.122,(.286,.066,.005,.033,.059,.096,.149),(.340,'offroad'),SQUARE),
-    'wagon':    Nose(.453,.934,.971,.107,(.226,.044,.005,.026,.040,.065,.119),(.471,'grey'),ANGULAR),
-    'suv':      Nose(.536,1.286,.970,.146,(.245,.062,.007,.041,.051,.068,.142),(.478,'body'),ANGULAR),
-    'workvan':  Nose(.447,1.176,.966,.151,(.214,.041,.006,.022,.042,.084,.226),(.371,'plastic'),SQUARE),
-    'hatch':    Nose(.390,.916,.961,.157,(.210,.047,.007,.028,.049,.077,.153),(.478,'body'),ANGULAR),
-    'city':     Nose(.377,.873,.948,.202,(.193,.067,.010,.025,.048,.100,.260),(.463,'body'),ROUND),
-    'sedan':    Nose(.398,.959,.972,.128,(.216,.041,.009,.030,.051,.073,.123),(.453,'body'),ANGULAR),
-    'low':      Nose(.327,.890,.983,.106,(.237,.043,.010,.005,.036,.071,.124),(.475,'chrome'),SQUARE),
-    'muscle':   Nose(.419,1.048,.983,.110,(.244,.065,.026,.002,.025,.046,.127),(.377,'chrome'),ANGULAR),
-    'sport':    Nose(.297,.894,.985,.189,(.222,.047,.004,.031,.071,.129,.256),(.55,'body'),AERO),
-    'taxi':     Nose(.404,1.056,.983,.151,(.234,.053,.006,.027,.037,.064,.133),(.468,'plastic'),ANGULAR),
-    'delivery': Nose(.396,1.058,.950,.169,(.207,.042,.007,.028,.050,.104,.206),(.396,'plastic'),ROUND),
-    'minivan':  Nose(.386,1.002,.969,.173,(.204,.052,.008,.034,.065,.125,.246),(.538,'cream'),ROUND),
+    # High, compact truck nose with a deep chin and mild dome under the cab.
+    'pickup': Nose(.443,1.235,.932,.118,(.238,.075,.002,.025,.048,.077,.153),(.415,'plastic'),
+                   ((.68,.012),(.938,.097),(1,.304),(.990,.695),(.876,.923),(.565,.996)),(.208,.029,.72),.032),
+    # Upright radiator panel between high fenders. The bumper stands proud.
+    'trail': Nose(.598,1.354,.908,.099,(.258,.061,-.027,.001,.052,.065,.114),(.287,'offroad'),
+                  ((.74,.026),(.980,.108),(1,.300),(.944,.757),(.883,.945),(.615,.998)),(.220,.035,.75)),
+    # Horizontal wagon bonnet with square corners and a shallow roll into the lights.
+    'wagon': Nose(.429,.960,.997,.086,(.170,.064,-.009,.020,.051,.068,.126),(.423,'grey'),
+                  ((.830,.018),(.976,.083),(1,.353),(.985,.731),(.950,.941),(.734,.995)),(.221,.010,.95),.023),
+    # A full lower bumper, a high grille and rolled shoulders on the SUV.
+    'suv': Nose(.479,1.330,.972,.130,(.211,.069,.002,.047,.107,.116,.148),(.457,'body'),
+                ((.670,.009),(.908,.083),(1,.342),(.988,.701),(.917,.918),(.649,.995)),(.249,.052,.82),.028),
+    # Near-vertical truck grille, with a plane above it leading to a recessed cowl.
+    'workvan': Nose(.399,1.178,.927,.171,(.219,.053,.003,.022,.051,.116,.322),(.399,'plastic'),
+                    ((.771,.014),(.942,.086),(1,.336),(.998,.657),(.893,.868),(.662,.974)),(.187,.018,.77),.068),
+    # Low, nearly horizontal grille with corner lamps following the fenders outward.
+    'hatch': Nose(.373,.887,.965,.159,(.153,.047,.002,.021,.054,.084,.173),(.427,'body'),
+                  ((.733,.036),(.924,.155),(1,.385),(.983,.694),(.899,.919),(.570,.988)),(.227,.018,.83),.032),
+    # An ovoid top line, an inset bonnet and pear-shaped lenses on the outer roll.
+    'city': Nose(.369,.960,.941,.248,(.183,.074,.005,.009,.057,.161,.337),(.441,'body'),
+                 ((.579,.015),(.836,.141),(1,.379),(.967,.637),(.838,.857),(.533,.968)),(.255,.043,.66),.027),
+    # Tall, flat peak with a heavy burgundy valance and rectangular optics.
+    'sedan': Nose(.355,1.009,.973,.148,(.151,.048,.000,.025,.046,.066,.132),(.465,'body'),
+                  ((.808,.012),(.959,.112),(1,.380),(.998,.710),(.944,.924),(.686,.994)),(.228,.024,.84),.026),
+    # Broad, low two-tier chrome front that bends back only at the dual lamps.
+    'low': Nose(.318,.887,1.006,.104,(.175,.041,-.020,.015,.048,.078,.131),(.436,'chrome'),
+                ((.867,.018),(.986,.090),(1,.323),(.998,.761),(.950,.938),(.707,.991)),(.200,.018,.97)),
+    # A shallow V in plan, a thick bonnet and an uninterrupted black lamp panel.
+    'muscle': Nose(.395,1.118,.984,.144,(.228,.067,.020,-.006,.021,.045,.112),(.389,'chrome'),
+                   ((.688,.021),(.908,.094),(1,.373),(.993,.765),(.930,.930),(.617,.986)),(.230,.052,.76)),
+    # Narrow nose at the lip, high fender-mounted lenses and three large ducts.
+    'sport': Nose(.253,.913,.992,.258,(.189,.044,-.003,.039,.096,.192,.371),(.523,'body'),
+                  ((.750,.019),(.971,.114),(1,.393),(.982,.715),(.912,.887),(.535,.975)),(.252,.105,.69),.157),
+    # Squarer sedan centre grille and a solid, dark bumper turned in at the corners.
+    'taxi': Nose(.374,1.050,.970,.114,(.178,.046,-.016,.031,.047,.072,.149),(.426,'plastic'),
+                 ((.806,.018),(.969,.095),(1,.372),(.978,.697),(.925,.911),(.698,.989)),(.198,.014,.91),.046),
+    # A rounded forward cab, with narrower optics and a short low mouth.
+    'delivery': Nose(.414,1.084,.923,.186,(.171,.048,.002,.031,.064,.148,.258),(.389,'plastic'),
+                     ((.708,.020),(.941,.119),(1,.331),(.963,.639),(.830,.873),(.619,.971)),(.216,.022,.81),.036),
+    # Sloping bonnet continued from the glass, with an ivory wrap and broad lenses.
+    'minivan': Nose(.337,1.054,.960,.235,(.198,.064,.004,.012,.057,.145,.331),(.526,'cream'),
+                    ((.665,.017),(.915,.121),(1,.381),(.978,.659),(.839,.883),(.588,.978)),(.233,.026,.81),.086),
 }
 
 
@@ -59,43 +89,43 @@ class Opening:
 # Lamps have their own perimeter and edge material. Split lenses share a
 # housing, with the turn indicator outside or under the main reflector.
 LAMPS = {
-    'pickup':   (Opening(.328,.651,.194,.364,'box','square'),Opening(.325,.395,.136,.112,'box','amber')),
-    'trail':    (Opening(.327,.646,.152,.298,'oval','round'),Opening(.329,.407,.085,.119,'box','amber'),Opening(.322,.193,.130,.236,'oval','recovery')),
-    'wagon':    (Opening(.323,.673,.259,.349,'box','double_strip'),Opening(.337,.262,.111,.113,'box','amber')),
-    'suv':      (Opening(.322,.735,.265,.375,'swept_box','stacked'),Opening(.343,.326,.087,.164,'oval','fog')),
-    'workvan':  (Opening(.333,.563,.235,.388,'swept_box','van'),Opening(.337,.205,.095,.088,'box','amber')),
-    'hatch':    (Opening(.325,.674,.252,.323,'swept_box','strip'),Opening(.330,.305,.097,.097,'box','amber')),
-    'city':     (Opening(.298,.715,.183,.365,'egg','soft',.108),Opening(.331,.286,.063,.130,'oval','fog')),
-    'sedan':    (Opening(.325,.661,.245,.309,'swept_box','strip'),Opening(.338,.276,.108,.103,'box','amber')),
+    'pickup':   (Opening(.331,.652,.183,.367,'pickup_lamp','square'),Opening(.326,.382,.142,.118,'box','amber')),
+    'trail':    (Opening(.324,.628,.142,.354,'oval','round'),Opening(.326,.364,.088,.106,'box','amber'),Opening(.318,.183,.126,.215,'oval','recovery')),
+    'wagon':    (Opening(.337,.671,.251,.389,'wagon_lamp','double_strip'),Opening(.337,.262,.111,.113,'box','amber')),
+    'suv':      (Opening(.329,.714,.244,.367,'suv_lamp','stacked'),Opening(.343,.326,.087,.164,'oval','fog')),
+    'workvan':  (Opening(.335,.548,.230,.370,'work_lamp','van'),Opening(.344,.188,.107,.106,'box','amber')),
+    'hatch':    (Opening(.330,.664,.259,.363,'hatch_lamp','strip'),Opening(.330,.305,.097,.097,'box','amber')),
+    'city':     (Opening(.296,.687,.198,.407,'egg','soft',.149),Opening(.331,.286,.063,.130,'oval','fog')),
+    'sedan':    (Opening(.336,.675,.265,.338,'sedan_lamp','strip'),Opening(.338,.276,.108,.103,'box','amber')),
     'low':      (Opening(.318,.261,.106,.100,'box','amber'),),
     'muscle':   (Opening(.457,.594,.032,.077,'box','amber'),),
-    'sport':    (Opening(.316,.710,.243,.236,'blade','sport',.108),),
-    'taxi':     (Opening(.333,.678,.229,.333,'swept_box','strip'),),
-    'delivery': (Opening(.335,.589,.191,.313,'swept_box','van_half'),),
-    'minivan':  (Opening(.314,.665,.254,.315,'petal','soft',.042),Opening(.326,.297,.077,.137,'oval','fog')),
+    'sport':    (Opening(.313,.713,.250,.241,'blade','sport',.150),),
+    'taxi':     (Opening(.333,.686,.249,.370,'taxi_lamp','strip'),),
+    'delivery': (Opening(.335,.590,.191,.350,'delivery_lamp','van_half'),),
+    'minivan':  (Opening(.319,.647,.267,.310,'petal','van_half',.068),Opening(.326,.297,.077,.137,'oval','fog')),
 }
 
 # Complete grille openings and air ducts. The lowrider and muscle car have
 # four round lamps, but only the latter shares one full-width black pocket.
 GRILLES = {
-    'pickup':   (Opening(0,.637,.427,.418,'box','pickup_three'),),
-    'trail':    tuple(Opening(i*.065,.660,.047,.377,'box','vertical') for i in range(-3,4)),
-    'wagon':    (Opening(0,.672,.379,.340,'box','wagon_grid'),),
-    'suv':      (Opening(0,.731,.350,.385,'box','truck_two'),
-                 Opening(0,.334,.455,.153,'box','deep')),
-    'workvan':  (Opening(0,.575,.413,.438,'box','van_three'),),
+    'pickup':   (Opening(0,.613,.451,.474,'pickup_grille','pickup_three'),),
+    'trail':    tuple(Opening(i*.067,.644,.045,.490,'slot','vertical') for i in range(-3,4)),
+    'wagon':    (Opening(0,.661,.411,.393,'wagon_grille','wagon_grid'),),
+    'suv':      (Opening(0,.712,.377,.422,'truck_grille','truck_two'),
+                 Opening(0,.300,.423,.172,'chin','deep')),
+    'workvan':  (Opening(0,.580,.397,.470,'van_grille','van_three'),),
     'hatch':    (Opening(0,.663,.326,.117,'chin','narrow'),
-                 Opening(0,.319,.449,.180,'chin','lower_slats')),
-    'city':     (Opening(0,.329,.461,.167,'chin','lower_slats'),),
-    'sedan':    (Opening(0,.657,.389,.310,'box','sedan_grid'),
+                 Opening(0,.297,.488,.207,'hatch_mouth','lower_slats')),
+    'city':     (Opening(0,.312,.466,.191,'city_mouth','lower_slats'),),
+    'sedan':    (Opening(0,.667,.384,.373,'sedan_grille','sedan_grid'),
                  Opening(0,.284,.436,.140,'chin','deep')),
-    'low':      (Opening(0,.646,.914,.423,'low_contour','low_grid'),),
-    'muscle':   (Opening(0,.596,.865,.456,'box','muscle_four'),Opening(0,.225,.445,.108,'chin','deep')),
-    'sport':    (Opening(0,.271,.467,.310,'trapezoid','lower_slats'),
-                 Opening(.355,.293,.177,.308,'duct','deep')),
-    'taxi':     (Opening(0,.664,.397,.328,'box','taxi_grid'),Opening(0,.296,.466,.131,'chin','deep')),
-    'delivery': (Opening(0,.561,.300,.155,'chin','micro_two'),),
-    'minivan':  (Opening(0,.632,.315,.135,'chin','narrow'),Opening(0,.317,.407,.147,'chin','lower_slats')),
+    'low':      (Opening(0,.634,.916,.445,'low_contour','low_grid'),),
+    'muscle':   (Opening(0,.606,.873,.471,'muscle_grille','muscle_four'),Opening(0,.225,.445,.108,'chin','deep')),
+    'sport':    (Opening(0,.264,.478,.318,'trapezoid','lower_slats'),
+                 Opening(.357,.292,.194,.328,'duct','deep')),
+    'taxi':     (Opening(0,.673,.387,.394,'taxi_grille','taxi_grid'),Opening(0,.296,.466,.131,'chin','deep')),
+    'delivery': (Opening(0,.570,.294,.209,'delivery_grille','micro_two'),),
+    'minivan':  (Opening(0,.632,.315,.135,'chin','narrow'),Opening(0,.284,.446,.173,'minivan_mouth','lower_slats')),
 }
 
 SLATS = {

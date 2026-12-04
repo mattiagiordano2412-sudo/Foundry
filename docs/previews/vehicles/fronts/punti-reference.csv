@@ -1,0 +1,15 @@
+modello,altezza frontale (px),cofano proiettato (px),larghezza ottica vicina (px),altezza ottica vicina (px)
+Pickup,79,63,33,35
+Fuoristrada,86,66,25,34
+Station wagon,57,84,38,24
+SUV familiare,91,64,44,36
+Furgone da lavoro,75,53,42,33
+Utilitaria anni ’90,62,69,46,25
+Compatta,54,58,42,36
+Berlina usata,67,84,47,26
+Lowrider,62,69,43,30
+Muscle car,52,81,43,31
+Coupé sportiva,41,81,58,29
+Taxi,72,64,44,33
+Furgoncino,64,53,36,31
+Monovolume,64,48,49,33

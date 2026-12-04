@@ -8,6 +8,7 @@ var windshields := false
 var noses := false
 var all_angles := false
 var orbit := false
+var match_reference := false
 var geometry := {}
 var only := PackedStringArray()
 
@@ -26,6 +27,8 @@ func shoot() -> void:
 			all_angles = true
 		if argument=="--orbit":
 			orbit = true
+		if argument=="--match-reference":
+			match_reference = true
 		if argument.begins_with("--only="):
 			only = argument.trim_prefix("--only=").split(",")
 		if argument.begins_with("--output="):
@@ -34,6 +37,10 @@ func shoot() -> void:
 	var studio := Node3D.new()
 	root.add_child(studio)
 	root.size = Vector2i(464,314) if orbit and not all_angles else Vector2i(584,396)
+	var landmarks := {}
+	if match_reference:
+		root.size = Vector2i(820,724)
+		landmarks = JSON.parse_string(FileAccess.get_file_as_string("res://tools/validation/reference_front_landmarks.json"))
 	var atmosphere := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
@@ -72,7 +79,7 @@ func shoot() -> void:
 		if rider:
 			rider.hide()
 		var size: Array = Models.SIZES[id].size
-		if (windshields or noses or all_angles or orbit) and rider:
+		if (windshields or noses or all_angles or orbit or match_reference) and rider:
 			studio.remove_child(car)
 			car.free()
 			continue
@@ -83,7 +90,9 @@ func shoot() -> void:
 		var full_size := maxf(size[2]*.69,size[1]*1.12)*headroom
 		var views: Array = ["front","side","rear"] if rider else ["front","rear"]
 		var glass_focus := focus
-		if noses:
+		if match_reference:
+			views = ["reference"]
+		elif noses:
 			views = ["nose-quarter","nose-head"]
 		elif all_angles:
 			views = ["front","head","front-right","left","right","rear","rear-right","back","top","bottom","steer-left","steer-right"]
@@ -99,6 +108,7 @@ func shoot() -> void:
 			geometry[id] = pane
 			views = ["front","profile","glass-quarter","glass-head","glass-profile"]
 		var angles := {"front":Vector3(5,1.62,7),"side":Vector3(8,.20,0),"rear":Vector3(-5,1.78,-7),
+			"reference":Vector3(5,1.62,7),
 			"head":Vector3(0,.70,8),"front-right":Vector3(-5,1.62,7),
 			"left":Vector3(8,.11,0),"right":Vector3(-8,.11,0),"rear-right":Vector3(5,1.78,-7),
 			"back":Vector3(0,.72,-8),"top":Vector3(0,8,-.01),"bottom":Vector3(0,-8,-.01),
@@ -124,6 +134,8 @@ func shoot() -> void:
 				camera.size = size[0]*.91
 			camera.position = look+angle
 			camera.look_at(look,Vector3.BACK if view in ["top","bottom"] else Vector3.UP)
+			if match_reference:
+				fit_to_reference(camera,car,id,landmarks[id],size[0])
 			floor_model.visible = view!="bottom"
 			if view.begins_with("steer-"):
 				var sign_turn := 1.0 if view=="steer-left" else -1.0
@@ -168,6 +180,24 @@ func shoot() -> void:
 			return
 		file.store_string(JSON.stringify(geometry,"  "))
 	quit()
+
+func fit_to_reference(camera: Camera3D,car: Node3D,id: String,points: Dictionary,width: float) -> void:
+	var track: Dictionary = Models.SIZES[id]
+	var horizontal_span: float = points.rear_wheel_x-points.front_wheel_x
+	var projected_along: float = horizontal_span/track.wheelbase
+	var scale := maxf(points.front_tire_height/(2.0*track.radius),projected_along/.80)
+	var yaw := asin(projected_along/scale)
+	var rise: float = points.front_wheel_y-points.rear_wheel_y
+	var pitch := asin(clampf(rise/(scale*track.wheelbase*cos(yaw)),0,.45))
+	var front_wheel := car.find_child(id+"_WheelFR",true,false) as Node3D
+	var hub := Vector3(width*.5+.032-float(track.get("front_wheel_inset",0)),
+		front_wheel.position.y,front_wheel.position.z)
+	camera.size = root.size.y/(scale*2.0)
+	camera.position = hub+Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))*10
+	camera.look_at(hub)
+	var target := Vector2(points.front_wheel_x+50.0,points.front_wheel_y)*2.0
+	var adjustment := (Vector2(root.size)*.5-target)/(scale*2.0)
+	camera.position += camera.basis.x*adjustment.x-camera.basis.y*adjustment.y
 
 func windshield_axis(car: Node3D) -> Dictionary:
 	var bottom := Vector3(0,INF,0)

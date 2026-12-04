@@ -166,3 +166,11 @@ La tavola mostra il confronto con la reference e con la revisione `8b12309`. Le 
 [Tavola dei 14 musi](previews/vehicles/fronts/confronto.jpg)
 
 `review_vehicle_models.gd` accetta `--all-angles` per le 12 viste di ogni auto, incluse la vista da sotto e le due pose con lo sterzo a fine corsa. `--orbit` aggiunge il giro attorno al veicolo. Le immagini controllano i raccordi della carrozzeria, gli attacchi degli specchietti, i passaruota e la posizione delle ruote. La reference rappresenta le auto a tre quarti. Le altre viste servono al controllo della geometria.
+
+### Proporzioni a tre quarti
+
+Per la revisione successiva ad `aa5fb68`, ogni frontale ha un profilo proprio di larghezza, altezza, arretramento delle spalle e raccordo ai parafanghi. Larghezza della carrozzeria, sbalzo e base del parabrezza sono stati corretti per modello. L’interasse e il raggio delle ruote sono rimasti gli stessi.
+
+In `reference_front_landmarks.json` sono registrati i centri dei mozzi, l’altezza della gomma vicina e i punti del cofano, del muso e della lente rilevati sulla tavola. `review_vehicle_models.gd -- --match-reference` usa le ruote per calibrare la vista ortogonale in Godot. `compose_front_proportions.py` accosta le catture e, con `--baseline-project`, confronta il bordo proiettato dei GLB con quello della reference. Le misure in pixel descrivono questa inquadratura e dipendono anche dal modo in cui l’illustrazione rappresenta la prospettiva.
+
+[Auto 01–07](previews/vehicles/fronts/proporzioni-1.jpg) · [Auto 08–14](previews/vehicles/fronts/proporzioni-2.jpg) · [Scarti dell’ingombro frontale](previews/vehicles/fronts/ingombro-frontale-proiettato.csv)

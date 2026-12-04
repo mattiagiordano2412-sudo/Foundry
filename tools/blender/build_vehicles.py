@@ -39,6 +39,30 @@ DESIGNS = [
  (1.73,3.20,2.06,.321,.204,-.327,.279,[.927,1.027,1.102,1.103,1.089,1.079,1.064,1.021],[-.407,-.263,.421,.478],'delivery'),
  (1.88,3.87,1.98,.339,.206,-.324,.282,[.788,.935,1.056,1.086,1.079,1.062,1.036,.972],[-.447,-.187,.362,.492],'minivan'),
 ]
+# Cowl and header stations follow the hood length in the concept. Roof height
+# offsets change the visible silhouette without moving axle or collision anchors.
+FRONT_CABINS = {
+    'pickup': (-.228,-.159,-.103), 'trail': (-.196,-.124,-.043),
+    'wagon': (-.231,-.101,-.095), 'suv': (-.234,-.094,-.161),
+    'workvan': (-.360,-.193,-.095), 'hatch': (-.284,-.092,-.088),
+    'city': (-.380,-.111,-.048), 'sedan': (-.249,-.063,-.098),
+    'low': (-.190,-.031,.003), 'muscle': (-.154,-.008,-.038),
+    'sport': (-.246,.004,-.100), 'taxi': (-.180,-.020,-.188),
+    'delivery': (-.357,-.205,-.122), 'minivan': (-.387,-.140,-.135),
+}
+
+# Track-width correction, leading-edge setback in metres and the fraction
+# of that setback carried into the cowl. Axle positions along the car stay fixed.
+FRONT_STANCE = {
+    'pickup': (.846,.292,.83), 'trail': (.983,-.015,.15),
+    'wagon': (.899,.278,.90), 'suv': (.859,.292,.94),
+    'workvan': (.859,.265,.77), 'hatch': (.857,.181,.71),
+    'city': (.906,.149,.92), 'sedan': (.889,.197,1.05),
+    'low': (.959,.108,.98), 'muscle': (.947,.036,.80),
+    'sport': (.872,.083,.50), 'taxi': (.858,.255,.88),
+    'delivery': (.830,.191,.76), 'minivan': (.811,.190,.71),
+}
+
 CROSS = (-.5,-.414,-.297,-.111,.071,.29,.425,.5)
 
 
@@ -236,7 +260,8 @@ def shell_width(t,axles,length,style):
 def build_hull(w,l,samples,axles,r,paint,style):
     # Build the exposed face as the first cross-section of the body.
     # Loft the turn into the fenders and hood over the front overhang.
-    nose = -.5*l
+    _,setback,_ = FRONT_STANCE[style]
+    nose = -.5*l+setback
     points = border(w,style)
     place = mapping(w,nose,style)
     leading = [place(*point) for point in points]
@@ -245,8 +270,9 @@ def build_hull(w,l,samples,axles,r,paint,style):
     sill = {'trail':.415,'pickup':.332,'suv':.340,'workvan':.275,'delivery':.265,
             'low':.122,'sport':.121,'city':.185}.get(style,.231)
     section = BODY[style][1:]
-    ys = [nose + i*l/44 for i in range(1,45)]
-    join = min(.72, .171*l)
+    ys = [nose + i*(l-setback)/44 for i in range(1,45)]
+    transition,shoulder_rise,_ = NOSES[style].loft
+    join = l*transition
     for y in ys:
         t = y/l
         taper = shell_width(t,axles,l,style)
@@ -272,7 +298,10 @@ def build_hull(w,l,samples,axles,r,paint,style):
         for i,p in enumerate(ring):
             start = leading[i]
             p.x = p.x*(1-fade)+start.x*fade
-            p.y += (start.y-nose)*fade
+            p.y += (start.y-nose)*(1-progress)
+            if p.z>arch:
+                lip = min(1,(p.z-arch)/max(.1,top-arch))
+                p.z += shoulder_rise*sin(pi*progress)*abs(p.x/(w*.5))**2*lip
             p.z = p.z*(1-fade)+start.z*fade
             verts.append(p)
             side_uv = Vector(((y/l+.5)*3,i/len(ring)*2))
@@ -289,7 +318,7 @@ def build_hull(w,l,samples,axles,r,paint,style):
     for j in range(len(ys)):
         for edge in (*range(4),*range(n-4,n)):
             slots[1+j*n+edge] = list(materials).index('underbody')
-    add_nose(verts,faces,slots,points,w,l,style,materials)
+    add_nose(verts,faces,slots,points,w,nose,style,materials)
     uv.extend((x/w+.5,z*.8) for x,_,z in verts[len(uv):])
     body = mesh('Sculpted body with shaped front, inset optics and air ducts',verts,faces,paint,uv=uv)
     for material in list(materials.values())[1:]:
@@ -666,6 +695,8 @@ def tailpipe(key,index,end,tip,radius):
 
 def build_car(key,design,paint):
     w,l,h,r,t,front,rear,samples,steps,style = design
+    width_factor,setback,cowl_follow = FRONT_STANCE[style]
+    w *= width_factor
     axles = (front*l,rear*l)
     hull = build_hull(w,l,samples,axles,r,paint,style)
     face_tree = BVHTree.FromPolygons([vertex.co.copy() for vertex in hull.data.vertices],
@@ -678,7 +709,12 @@ def build_car(key,design,paint):
             hit,_,_,_ = face_tree.find_nearest(Vector(point))
         return Vector((hit.x+side*offset,y,z))
 
-    ys,mirror_anchor = cabin(w,l,h,steps,samples,paint,style)
+    scuttle,header,roof_drop = FRONT_CABINS[style]
+    scuttle += setback*cowl_follow/l
+    cabin_height = h+roof_drop
+    rear_base = steps[3]-.033 if style=='taxi' else steps[3]
+    steps = (scuttle,header,steps[2],rear_base)
+    ys,mirror_anchor = cabin(w,l,cabin_height,steps,samples,paint,style)
     if style!='city':
         for axle in axles:
             arch_trim(w,l,axles,axle,r,paint,style,attachment)
@@ -780,8 +816,8 @@ def build_car(key,design,paint):
     if style in ('wagon','suv','minivan'):
         for side in (-1,1):
             for y in (ys[1]+.15,ys[2]-.16):
-                cube('Rack stand',(side*w*.273,y,h+.019),(.082,.165,.070),FRAME,.028)
-            cube('Roof rail',(side*w*.273,(ys[1]+ys[2])*.5,h+.061),(.084,ys[2]-ys[1]-.12,.063),FRAME,.032)
+                cube('Rack stand',(side*w*.273,y,cabin_height+.019),(.082,.165,.070),FRAME,.028)
+            cube('Roof rail',(side*w*.273,(ys[1]+ys[2])*.5,cabin_height+.061),(.084,ys[2]-ys[1]-.12,.063),FRAME,.032)
     if style=='pickup':
         # The bed has real raised sides, a tailgate and a dark load floor.
         bottom,back = ys[3]+.025,tail-.078
@@ -792,12 +828,12 @@ def build_car(key,design,paint):
     if style=='muscle':
         scoop_z = point_on(samples,-.30)
         curved_patch('Raised hood with faired scoop',lambda u,v:((u-.5)*.64,-l*.394+v*.72,
-                  scoop_z+.152*(1-v)*sin(pi*u)),paint,(0,0,1),16,9)
-        cube('Recessed air scoop mouth',(0,-l*.396,scoop_z+.061),(.454,.047,.107),DARK,.028)
+                  scoop_z+.197*(1-v)*sin(pi*u)),paint,(0,0,1),16,9)
+        cube('Recessed air scoop mouth',(0,-l*.396,scoop_z+.082),(.454,.047,.139),DARK,.028)
     if style=='taxi':
-        cube('Taxi roof lamp black plinth',(0,ys[1]+.185,h+.022),(.563,.333,.073),FRAME,.023)
-        cube('Tall taxi roof lantern',(0,ys[1]+.185,h+.157),(.491,.286,.274),AMBER,.065)
-        badge(key,(0,ys[1]+.030,h+.151),0,.68)
+        cube('Taxi roof lamp black plinth',(0,ys[1]+.185,cabin_height+.022),(.563,.333,.073),FRAME,.023)
+        cube('Tall taxi roof lantern',(0,ys[1]+.185,cabin_height+.157),(.491,.286,.274),AMBER,.065)
+        badge(key,(0,ys[1]+.030,cabin_height+.151),0,.68)
     locations = (-.29,.29) if style in ('muscle','sport','low') else (.36,)
     for index,fraction in enumerate(locations):
         outlet_y = tail+(.082 if style in ('muscle','sport') else .042)
@@ -810,10 +846,13 @@ def build_car(key,design,paint):
     runtime.append(merge_node(pieces,key+'_Body',export_root))
     for ob in pieces:
         ob.parent = export_root
+    front_wheel_inset = {'sport':.054,'city':.049}.get(style,0)
     for label,y in [('F',axles[0]),('R',axles[1])]:
+        inset = front_wheel_inset if label=='F' else 0
         for side,letter in [(-1,'L'),(1,'R')]:
-            bake_wheel(key,label+letter,(side*(w*.5-t*.26),y,r),r,t,side,style)
-    return dict(size=[round(w,3),round(h,3),round(l,3)],wheelbase=round(axles[1]-axles[0],3),radius=r)
+            bake_wheel(key,label+letter,(side*(w*.5-t*.26-inset),y,r),r,t,side,style)
+    return dict(size=[round(w,3),round(h,3),round(l,3)],wheelbase=round(axles[1]-axles[0],3),
+                radius=r,front_setback=setback,front_wheel_inset=front_wheel_inset)
 
 
 def biker_fender(center,r,width,material):
