@@ -2,7 +2,7 @@ name: Alpha Sandbox iOS
 
 on:
   push:
-    branches: [pine-creek-ios]
+    branches: [pine-creek-ios, codex/unhinged-island]
   workflow_dispatch:
     inputs:
       signed:
