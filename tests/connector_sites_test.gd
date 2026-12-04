@@ -33,7 +33,30 @@ func run() -> void:
 			var ray := PhysicsRayQueryParameters3D.create(ground+Vector3.UP*.65,ground-Vector3.UP*.48,1)
 			connected = connected and not scene.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 		check(connected,"continuous solid approach: "+str(site.title))
+		if connected:
+			check(await walk_into_site(scene,land,entry,center),"reach the rest stop on foot: "+str(site.title))
 	check(roads.size()>=4,"pull-offs span four different road links")
 	check(land.connector_prop_count>=sites.size()*3,"each pull-off instantiates authored low-poly props")
 	check(scene.fleet.cars.size()==15,"all original drivable vehicles are still present")
 	quit(1 if issues else 0)
+
+func walk_into_site(scene: Node,land: Node,entry: Vector2,center: Vector2) -> bool:
+	var start: Vector3 = land.at(entry)
+	scene.hero.reset_at(start+Vector3.UP*.075)
+	scene.control.stick = Vector2.ZERO
+	for i in 10:
+		await physics_frame
+	for i in 430:
+		var p := Vector2(scene.hero.global_position.x,scene.hero.global_position.z)
+		var offset := center-p
+		if offset.length()<.32:
+			scene.control.stick = Vector2.ZERO
+			for i in 4:
+				await physics_frame
+			return scene.hero.is_on_floor()
+		var local := Vector3(offset.x,0,offset.y).rotated(Vector3.UP,-scene.camera.yaw)
+		scene.control.stick = -Vector2(local.x,local.z).limit_length()
+		await physics_frame
+	scene.control.stick = Vector2.ZERO
+	print("Blocked approach from ",entry," to ",center," at ",scene.hero.global_position)
+	return false

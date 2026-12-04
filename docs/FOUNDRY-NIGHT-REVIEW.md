@@ -20,3 +20,10 @@ Metodo: analisi del problema, modifica minima, verifica giocabile o riproducibil
 - **Combattimento e guida.** Già coperti in CI movimento durante jab/pesante, piede d’appoggio a impatto, Focus, attacco interrotto, frenata su una discesa pavimentata e fuga del prologo. Ancora da osservare a schermo margini di contatto, colpo su pareti, camera su marciapiedi e reazione quando il nemico entra nella visuale.
 - **Resa da gioco finito.** Da rivedere sui fotogrammi: omogeneità degli asset, texture ripetute, facciate laterali, continuità delle luci e leggibilità degli ingressi. Meglio rifinire zone già aperte prima di aggiungerne.
 - **Prestazioni iPhone.** IPA misurabile e test Godot/macOS ripetibili; frame pacing, autonomia e resa su un iPhone fisico ancora non misurate.
+
+## Seconda revisione
+
+- Passata verificata: appoggio del tallone su pendenza laterale (45 fotogrammi di appoggio reale, nessun appoggio senza terreno) e 3 su 3 impatti simultanei udibili nel limite di sei voci.
+- Ripresa del prologo, portiera ostruita, zoom residuo e 100 ripetizioni corsa-salto confermati nel collaudo.
+- Lavoro sulle prestazioni senza cambiare l'aspetto: si separa il fondale statico della minimappa dai marcatori, così strade ed etichette non vengono ricostruite a ogni aggiornamento. Il test locale del motore registra 1 disegno statico nello stesso intervallo in cui i marcatori ne fanno 7, e un solo nuovo disegno statico al ridimensionamento.
+- La presenza di terreno lungo un accesso non basta: la prova muove davvero il protagonista fino alla piazzola.
