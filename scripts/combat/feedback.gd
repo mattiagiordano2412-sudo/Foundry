@@ -13,7 +13,9 @@ const HEAVY_HIT := preload("res://assets/audio/heavy_contact.wav")
 const DEFEAT_HIT := preload("res://assets/audio/defeat_contact.wav")
 const PARTICLE_CAPACITY := 24
 const VOICES_PER_POOL := 6
+enum CombatVoice { SWING, ACCENT, CONTACT }
 var combat_voice_index := 0
+var combat_voice_priority := PackedInt32Array()
 var last_haptic_frame := -1
 var chips: Array[MeshInstance3D] = []
 var fragments: Array[Dictionary] = []
@@ -29,6 +31,7 @@ var spark_index := 0
 func setup(view: OrbitCamera, settings: SandboxTuning) -> void:
 	camera = view
 	tuning = settings
+	combat_voice_priority.resize(VOICES_PER_POOL)
 	for i in VOICES_PER_POOL*2:
 		var sound := AudioStreamPlayer3D.new()
 		sound.max_distance = 16
@@ -71,15 +74,19 @@ func setup(view: OrbitCamera, settings: SandboxTuning) -> void:
 	add_child(ribbon)
 	set_process(false)
 
-func play(stream: AudioStream, point: Vector3, level: float, combat_sound := false, pitch := 1.0) -> void:
+func play(stream: AudioStream, point: Vector3, level: float, combat_sound := false, pitch := 1.0, priority: int = CombatVoice.SWING) -> void:
 	if not tuning.sound:
 		return
 	var voice: AudioStreamPlayer3D
 	if combat_sound:
 		if tuning.hit_audio_gain<=0:
 			return
-		voice = voices[VOICES_PER_POOL+combat_voice_index]
-		combat_voice_index = (combat_voice_index+1)%VOICES_PER_POOL
+		var slot := combat_slot(priority)
+		if slot<0:
+			return
+		voice = voices[VOICES_PER_POOL+slot]
+		combat_voice_priority[slot] = priority
+		combat_voice_index = (slot+1)%VOICES_PER_POOL
 		level += linear_to_db(tuning.hit_audio_gain)
 	else:
 		voice = voices[voice_index]
@@ -90,17 +97,29 @@ func play(stream: AudioStream, point: Vector3, level: float, combat_sound := fal
 	voice.pitch_scale = pitch*randf_range(.92,1.08)
 	voice.play()
 
+func combat_slot(priority: int) -> int:
+	var replacement := -1
+	var lowest := priority
+	for i in VOICES_PER_POOL:
+		var slot := (combat_voice_index+i)%VOICES_PER_POOL
+		if not voices[VOICES_PER_POOL+slot].playing:
+			return slot
+		if combat_voice_priority[slot]<lowest:
+			lowest = combat_voice_priority[slot]
+			replacement = slot
+	return replacement
+
 func attack_swing(sharp: bool, heavy: bool) -> void:
 	play(CLAW_SWING if sharp else FIST_SWING,camera.target.global_position+Vector3.UP,
 		-13.0 if heavy else -17.0,true,.82 if heavy else 1.0)
 
 func confirmed_hit(point: Vector3, direction: Vector3, intensity: float, sharp: bool, defeated: bool, guarded: bool) -> void:
 	var heavy := intensity>=.75 and not guarded
-	play(METAL if guarded else (CUT if sharp else HIT),point,lerpf(-12,-7,intensity),true,lerpf(1.05,.89,intensity))
+	play(METAL if guarded else (CUT if sharp else HIT),point,lerpf(-12,-7,intensity),true,lerpf(1.05,.89,intensity),CombatVoice.CONTACT)
 	if heavy:
-		play(HEAVY_HIT,point,-10,true)
+		play(HEAVY_HIT,point,-10,true,1.0,CombatVoice.ACCENT)
 	if defeated:
-		play(DEFEAT_HIT,point,-9,true)
+		play(DEFEAT_HIT,point,-9,true,1.0,CombatVoice.ACCENT)
 	var strength := lerpf(.33,1.0,intensity)*(.46 if guarded else 1.0)
 	camera.kick(direction,tuning.impact_shake*strength,tuning.heavy_fov_pulse if heavy else 0.0)
 	if tuning.haptics and OS.has_feature("mobile") and heavy and last_haptic_frame!=Engine.get_physics_frames():

@@ -387,7 +387,12 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 			foot_ray.from = point + Vector3.UP*.21
 			foot_ray.to = point - Vector3.UP*.45
 			var contact := get_world_3d().direct_space_state.intersect_ray(foot_ray)
+			var heel_supported := false
 			if not contact.is_empty():
+				var hit_point: Vector3 = contact.position
+				var hit_normal: Vector3 = contact.normal
+				var heel_gap := point.y-hit_point.y
+				heel_supported = heel_gap>=-.14 and heel_gap<=.32 and hit_normal.dot(Vector3.UP)>=cos(floor_max_angle)
 				var contact_weight := 1.0-smoothstep(.13,.25,point.y-global_position.y)
 				correction.y += clampf(contact.position.y-global_position.y,-.16,.22)*contact_weight
 				if gait_visible:
@@ -399,7 +404,7 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 					if tilt_angle>.01:
 						tilt = Quaternion.IDENTITY.slerp(Quaternion(local_up,normal),
 							contact_weight*stance_weight*minf(1.0,deg_to_rad(14.0)/tilt_angle))
-			var stance := phase<duty and gait_visible and speed>(stance_hold if planted[i] else stance_start)
+			var stance := heel_supported and phase<duty and gait_visible and speed>(stance_hold if planted[i] else stance_start)
 			if stance and (not planted[i] or point.distance_squared_to(foot_anchors[i])>.23):
 				foot_anchors[i] = point
 				if not planted[i] and phase < .13 and not contact.is_empty():
