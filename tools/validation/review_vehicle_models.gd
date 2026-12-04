@@ -5,6 +5,7 @@ const Models := preload("res://assets/vehicles/geometry.gd")
 var destination := "/tmp/vehicle-studio"
 var masks := false
 var windshields := false
+var noses := false
 var geometry := {}
 var only := PackedStringArray()
 
@@ -17,6 +18,8 @@ func shoot() -> void:
 			masks = true
 		if argument=="--windshields":
 			windshields = true
+		if argument=="--noses":
+			noses = true
 		if argument.begins_with("--only="):
 			only = argument.trim_prefix("--only=").split(",")
 		if argument.begins_with("--output="):
@@ -63,7 +66,7 @@ func shoot() -> void:
 		if rider:
 			rider.hide()
 		var size: Array = Models.SIZES[id].size
-		if windshields and rider:
+		if (windshields or noses) and rider:
 			studio.remove_child(car)
 			car.free()
 			continue
@@ -74,7 +77,9 @@ func shoot() -> void:
 		var full_size := maxf(size[2]*.69,size[1]*1.12)*headroom
 		var views: Array = ["front","side","rear"] if rider else ["front","rear"]
 		var glass_focus := focus
-		if windshields:
+		if noses:
+			views = ["nose-quarter","nose-head"]
+		elif windshields:
 			var pane := windshield_axis(car)
 			if not pane.has("focus"):
 				push_error("Missing front glazing for "+id)
@@ -85,12 +90,16 @@ func shoot() -> void:
 			views = ["front","profile","glass-quarter","glass-head","glass-profile"]
 		var angles := {"front":Vector3(5,1.62,7),"side":Vector3(8,.20,0),"rear":Vector3(-5,1.78,-7),
 			"profile":Vector3(8,0,0),"glass-quarter":Vector3(5,1.62,7),
-			"glass-head":Vector3(0,.35,8),"glass-profile":Vector3(8,0,0)}
+			"glass-head":Vector3(0,.35,8),"glass-profile":Vector3(8,0,0),
+			"nose-quarter":Vector3(5,1.30,9),"nose-head":Vector3(0,.49,9)}
 		for view in views:
 			var is_detail: bool = view.begins_with("glass-")
 			var look := glass_focus if is_detail else focus
 			var angle: Vector3 = angles[view]
 			camera.size = size[0]*.78 if is_detail else full_size
+			if noses:
+				look = Vector3(0,minf(size[1]*.51,1.05)*.81,size[2]*.475)
+				camera.size = size[0]*.91
 			camera.position = look+angle
 			camera.look_at(look)
 			await process_frame

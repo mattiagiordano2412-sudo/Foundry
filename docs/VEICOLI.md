@@ -156,3 +156,11 @@ La revisione usa le nuove schede di confronto e prende come base il commit `a999
 | Monovolume | Vetro alto e inclinato, tetto più morbido, muso raccordato con lenti ovali e paraurti crema. |
 
 Le misure sono ricavate dal vetro esportato in Godot. L’angolo è calcolato sulla linea al centro della superficie, dal punto più basso a quello più alto, rispetto alla verticale. I gradi descrivono i modelli prima e dopo. Delle reference è disponibile la vista a tre quarti, che viene usata per un confronto visivo della cornice e dei raccordi. Le viste frontali e laterali di Godot permettono di controllare l’inclinazione e la curvatura con la stessa camera e la stessa luce.
+
+## Frontali riprogettati
+
+I 14 musi usano profili propri di cofano, paraurti, calandra, fari e indicatori. Le ottiche hanno sedi e superfici distinte per cornici, lenti e riflettori. I paraurti avvolgono gli spigoli con profondità diverse e il bordo inferiore della lamiera segue il loro ingombro.
+
+Nel dettaglio si leggono le sette feritoie separate e i due appoggi del fuoristrada, le quattro ottiche tonde della lowrider e della muscle con alloggiamenti diversi, le tre prese della coupé e i fari ovali di compatta e monovolume. I due furgoni hanno gruppi ottici e fasce in plastica specifici. Le finiture esistenti sono riutilizzate. Il confronto usa lo stesso angolo e la stessa luce in Godot per prima e dopo.
+
+[Tavola dei 14 musi](previews/vehicles/fronts/confronto.jpg)
