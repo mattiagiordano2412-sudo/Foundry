@@ -409,14 +409,20 @@ func build_connector_sites() -> void:
 				nearest = i
 				distance = d
 		var found := false
-		for offset in [0,-5,5,-11,11,-18,18,-27,27]:
+		var offsets: Array[int] = [0,-5,5,-11,11,-18,18,-27,27]
+		# Review found several anchor neighborhoods already full. Search
+		# farther along the same road, not through existing reserved lots.
+		for reach in range(32,135,6):
+			offsets.append(-reach)
+			offsets.append(reach)
+		for offset in offsets:
 			var i := clampi(nearest+int(offset),2,route.size()-3)
 			var forward := route[i-2].direction_to(route[i+2])
 			if forward.length_squared()<.95:
 				continue
 			for side in [int(spec[2]),-int(spec[2])]:
 				var inward: Vector2 = forward.orthogonal()*side
-				var center := route[i]+inward*35.0
+				var center := route[i]+inward*34.0
 				var yaw := atan2(-inward.x,-inward.y)
 				var start := route[i]+inward*6.05
 				var entry := center-inward*10.0

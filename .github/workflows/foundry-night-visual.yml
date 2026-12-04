@@ -1,0 +1,59 @@
+name: Foundry night visual review
+
+on:
+  push:
+    branches: [codex/foundry-night-pass]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-foundry-night
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: e8cd21ed7277983aa9b1f4de549b149dc815209b
+          path: before
+          persist-credentials: false
+      - name: Install Godot and software OpenGL
+        run: |
+          set -euo pipefail
+          curl -fLS --retry 2 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+      - name: Render matching views of the island
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          before="$PWD/before"
+          after="$PWD/after"
+          scripts='tools/validation/review_connector_sites.gd'
+          cp "$after/$scripts" "$before/$scripts"
+          mkdir -p "$RUNNER_TEMP/comparison"
+          godot --headless --editor --path "$after" --import
+          godot --headless --editor --path "$before" --import
+          xvfb-run -a godot --path "$after" --rendering-method gl_compatibility --audio-driver Dummy --script "$scripts" -- "$RUNNER_TEMP/comparison/after" "$RUNNER_TEMP/routes.json" --variant
+          xvfb-run -a godot --path "$before" --rendering-method gl_compatibility --audio-driver Dummy --script "$scripts" -- "$RUNNER_TEMP/comparison/before" "$RUNNER_TEMP/routes.json"
+          cp "$RUNNER_TEMP/routes.json" "$RUNNER_TEMP/comparison"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Foundry-roadside-before-after
+          path: ${{ runner.temp }}/comparison
+          if-no-files-found: error
+          retention-days: 10
