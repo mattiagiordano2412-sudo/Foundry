@@ -50,7 +50,12 @@ def prepare(names):
             # Keep the body on the same pigment. All four edges fade to the
             # same midtone, so the repeating UVs do not introduce a seam.
             chip = tile.crop((round(w*.19),round(h*.242),round(w*.30),round(h*.39)))
-            body = grade(chip,PAINT[i],.31).resize((96,96),Image.Resampling.LANCZOS)
+            tone = np.array(PAINT[i],dtype=np.int16)
+            body = grade(chip,tone,.31 if name=='scrambler' else .12)
+            if name!='scrambler':
+                pixels = np.asarray(body,dtype=np.int16)
+                body = Image.fromarray(np.uint8(np.clip(pixels,tone-7,tone+7)))
+            body = body.resize((96,96),Image.Resampling.LANCZOS)
             px,py = np.mgrid[:96,:96]
             margin = np.minimum(np.minimum(px,95-px),np.minimum(py,95-py))
             body_plate = Image.new('RGB',(96,96),PAINT[i])

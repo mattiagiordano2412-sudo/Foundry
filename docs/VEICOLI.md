@@ -159,8 +159,10 @@ Le misure sono ricavate dal vetro esportato in Godot. L’angolo è calcolato su
 
 ## Frontali riprogettati
 
-I 14 musi usano profili propri di cofano, paraurti, calandra, fari e indicatori. Le ottiche hanno sedi e superfici distinte per cornici, lenti e riflettori. I paraurti avvolgono gli spigoli con profondità diverse e il bordo inferiore della lamiera segue il loro ingombro.
+La parte anteriore dei 14 modelli è ricostruita a partire dal perimetro del cofano e del paraurti. I profili in `tools/blender/vehicle_pipeline/nose_profiles.py` definiscono la sagoma, la curvatura frontale e le aperture di ogni auto. `front_surface.py` raccorda il frontale ai passaruota e costruisce le sedi di calandre, prese d’aria e gruppi ottici. Le lenti a più elementi hanno separazioni geometriche tra fari e indicatori.
 
-Nel dettaglio si leggono le sette feritoie separate e i due appoggi del fuoristrada, le quattro ottiche tonde della lowrider e della muscle con alloggiamenti diversi, le tre prese della coupé e i fari ovali di compatta e monovolume. I due furgoni hanno gruppi ottici e fasce in plastica specifici. Le finiture esistenti sono riutilizzate. Il confronto usa lo stesso angolo e la stessa luce in Godot per prima e dopo.
+La tavola mostra il confronto con la reference e con la revisione `8b12309`. Le immagini di Godot prima e dopo usano la stessa camera e la stessa luce. Le finiture riusano l’atlante ImageGen esistente. La variazione dell’enamel è stata ridotta per evitare macchie ripetute sui pannelli grandi.
 
 [Tavola dei 14 musi](previews/vehicles/fronts/confronto.jpg)
+
+`review_vehicle_models.gd` accetta `--all-angles` per le 12 viste di ogni auto, incluse la vista da sotto e le due pose con lo sterzo a fine corsa. `--orbit` aggiunge il giro attorno al veicolo. Le immagini controllano i raccordi della carrozzeria, gli attacchi degli specchietti, i passaruota e la posizione delle ruote. La reference rappresenta le auto a tre quarti. Le altre viste servono al controllo della geometria.

@@ -6,6 +6,8 @@ var destination := "/tmp/vehicle-studio"
 var masks := false
 var windshields := false
 var noses := false
+var all_angles := false
+var orbit := false
 var geometry := {}
 var only := PackedStringArray()
 
@@ -20,6 +22,10 @@ func shoot() -> void:
 			windshields = true
 		if argument=="--noses":
 			noses = true
+		if argument=="--all-angles":
+			all_angles = true
+		if argument=="--orbit":
+			orbit = true
 		if argument.begins_with("--only="):
 			only = argument.trim_prefix("--only=").split(",")
 		if argument.begins_with("--output="):
@@ -27,7 +33,7 @@ func shoot() -> void:
 	DirAccess.make_dir_recursive_absolute(destination)
 	var studio := Node3D.new()
 	root.add_child(studio)
-	root.size = Vector2i(584,396)
+	root.size = Vector2i(464,314) if orbit and not all_angles else Vector2i(584,396)
 	var atmosphere := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
@@ -41,7 +47,7 @@ func shoot() -> void:
 		var lamp := DirectionalLight3D.new()
 		lamp.rotation_degrees = angles
 		lamp.light_energy = .78 if angles.y<0 else .18
-		lamp.shadow_enabled = angles.y<0
+		lamp.shadow_enabled = angles.y<0 and not orbit
 		studio.add_child(lamp)
 	var floor_model := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
@@ -66,7 +72,7 @@ func shoot() -> void:
 		if rider:
 			rider.hide()
 		var size: Array = Models.SIZES[id].size
-		if (windshields or noses) and rider:
+		if (windshields or noses or all_angles or orbit) and rider:
 			studio.remove_child(car)
 			car.free()
 			continue
@@ -79,6 +85,10 @@ func shoot() -> void:
 		var glass_focus := focus
 		if noses:
 			views = ["nose-quarter","nose-head"]
+		elif all_angles:
+			views = ["front","head","front-right","left","right","rear","rear-right","back","top","bottom","steer-left","steer-right"]
+		elif orbit:
+			views = []
 		elif windshields:
 			var pane := windshield_axis(car)
 			if not pane.has("focus"):
@@ -89,19 +99,41 @@ func shoot() -> void:
 			geometry[id] = pane
 			views = ["front","profile","glass-quarter","glass-head","glass-profile"]
 		var angles := {"front":Vector3(5,1.62,7),"side":Vector3(8,.20,0),"rear":Vector3(-5,1.78,-7),
+			"head":Vector3(0,.70,8),"front-right":Vector3(-5,1.62,7),
+			"left":Vector3(8,.11,0),"right":Vector3(-8,.11,0),"rear-right":Vector3(5,1.78,-7),
+			"back":Vector3(0,.72,-8),"top":Vector3(0,8,-.01),"bottom":Vector3(0,-8,-.01),
+			"steer-left":Vector3(5,.25,7),"steer-right":Vector3(-5,.25,7),
 			"profile":Vector3(8,0,0),"glass-quarter":Vector3(5,1.62,7),
 			"glass-head":Vector3(0,.35,8),"glass-profile":Vector3(8,0,0),
 			"nose-quarter":Vector3(5,1.30,9),"nose-head":Vector3(0,.49,9)}
+		if orbit:
+			for shot in range(24):
+				var phase := TAU*shot/24
+				var label := "orbit-%02d"%shot
+				views.append(label)
+				angles[label] = Vector3(sin(phase+.56)*8.0,1.25+.75*cos(phase),cos(phase+.56)*8.0)
 		for view in views:
 			var is_detail: bool = view.begins_with("glass-")
 			var look := glass_focus if is_detail else focus
 			var angle: Vector3 = angles[view]
 			camera.size = size[0]*.78 if is_detail else full_size
+			if view in ["top","bottom"]:
+				camera.size = size[2]*1.18
 			if noses:
 				look = Vector3(0,minf(size[1]*.51,1.05)*.81,size[2]*.475)
 				camera.size = size[0]*.91
 			camera.position = look+angle
-			camera.look_at(look)
+			camera.look_at(look,Vector3.BACK if view in ["top","bottom"] else Vector3.UP)
+			floor_model.visible = view!="bottom"
+			if view.begins_with("steer-"):
+				var sign_turn := 1.0 if view=="steer-left" else -1.0
+				var left := car.find_child(id+"_WheelFL",true,false) as Node3D
+				var right := car.find_child(id+"_WheelFR",true,false) as Node3D
+				var turn := deg_to_rad(Fleet.ENTRIES[i][5][4])*sign_turn
+				left.rotation.y = turn
+				right.rotation.y = turn
+				left.position.y += .035*sign_turn
+				right.position.y -= .035*sign_turn
 			await process_frame
 			RenderingServer.force_draw(false)
 			var image := root.get_texture().get_image()
@@ -119,6 +151,14 @@ func shoot() -> void:
 					return
 				floor_model.show()
 				environment.background_color = normal_colour
+			if view.begins_with("steer-"):
+				var left := car.find_child(id+"_WheelFL",true,false) as Node3D
+				var right := car.find_child(id+"_WheelFR",true,false) as Node3D
+				var sign_turn := 1.0 if view=="steer-left" else -1.0
+				left.rotation.y = 0
+				right.rotation.y = 0
+				left.position.y -= .035*sign_turn
+				right.position.y += .035*sign_turn
 		studio.remove_child(car)
 		car.free()
 	if windshields:
