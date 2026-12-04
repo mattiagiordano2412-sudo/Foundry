@@ -45,6 +45,7 @@ var prior_touch_emulation := false
 var header_mouse: StringName
 var release_emulation := false
 var health := 100.0
+var offer_prologue := true
 var ability_charge := Vector2.ONE
 var ability_hint := ""
 var vehicle_label := ""
@@ -471,6 +472,8 @@ func build_panels() -> void:
 	box.add_child(subheading)
 	row(box,[["Riprendi","pause"]])
 	row(box,[[alternate_map_title,"change_map"]])
+	if offer_prologue:
+		row(box,[["Gioca il prologo","play_prologue"]])
 	pause_menu.hide()
 
 func label(value: String, height: int, color := INK) -> Label:

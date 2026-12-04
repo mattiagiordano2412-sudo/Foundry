@@ -134,6 +134,11 @@ func _physics_process(delta: float) -> void:
 	hero.camera_yaw = camera.yaw
 
 func handle(cmd: String) -> void:
+	if cmd == "play_prologue" and paused and get_tree().current_scene == self:
+		get_tree().paused = false
+		Engine.time_scale = 1.0
+		get_tree().call_deferred(&"change_scene_to_file", "res://scenes/prologue/prologue.tscn")
+		return
 	if cmd=="change_map":
 		if paused and get_tree().current_scene==self:
 			get_tree().paused = false

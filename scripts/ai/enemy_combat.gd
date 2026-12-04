@@ -62,7 +62,9 @@ func defending() -> bool:
 func start(key: StringName, enemy: CharacterBody3D, difficulty: int, provoked := false) -> bool:
 	if busy() or not world.attacks_enabled or world.navigation_only:
 		return false
-	if key in [&"attack",&"fire"] and (not is_instance_valid(enemy) or not world.coordinator.acquire(actor,enemy,key==&"fire")):
+	var ranged_reservation := key == &"fire" or (key == &"aim" and profile.is_task_force())
+	if (key == &"attack" or ranged_reservation) and (
+			not is_instance_valid(enemy) or not world.coordinator.acquire(actor, enemy, ranged_reservation)):
 		return false
 	target = enemy
 	may_retaliate = provoked
@@ -85,7 +87,7 @@ func start(key: StringName, enemy: CharacterBody3D, difficulty: int, provoked :=
 				clip = &"npc_dodge_back"
 			defense_cooldown = 1.32
 		&"attack": clip = selected_strike(difficulty)
-	graph.play(clip,.075,.11)
+	graph.play(clip,.075,.11,false,profile.aim_speed if key == &"aim" else 1.0)
 	duration = graph.duration
 	elapsed = 0.0
 	prior[0] = hand_position(0)
@@ -138,16 +140,33 @@ func after_pose(delta: float, valid: bool, conscious: bool) -> void:
 	if not valid:
 		cancel()
 		return
+	var preparing_shot := action == &"aim" or (action == &"fire" and not ranged_cue)
+	if profile.is_task_force() and preparing_shot:
+		if not has_shot_line():
+			cancel()
+			graph.fade_action()
+			return
+		weapon.warn(true)
 	var phase := elapsed/maxf(.01,duration)
 	if action==&"attack":
 		sample_sweep(phase,(elapsed-delta)/duration)
 	elif action==&"fire" and phase>=.43 and not ranged_cue:
 		ranged_cue = true
-		weapon.pulse(target,float(world.difficulty)*.13,may_retaliate)
+		weapon.warn(false)
+		var fired := weapon.pulse(target,float(world.difficulty)*.13,may_retaliate)
+		if fired and profile.relocate_after_shot:
+			actor.brain.queue_relocation(target)
 	var ending := .91 if action in [&"attack",&"fire"] else 1.0
 	if phase>=ending:
 		var previous := action
 		if previous==&"aim":
+			if profile.is_task_force():
+				var opponent := target
+				var provoked := may_retaliate
+				cancel()
+				if start(&"fire", opponent, world.difficulty, provoked):
+					weapon.warn(true)
+				return
 			aimed = true
 		if previous==&"fire":
 			aimed = false
@@ -159,8 +178,16 @@ func after_pose(delta: float, valid: bool, conscious: bool) -> void:
 			duration = graph.duration
 			elapsed = 0.0
 			cooldown = .38+(.28 if profile.style==&"brute" else 0)+(.56 if world.difficulty==1 else .08 if world.difficulty==3 else .25)
+			if previous == &"fire" and profile.is_task_force():
+				cooldown = profile.shot_pause
 			return
 		cancel()
+
+func has_shot_line() -> bool:
+	return is_instance_valid(target) and not target.get_meta(&"unavailable", false) and (
+		actor.brain.memory.visible and actor.brain.memory.target == target and
+		world.clear_sight(actor.global_position + Vector3.UP * 1.39 * profile.size,
+			target.global_position + Vector3.UP * 1.10))
 
 func sample_sweep(progress: float, previous: float) -> void:
 	if not STRIKES.has(clip):
@@ -206,6 +233,7 @@ func desired_movement() -> Vector3:
 
 func cancel() -> void:
 	world.coordinator.release(actor)
+	weapon.warn(false)
 	action = &""
 	ranged_cue = false
 	target = null

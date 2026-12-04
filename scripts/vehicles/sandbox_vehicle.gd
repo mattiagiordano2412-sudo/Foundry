@@ -36,7 +36,7 @@ var controls: SandboxInput
 var surfaces: Surfaces
 var spawn_pose := Transform3D.IDENTITY
 
-func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_controls: SandboxInput) -> void:
+func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_controls: SandboxInput, model_override: PackedScene = null) -> void:
 	vehicle_id = spec[0]
 	name = vehicle_id
 	display_name = spec[1]
@@ -58,7 +58,7 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 	collider.shape = chassis
 	collider.position.y = chassis.size.y*.5
 	add_child(collider)
-	var model: PackedScene = load("res://assets/vehicles/"+vehicle_id+".glb")
+	var model: PackedScene = model_override if model_override != null else load("res://assets/vehicles/"+vehicle_id+".glb")
 	visual = model.instantiate() as Node3D
 	add_child(visual)
 	for wheel: Node3D in visual.find_children("*_Wheel*","Node3D",true,false):

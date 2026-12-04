@@ -1,0 +1,96 @@
+class_name TaskForcePursuit
+extends RefCounted
+
+enum State { CLEAR, SIGHTED, SEARCHING }
+
+const SEARCH_SECONDS := 5.0
+const SIGHT_RANGE := 20.0
+
+var state := State.CLEAR
+var level := 0
+var search_left := 0.0
+var elapsed := 0.0
+var last_seen := Vector3.ZERO
+var pursuers: Array[PrologueCar] = []
+var paths: Array[EnemyNavigation] = []
+var siren: AudioStreamWAV
+var visibility_ray := PhysicsRayQueryParameters3D.new()
+
+
+func start(vehicles: Array[PrologueCar], point: Vector3, alarm: AudioStreamWAV) -> void:
+	state = State.SIGHTED
+	level = 3
+	search_left = SEARCH_SECONDS
+	last_seen = point
+	pursuers = vehicles
+	siren = alarm
+	paths.clear()
+	visibility_ray.collision_mask = 1
+	visibility_ray.hit_from_inside = true
+	for car in pursuers:
+		paths.append(EnemyNavigation.new())
+
+
+func tick(delta: float, target: PrologueCar, world: EnemyWorld) -> void:
+	if state == State.CLEAR:
+		return
+	elapsed += delta
+	if can_see(target, world):
+		last_seen = target.global_position
+		search_left = SEARCH_SECONDS
+		state = State.SIGHTED
+		level = 3
+	else:
+		state = State.SEARCHING
+		search_left = maxf(0.0, search_left - delta)
+		level = ceili(search_left * 3.0 / SEARCH_SECONDS)
+		if level == 0:
+			state = State.CLEAR
+	for i in pursuers.size():
+		var car := pursuers[i]
+		var point := last_seen
+		# Give the second vehicle its own path through the open yard.
+		if i == 1 and state == State.SIGHTED:
+			point -= target.global_basis.x * 2.2
+		drive_pursuer(car, paths[i], point, world, delta)
+		car.alarm(state != State.CLEAR, elapsed + i * .12, siren)
+
+
+func can_see(target: PrologueCar, world: EnemyWorld) -> bool:
+	var destination := target.global_position + Vector3.UP * .92
+	var exclude: Array[RID] = [target.get_rid()]
+	for car in pursuers:
+		exclude.append(car.get_rid())
+	visibility_ray.exclude = exclude
+	for car in pursuers:
+		if car.integrity <= 0.0:
+			continue
+		var origin := car.global_position + Vector3.UP * 1.20
+		var offset := destination - origin
+		var approach := car.global_basis.z.dot(offset.normalized())
+		var distance := offset.length_squared()
+		if distance <= SIGHT_RANGE * SIGHT_RANGE and (distance < 36.0 or approach > -.24) and clear_line(origin, destination, world):
+			return true
+	return false
+
+
+func clear_line(origin: Vector3, destination: Vector3, world: EnemyWorld) -> bool:
+	visibility_ray.from = origin
+	visibility_ray.to = destination
+	return world.get_world_3d().direct_space_state.intersect_ray(visibility_ray).is_empty()
+
+
+func drive_pursuer(car: PrologueCar, path: EnemyNavigation, point: Vector3, world: EnemyWorld, delta: float) -> void:
+	if car.integrity <= 0.0 or state == State.CLEAR:
+		car.drive(delta, Vector2.ZERO, true)
+		return
+	var distance := EnemyNavigation.planar(point - car.global_position).length()
+	var heading := EnemyNavigation.planar(point - car.global_position)
+	if not clear_line(car.global_position + Vector3.UP * .85, point + Vector3.UP * .85, world):
+		heading = path.steer(car, world, point, 7.5, delta)
+	var angle := 0.0
+	if heading.length_squared() > .36:
+		angle = angle_difference(car.rotation.y, atan2(heading.x, heading.z))
+	var steering := clampf(angle * 1.30, -1.0, 1.0)
+	var throttle := (1.0 - .52 * smoothstep(.34, 1.7, absf(angle))) * smoothstep(1.7, 5.4, distance)
+	car.drive(delta, Vector2(-steering, -throttle), distance < 1.7)
