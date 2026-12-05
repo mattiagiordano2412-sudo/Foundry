@@ -40,3 +40,12 @@ a finestre, balconi, insegne e coperture. Riservare lo spazio per il
 verde nel disegno della strada; una pianta va collocata nel suolo o
 nell'aiuola, non nel muro. Le nuove reference costiere chiedono
 atmosfera, luce, verde e composizione, non la ruota panoramica.
+
+## Continuità prima e dopo ogni scena
+
+Il 5 dicembre Mattia ha mostrato il prato vuoto che iniziava subito
+dietro al campetto: rifinire il primo riquadro non basta. Prima di
+chiudere un passaggio, guardare da dove si arriva, dove si va e cosa
+si vede ai lati. Valutare quote, superfici, soglie, facciate e verde
+come un percorso intero. Il dettaglio può diradarsi verso il terreno
+naturale, usando una transizione, non uno stacco a pochi metri.

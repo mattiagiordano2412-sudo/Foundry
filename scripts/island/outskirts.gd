@@ -4,6 +4,7 @@ extends Node3D
 const Layout := preload("res://scripts/island/outskirts_layout.gd")
 const Town := preload("res://scripts/forest_town/town_geometry.gd")
 const Roads := preload("res://assets/environment/hood/layout.gd")
+const HoodWestSeam := preload("res://scripts/island/hood_west_seam.gd")
 const FleetCatalog := preload("res://scripts/vehicles/fleet_catalog.gd")
 
 var town: Town
@@ -19,6 +20,7 @@ func attach_to(island: Node3D, mobile: bool) -> void:
 	town.position=Layout.ORIGIN
 	add_child(town)
 	town.build(mobile)
+	HoodWestSeam.attach(town.district,island,mobile)
 	if is_instance_valid(town.map_detail):
 		dress_hood_sidewalks()
 

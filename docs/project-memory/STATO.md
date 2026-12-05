@@ -16,6 +16,7 @@ Aggiornato il 5 dicembre 2026. Godot 4.7.2, renderer Compatibility, progetto Alp
 - **0.8.7 / build 45**: [Salita dei Pini e palme della Marina](../FOUNDRY-MAP-45.md). Prima applicazione della regola dei marciapiedi al pendio delle Colline; vecchie palme riposizionate nel giardino della Marina, fuori dall’officina.
 - **0.8.8 / build 46**: [Via delle Botteghe nella Hood](../FOUNDRY-MAP-46.md). I due accessi di mercato e officina hanno un nuovo collegamento pedonale e fronti con usi differenti, senza rifare il campetto o cambiare il quartiere degli NPC.
 - **0.8.9 / build 47**: [strada principale della Hood, riferimenti di Davis e Forum Drive](../FOUNDRY-MAP-47.md). Nuova sequenza barbiere, campetto, botteghe e soglie; marciapiedi, cordoli e rampe alla quota del gioco.
+- **0.9.0 / build 48**: [oltre il campetto](../FOUNDRY-MAP-48.md). Nuovo raccordo fra la strada esistente, il retro del campetto, le corti e la fascia verde, senza un taglio netto al bordo della scena.
 - Il giocatore firma e installa l’IPA da sé: pubblicare il file IPA diretto, non chiedergli di estrarre uno ZIP. Specificare se sono stati verificati solo il pacchetto e i replay oppure anche l’installazione fisica. Non confondere i rami con quello predefinito.
 - La build 33 ha superato i replay Godot di prologo, inseguimento a veicolo fermo, NPC, percorsi, architettura e rotazione. Mantiene 400 residenti persistenti e limite mobile di 16 corpi attivi. Questi risultati non provano il framerate sul dispositivo.
 
