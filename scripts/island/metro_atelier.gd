@@ -9,6 +9,7 @@ var region: Node3D
 var has_lots := false
 var heights := {}
 var corridor_zones: Array[Dictionary]
+var public_links: Array[PackedVector2Array] = []
 
 static func attach(to: Node3D,small: bool) -> void:
 	var work := new()
@@ -21,6 +22,7 @@ static func attach(to: Node3D,small: bool) -> void:
 		work.promenade()
 		work.covered_market()
 		work.civic_landmarks()
+		work.set_meta("marina_links",work.public_links)
 	else:
 		work.harbor_legacy()
 	work.finish()
@@ -53,6 +55,116 @@ func reserve_near(start: Vector2,dimensions: Vector2,yaw: float) -> Vector2:
 			if not near_pedestrians and region.city_lot(p,dimensions.x,dimensions.y,yaw):
 				return p
 	return Vector2.INF
+
+func near_walk(start: Vector2) -> PackedVector2Array:
+	var candidates: Array[Vector2] = []
+	for original in region.walking_routes:
+		var route: PackedVector2Array = original
+		for i in range(1,route.size(),2):
+			var q := Geometry2D.get_closest_point_to_segment(start,route[i-1],route[i])
+			if q.distance_squared_to(start)<11900.0 and q.distance_squared_to(start)>81.0:
+				candidates.append(q)
+	for point in BOARDWALK:
+		if point.distance_squared_to(start)<11900.0:
+			candidates.append(point)
+	candidates.sort_custom(func(a: Vector2,b: Vector2) -> bool: return a.distance_squared_to(start)<b.distance_squared_to(start))
+	for i in mini(candidates.size(),29):
+		var destination := candidates[i]
+		var side := start.direction_to(destination).orthogonal()
+		for offset in [0.0,12.5,-12.5,23.0,-23.0]:
+			var middle := start.lerp(destination,.54)+side*float(offset)
+			var path := PackedVector2Array([start,middle,destination])
+			if safe_walk_polyline(path):
+				return path
+	return PackedVector2Array()
+
+func safe_walk_polyline(path_value: PackedVector2Array) -> bool:
+	for i in range(1,path_value.size()):
+		var first := path_value[i-1]
+		var last := path_value[i]
+		var side := first.direction_to(last).orthogonal()*1.14
+		var distance := first.distance_to(last)
+		var prev := height(first)
+		for j in range(1,ceili(distance/2.1)+1):
+			var p := first.lerp(last,clampf(j*2.1/distance,0,1))
+			var floor := height(p)
+			if floor<.75 or absf(floor-prev)>.48 or road(p+side,1.1) or road(p-side,1.1):
+				return false
+			prev = floor
+	return true
+
+func link_terrace(center: Vector2,venue: String) -> void:
+	var link := near_walk(center)
+	if link.is_empty():
+		return
+	# Start near the terrace apron, not through its posts or counters.
+	var trace := PackedVector2Array()
+	for i in range(1,link.size()):
+		var a := link[i-1]
+		var b := link[i]
+		var length_value := a.distance_to(b)
+		var direction := a.direction_to(b)
+		var yaw := -direction.angle()
+		var begin := 4.65 if i==1 else 0.06
+		for tick in range(floori(begin/.97),ceili(length_value/.97)):
+			var offset := float(tick)*.97+.39
+			if offset>=length_value:
+				continue
+			var p := a+direction*offset
+			trace.append(p)
+			plate("Marina new connector paving",p3(p,.067),Vector2(.992,2.38),LINEN.darkened(.12+.025*float(tick%4)),yaw)
+			for side_sign in [-1,1]:
+				var side := direction.orthogonal()*float(side_sign)
+				plate("Marina connector edging",p3(p+side*1.14,.073),Vector2(.94,.076),SEA.lightened(.13),yaw)
+				if tick%8==4 and not road(p+side*1.76,1.4):
+					prop(["ground_body","flowers_gold","shore_leaf","flowers_pink"][(tick+i+side_sign)%4],
+						p3(p+side*1.67,.04),Vector3(.58,.47,.77),float(tick)*.33,false,75.0)
+	if trace.size()>5:
+		new_traversable.append([p3(trace[0],.22),p3(trace[min(5,trace.size()-1)],.22)])
+		var physical_path := PackedVector2Array(trace)
+		public_links.append(physical_path)
+		# Later decoration parcels cannot overlap the new footpaths.
+		region.walking_routes.append(physical_path)
+		authored[venue+" - pedestrian link"]=1
+
+func facade_commercial(point: Vector3,dims: Vector3,yaw: float,index: int) -> void:
+	var palette := [Color("#ac816e"),Color("#769198"),Color("#978492"),Color("#668380")]
+	var glass := [Color("#517382"),Color("#486773"),Color("#567b87"),Color("#536d7c")]
+	var soot := Color("#4e5e66")
+	for face in 4:
+		var facing := yaw+float(face)*PI*.5
+		var primary := face%2==0
+		var depth := dims.z if primary else dims.x
+		var width := dims.x if primary else dims.z
+		var out_vector := Vector3(0,0,depth*.5-.25).rotated(Vector3.UP,facing)
+		var t := Transform3D(Basis(Vector3.UP,facing),point+out_vector)
+		var color: Color = palette[(index+face)%4]
+		var glass_color: Color = glass[(index+face)%4]
+		# A solid panel guarantees the casements are mounted, not hanging in
+		# space, even where an art pack's back wall is left blank.
+		box(t*Vector3(0,1.57,.14),Vector3(width*.98,3.04,.51),color.darkened(.09),facing,true,190.0)
+		box(t*Vector3(0,3.16,.19),Vector3(width*1.012,.21,.53),LINEN,facing,true,190.0)
+		var stories := mini(6,floori((dims.y-4.1)/2.69))
+		for storey in stories:
+			var y := 4.12+float(storey)*2.59
+			box(t*Vector3(0,y,-.07),Vector3(width*.91,1.63,.526),color.lerp(CREAM,.14),facing,true,214.0)
+			box(t*Vector3(0,y-.82,.20),Vector3(width*.97,.16,.321),LINEN,facing,false,190.0)
+			for column in range(-2,3):
+				var x := float(column)*width*.165
+				if (column+storey+index+face)%5==0:
+					continue
+				box(t*Vector3(x,y,.23),Vector3(width*.124,1.20,.096),soot,facing,false,190.0)
+				box(t*Vector3(x,y+.01,.29),Vector3(width*.106,1.01,.060),glass_color.lightened(.045*float((column+storey)%3)),facing,false,173.0)
+				box(t*Vector3(x,y-.05,.331),Vector3(width*.112,.048,.045),LINEN,facing,false,155.0)
+		for column in [-2,-1,1,2]:
+			var x := float(column)*width*.165
+			box(t*Vector3(x,1.43,.44),Vector3(width*.121,1.94,.087),soot,facing,false,165.0)
+			box(t*Vector3(x,1.47,.498),Vector3(width*.103,1.66,.054),glass_color,facing,false,161.0)
+		if face in [0,2]:
+			box(t*Vector3(0,1.23,.458),Vector3(1.40,2.32,.11),soot,facing,true,164.0)
+			box(t*Vector3(0,2.82,.57),Vector3(width*.44,.47,.15),color.darkened(.24),facing,false,165.0)
+			label(["LOFT COSTIERI","HOTEL MAREA","ATELIER DEL PORTO","GALLERIA MARINA"][index],
+				t*Vector3(0,2.82,.65),.23,facing,WHITE)
 
 func promenade() -> void:
 	var colors := [Color("#73908d"),Color("#c0a888"),Color("#6f8796"),Color("#b77c6d")]
@@ -100,6 +212,7 @@ func promenade() -> void:
 		if not result.is_finite():
 			continue
 		promenade_stop(p3(result,.06),float(site[2]),site[3],site[4],site[5])
+		link_terrace(result,site[3])
 		region.record(site[3],&"struttura",p3(result))
 		authored[site[3]]=1
 	# Three complementary, smaller commercial blocks in vacant parcels farther
@@ -111,12 +224,14 @@ func promenade() -> void:
 		[Vector2(1361,1133),"block_g",Vector3(14.5,22.2,12.2),.62],
 		[Vector2(1406,1066),"block_a",Vector3(13.0,15.2,11.2),.20],
 	]
-	for address: Array in addresses:
+	for i in addresses.size():
+		var address: Array = addresses[i]
 		var dims: Vector3 = address[2]
 		var q := reserve_near(address[0],Vector2(dims.x+2.8,dims.z+2.8),address[3])
 		if q.is_finite():
 			var base := p3(q,.06)
 			prop(address[1],base,dims,address[3],true,212.0)
+			facade_commercial(base,dims,float(address[3]),i)
 			solid(base+Vector3.UP*dims.y*.48,Vector3(dims.x*.85,dims.y*.96,dims.z*.85),address[3])
 			box(base+Vector3(0,.01,0),Vector3(dims.x+.8,.20,dims.z+.6),LINEN,address[3])
 			authored["Commercial Marina"] = int(authored.get("Commercial Marina",0))+1

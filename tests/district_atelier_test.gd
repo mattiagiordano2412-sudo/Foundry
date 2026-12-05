@@ -75,6 +75,27 @@ func cross_with_controls(world: Node,layer: Atelier,prefix: String) -> void:
 		checked += int(arrived)
 	print("ATELIER_WALK ",prefix," paths=",checked)
 
+func verify_continuous_marina(region: Node3D,layer: Atelier) -> void:
+	var paths: Array = layer.get_meta("marina_links",[])
+	var measured := 0.0
+	for track: PackedVector2Array in paths:
+		for i in range(1,track.size()):
+			var p := track[i-1]
+			var q := track[i]
+			var side := (q-p).normalized().orthogonal()*.46
+			measured += p.distance_to(q)
+			for lateral in [-1,0,1]:
+				var a := p+side*float(lateral)
+				var b := q+side*float(lateral)
+				var from := Vector3(a.x,region.ground(a)+.99,a.y)
+				var to := Vector3(b.x,region.ground(b)+.99,b.y)
+				var probe := PhysicsRayQueryParameters3D.create(from,to,1)
+				probe.hit_from_inside = true
+				var block := region.get_world_3d().direct_space_state.intersect_ray(probe)
+				expect(block.is_empty(),"Marina link blocked at "+str(from))
+	expect(paths.size()==3 and measured>40.0,"expected three continuous promenade connectors")
+	print("ATELIER_CONTINUOUS_MARINA paths=",paths.size()," total_metres=",snappedf(measured,.01))
+
 func run() -> void:
 	change_scene_to_file("res://scenes/hood/pine_creek_hood.tscn")
 	await scene_changed
@@ -103,6 +124,7 @@ func run() -> void:
 	expect(all_sources.size()>=26,"not enough distinct imported types used on the actual map")
 	expect(world.fleet.cars.size()==15 and world.day_night.installed,"fleet and sky survive Metro rework")
 	await cross_with_controls(world,world.island.get_node("Metropoli_District_Atelier"),"metropoli")
+	verify_continuous_marina(world.island,world.island.get_node("Metropoli_District_Atelier"))
 	print("ATELIER_SUMMARY unique_models=",all_sources.size()," landmarks=",landmarks," errors=",failures)
 	unload_current_scene()
 	await frames(6)
