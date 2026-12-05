@@ -265,21 +265,24 @@ func _physics_process(delta: float) -> void:
 			if brain!=null:
 				brain.set_state(&"idle","Rialzata completata")
 			set_hurt(true)
-	elif state == State.HIT_REACTION and graph.action_time >= graph.duration:
+	elif state == State.HIT_REACTION:
 		if scripted_collapse:
-			if elapsed>1.78:
+			if health>0.0 and elapsed>1.78:
 				scripted_collapse = false
-				if health>0.0:
-					state = State.GETTING_UP
-					elapsed = 0.0
-					graph.play(&"npc_get_up_slow",.16,.22)
-		else:
-			state = State.IDLE if health > 0.0 else State.DEFEATED
-		if health<=0.0:
-			state = State.DEFEATED
+				state = State.GETTING_UP
+				elapsed = 0.0
+				graph.play(&"npc_get_up_slow",.16,.22)
+			elif health<=0.0 and graph.action_time>=graph.duration-.041:
+				state = State.DEFEATED
+		elif graph.action_time>=graph.duration:
+			state = State.IDLE if health>0.0 else State.DEFEATED
+		if state==State.DEFEATED:
 			set_meta(&"unavailable",true)
 			set_hurt(false)
 	var increment := delta
+	if scripted_collapse and graph.current==&"npc_collapse":
+		# The low-cost replacement for a ragdoll must stay down after its clip.
+		increment = clampf(graph.duration-.040-graph.action_time,0.0,increment)
 	var distant := world!=null and global_position.distance_squared_to(world.hero.global_position)>256.0
 	if (low_power or distant) and state == State.IDLE and (brain==null or not brain.combat.busy()):
 		if (Engine.get_physics_frames()+identity)%2 == 0:

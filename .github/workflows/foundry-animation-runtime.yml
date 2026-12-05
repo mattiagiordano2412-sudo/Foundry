@@ -41,7 +41,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/animation-runtime"
           mkdir -p "$out"
-          cp after/tests/defeat_pose_test.gd before/tests/
+          cp after/tests/defeat_pose_test.gd after/tests/npc_collapse_pose_test.gd before/tests/
           for variant in before after; do
             godot --headless --editor --path "$PWD/$variant" --import
             args=()
@@ -49,6 +49,9 @@ jobs:
             godot --headless --path "$PWD/$variant" --fixed-fps 60 --script tests/defeat_pose_test.gd -- --empty "${args[@]}" 2>&1 | tee "$out/$variant-defeat.log"
             if grep -Eq 'SCRIPT ERROR|Parse Error' "$out/$variant-defeat.log"; then exit 1; fi
             test "$(grep -c 'Defeat head height:' "$out/$variant-defeat.log")" -eq 2
+            godot --headless --path "$PWD/$variant" --fixed-fps 60 --script tests/npc_collapse_pose_test.gd -- --empty "${args[@]}" 2>&1 | tee "$out/$variant-collapse.log"
+            if grep -Eq 'SCRIPT ERROR|Parse Error' "$out/$variant-collapse.log"; then exit 1; fi
+            grep -q 'NPC collapse height:' "$out/$variant-collapse.log"
           done
           godot --headless --path "$PWD/after" --fixed-fps 60 --script tests/defeat_lockout_test.gd -- --empty 2>&1 | tee "$out/defeat-lockout.log"
           if grep -Eq 'SCRIPT ERROR|Parse Error' "$out/defeat-lockout.log"; then exit 1; fi
