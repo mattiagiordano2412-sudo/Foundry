@@ -10,6 +10,8 @@ static func attach(to: Node3D,with_lake: bool,small: bool) -> void:
 	if with_lake:
 		work.preserve()
 		work.woodland_bridge(to)
+		if to.embedded_in_island:
+			work.county_footway(to)
 	work.finish()
 
 func forecourt() -> void:
@@ -177,20 +179,22 @@ func woodland_bridge(map: Node3D) -> void:
 	# on the existing foundation. The two timber guards catch lateral drift
 	# at the rail, and leave the full central approach open.
 	var center := Vector3(-28.45,0,-70)
+	var wide := 1.18 if map.embedded_in_island else .0
+	var deck_span := 8.52+wide*2.15
 	var bridge_tones := [Color("#8d9189"),Color("#817a6e"),Color("#90928a"),Color("#8a887b")]
 	for i in 12:
 		var x := 4.55-.78*i
-		plate("Bridge deck",center+Vector3(x,.027,0),Vector2(.791,8.52),bridge_tones[i%4])
-		plate("Bridge joints",center+Vector3(x-.386,.031,0),Vector2(.019,8.54),Color("#6b6d64"))
+		plate("Bridge deck",center+Vector3(x,.027,0),Vector2(.791,deck_span),bridge_tones[i%4])
+		plate("Bridge joints",center+Vector3(x-.386,.031,0),Vector2(.019,deck_span+.02),Color("#6b6d64"))
 		if i%2==0:
 			plate("Bridge road stripe",center+Vector3(x,.033,0),Vector2(.75,.078),CREAM)
 		for side in [-1,1]:
 			var sign := float(side)
-			plate("Bridge walking lip",center+Vector3(x,.050,4.39*sign),Vector2(.77,.37),bridge_tones[(i+2)%4])
+			plate("Bridge walking lip",center+Vector3(x,.050,(4.39+wide*.49)*sign),Vector2(.77,.37+wide),bridge_tones[(i+2)%4])
 			plate("Bridge edge",center+Vector3(x,.054,3.98*sign),Vector2(.74,.084),Color("#baaa88"))
 	for side in [-1,1]:
 		var sign := float(side)
-		var walkway := center+Vector3(0,0,4.51*sign)
+		var walkway := center+Vector3(0,0,(4.51+wide)*sign)
 		solid(walkway+Vector3(0,.52,0),Vector3(9.43,1.04,.18))
 		box(walkway+Vector3(0,-.17,.064*sign),Vector3(9.71,.32,.49),STONE)
 		for i in 9:
@@ -202,7 +206,7 @@ func woodland_bridge(map: Node3D) -> void:
 		for h in [.39,.87]:
 			box(walkway+Vector3(0,h,0),Vector3(9.31,.11,.095),GREEN)
 		for x in [-4.25,4.25]:
-			var foot := center+Vector3(x,0,4.97*sign)
+			var foot := center+Vector3(x,0,(4.97+wide)*sign)
 			box(foot+Vector3.UP*.37,Vector3(.68,.75,.66),STONE)
 			box(foot+Vector3.UP*.82,Vector3(.79,.135,.77),CREAM)
 			box(foot+Vector3.UP*1.75,Vector3(.114,2.52,.113),DARK)
@@ -216,15 +220,62 @@ func woodland_bridge(map: Node3D) -> void:
 	# Keep the approach clear for the two driving lines. This portal is visual
 	# wayfinding, with both supports well beyond the painted shoulder.
 	var sign_at := center+Vector3(-7.23,0,0)
-	for z in [-4.69,4.69]:
+	for z in [-4.69-wide,4.69+wide]:
 		var footing := sign_at+Vector3(0,0,z)
 		box(footing+Vector3.UP*2.00,Vector3(.22,4.00,.24),WOOD)
 		box(footing+Vector3.UP*.303,Vector3(.42,.60,.39),STONE)
 		rail(footing+Vector3.UP*2.95,sign_at+Vector3(0,4.04,z*.75),.101,WOOD)
-	box(sign_at+Vector3.UP*4.08,Vector3(.24,.56,9.44),GREEN)
-	box(sign_at+Vector3.UP*4.39,Vector3(.36,.09,9.61),CREAM)
+	box(sign_at+Vector3.UP*4.08,Vector3(.24,.56,9.44+wide*2.0),GREEN)
+	box(sign_at+Vector3.UP*4.39,Vector3(.36,.09,9.61+wide*2.0),CREAM)
 	label("HOOD   /   PONTE DEL PINO",sign_at+Vector3(.139,4.105,0),.237,PI*.5,WHITE)
 	label("PINE CREEK   /   COUNTY ROAD",sign_at+Vector3(-.14,4.10,0),.230,-PI*.5,WHITE)
 	authored["Ponte del Pino"]=1
 	new_traversable.append([Vector3(-23.1,.092,-70),Vector3(-33.7,.092,-70)])
 
+
+func county_footway(map: Node3D) -> void:
+	# A walking route with a consistent width and a different material from
+	# the road, from the cabins to the last bend toward the Hood.
+	var raw := [
+		Vector2(-4.64,4.70),Vector2(-4.58,-10.0),Vector2(-4.51,-25.1),Vector2(-4.39,-36.4),
+		Vector2(-4.59,-46.0),Vector2(-4.63,-51.16),Vector2(-5.40,-55.15),Vector2(-8.04,-59.13),
+		Vector2(-12.36,-62.90),Vector2(-17.05,-65.13),Vector2(-23.56,-65.37),Vector2(-33.34,-65.33),
+		Vector2(-41.43,-65.34),Vector2(-49.28,-65.32),Vector2(-53.70,-65.34),
+	]
+	var stone: Material=map.revised_material("gravel",Color("#ccc0a7"),2.9)
+	var trace: PackedVector2Array=map.cornered(raw)
+	map.strip("Cammino sterrato della Strada del Pino",trace,1.66,.067,stone)
+	# Track follows the same alignment across the water, but transitions to
+	# transverse timber on the deck rather than painting gravel over wood.
+	for i in 23:
+		var x := -23.76-i*.411
+		var tint := Color("#96755a").lerp(Color("#b59a79"),float((i*5)%9)*.105)
+		plate("Cammino su doghe del ponte",Vector3(x,.074,-65.36),Vector2(.391,1.66),tint)
+	map.map_features.append({"kind":"paths","points":trace,"width":1.66})
+	map.walking_strips.append(trace)
+	for i in range(1,trace.size()):
+		var first:=trace[i-1]
+		var last:=trace[i]
+		var middle:=first.lerp(last,.5)
+		var heading:=first.direction_to(last)
+		var yaw:=-heading.angle()
+		var lateral:=heading.orthogonal()*.83
+		if is_instance_valid(map.map_detail):
+			map.detail_quad(first-lateral,first+lateral,last-lateral,last+lateral,.070,0)
+		if i%6==0:
+			var q:=middle+heading.orthogonal()*.76
+			plate("Signed walking edge",Vector3(q.x,.077,q.y),Vector2(.28,.071),CREAM,yaw)
+		if i%4==0:
+			new_traversable.append([Vector3(first.x,.26,first.y),Vector3(last.x,.26,last.y)])
+	for site in [
+		[Vector3(-5.70,0,-42.10),.05,"PONTE  /  HOOD"],
+		[Vector3(-39.70,0,-65.11),-PI*.5,"PINE CREEK"],
+	]:
+		var place: Vector3=site[0]
+		var yaw: float=site[1]
+		box(place+Vector3.UP*.90,Vector3(.10,1.80,.107),WOOD,yaw)
+		box(place+Vector3.UP*1.72,Vector3(1.0,.38,.085),GREEN,yaw)
+		var front:=Vector3(0,0,.053).rotated(Vector3.UP,yaw)
+		label(site[2],place+Vector3.UP*1.72+front,.119,yaw,WHITE)
+	set_meta("county_footway_trace",trace)
+	authored["Cammino della Strada del Pino"]=1

@@ -1,5 +1,11 @@
 # Changelog
 
+## Quartieri attraversabili · 0.7.9 (37, candidato)
+
+- Mercato e officina nell’Hood oltre la vecchia cinta, casa del parco e cammino continuo al ponte di Pine Creek.
+- Portico della banchina, atrio del deposito e passaggio pubblico agli Studi.
+- Spazi verificati con l’input del personaggio; i tratti dei pedoni sono validati in entrambi i sensi.
+
 ## Giro della mappa a livello strada · 0.7.8 (36)
 
 - Rive dei due laghi raccordate al terreno al posto delle superfici blu sospese, con vegetazione da sponda.

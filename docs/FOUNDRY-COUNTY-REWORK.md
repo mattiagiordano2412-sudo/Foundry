@@ -19,3 +19,10 @@ Obiettivo del gioco: sembrare un luogo curato in ogni spostamento ordinario. La 
 - Dopo il secondo passaggio: continuare nelle strade ordinarie fra questi nuovi luoghi; in particolare Colline, Marina e Lido. Correggere gerarchie dei materiali stradali, vegetazione fuori scala e giunzioni dei marciapiedi. Nei giri del pezzo successivo, misurare la coerenza di almeno un tratto continuo, non solo il centro dei luoghi ben riusciti.
 
 La verifica della popolazione ha intercettato due direzioni di un segmento nel vecchio Hood che attraversava una parete importata da un lato solo. Ora ogni tratto viene verificato nei due sensi prima di essere assegnato. Nel replay: 1.428 collegamenti validati, otto passaggi assegnati, 129 residenti distinti incontrati e ancora massimo 16 attivi su mobile.
+
+
+## Terzo passaggio: percorso e ponte tra Pine Creek e l’Hood
+- Il collegamento già guidabile non aveva un percorso pedonale leggibile per tutto il tratto. Un nuovo cammino di 112,15 m parte dal vialetto delle cabine, segue la curva, attraversa il ponte e arriva all’imbocco dell’Hood, senza sovrapporre i campioni centrali alla corsia.
+- Allargato il ponte ai lati, tracciata la parte pedonale e distinto lo sterrato dalle doghe. Conservata la corsia auto. Il replay ha intercettato il vecchio cartello che sbarrava la nuova traiettoria: il cartello è stato spostato e il personaggio ha attraversato tutto nei due sensi, 28 passaggi per verso e nessuna perdita di suolo. La mappa legacy non è stata allargata.
+- Ricontrollo stradale dopo il ponte: percorrenza auto 317,54 m verso Hood e 318,14 m al ritorno, nell’unica scena.
+- La build 36 resta quella mandata in chat. La build 37 è un candidato locale verificabile, da non inviare come mappa finita. I giri proseguono oggi: curare i tratti intermedi anche negli altri distretti. Un cammino o un portico non danno da soli densità, qualità e atmosfera a tutta la città.
