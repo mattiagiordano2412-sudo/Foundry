@@ -185,8 +185,8 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 		ped.reduced = low_power or distance>23.0
 		ped.appearance.shadows(distance<(16.0 if low_power else 30.0))
 		var group: int = int(ped.identity.get("visit_ward",ped.identity.ward))
-		var off_schedule := not intended.has(group) or not intended[group].has(id)
-		var may_switch := off_schedule and replacements<2 and ped.age>9.0 and distance>13.0 and ped.reaction==&"" and ped.health>0.0
+		var off_schedule: bool = not intended.has(group) or not intended[group].has(id)
+		var may_switch: bool = off_schedule and replacements<2 and ped.age>9.0 and distance>13.0 and ped.reaction==&"" and ped.health>0.0
 		if (distance>range_out or may_switch) and concealed(camera,ped.global_position):
 			memory[id] = ped.remember()
 			retired[id] = true
@@ -343,7 +343,7 @@ func foot_traffic(ped: Pedestrian, target: Vector3, offset: Vector3, speed: floa
 	var near_dash := distance>.75 and distance<3.6 and speed>4.5 and offset.dot(aim)>distance*.81
 	if near_dash and visible and ped.can_notice(&"rush"):
 		ped.notify(&"rush",target,true,safe_retreat(ped,target,1.65,aim))
-	var at_ease := visible and distance>1.5 and distance<3.2 and speed<.24 and ped.waiting>.0 \
+	var at_ease: bool = visible and distance>1.5 and distance<3.2 and speed<.24 and ped.waiting>.0 \
 			and facing>.2 and hero.global_basis.z.dot(offset.normalized())>.26 and hero.claws.fraction<.23
 	var temperament: int = ped.identity.temper
 	ped.friendly_time = ped.friendly_time+elapsed if at_ease else 0.0
