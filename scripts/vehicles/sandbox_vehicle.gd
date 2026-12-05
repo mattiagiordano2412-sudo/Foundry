@@ -1,6 +1,11 @@
 class_name SandboxVehicle
 extends CharacterBody3D
 
+signal civilian_notice(kind: StringName, point: Vector3, actor: SandboxVehicle, strength: float)
+
+const HORN := preload("res://assets/civilians/horn.wav")
+const IMPACT := preload("res://assets/audio/heavy_contact.wav")
+
 const Surfaces := preload("res://scripts/vehicles/road_surface.gd")
 const Effects := preload("res://scripts/vehicles/vehicle_effects.gd")
 const Finish := preload("res://scripts/graphics/production_finish.gd")
@@ -41,6 +46,11 @@ var controls: SandboxInput
 var surfaces: Surfaces
 var spawn_pose := Transform3D.IDENTITY
 var curb_contact := KinematicCollision3D.new()
+var pedestrian_signals := false
+var pedestrian_sound := true
+var notice_cooldown := 0.0
+var horn_cooldown := 0.0
+var warning_audio: AudioStreamPlayer3D
 
 func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_controls: SandboxInput, model_override: PackedScene = null) -> void:
 	vehicle_id = spec[0]
@@ -106,6 +116,7 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 
 func sit() -> void:
 	controlled = true
+	controls.take(&"horn")
 	if rider:
 		rider.show()
 
@@ -142,6 +153,12 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		speed = 0.0
 	var axis := controls.move_vector()
+	if pedestrian_signals:
+		horn_cooldown = maxf(0.0,horn_cooldown-delta)
+		if controls.take(&"horn") and not controls.blocked and horn_cooldown<=0.0:
+			horn_cooldown = .85
+			audible_notice(HORN,-13.0)
+			civilian_notice.emit(&"horn",global_position,self,1.0)
 	step_drive(delta,axis,controls.vehicle_brake or Input.is_physical_key_pressed(KEY_SPACE) or controls.blocked)
 
 func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
@@ -216,6 +233,8 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 		stepped = climb_curb(requested_motion-direction_travel(old_position))
 		if stepped:
 			velocity = drive
+	if pedestrian_signals and not stepped:
+		notice_collision(delta,drive)
 	if floor_hit and not is_on_floor():
 		# Automatic snapping ignores upward velocity at the crest.
 		apply_floor_snap()
@@ -246,6 +265,33 @@ func climb_curb(remaining: Vector3) -> bool:
 		return false
 	global_position = raised.origin+curb_contact.get_travel()
 	return true
+
+func notice_collision(delta: float, incoming: Vector3) -> void:
+	notice_cooldown = maxf(0.0,notice_cooldown-delta)
+	if notice_cooldown>0.0 or incoming.length_squared()<15.0:
+		return
+	for i in get_slide_collision_count():
+		var contact := get_slide_collision(i)
+		var normal := contact.get_normal()
+		var severity := -incoming.dot(normal)
+		if absf(normal.y)<.48 and severity>4.6:
+			notice_cooldown = 1.65
+			audible_notice(IMPACT,-10.0)
+			civilian_notice.emit(&"crash",contact.get_position(),self,severity)
+			break
+
+func audible_notice(clip: AudioStream, volume: float) -> void:
+	if not pedestrian_sound:
+		return
+	if not is_instance_valid(warning_audio):
+		warning_audio = AudioStreamPlayer3D.new()
+		warning_audio.max_distance = 43.0
+		warning_audio.unit_size = 7.2
+		warning_audio.position.y = .74
+		add_child(warning_audio)
+	warning_audio.stream = clip
+	warning_audio.volume_db = volume
+	warning_audio.play()
 
 func update_visual(delta: float, turn_rate: float, throttle: float, braking: bool) -> void:
 	var force := turn_rate*absf(speed)

@@ -53,6 +53,7 @@ var ability_charge := Vector2.ONE
 var ability_hint := ""
 var vehicle_label := ""
 var is_driving := false
+var civilian_horn := false
 var can_board := false
 var map_heading := "ALPHA 0.5  /  SANDBOX"
 var wave_status := ""
@@ -109,6 +110,8 @@ func layout() -> void:
 	if is_driving:
 		buttons = {&"vehicle": [Vector2(right-72,bottom-179),42.0],
 			&"vehicle_brake": [Vector2(right-72,bottom-72),56.0]}
+		if civilian_horn:
+			buttons[&"horn"] = [Vector2(right-187,bottom-81),40.0]
 	elif can_board:
 		buttons[&"vehicle"] = [Vector2(right-72,bottom-295),40.0]
 	at = {
@@ -357,6 +360,8 @@ func _draw() -> void:
 	draw_touch_controls(font)
 	if desktop:
 		var hint := "WASD   ·   SPAZIO FRENO   ·   E SCENDI   ·   ESC" if is_driving else "WASD   ·   SHIFT   ·   SPAZIO   ·   CLICK   ·   Q   ·   F1   ·   ESC"
+		if is_driving and civilian_horn:
+			hint += "   ·   H CLACSON"
 		center_text(font,hint,Vector2(size.x*.5,size.y-safe_margin.w),12,INK)
 
 func draw_touch_controls(font: Font, interaction_label := "") -> void:
@@ -385,7 +390,7 @@ func draw_touch_controls(font: Font, interaction_label := "") -> void:
 		draw_icon(point-Vector2(0,11 if key == &"heavy" else 8),key,on)
 		var label: String = {&"attack":"ATTACCO",&"heavy":"PESANTE",&"claws":"ARTIGLI",&"jump":"SALTO",&"run":("SPRINT" if quadruped else "CORSA"),
 			&"vehicle":("SCENDI" if is_driving else "SALI") if interaction_label.is_empty() else interaction_label,
-			&"vehicle_brake":"FRENO"}[key]
+			&"vehicle_brake":"FRENO",&"horn":"CLACSON"}[key]
 		var caption_baseline := 24 if key == &"attack" else (16 if key == &"heavy" else (18 if key == &"run" else 20))
 		var caption_size := 15 if key == &"attack" else (12 if key == &"heavy" else 13)
 		center_text(font,label,point+Vector2(0,caption_baseline),caption_size,INK)
@@ -415,7 +420,11 @@ func center_text(font: Font, value: String, p: Vector2, height: int, tint: Color
 
 func draw_icon(pos: Vector2, key: StringName, on: bool) -> void:
 	var color := ACCENT if on else INK
-	if key==&"vehicle_brake":
+	if key==&"horn":
+		draw_polyline(PackedVector2Array([pos+Vector2(-12,-4),pos+Vector2(-7,-4),pos+Vector2(2,-9),pos+Vector2(2,9),pos+Vector2(-7,4),pos+Vector2(-12,4),pos+Vector2(-12,-4)]),color,2.0,true)
+		for i in [7,11]:
+			draw_arc(pos+Vector2(1,0),i,-.65,.65,13,color,1.8,true)
+	elif key==&"vehicle_brake":
 		draw_rect(Rect2(pos-Vector2(10,9),Vector2(20,18)),color,false,2)
 		draw_line(pos-Vector2(7,0),pos+Vector2(7,0),color,2,true)
 	elif key==&"vehicle":

@@ -5,6 +5,7 @@ const Models := preload("res://assets/vehicles/geometry.gd")
 const Surfaces := preload("res://scripts/vehicles/road_surface.gd")
 const SeatTransfer := preload("res://scripts/vehicles/seat_transfer.gd")
 var cars: Array[SandboxVehicle] = []
+var walking_collision_mask := 1 | 2
 var active: SandboxVehicle
 var nearby: SandboxVehicle
 var hero: SandboxHero
@@ -98,7 +99,7 @@ func restore_blocked_entry(completed: SeatTransfer) -> void:
 	hero.rotation.y = completed.stand_heading
 	hero.graph.pose.restore_base()
 	hero.collision_layer = 2
-	hero.collision_mask = 1 | 2
+	hero.collision_mask = walking_collision_mask
 	hero.set_physics_process(true)
 	hero.set_camera_visibility(true)
 	camera.collision.exclude.clear()
@@ -133,7 +134,7 @@ func cancel_transfer() -> void:
 	transfer = null
 	hero.graph.pose.restore_base()
 	hero.collision_layer = 2
-	hero.collision_mask = 1 | 2
+	hero.collision_mask = walking_collision_mask
 	hero.set_physics_process(true)
 	hero.show()
 	camera.collision.exclude.clear()
@@ -242,7 +243,7 @@ func leave_to(point: Vector3) -> void:
 	active.stop()
 	active = null
 	hero.collision_layer = 2
-	hero.collision_mask = 1 | 2
+	hero.collision_mask = walking_collision_mask
 	hero.reset_at(point)
 	hero.show()
 	hero.set_physics_process(true)

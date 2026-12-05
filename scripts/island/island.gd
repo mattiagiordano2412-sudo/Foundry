@@ -6,6 +6,7 @@ const Districts := preload("res://scripts/island/districts.gd")
 const Streetscape := preload("res://scripts/island/streetscape.gd")
 const Garage := preload("res://scripts/vehicles/fleet.gd")
 const IslandMap := preload("res://scripts/island/minimap.gd")
+const Population := preload("res://scripts/civilians/population.gd")
 
 # Positions are metres. The final coordinate is the parked heading in radians.
 const PARKING: Array[Vector4] = [
@@ -34,6 +35,7 @@ const REGION_PARKING: Array[Vector4] = [
 var island: Districts
 var fleet: Garage
 var minimap: Control
+var civilians: Population
 var mobile_profile := false
 var previous_fps: int
 var previous_scale: float
@@ -66,6 +68,11 @@ func _ready() -> void:
 	stage.add_child(fleet)
 	fleet.surface_map.record_features(island.map_features)
 	fleet.install_at(fleet_placements(),hero,camera,hud,control)
+	if get_scene_file_path()!="res://scenes/prologue/prologue.tscn" and "--empty" not in OS.get_cmdline_user_args():
+		civilians = Population.new()
+		stage.add_child(civilians)
+		civilians.install(&"compact" if legacy_layout else &"metro",hero,fleet,island,mobile_profile or settings.low_power)
+		hud.civilian_horn = true
 	minimap = IslandMap.new()
 	hud.add_child(minimap)
 	minimap.setup(island,hero,hud)

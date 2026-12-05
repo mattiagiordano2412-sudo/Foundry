@@ -4,10 +4,12 @@ const Map := preload("res://scripts/forest_town/town_geometry.gd")
 const Minimap := preload("res://scripts/hood/minimap.gd")
 const Garage := preload("res://scripts/vehicles/fleet.gd")
 const Waves := preload("res://scripts/forest_town/waves.gd")
+const Population := preload("res://scripts/civilians/population.gd")
 @export var hood_open := false
 var waves := Waves.new()
 var town_map: Node3D
 var fleet: Garage
+var civilians: Population
 
 func _ready() -> void:
 	home = Vector3(1.0,.035,32) if hood_open else Vector3(1.0,.035,-36)
@@ -31,6 +33,10 @@ func _ready() -> void:
 	waves.spawner = spawner
 	stage.add_child(waves)
 	if "--empty" not in OS.get_cmdline_user_args():
+		civilians = Population.new()
+		stage.add_child(civilians)
+		civilians.install(&"pine",hero,fleet,town_map,settings.low_power or OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args(),hood_open)
+		hud.civilian_horn = fleet!=null
 		commands.append("town_occupants")
 
 func build_arena() -> void:
