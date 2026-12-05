@@ -1,0 +1,54 @@
+name: Foundry full animation inventory
+
+on:
+  push:
+    branches: [codex/foundry-animation-audit]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foundry-full-animation-inventory
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+          persist-credentials: false
+      - name: Install Godot and software OpenGL
+        run: |
+          set -euo pipefail
+          curl -fLS --retry 2 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+      - name: Inventory every clip and render both angles
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/animation-audit"
+          mkdir -p "$out"
+          godot --headless --editor --path "$PWD/after" --import
+          find after/scenes after/scripts -type f \( -name '*.tscn' -o -name '*.gd' \) | sort > "$out/scene-files.txt"
+          git -C after grep -nE '\.play\(|\.travel\(|\.tween_(property|method)\(' -- scripts > "$out/runtime-sites.txt"
+          xvfb-run -a godot --path "$PWD/after" --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script tools/validation/full_animation_inventory.gd -- "$out" 2>&1 | tee "$out/audit.log"
+          if grep -Eq 'SCRIPT ERROR|Parse Error' "$out/audit.log"; then exit 1; fi
+          test -s "$out/clips.csv"
+          test "$(find "$out" -name '*.jpg' | wc -l)" -eq "$(( $(wc -l < "$out/clips.csv") - 1 ))"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Foundry-animation-inventory-and-poses
+          path: ${{ runner.temp }}/animation-audit
+          if-no-files-found: error
+          retention-days: 10
