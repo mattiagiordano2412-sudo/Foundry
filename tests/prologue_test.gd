@@ -236,6 +236,12 @@ func run() -> void:
 	await capture("04_ambush")
 	expect(scene.display.buttons.has(&"run") and scene.display.buttons.has(&"jump") and not scene.display.buttons.has(&"dodge"),
 		"Combat restores the original movement buttons")
+	var attack_spot: Array = scene.display.buttons[&"attack"]
+	var attack_center: Vector2 = attack_spot[0]
+	expect(is_equal_approx(float(attack_spot[1]),59.0)
+		and scene.display.button_at(attack_center+Vector2.RIGHT*63.0)==&"attack"
+		and scene.display.button_at(attack_center+Vector2.RIGHT*65.0)==&"",
+		"HUD polish leaves the original outer edge of the attack touch target intact")
 	expect(scene.checkpoint==scene.Checkpoint.AMBUSH and scene.fight_wave.remaining()==2
 		and scene.display.objective=="Resisti all’imboscata" and scene.minimap.objective==null and not scene.car_marker.visible,
 		"The ambush asks the player to fight, without a premature getaway marker")
