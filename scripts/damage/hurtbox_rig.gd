@@ -6,11 +6,13 @@ var bones: Array[int] = []
 var areas: Array[Area3D] = []
 var layer := 4
 
-func setup(actor: CharacterBody3D, rig: Skeleton3D, own_layer := 4, sizing := 1.0, width := 1.0, arm_width := 1.0) -> void:
+func setup(actor: CharacterBody3D, rig: Skeleton3D, own_layer := 4, sizing := 1.0, width := 1.0, arm_width := 1.0, tracked: Array[StringName] = []) -> void:
 	skeleton = rig
 	layer = own_layer
 	name = "Hurtboxes"
 	for row in BodyRegions.LAYOUT:
+		if not tracked.is_empty() and not tracked.has(row[0]):
+			continue
 		var area := Area3D.new()
 		area.name = row[0]
 		area.monitoring = false

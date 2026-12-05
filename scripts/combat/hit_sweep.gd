@@ -3,6 +3,7 @@ extends RefCounted
 
 const WORLD := 1
 const HURTBOX := 4
+const CIVILIAN_HURTBOX := 64
 const NORMAL_HIT_QUERY := 16
 const PACKED_HIT_QUERY := 96
 var shape := CapsuleShape3D.new()

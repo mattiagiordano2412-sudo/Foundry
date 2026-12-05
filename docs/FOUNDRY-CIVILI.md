@@ -41,3 +41,9 @@ Il clacson è **H** su desktop e ha un pulsante nella visuale di guida su touch.
 - Provati il passaggio a piedi senza reazione, l’urto, il clacson touch, l’incidente e il ritorno alla routine. Nella verifica del clacson la parete ha impedito al residente dietro di distinguere l’origine del rumore.
 - Il video è una ripresa guidata nella scena giocabile di Pine Creek. Mostra il passaggio a piedi, la precedenza e due risposte diverse allo stesso clacson.
 - La prova su iPhone fisico resta da eseguire. Queste misure descrivono comportamento, copertura e carico di popolazione, senza un dato sugli FPS iPhone.
+
+## Reazioni al pericolo
+
+- Se il giocatore resta alle spalle di un civile mentre cammina, il civile prima si volta e poi cerca una via di fuga. Preferisce un tragitto che interrompa il contatto visivo. Quando perde il giocatore, rientra sul suo percorso.
+- Artigli visibili e attacchi vicini possono far sussultare, arretrare o scappare. I testimoni di un colpo fatale fuggono, alcuni dopo un breve blocco. Una persona dietro una parete può reagire al rumore senza identificare la scena.
+- Quando l’auto e il pedone stanno per incrociarsi, il pedone cerca uno scarto laterale con spazio libero. Un contatto fisico può ferirlo. Un civile morto non riappare durante la stessa sessione di gioco.

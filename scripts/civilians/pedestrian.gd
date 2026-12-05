@@ -2,11 +2,27 @@ extends CharacterBody3D
 
 const Appearance := preload("res://scripts/civilians/appearance.gd")
 const LAYER := 32
+const PRIORITY := {&"following":1,&"blocking":2,&"bump":3,&"horn":3,&"near_car":4,&"crash":4,
+	&"pursued":5,&"claws":5,&"swing":6,&"assault":7,&"fatal":8,&"collision":8,&"struck":9,&"incoming_car":10}
+const FLEE := [&"flee",&"dive"]
+const MOVING := [&"yield",&"back_off",&"flee",&"dive"]
 
 signal reacted(id: int, kind: StringName, response: StringName, direct: bool)
 
 var identity: Dictionary
 var way := PackedVector3Array()
+var harm := HurtboxRig.new()
+var health := 76.0
+var last_strike := -1
+var vehicle_lock := 0.0
+var follow_time := 0.0
+var escape_trail := PackedVector3Array()
+var returning := false
+var replan := 0.0
+var hurt_time := 0.0
+var fall_time := 0.0
+var hop := false
+var down_heading := Vector3.ZERO
 var appearance := Appearance.new()
 var direction := 1
 var next := 1
@@ -57,74 +73,171 @@ func setup(profile: Dictionary, route: PackedVector3Array, record: Dictionary) -
 	var towards := way[next]-position
 	rotation.y = atan2(towards.x,towards.z) if towards.length_squared()>.01 else float(profile.id)*.57
 
+func _ready() -> void:
+	add_child(harm)
+	var width := .93+float(identity.frame)*.019
+	harm.setup(self,appearance.skeleton,HitSweep.CIVILIAN_HURTBOX,appearance.scale.y,width,1.0,
+		[&"Head",&"Chest",&"Pelvis",&"Thigh_L",&"Thigh_R"])
+
 func remember() -> Dictionary:
-	return {"position":position,"next":next,"direction":direction,"wait":waiting}
+	# Restart interrupted walks at their last connected point on re-entry.
+	var saved := escape_trail[0] if not escape_trail.is_empty() else position
+	return {"position":saved,"next":next,"direction":direction,"wait":waiting,"defeated":health<=0.0}
+
+func can_notice(kind: StringName) -> bool:
+	return health>0.0 and (maxf(cooldown,maxf(thinking,hold))<=0.0 or int(PRIORITY.get(kind,0))>int(PRIORITY.get(stimulus,0)))
 
 func notify(kind: StringName, point: Vector3, direct: bool, path_away := Vector3.ZERO) -> void:
-	if cooldown>0.0 or thinking>0.0 or hold>0.0:
+	if not can_notice(kind):
 		return
 	var temper: int = identity.temper
+	var response := &""
 	match kind:
-		&"blocking": pending = &"yield"
-		&"bump": pending = &"protest" if temper in [1,3,4] else &"yield"
-		&"near_car": pending = &"back_off" if temper!=4 else &"watch"
-		&"crash": pending = (&"back_off" if temper in [0,2] else &"watch") if direct else &"listen"
-		&"horn": pending = (&"back_off" if temper in [0,2] else &"watch") if direct else &"listen"
-	if pending==&"":
+		&"following": response = &"glance"
+		&"blocking": response = &"yield"
+		&"bump": response = &"protest" if temper in [1,3,4] else &"yield"
+		&"near_car": response = &"back_off" if temper!=4 else &"watch"
+		&"crash",&"horn": response = (&"back_off" if temper in [0,2] else &"watch") if direct else &"listen"
+		&"claws": response = &"freeze" if temper==4 else (&"back_off" if temper==3 else &"flee")
+		&"swing": response = (&"flee" if temper in [0,2] else &"back_off") if direct else &"listen"
+		&"assault": response = (&"flee" if temper!=4 else &"freeze") if direct else &"listen"
+		&"fatal",&"collision": response = (&"freeze" if temper==4 else &"flee") if direct else &"listen"
+		&"struck",&"pursued": response = &"flee"
+		&"incoming_car": response = &"dive"
+	if response==&"":
 		return
 	stimulus = kind
 	visible_source = direct
 	focus = point
-	aside = path_away
-	thinking = float(identity.lag) * (.59 if kind==&"blocking" else 1.0)
+	if response in MOVING:
+		set_escape(path_away)
+	elif response==&"freeze":
+		aside = path_away
+	pending = response
+	var lag: float = identity.lag
+	thinking = .045 if kind in [&"incoming_car",&"struck"] else lag*(.59 if kind==&"blocking" else 1.0)
 
-func _physics_process(delta: float) -> void:
-	age += delta
+func receive_hit(damage: float, impulse: Vector3, _contact: Vector3, strike: int, _zone: StringName = &"",
+		_kind: StringName = &"fist", source: CharacterBody3D = null, _tuning: SandboxTuning = null) -> bool:
+	if health<=0.0 or damage<=0.0 or last_strike==strike:
+		return false
+	last_strike = strike
+	health = maxf(0.0,health-damage)
+	down_heading = flat(impulse).normalized()
+	hurt_time = .34
+	if health<=0.0:
+		velocity = Vector3.ZERO
+		collision_layer = 0
+		harm.set_enabled(false)
+		return true
+	var origin := source.global_position if is_instance_valid(source) else global_position-down_heading
+	notify(&"struck",origin,true)
+	return true
+
+func set_escape(goal: Vector3) -> void:
+	if goal==Vector3.ZERO:
+		aside = goal
+		return
+	if escape_trail.is_empty() or escape_trail[-1].distance_squared_to(position)>.64:
+		escape_trail.append(position)
+	aside = goal
+	stalled = 0.0
+
+func update_fear(delta: float) -> void:
 	cooldown = maxf(0.0,cooldown-delta)
+	replan = maxf(0.0,replan-delta)
 	if thinking>0.0:
 		thinking -= delta
 		if thinking<=0.0:
 			reaction = pending
 			pending = &""
-			hold = (1.22 if reaction==&"yield" else (2.12 if reaction==&"protest" else 2.60))+float(identity.id%5)*.12
+			match reaction:
+				&"flee": hold = 5.0+float(identity.temper)*.34
+				&"dive":
+					hold = 1.12
+					hop = aside!=Vector3.ZERO and flat(aside-position).length_squared()>1.4
+				&"yield",&"glance": hold = 1.22
+				&"freeze": hold = 1.65
+				&"protest": hold = 2.12
+				_: hold = 2.60
+			hold += float(identity.id%5)*.12
 			cooldown = hold+1.65+float(identity.temper)*.41
 			reacted.emit(identity.id,stimulus,reaction,visible_source)
 	if hold>0.0:
 		hold -= delta
 		if hold<=0.0:
-			reaction = &""
+			if reaction==&"freeze" and visible_source and stimulus in [&"fatal",&"collision",&"assault"]:
+				pending = &"flee"
+				set_escape(aside)
+				thinking = .13
+			else:
+				reaction = &""
+				returning = not escape_trail.is_empty()
+
+func _physics_process(delta: float) -> void:
+	age += delta
+	vehicle_lock = maxf(0.0,vehicle_lock-delta)
+	if health<=0.0:
+		if fall_time<1.6:
+			fall_time += delta
+			if not down_heading.is_zero_approx():
+				rotation.y = lerp_angle(rotation.y,atan2(down_heading.x,down_heading.z),minf(delta*14.0,1.0))
+			appearance.collapse(delta)
+		return
+	hurt_time = maxf(0.0,hurt_time-delta)
+	update_fear(delta)
 	walk(delta)
 	render_elapsed += delta
 	if render_elapsed>=(.066 if reduced else .026):
 		render_pose(render_elapsed)
+		harm.sync_pose()
 		render_elapsed = 0.0
 
 func walk(delta: float) -> void:
 	var position_on_ground := global_position
 	var goal := way[next]
-	var moving := reaction in [&"yield",&"back_off"] and aside!=Vector3.ZERO
-	if reaction==&"":
+	var moving := reaction in MOVING and aside!=Vector3.ZERO
+	var routine := reaction in [&"",&"glance"]
+	if routine:
 		waiting = maxf(0.0,waiting-delta)
-	if moving:
+		if returning:
+			goal = escape_trail[-1]
+	elif moving:
 		goal = aside
 	var stride := flat(goal-position_on_ground)
 	var velocity_limit := float(identity.speed)
 	if moving:
-		velocity_limit *= 1.38 if reaction==&"back_off" else 1.19
-	var still := (reaction!=&"" and not moving) or reaction==&"" and (waiting>0.0 or crossing_wait)
-	var drive := Vector3.ZERO if still or stride.length_squared()<.065 else stride.normalized()*velocity_limit
-	if drive.length_squared()>.01 and not moving:
+		match reaction:
+			&"flee": velocity_limit = maxf(3.35,velocity_limit*2.85)
+			&"dive": velocity_limit = 5.2
+			&"back_off": velocity_limit *= 1.38
+			_: velocity_limit *= 1.19
+	var still := (not routine and not moving) or (routine and not returning and (waiting>0.0 or crossing_wait))
+	var drive := Vector3.ZERO if still or hurt_time>.15 or stride.length_squared()<.065 else stride.normalized()*velocity_limit
+	if drive.length_squared()>.01 and reaction!=&"dive":
 		drive = (drive+separation*.48).limit_length(velocity_limit)
 	var vertical := -.2 if is_on_floor() else velocity.y-16.0*delta
-	velocity = Vector3(velocity.x,-.20,velocity.z).move_toward(drive,delta*8.6)
+	if hop:
+		if is_on_floor():
+			vertical = 2.45
+		hop = false
+	var acceleration := 31.0 if reaction==&"dive" else (16.0 if reaction==&"flee" else 8.6)
+	velocity = Vector3(velocity.x,-.20,velocity.z).move_toward(drive,delta*acceleration)
 	velocity.y = vertical
 	move_and_slide()
 	var travelled := flat(get_position_delta()).length()
 	stalled = stalled+delta if drive.length_squared()>.20 and travelled<delta*.125 else 0.0
-	pace = lerpf(pace,clampf(travelled/maxf(delta,.001)/1.47,0,1.35),minf(delta*8.0,1.0))
+	pace = lerpf(pace,clampf(travelled/maxf(delta,.001)/1.47,0,3.8),minf(delta*8.0,1.0))
 	if drive.length_squared()>.07:
-		rotation.y = lerp_angle(rotation.y,atan2(drive.x,drive.z),minf(delta*6.6,1.0))
-	if reaction!=&"" or waiting>0.0:
+		rotation.y = lerp_angle(rotation.y,atan2(drive.x,drive.z),minf(delta*8.3,1.0))
+	if not routine:
+		return
+	if returning:
+		if stride.length_squared()<.18 or stalled>1.55:
+			escape_trail.remove_at(escape_trail.size()-1)
+			returning = not escape_trail.is_empty()
+		return
+	if waiting>0.0:
 		return
 	if stride.length_squared()<.23 or stalled>1.55:
 		var reached := stalled<=1.55
@@ -145,10 +258,16 @@ func render_pose(delta: float) -> void:
 			source_angle = clampf(angle_difference(rotation.y,atan2(toward.x,toward.z)),-1.02,1.02)
 		if reaction==&"protest":
 			gesture = 7
-		elif reaction==&"listen" or reaction==&"watch":
+		elif reaction in [&"listen",&"watch",&"glance"]:
 			gesture = 8
 		elif reaction==&"back_off":
 			gesture = 9
+		elif reaction==&"freeze" or hurt_time>0.0:
+			gesture = 10
+		elif reaction==&"dive":
+			gesture = 11
+		elif reaction==&"flee":
+			gesture = 12
 	else:
 		source_angle = sin(age*.71+float(identity.id)*1.1)*(.35 if waiting>0.0 else .09)
 	look_angle = lerpf(look_angle,source_angle,minf(delta*5.4,1.0))

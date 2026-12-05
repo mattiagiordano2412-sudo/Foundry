@@ -29,27 +29,28 @@ func floor_at(point: Vector2, height := INF) -> Vector3:
 		return Vector3.INF
 	return actual
 
-func cast(from: Vector3,to: Vector3, omit: RID = RID()) -> Dictionary:
+func cast(from: Vector3,to: Vector3, omit: RID = RID(), include_parked := false) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from,to,FLOOR_MASK)
 	query.hit_from_inside = true
-	query.exclude = exclusions if not omit.is_valid() else [omit]
+	if omit.is_valid():
+		query.exclude = [omit]
+	elif not include_parked:
+		query.exclude = exclusions
 	return physics.intersect_ray(query)
 
-func usable(a: Vector3,b: Vector3, medium := true) -> bool:
+func usable(a: Vector3,b: Vector3, include_parked := false) -> bool:
 	if not a.is_finite() or not b.is_finite():
 		return false
 	var span := a.distance_to(b)
 	if span<.02 or absf(a.y-b.y)>maxf(.42,span*.57):
 		return false
-	if not cast(a+Vector3.UP*.43,b+Vector3.UP*.43).is_empty():
+	if not cast(a+Vector3.UP*.43,b+Vector3.UP*.43,RID(),include_parked).is_empty():
 		return false
-	if not cast(a+Vector3.UP*1.10,b+Vector3.UP*1.10).is_empty():
+	if not cast(a+Vector3.UP*1.10,b+Vector3.UP*1.10,RID(),include_parked).is_empty():
 		return false
-	if medium:
-		var middle := a.lerp(b,.5)
-		var below := floor_at(Vector2(middle.x,middle.z),middle.y)
-		return below.is_finite() and absf(below.y-middle.y)<.64
-	return true
+	var middle := a.lerp(b,.5)
+	var below := floor_at(Vector2(middle.x,middle.z),middle.y)
+	return below.is_finite() and absf(below.y-middle.y)<.64
 
 func build(zone: Dictionary) -> Dictionary:
 	var graph := AStar3D.new()

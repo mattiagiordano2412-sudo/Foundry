@@ -104,17 +104,24 @@ func fit(identity: Dictionary) -> void:
 func _ready() -> void:
 	var player: AnimationPlayer = model.get_node("AnimationPlayer")
 	var mixer := AnimationNodeBlendTree.new()
-	for clip in [&"idle_neutral",&"walk_cycle"]:
+	for clip: StringName in [&"idle_neutral",&"walk_cycle",&"run_cycle",&"fall_front"]:
 		var track := AnimationNodeAnimation.new()
 		track.animation = clip
-		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-		mixer.add_node(clip,track,Vector2(-320,0 if clip==&"idle_neutral" else 90))
-	mixer.add_node(&"Cadence",AnimationNodeTimeScale.new(),Vector2(-160,90))
-	mixer.add_node(&"Gait",AnimationNodeBlend2.new(),Vector2(70,0))
-	mixer.connect_node(&"Cadence",0,&"walk_cycle")
+		if clip!=&"fall_front":
+			player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+		mixer.add_node(clip,track)
+	mixer.add_node(&"Cadence",AnimationNodeTimeScale.new())
+	mixer.add_node(&"Stride",AnimationNodeBlend2.new())
+	mixer.add_node(&"Gait",AnimationNodeBlend2.new())
+	mixer.add_node(&"Collapse",AnimationNodeBlend2.new())
+	mixer.connect_node(&"Stride",0,&"walk_cycle")
+	mixer.connect_node(&"Stride",1,&"run_cycle")
+	mixer.connect_node(&"Cadence",0,&"Stride")
 	mixer.connect_node(&"Gait",0,&"idle_neutral")
 	mixer.connect_node(&"Gait",1,&"Cadence")
-	mixer.connect_node(&"output",0,&"Gait")
+	mixer.connect_node(&"Collapse",0,&"Gait")
+	mixer.connect_node(&"Collapse",1,&"fall_front")
+	mixer.connect_node(&"output",0,&"Collapse")
 	motion = AnimationTree.new()
 	motion.tree_root = mixer
 	motion.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
@@ -282,7 +289,8 @@ func pose(delta: float, pace: float, gesture: int, look: float, signed_side: flo
 		return
 	var moving := smoothstep(.05,.81,pace)
 	motion.set("parameters/Gait/blend_amount",moving)
-	motion.set("parameters/Cadence/scale",clampf(.62+pace*.49,.68,1.20)*(.435/float(person.stride)))
+	motion.set("parameters/Stride/blend_amount",smoothstep(1.05,2.52,pace))
+	motion.set("parameters/Cadence/scale",clampf(.62+pace*.34,.68,1.32)*(.435/float(person.stride)))
 	motion.advance(delta)
 	gait += delta*(2.5+pace*3.0)
 	var blend := 1.0-exp(-8.0*delta)
@@ -295,13 +303,23 @@ func pose(delta: float, pace: float, gesture: int, look: float, signed_side: flo
 		7: arms = Vector2(.53,1.24+sin(gait*1.55)*.17)
 		8: arms.y = .32
 		9: arms = Vector2(.53,.43)
+		10: arms = Vector2(1.14,1.10)
+		11: arms = Vector2(.76,.38)
+		12: arms = Vector2(.14,.14)
 	gesture_weight = gesture_weight.lerp(arms,blend)
 	tilt(0,Vector3(.10 if gesture in [1,2,3] else -.015,-gaze.x*.76,0))
-	tilt(1,Vector3(.055*gesture_weight.length(),-gaze.y*.27,signed_side*.045))
+	var flinch := -.14 if gesture==10 else (.24 if gesture==11 else (.10 if gesture==12 else 0.0))
+	tilt(1,Vector3(.055*gesture_weight.length()+flinch,-gaze.y*.27,signed_side*.045))
 	tilt(2,Vector3(-gesture_weight.x*.76,0,-gesture_weight.x*.15))
 	tilt(3,Vector3(-gesture_weight.y*.76,0,gesture_weight.y*.15))
 	tilt(4,Vector3(-gesture_weight.x*.77,0,0))
 	tilt(5,Vector3(-gesture_weight.y*.77,0,0))
+	follow(head_follow,0,Vector3(0,1.47,0))
+	follow(chest_follow,1,Vector3(0,1.01,0))
+
+func collapse(delta: float) -> void:
+	motion.set("parameters/Collapse/blend_amount",1.0)
+	motion.advance(delta)
 	follow(head_follow,0,Vector3(0,1.47,0))
 	follow(chest_follow,1,Vector3(0,1.01,0))
 

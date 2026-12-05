@@ -1,6 +1,5 @@
 extends Node3D
-## Lightweight ambient population for free roam. Contacts and proximity are
-## separate from enemy AI, damage, admin spawning and mission progression.
+## Ambient population and witness reactions in free roam.
 
 const Catalog := preload("res://scripts/civilians/catalog.gd")
 const Routes := preload("res://scripts/civilians/routes.gd")
@@ -22,6 +21,8 @@ var low_power := false
 var scan_time := 0.0
 var interaction_time := 0.0
 var warm := true
+var sample_elapsed := 0.0
+var traffic_strike := -1
 
 func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: Node3D, mobile: bool, hood := false) -> void:
 	name = "CivilianPopulation"
@@ -32,11 +33,18 @@ func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: No
 	maximum = 16 if mobile else 24
 	wards = Catalog.zones(map_id,hood)
 	hero.collision_mask |= Pedestrian.LAYER
+	hero.combat.sweep.query.collision_mask |= HitSweep.CIVILIAN_HURTBOX
+	hero.combat.swing.connect(func(sharp: bool, heavy: bool):
+		queue_notice(&"swing",hero.global_position,null,1.0 if sharp or heavy else .45))
+	hero.combat.hit_confirmed.connect(func(point: Vector3, _impulse: Vector3, intensity: float, _sharp: bool, defeated: bool, _guarded: bool):
+		queue_notice(&"fatal" if defeated else &"assault",point-Vector3.UP*.5,null,intensity))
 	if fleet:
 		fleet.walking_collision_mask = hero.collision_mask
 		for car: SandboxVehicle in fleet.cars:
 			car.pedestrian_signals = true
 			car.pedestrian_sound = get_parent().get_parent().settings.sound
+			car.pedestrian_layer = Pedestrian.LAYER
+			car.pedestrian_contact.connect(on_vehicle_contact.bind(car))
 			car.civilian_notice.connect(queue_notice)
 	process_physics_priority = 6
 
@@ -49,11 +57,22 @@ func queue_notice(kind: StringName, position_in_world: Vector3, actor: SandboxVe
 	if posted.size()<12:
 		posted.append({"kind":kind,"position":position_in_world,"actor":actor,"strength":strength})
 
+func on_vehicle_contact(victim: CharacterBody3D, point: Vector3, direction: Vector3, severity: float, car: SandboxVehicle) -> void:
+	var ped := victim as Pedestrian
+	if not ped or ped.vehicle_lock>0.0:
+		return
+	ped.vehicle_lock = .75
+	traffic_strike -= 1
+	var damage := lerpf(19.0,84.0,smoothstep(3.8,12.5,severity))
+	if ped.receive_hit(damage,direction,point,traffic_strike,&"Chest",&"traffic",car):
+		queue_notice(&"fatal" if ped.health<=0.0 else &"collision",point,car,severity)
+
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(hero):
 		return
 	scan_time -= delta
 	interaction_time -= delta
+	sample_elapsed = minf(.24,sample_elapsed+delta)
 	var car: SandboxVehicle = fleet.active if fleet else null
 	var subject: Node3D = car if car else hero
 	var camera := get_viewport().get_camera_3d()
@@ -68,7 +87,8 @@ func _physics_process(delta: float) -> void:
 		warm = false
 	if interaction_time<=0.0 or not posted.is_empty():
 		interaction_time = .15 if low_power else .115
-		interact(subject,car)
+		interact(subject,car,sample_elapsed)
+		sample_elapsed = 0.0
 		posted.clear()
 
 func stream(origin: Vector3, camera: Camera3D) -> void:
@@ -110,7 +130,7 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 		for i in people.size():
 			var person: Dictionary = people[(i+group*3)%people.size()]
 			var id: int = person.id
-			if active.has(id) or not plans.has(id):
+			if active.has(id) or not plans.has(id) or memory.get(id,{}).get("defeated",false):
 				continue
 			var way: PackedVector3Array = plans[id]
 			var record: Dictionary = memory.get(id,{})
@@ -158,7 +178,7 @@ func concealed(camera: Camera3D, spot: Vector3) -> bool:
 	var hit := routes.cast(camera.global_position,point)
 	return not hit.is_empty() and hit.position.distance_to(point)>.48
 
-func interact(subject: Node3D, car: SandboxVehicle) -> void:
+func interact(subject: Node3D, car: SandboxVehicle, elapsed: float) -> void:
 	var target := subject.global_position
 	var travel := Pedestrian.flat(car.get_real_velocity() if car else hero.get_real_velocity())
 	var speed := travel.length()
@@ -172,6 +192,8 @@ func interact(subject: Node3D, car: SandboxVehicle) -> void:
 				person_touched = hit.get_collider()
 				break
 	for ped: Pedestrian in crowd:
+		if ped.health<=0.0:
+			continue
 		var spot := ped.global_position
 		var offset := Pedestrian.flat(spot-target)
 		var distance := offset.length()
@@ -180,58 +202,128 @@ func interact(subject: Node3D, car: SandboxVehicle) -> void:
 		for neighbor: Pedestrian in crowd:
 			var from_neighbor := Pedestrian.flat(spot-neighbor.global_position)
 			var spacing := from_neighbor.length_squared()
-			if neighbor!=ped and spacing>.001 and spacing<1.6:
+			if neighbor!=ped and neighbor.health>0.0 and spacing>.001 and spacing<1.6:
 				aggregate += from_neighbor*(1.0-spacing/1.6)
 		ped.separation = aggregate.limit_length(.9)
-		var crossing_goal := ped.way[ped.next]
 		ped.crossing_wait = false
-		if car and same_height and distance<13.0 and speed>3.0:
-			var forward := offset.dot(aim)
-			var width := (offset-aim*forward).length()
-			var lane_target := Pedestrian.flat(crossing_goal-target)
-			ped.crossing_wait = forward>-1.0 and forward<9.5 and absf(lane_target.cross(aim).y)<1.6 and width>1.3
-			if speed>7.1 and forward>-1.7 and forward<minf(8.7,speed*.73) and width<3.25 					and sees(ped,target,car):
-				ped.notify(&"near_car",target,true,safe_retreat(ped,target,2.4,aim))
-		elif not car and same_height and distance<2.1:
-			if ped==person_touched or (distance<.71 and speed>.45 and sees(ped,target,null)):
-				ped.notify(&"bump",target,true,safe_retreat(ped,target,1.10,aim))
-			elif speed>.45 and offset.dot(aim)>.27 and offset.dot(aim)>distance*.77 and sees(ped,target,null):
-				ped.notify(&"blocking",target,true,safe_retreat(ped,target,1.22,aim))
+		if car:
+			ped.follow_time = maxf(0.0,ped.follow_time-elapsed)
+			if same_height and distance<19.0 and speed>3.0:
+				traffic(ped,car,target,offset,travel)
+		else:
+			if same_height:
+				foot_traffic(ped,target,offset,speed,aim,person_touched==ped,elapsed)
+			else:
+				ped.follow_time = maxf(0.0,ped.follow_time-2.0*elapsed)
 		for event in posted:
-			hear(ped,event)
+			witness(ped,event)
+		if ped.reaction==&"flee":
+			var aware := distance<15.0 and same_height and sees(ped,target,car)
+			if aware:
+				ped.focus = target
+				if ped.follow_time>2.4 and distance<8.0:
+					ped.hold = maxf(ped.hold,1.35)
+			if ped.replan<=0.0 and (ped.aside==Vector3.ZERO or spot.distance_squared_to(ped.aside)<.66 or ped.stalled>.28):
+				ped.replan = .33+float(ped.identity.lag)*.6
+				if aware or spot.distance_to(ped.focus)<11.0:
+					ped.set_escape(safe_retreat(ped,ped.focus,5.9,Vector3.ZERO,0.0,true))
+
+func foot_traffic(ped: Pedestrian, target: Vector3, offset: Vector3, speed: float, aim: Vector3,
+		touched: bool, elapsed: float) -> void:
+	var distance := offset.length()
+	var facing := ped.global_basis.z.dot(-offset.normalized())
+	var visible := distance<9.0 and sees(ped,target,null)
+	var on_tail := visible and distance>1.3 and distance<6.2 and facing<-.27 and speed>.43 and offset.dot(aim)>distance*.58
+	ped.follow_time = minf(6.0,ped.follow_time+elapsed) if on_tail else maxf(0.0,ped.follow_time-1.6*elapsed)
+	if visible and ((facing>-.55 and distance<6.6) or distance<2.1) and hero.claws.fraction>.23:
+		if ped.can_notice(&"claws"):
+			ped.notify(&"claws",target,true,safe_retreat(ped,target,4.2,Vector3.ZERO))
+	if ped.follow_time>2.8 and ped.reaction!=&"flee" and ped.can_notice(&"pursued"):
+		ped.notify(&"pursued",target,true,safe_retreat(ped,target,5.6,Vector3.ZERO,0.0,true))
+	elif ped.follow_time>1.02 and ped.reaction==&"":
+		ped.notify(&"following",target,true)
+	if distance<2.1:
+		if touched or (distance<.71 and speed>.45 and visible):
+			ped.notify(&"bump",target,true,safe_retreat(ped,target,1.10,aim))
+		elif speed>.45 and offset.dot(aim)>.27 and offset.dot(aim)>distance*.77 and visible:
+			ped.notify(&"blocking",target,true,safe_retreat(ped,target,1.22,aim))
+
+func traffic(ped: Pedestrian, car: SandboxVehicle, target: Vector3, offset: Vector3, travel: Vector3) -> void:
+	var aim := travel.normalized()
+	var forward := offset.dot(aim)
+	var current_width := (offset-aim*forward).length()
+	var goal_offset := Pedestrian.flat(ped.way[ped.next]-target)
+	ped.crossing_wait = forward>-1.0 and forward<9.5 and absf(goal_offset.cross(aim).y)<1.6 and current_width>1.3
+	if forward<.3:
+		return
+	var approach := travel-Pedestrian.flat(ped.get_real_velocity())
+	var closing := approach.dot(aim)
+	var front := car.span.z*.49
+	var eta := maxf(0.0,forward-front)/maxf(1.0,closing)
+	var projected_width := absf((offset-approach*eta).cross(aim).y)
+	var lane := car.span.x*.52+.32
+	if closing>3.4 and eta<.96 and projected_width<lane and sees(ped,target,car):
+		if ped.can_notice(&"incoming_car"):
+			var escape := safe_retreat(ped,target,2.95,aim,lane)
+			ped.notify(&"incoming_car",target,true,escape)
+	elif travel.length_squared()>50.4 and forward<8.6 and current_width<3.25 and sees(ped,target,car):
+		ped.notify(&"near_car",target,true,safe_retreat(ped,target,2.4,aim))
 
 func sees(ped: Pedestrian, point: Vector3, car: SandboxVehicle) -> bool:
-	var sight := (point+Vector3.UP*.85) - (ped.global_position+Vector3.UP*1.35)
-	var collision := routes.cast(ped.global_position+Vector3.UP*1.35,ped.global_position+Vector3.UP*1.35+sight,
-		car.get_rid() if car else RID())
-	return collision.is_empty()
+	var eye := ped.global_position+Vector3.UP*float(ped.identity.height)*.82
+	return routes.cast(eye,point+Vector3.UP*.80,car.get_rid() if car else RID(),true).is_empty()
 
-func hear(ped: Pedestrian,event: Dictionary) -> void:
+func witness(ped: Pedestrian,event: Dictionary) -> void:
 	var source: Vector3 = event.position
+	var kind: StringName = event.kind
+	if not ped.can_notice(kind):
+		return
 	var distance := ped.global_position.distance_to(source)
-	var crash: bool = event.kind==&"crash"
-	var audible := clampf(21.0+float(event.strength)*.85,25.0,33.0) if crash else 21.0
+	var audible := 21.0
+	var occluded_range := 8.5
+	match kind:
+		&"crash",&"collision":
+			audible = clampf(21.0+float(event.strength)*.85,25.0,33.0)
+			occluded_range = 12.0
+		&"swing":
+			audible = lerpf(2.4,4.5,float(event.strength))
+			occluded_range = .8
+		&"assault",&"fatal":
+			audible = 24.0 if kind==&"fatal" else 15.0
+			occluded_range = 8.2 if kind==&"fatal" else 5.2
 	if distance>audible:
 		return
 	var direct := sees(ped,source,event.actor)
-	# Walls attenuate noise. A civilian without line of sight can look in
-	# the general direction, independently from identifying the vehicle.
-	if not direct and distance>(12.0 if crash else 8.5):
+	# Behind a solid wall only the approximate direction of nearby sound is known.
+	if not direct and distance>occluded_range:
 		return
 	var noticed := source if direct else ped.global_position.lerp(source,.67)+Vector3(sin(ped.identity.id)*2.1,0,cos(ped.identity.id)*2.1)
-	var escape := safe_retreat(ped,source,2.7,Vector3.ZERO) if direct else Vector3.ZERO
-	ped.notify(event.kind,noticed,direct,escape)
+	var reach := 4.7 if kind in [&"fatal",&"collision",&"assault"] else 2.7
+	var escape := safe_retreat(ped,source,reach,Vector3.ZERO) if direct else Vector3.ZERO
+	ped.notify(kind,noticed,direct,escape)
 
-func safe_retreat(ped: Pedestrian,source: Vector3,reach: float,axis: Vector3) -> Vector3:
+func safe_retreat(ped: Pedestrian,source: Vector3,reach: float,axis: Vector3,lane := 0.0, shelter := false) -> Vector3:
 	var start := ped.global_position
 	var away := Pedestrian.flat(start-source).normalized()
 	var side := axis.cross(Vector3.UP).normalized() if axis.length_squared()>.01 else away
 	if side.dot(away)<0.0:
 		side = -side
-	for direction in [side,away,away.rotated(Vector3.UP,.66),away.rotated(Vector3.UP,-.66)]:
+	var choices := [side,away,away.rotated(Vector3.UP,.66),away.rotated(Vector3.UP,-.66)]
+	if shelter:
+		choices.append_array([away.rotated(Vector3.UP,1.30),away.rotated(Vector3.UP,-1.30)])
+	var fallback := Vector3.ZERO
+	if lane>0.0:
+		choices = [side,-side,(side+away*.40).normalized(),(-side+away*.40).normalized()]
+	for direction: Vector3 in choices:
 		for multiplier in [1.0,.62]:
 			var aim: Vector3 = start+direction*reach*multiplier
+			if lane>0.0 and absf(Pedestrian.flat(aim-source).cross(axis).y)<lane+.2:
+				continue
 			var landing := routes.floor_at(Vector2(aim.x,aim.z),start.y)
-			if routes.usable(start,landing):
+			if not routes.usable(start,landing,true):
+				continue
+			if not shelter or not routes.cast(source+Vector3.UP*.80,landing+Vector3.UP*1.14,RID(),true).is_empty():
 				return landing
-	return Vector3.ZERO
+			if fallback==Vector3.ZERO:
+				fallback = landing
+	return fallback

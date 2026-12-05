@@ -3,6 +3,8 @@ extends CharacterBody3D
 
 signal civilian_notice(kind: StringName, point: Vector3, actor: SandboxVehicle, strength: float)
 
+signal pedestrian_contact(victim: CharacterBody3D, point: Vector3, direction: Vector3, severity: float)
+
 const HORN := preload("res://assets/civilians/horn.wav")
 const IMPACT := preload("res://assets/audio/heavy_contact.wav")
 
@@ -48,6 +50,7 @@ var spawn_pose := Transform3D.IDENTITY
 var curb_contact := KinematicCollision3D.new()
 var pedestrian_signals := false
 var pedestrian_sound := true
+var pedestrian_layer := 0
 var notice_cooldown := 0.0
 var horn_cooldown := 0.0
 var warning_audio: AudioStreamPlayer3D
@@ -116,6 +119,7 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 
 func sit() -> void:
 	controlled = true
+	collision_mask |= pedestrian_layer
 	controls.take(&"horn")
 	if rider:
 		rider.show()
@@ -127,6 +131,7 @@ func park_at(point: Vector3, yaw: float) -> void:
 
 func stop() -> void:
 	controlled = false
+	collision_mask &= ~pedestrian_layer
 	velocity = Vector3.ZERO
 	speed = 0.0
 	steer = 0.0
@@ -268,17 +273,21 @@ func climb_curb(remaining: Vector3) -> bool:
 
 func notice_collision(delta: float, incoming: Vector3) -> void:
 	notice_cooldown = maxf(0.0,notice_cooldown-delta)
-	if notice_cooldown>0.0 or incoming.length_squared()<15.0:
+	if incoming.length_squared()<15.0:
 		return
 	for i in get_slide_collision_count():
 		var contact := get_slide_collision(i)
 		var normal := contact.get_normal()
 		var severity := -incoming.dot(normal)
-		if absf(normal.y)<.48 and severity>4.6:
+		if absf(normal.y)>=.48 or severity<=3.8:
+			continue
+		var victim := contact.get_collider() as CharacterBody3D
+		if victim and victim.collision_layer & pedestrian_layer:
+			pedestrian_contact.emit(victim,contact.get_position(),-normal,severity)
+		elif notice_cooldown<=0.0 and severity>4.6:
 			notice_cooldown = 1.65
 			audible_notice(IMPACT,-10.0)
 			civilian_notice.emit(&"crash",contact.get_position(),self,severity)
-			break
 
 func audible_notice(clip: AudioStream, volume: float) -> void:
 	if not pedestrian_sound:

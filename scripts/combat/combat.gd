@@ -425,16 +425,17 @@ func resolve_impact(events: Array[Dictionary], strike: int) -> bool:
 	contacts.sort_custom(func(a: Dictionary,b: Dictionary): return a.time<b.time)
 	for hit in contacts:
 		var area := hit.collider as Area3D
-		var enemy := area.get_meta(&"damageable",null) as SandboxDummy
-		if not is_instance_valid(enemy):
+		var receiver := area.get_meta(&"damageable",null) as CharacterBody3D
+		if not is_instance_valid(receiver) or not receiver.has_method(&"receive_hit") or receiver==body:
 			continue
-		var key := Vector2i(enemy.identity,strike)
+		var enemy := receiver as SandboxDummy
+		var key := [receiver.get_instance_id(),strike]
 		if struck.has(key):
 			continue
 		var direction: Vector3 = hit.direction
 		var upward := .42 if active.style=="uppercut" else .13
-		var impulse := (direction*.62+EnemyNavigation.planar(enemy.global_position-body.global_position).normalized()*.74+Vector3.UP*upward).normalized()
-		if enemy.receive_hit(float(active.damage)*damage_multiplier,impulse*float(active.force),hit.point,strike_id*8+strike,area.name,&"claw" if sharp else &"fist",body,tuning):
+		var impulse := (direction*.62+EnemyNavigation.planar(receiver.global_position-body.global_position).normalized()*.74+Vector3.UP*upward).normalized()
+		if receiver.receive_hit(float(active.damage)*damage_multiplier,impulse*float(active.force),hit.point,strike_id*8+strike,area.name,&"claw" if sharp else &"fist",body,tuning):
 			struck[key] = true
 			made_contact = true
 			impact.emit(hit.point,active.force>=3.55,sharp)
@@ -443,15 +444,17 @@ func resolve_impact(events: Array[Dictionary], strike: int) -> bool:
 				intensity = maxf(.77,intensity)
 			if chain>=3 or (active.impacts.size()>1 and strike==active.impacts.size()-1):
 				intensity = minf(1.0,intensity+.13)
-			var guarded: bool = enemy.condition.last.get("kind")==&"blocked"
+			var guarded: bool = enemy!=null and enemy.condition.last.get("kind")==&"blocked"
+			var defeated: bool = receiver.health<=0.0
 			var duration := tuning.impact_pause*lerpf(tuning.light_pause_ratio,1.0,intensity)
-			if enemy.health<=0 and tuning.impact_pause>0:
+			if defeated and tuning.impact_pause>0:
 				duration += tuning.defeat_pause_bonus
 			var tick := 1.0/Engine.physics_ticks_per_second
 			var stop := ceilf(duration*(.5 if guarded else 1.0)/tick-.0001)*tick
 			paused_for = maxf(paused_for,stop)
-			enemy.impact_hold = maxf(enemy.impact_hold,stop)
-			hit_confirmed.emit(hit.point,impulse,intensity,sharp,enemy.health<=0,guarded)
+			if enemy:
+				enemy.impact_hold = maxf(enemy.impact_hold,stop)
+			hit_confirmed.emit(hit.point,impulse,intensity,sharp,defeated,guarded)
 	if wall and active.wall_interrupt:
 		finish(true)
 		wall_contact.emit(wall_point,sharp)
