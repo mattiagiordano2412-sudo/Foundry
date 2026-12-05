@@ -39,6 +39,7 @@ var installed := false
 var sun_default := .62
 var ambient_default := .42
 var fill_default := .14
+var fill_tint := Color.WHITE
 var fog_default := .001
 var shadows_default := true
 var last_photo_from := -1
@@ -74,6 +75,7 @@ func install(terrain: Node3D, sun: DirectionalLight3D, hero: Node3D, residents: 
 	shadows_default = sun.shadow_enabled
 	fog_default = environment.fog_density
 	fill_default = fill.light_energy if is_instance_valid(fill) else 0.0
+	fill_tint = fill.light_color if is_instance_valid(fill) else Color.WHITE
 	look.shader = PANORAMA
 	var panorama := Sky.new()
 	panorama.radiance_size = Sky.RADIANCE_SIZE_32 if low else Sky.RADIANCE_SIZE_64
@@ -162,6 +164,25 @@ static func lights_at(value: float) -> Vector3:
 	var moon_ray := direction(14,PHOTO_YAW[NIGHT])
 	return sun_ray.slerp(moon_ray,smoothstep(.35,.91,night)).normalized()
 
+## The same sun still lights the whole island. A broad region changes the
+## color of bounced light gradually, so crossing a street cannot flip the sky.
+func island_bounce(p:Vector2,n:float) -> Color:
+	var warm_valley:=1.0-smoothstep(.34,1.12,((p-Vector2(-94,664))/Vector2(792,438)).length())
+	var coast:=maxf(1.0-smoothstep(.28,1.18,((p-Vector2(1210,999))/Vector2(654,511)).length()),
+		1.0-smoothstep(.20,1.15,((p-Vector2(-124,-900))/Vector2(465,350)).length()))
+	var trees:=1.0-smoothstep(.20,1.10,((p-Vector2(1190,-621))/Vector2(532,486)).length())
+	var tint:=Color("#ede3d2").lerp(Color("#b3c9f3"),n)
+	tint=tint.lerp(Color("#ddcea7").lerp(Color("#afbedc"),n),warm_valley)
+	tint=tint.lerp(Color("#c6e5e0").lerp(Color("#94b9d8"),n),coast)
+	return tint.lerp(Color("#b7cbb0").lerp(Color("#9bb3d5"),n),trees)
+
+func lamp_tint(point:Vector3) -> Color:
+	var p:=Vector2(point.x,point.z)
+	var workshops:=1.0-smoothstep(.40,1.12,((p-Vector2(-493,580))/Vector2(315,250)).length())
+	var shows:=1.0-smoothstep(.38,1.12,((p-Vector2(203,685))/Vector2(291,215)).length())
+	var shore:=1.0-smoothstep(.37,1.13,((p-Vector2(1300,1064))/Vector2(397,288)).length())
+	return Color("#ffcd96").lerp(Color("#ffb76f"),maxf(workshops*.90,shows*.68)).lerp(Color("#ffe0b0"),shore*.71)
+
 func refresh_light(value: float) -> void:
 	visual_hour = fposmod(value,24.0)
 	shared_hour = visual_hour
@@ -180,20 +201,31 @@ func refresh_light(value: float) -> void:
 		look.set_shader_parameter(&"blend_value",fade)
 		last_blend = fade
 	var n := night_at(visual_hour)
+	var near_midnight := minf(visual_hour,24.0-visual_hour)
+	var sleeping := 1.0-smoothstep(3.1,5.1,near_midnight)
+	RenderingServer.global_shader_parameter_set(&"foundry_architecture_night",Vector2(n,sleeping))
 	var ray := lights_at(visual_hour)
 	key.global_basis = Basis.looking_at(-ray,Vector3.UP)
 	# Suppress the key mid-transition to avoid casting broad fast shadows as its
 	# orientation gives way to moonlight. Ambient fill keeps controls readable.
 	var daylight_appearance := .48 + .52 * smoothstep(.10,.52,ray.y)
 	key.light_color = KEY_COLOR[a].lerp(KEY_COLOR[b],fade)
-	key.light_energy = sun_default * daylight_appearance * (1.0-smoothstep(.12,.75,n)) + .075*smoothstep(.66,1.0,n)
+	key.light_energy = sun_default * daylight_appearance * (1.0-smoothstep(.12,.75,n)) + .091*smoothstep(.66,1.0,n)
+	var p:=Vector2.ZERO
+	if is_instance_valid(focus):
+		p=Vector2(focus.global_position.x,focus.global_position.z)
+	var bounce:=island_bounce(p,n)
+	look.set_shader_parameter(&"art_horizon",bounce)
+	look.set_shader_parameter(&"art_blue",n)
+	look.set_shader_parameter(&"art_solar",ray)
 	key.shadow_enabled = shadows_default and n<.70
-	environment.ambient_light_color = AMBIENT_COLORS[a].lerp(AMBIENT_COLORS[b],fade)
-	environment.ambient_light_energy = ambient_default*lerpf(AMBIENT_RATIO[a],AMBIENT_RATIO[b],fade)
+	environment.ambient_light_color = AMBIENT_COLORS[a].lerp(AMBIENT_COLORS[b],fade).lerp(bounce,.27+.16*n)
+	environment.ambient_light_energy = ambient_default*(lerpf(AMBIENT_RATIO[a],AMBIENT_RATIO[b],fade)+.055+.135*n)
 	environment.fog_light_color = FOG_DAY[a].lerp(FOG_DAY[b],fade)
 	environment.fog_density = fog_default*lerpf(1.0,1.16,n)
 	if is_instance_valid(fill):
-		fill.light_energy = fill_default*lerpf(1.0,.40,n)
+		fill.light_energy = fill_default*lerpf(1.0,.53,n)
+		fill.light_color = fill_tint.lerp(bounce,.19+.22*n)
 	if is_instance_valid(weather):
 		weather.apply_lighting(environment,key,fill,look,ray)
 
@@ -221,4 +253,9 @@ func update_lamp_strength() -> void:
 		lamp.visible = level>.035 and i<chosen.size()
 		if lamp.visible:
 			lamp.global_position = chosen[i]
-			lamp.light_energy = level*.91
+			lamp.light_color = lamp_tint(chosen[i])
+			lamp.light_energy = level*1.11
+
+func _exit_tree() -> void:
+	if installed:
+		RenderingServer.global_shader_parameter_set(&"foundry_architecture_night",Vector2.ZERO)

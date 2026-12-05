@@ -9,6 +9,9 @@ uniform float weather_dark = 0.0;
 uniform float weather_haze = 0.0;
 uniform float weather_flash = 0.0;
 uniform vec2 weather_advection = vec2(0.0);
+uniform vec4 art_horizon : source_color = vec4(.85,.89,1.,1.);
+uniform float art_blue = 0.0;
+uniform vec3 art_solar = vec3(.2,.8,.2);
 uniform vec3 weather_sun = vec3(.2,.8,.2);
 
 float cloud_hash(vec2 p) {
@@ -30,6 +33,15 @@ void sky() {
 	if (blend_value>.0001) {
 		a=mix(a,texture(sky_to,vec2(u+yaw_u.y,v)).rgb,blend_value);
 	}
+	// Graded horizon area preserves the panorama and silhouettes. Its
+	// contribution disappears under dense fronts and follows the actual sun.
+	float open_air=1.-smoothstep(.15,.80,weather_amount);
+	float horizon_grade=exp(-pow((d.y-.018)*4.3,2.))*smoothstep(-.23,-.025,d.y);
+	float sun_falloff=pow(max(0.,dot(d,normalize(art_solar))),11.);
+	float near_dusk=1.-smoothstep(.05,.52,abs(art_solar.y));
+	vec3 lifted=art_horizon.rgb*mix(.61,.24,art_blue);
+	a=mix(a,lifted,horizon_grade*open_air*(.16+.06*art_blue));
+	a+=vec3(.18,.091,.028)*sun_falloff*near_dusk*open_air*(1.-art_blue*.94);
 	if (weather_amount>.10 && d.y>-.12) {
 		vec2 p=d.xz/max(.16,d.y+.20)*1.62+weather_advection;
 		float texture_cloud=cloud_noise(p)*.65+cloud_noise(p*2.7+vec2(2.6,-1.7))*.25+cloud_noise(p*6.2)*.10;

@@ -11,6 +11,9 @@ uniform int structure = 0;
 uniform bool masonry = false;
 uniform bool lite = false;
 
+// Night visibility and the evening/midnight occupancy ratio.
+global uniform vec2 foundry_architecture_night;
+
 varying vec2 facade;
 varying vec2 extent;
 varying vec3 world;
@@ -114,7 +117,14 @@ void fragment() {
 	vec3 surface=mix(stone,trim,slats*.82);
 	surface=mix(surface,mix(stone,frame_color.rgb,.37),sill);
 	ALBEDO=mix(surface,mix(trim,sky,pane),rect);
-	EMISSION=sky*pane*rect*(.045+.085*horizon);
+	// Lit panes cluster in a few stories and vary by window. The trim
+	// stays dark. Use emission, not a local light per window.
+	float floor_group=hash(vec2(floor(world.y/6.),mod(floor(world.x/18.)+floor(world.z/17.),67.)));
+	float occupied=smoothstep(.35,.68,unique*.67+floor_group*.33-foundry_architecture_night.y*.16);
+	float powered=foundry_architecture_night.x*occupied*pane*rect;
+	vec3 lit_pane=mix(vec3(.74,.50,.27),vec3(.94,.78,.49),floor_group);
+	ALBEDO=mix(ALBEDO,lit_pane,powered*.50);
+	EMISSION=sky*pane*rect*(.045+.085*horizon)+lit_pane*powered*.61;
 	ROUGHNESS=mix(.85,.28+unique*.10,pane*rect);
 	SPECULAR=mix(.26,.58,pane*rect);
 }

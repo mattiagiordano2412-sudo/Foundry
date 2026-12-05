@@ -193,6 +193,14 @@ func ground(p: Vector2) -> float:
 func terrain_color(p: Vector2, height: float, incline: float) -> Color:
 	var noise := contours.get_noise_2dv(p)
 	var color := Color("#4b692f").lerp(Color("#778747"),.5+noise*.5)
+	# Give the inland corridor, foothills and waterfront different soils.
+	# This is a blend in vertex color, not a second field of terrain props.
+	var valley_floor:=1.0-smoothstep(.33,1.02,((p-Vector2(-144,682))/Vector2(712,408)).length())
+	var gravel:=smoothstep(-.42,.51,noise+contours.get_noise_2dv(p*.53)*.39)
+	var canal_meadow:=1.0-smoothstep(58.0,95.0,absf(p.x-canal_x(p.y)))
+	var coast_floor:=1.0-smoothstep(.32,1.02,((p-Vector2(1130,1051))/Vector2(530,339)).length())
+	var valley_ground:=Color("#7b8052").lerp(Color("#9c9570"),gravel*.59).lerp(Color("#69814b"),canal_meadow*.81)
+	color=color.lerp(valley_ground,valley_floor*.83).lerp(Color("#a2a57a").lerp(Color("#9e956d"),gravel),coast_floor*.58)
 	var dry := smoothstep(6,31,height)*(1.0-smoothstep(-600,-225,-p.y))
 	color = color.lerp(Color("#a88b60"),dry*.69)
 	var woods := smoothstep(730,1120,p.x)*(1.0-smoothstep(-655,-380,p.y))
