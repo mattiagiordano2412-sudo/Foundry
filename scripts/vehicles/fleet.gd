@@ -1,5 +1,6 @@
 extends Node3D
 
+const Paint := preload("res://scripts/vehicles/fleet_paint.gd")
 const Catalog := preload("res://scripts/vehicles/fleet_catalog.gd")
 const Models := preload("res://assets/vehicles/geometry.gd")
 const Surfaces := preload("res://scripts/vehicles/road_surface.gd")
@@ -26,9 +27,9 @@ func install(town_map: Node3D, player: SandboxHero, view: OrbitCamera, scope: Sa
 		var point := Catalog.world_position(index,town_map.district)
 		placements.append(Vector4(point.x,point.y,point.z,Catalog.ENTRIES[index][4]))
 	surface_map.setup(town_map)
-	install_at(placements,player,view,scope,input)
+	install_at(placements,player,view,scope,input,true)
 
-func install_at(placements: Array[Vector4], player: SandboxHero, view: OrbitCamera, scope: SandboxHUD, input: SandboxInput) -> void:
+func install_at(placements: Array[Vector4], player: SandboxHero, view: OrbitCamera, scope: SandboxHUD, input: SandboxInput, hometown_paint := false) -> void:
 	hero = player
 	camera = view
 	hud = scope
@@ -40,6 +41,9 @@ func install_at(placements: Array[Vector4], player: SandboxHero, view: OrbitCame
 		var placement := placements[index]
 		var car := SandboxVehicle.new()
 		car.build(entry,Models.SIZES[entry[0]],surface_map,input)
+		var variant := Paint.variant_for(index,placement,hometown_paint) if placements.size()>1 else 0
+		car.set_meta(&"paint_variant",variant)
+		car.set_meta(&"paint_surfaces",Paint.apply(car.visual,car.vehicle_id,variant))
 		car.park_at(Vector3(placement.x,placement.y+.021,placement.z),placement.w)
 		add_child(car)
 		cars.append(car)
@@ -274,3 +278,4 @@ func refresh_hud() -> void:
 	elif nearby:
 		label = "%s   ·   %s" % [nearby.display_name,"E PER SALIRE" if controls.desktop else "SALI"]
 	hud.set_vehicle_ui(label,active!=null,nearby!=null)
+

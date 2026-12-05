@@ -2,14 +2,22 @@ extends Node3D
 ## Ambient population and witness reactions in free roam.
 
 const Catalog := preload("res://scripts/civilians/catalog.gd")
+const Neighborhoods := preload("res://scripts/civilians/neighborhoods.gd")
+const DistrictDetails := preload("res://scripts/civilians/district_details.gd")
 const Routes := preload("res://scripts/civilians/routes.gd")
 const Pedestrian := preload("res://scripts/civilians/pedestrian.gd")
 
 signal observed(id: int, kind: StringName, response: StringName, direct: bool)
 
 static var memory := {}
-static var ward_visits := {}
-var local_ward_offsets := {}
+var hour := 8.5
+var clock_rate := 1.0/45.0
+var window := -1
+var roster := {}
+var afternoon := {}
+var allocation := {}
+var parked: Array[RID] = []
+var district_details: DistrictDetails
 var active := {}
 var baked := {}
 var posted: Array[Dictionary] = []
@@ -39,6 +47,12 @@ func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: No
 	low_power = mobile
 	maximum = 16 if mobile else 24
 	wards = Catalog.zones(map_id,hood)
+	afternoon = Neighborhoods.assigned(wards,1)
+	refresh_schedule()
+	district_details = DistrictDetails.new()
+	district_details.name = "NeighborhoodDetails"
+	add_child(district_details)
+	district_details.install(map_id,hood)
 	hero.collision_mask |= Pedestrian.LAYER
 	hero.combat.sweep.query.collision_mask |= HitSweep.CIVILIAN_HURTBOX
 	hero.combat.swing.connect(func(sharp: bool, heavy: bool):
@@ -54,12 +68,25 @@ func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: No
 	if fleet:
 		fleet.walking_collision_mask = hero.collision_mask
 		for car: SandboxVehicle in fleet.cars:
+			parked.append(car.get_rid())
 			car.pedestrian_signals = true
 			car.pedestrian_sound = get_parent().get_parent().settings.sound
 			car.pedestrian_layer = Pedestrian.LAYER
 			car.pedestrian_contact.connect(on_vehicle_contact.bind(car))
 			car.civilian_notice.connect(queue_notice)
 	process_physics_priority = 6
+
+func set_local_hour(value: float) -> void:
+	hour = fposmod(value,24.0)
+	refresh_schedule()
+	scan_time = 0.0
+
+func refresh_schedule() -> void:
+	var next_window := Neighborhoods.period(hour)
+	if window==next_window:
+		return
+	window = next_window
+	roster = afternoon if window==1 else Neighborhoods.assigned(wards,window)
 
 func _exit_tree() -> void:
 	for ped in active.values():
@@ -83,6 +110,7 @@ func on_vehicle_contact(victim: CharacterBody3D, point: Vector3, direction: Vect
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(hero):
 		return
+	hour = fposmod(hour+delta*clock_rate,24.0)
 	scan_time -= delta
 	interaction_time -= delta
 	sample_elapsed = minf(.24,sample_elapsed+delta)
@@ -95,12 +123,11 @@ func _physics_process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if scan_time<=0.0:
 		scan_time = .36 if low_power else .26
-		var parked: Array[RID] = []
-		if fleet:
-			for vehicle: SandboxVehicle in fleet.cars:
-				parked.append(vehicle.get_rid())
+		refresh_schedule()
 		routes.setup(get_world_3d().direct_space_state,terrain,parked)
 		stream(subject.global_position,camera)
+		if not warm:
+			district_details.build_near(routes,terrain,subject.global_position)
 		warm = false
 	if interaction_time<=0.0 or not posted.is_empty():
 		interaction_time = .15 if low_power else .115
@@ -112,63 +139,97 @@ func _physics_process(delta: float) -> void:
 func stream(origin: Vector3, camera: Camera3D) -> void:
 	var range_in := 103.0 if low_power else 125.0
 	var range_out := range_in+36.0
-	var local_counts := {}
+	var nearby: Array[Dictionary] = []
+	var demand := 0
+	var point := Vector2(origin.x,origin.z)
+	for ward in wards:
+		var corridor: PackedVector2Array = ward.route
+		var distance := Geometry2D.get_closest_point_to_segment(point,corridor[0],corridor[1]).distance_to(point)
+		if distance<range_in:
+			var target := Neighborhoods.target(ward.key,window,low_power)
+			nearby.append({"ward":ward,"distance":distance,"target":target})
+			demand += target
+	nearby.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return a.distance<b.distance)
+	var intended := {}
+	allocation.clear()
+	var quota := maximum
+	var sum_weight := 0.0
+	for entry in nearby:
+		entry["weight"] = float(entry.target)*clampf(1.0-float(entry.distance)/range_in,.45,1.0)
+		sum_weight += float(entry.weight)
+	for entry in nearby:
+		var group: int = entry.ward.key
+		var share: int = int(entry.target)
+		if demand>maximum:
+			share = maxi(1,roundi(maximum*float(entry.weight)/maxf(1.0,sum_weight)))
+		var limit := mini(quota,share)
+		allocation[group] = limit
+		quota -= limit
+		var preferred := {}
+		var expected := 0
+		for person: Dictionary in roster[group]:
+			if memory.get(person.id,{}).get("defeated",false):
+				continue
+			expected += 1
+			if expected>limit:
+				break
+			preferred[person.id] = true
+		intended[group] = preferred
+
+	var living_counts := {}
+	var retired := {}
+	var replacements := 0
 	for id in active.keys():
 		var ped: Pedestrian = active[id]
 		var distance := ped.global_position.distance_to(origin)
 		ped.reduced = low_power or distance>23.0
 		ped.appearance.shadows(distance<(16.0 if low_power else 30.0))
-		var gone := distance>range_out and concealed(camera,ped.global_position)
-		if gone:
+		var group: int = int(ped.identity.get("visit_ward",ped.identity.ward))
+		var off_schedule := not intended.has(group) or not intended[group].has(id)
+		var may_switch := off_schedule and replacements<2 and ped.age>9.0 and distance>13.0 and ped.reaction==&"" and ped.health>0.0
+		if (distance>range_out or may_switch) and concealed(camera,ped.global_position):
 			memory[id] = ped.remember()
+			retired[id] = true
 			active.erase(id)
 			ped.queue_free()
+			replacements += int(may_switch)
 		else:
-			var group: int = ped.identity.ward
-			local_counts[group] = int(local_counts.get(group,0))+1
-	var nearby: Array[Dictionary] = []
-	var inside := {}
-	for ward in wards:
-		var corridor: PackedVector2Array = ward.route
-		var point := Vector2(origin.x,origin.z)
-		var distance := Geometry2D.get_closest_point_to_segment(point,corridor[0],corridor[1]).distance_to(point)
-		if distance<range_in:
-			nearby.append({"ward":ward,"distance":distance})
-			inside[ward.key] = true
-	for group in local_ward_offsets.keys():
-		if not inside.has(group) and not local_counts.has(group):
-			local_ward_offsets.erase(group)
-	nearby.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return a.distance<b.distance)
+			living_counts[group] = int(living_counts.get(group,0))+1
 	var baked_this_scan := false
 	var allowed := maximum-active.size()
 	var budget := allowed if warm else mini(allowed,3)
-	var local_limit := (11 if low_power else 14) if nearby.size()==1 else (8 if low_power else 11)
 	for entry in nearby:
 		if budget<=0:
 			break
 		var ward: Dictionary = entry.ward
 		var group: int = ward.key
+		var limit: int = allocation[group]
+		var count: int = living_counts.get(group,0)
+		if limit<=count:
+			continue
 		if not baked.has(group):
 			if baked_this_scan:
 				continue
-			baked[group] = routes.build(ward)
+			var combined: Array = ward.people.duplicate()
+			for visitor: Dictionary in afternoon[group]:
+				if visitor.ward!=group:
+					combined.append(visitor)
+			var plan_ward := ward.duplicate()
+			plan_ward["people"] = combined
+			baked[group] = routes.build(plan_ward)
 			baked_this_scan = true
 		var plans: Dictionary = baked[group]
-		var people: Array = ward.people
-		if not local_ward_offsets.has(group):
-			var visit: int = ward_visits.get(group,0)
-			local_ward_offsets[group] = (group*3+visit*7)%people.size()
-			ward_visits[group] = visit+1
-		var count: int = local_counts.get(group,0)
-		for i in people.size():
-			if count>=local_limit or budget<=0:
+		for person: Dictionary in roster[group]:
+			if count>=limit or budget<=0:
 				break
-			var person: Dictionary = people[(i+int(local_ward_offsets[group]))%people.size()]
 			var id: int = person.id
-			if active.has(id) or not plans.has(id) or memory.get(id,{}).get("defeated",false):
+			if active.has(id) or retired.has(id) or not plans.has(id) or memory.get(id,{}).get("defeated",false):
 				continue
 			var way: PackedVector3Array = plans[id]
 			var record: Dictionary = memory.get(id,{})
+			# Stored route indexes belong to the last ward, not the resident.
+			if not record.is_empty() and int(record.get("route_ward",person.ward))!=group:
+				record = {"health":record.get("health",76.0)}
 			var candidate := staging(person,way,record,camera,origin)
 			if candidate.is_empty():
 				continue
@@ -185,7 +246,7 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 func staging(person: Dictionary, way: PackedVector3Array, record: Dictionary, camera: Camera3D, origin: Vector3) -> Dictionary:
 	for attempt in range(-1,way.size()-1):
 		if attempt<0:
-			if record.is_empty():
+			if not record.has("position"):
 				continue
 		var cursor: int = (int(person.id)*7+maxi(attempt,0))%(way.size()-1)
 		var spot: Vector3 = record.position if attempt<0 else way[cursor]+Vector3.UP*.035
@@ -389,3 +450,4 @@ func safe_retreat(ped: Pedestrian,source: Vector3,reach: float,axis: Vector3,lan
 			if fallback==Vector3.ZERO:
 				fallback = landing
 	return fallback
+

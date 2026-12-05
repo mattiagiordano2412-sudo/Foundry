@@ -64,6 +64,10 @@ const COLORS := ["#407171","#ad664c","#436d8f","#93759a","#d39b4e","#678759","#8
 	"#b4a07e","#626a80","#ca8072","#467e94","#7b8969","#744d54","#8c744f","#657eb5"]
 const HAIR := ["#282830","#5d3426","#d9a95e","#815040","#916847","#433028","#aeb0b6","#884333","#20232b","#c8b9a2"]
 
+const PERSONA := ["Prudente","Diretto","Socievole","Premuroso","Osservatore"]
+const IMPULSE := ["misura le distanze","va dritto per la sua strada","cerca compagnia","nota chi ha bisogno","studia quel che succede"]
+const RHYTHM := ["con pause brevi","senza fretta","con passo deciso","con soste frequenti"]
+
 static func zones(map: StringName, include_hood: bool) -> Array[Dictionary]:
 	var selected: Array[Dictionary] = []
 	for i in ZONES.size():
@@ -86,7 +90,7 @@ static func people_at(zone: int) -> Array[Dictionary]:
 		var job: Array = JOBS[role]
 		result.append({
 			"id":id,"slot":number,"ward":zone,"name":FIRST[(zone+number*7)%FIRST.size()]+" "+LAST[number],
-			"zone":entry[1],"role":job[0],"habit":job[3+(number%8)/4],"gesture":job[2],
+			"zone":entry[1],"job":role,"role":job[0],"habit":job[3+(number%8)/4],"gesture":job[2],
 			"speed":float(job[5])+((id*11)%7-3)*.035,"temper":(number*3+zone)%5,
 			"frame":(number+zone*4+zone/6)%9,"height":1.40+((id*23+zone)%17)*.032,
 			"face":(number*7+zone*3+zone/5)%10,"hair":(number*5+zone*3+zone/3+number/4+(5+zone%5 if new_resident else 0))%14,
@@ -95,6 +99,10 @@ static func people_at(zone: int) -> Array[Dictionary]:
 			"hair_color":Color(HAIR[(id*7+zone)%HAIR.size()]),
 			"stride":.37+((id*9)%10)*.018,"lag":.14+((id*29)%13)*.045,
 		})
-		DistrictCast.apply(result[-1])
+		var person: Dictionary = result[-1]
+		var temper: int = person.temper
+		person["personality"] = "%s: %s %s" % [PERSONA[temper],IMPULSE[temper],RHYTHM[(id/5+zone)%4]]
+		person["routine_pause"] = 2.9+float((id*23+zone*3)%43)*.104
+		DistrictCast.apply(person)
 	return result
 

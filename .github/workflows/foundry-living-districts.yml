@@ -1,0 +1,59 @@
+name: Foundry living districts review
+on:
+  push:
+    branches: [codex/foundry-living-districts]
+    paths:
+      - 'scripts/civilians/**'
+      - 'tests/civilian_district_world_test.gd'
+      - 'tools/validation/review_living_districts.gd'
+      - '.github/workflows/foundry-living-districts.yml'
+permissions:
+  contents: read
+jobs:
+  gameplay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Godot 4.7.2
+        run: |
+          set -euo pipefail
+          curl -fLS --retry 2 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+      - name: Test world, inhabitants, cars and prologue
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          result="$RUNNER_TEMP/living-districts"
+          mkdir -p "$result"
+          timeout 160 godot --headless --editor --import >"$result/import.log" 2>&1
+          ! grep -Eq 'SCRIPT ERROR|Parse Error' "$result/import.log" || { tail -100 "$result/import.log"; exit 1; }
+          for check in civilian_district_cast civilian_district_world civilian_population civilian_defense civilian_threats civilian_variety fleet_paint_variants prologue; do
+            timeout 115 godot --headless --script "tests/${check}_test.gd" -- --island-mobile 2>&1 | tee "$result/$check.log"
+            ! grep -Eq 'SCRIPT ERROR|Parse Error' "$result/$check.log" || exit 1
+          done
+      - name: Render real neighborhood views without HUD
+        if: always()
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          result="$RUNNER_TEMP/living-districts"
+          timeout 220 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --script tools/validation/review_living_districts.gd -- "$result/views" --island-mobile 2>&1 | tee "$result/render.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Parse Error' "$result/render.log" || exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Foundry-living-districts-review
+          path: ${{ runner.temp }}/living-districts
+          if-no-files-found: error
+          retention-days: 10

@@ -225,6 +225,42 @@ func service_station() -> void:
 	var sign_turn := PI + .42
 	item("road_sign",fuel_sign,sign_turn,Vector3(1.92,2.65,.33))
 	text_sign("PINE FUEL",fuel_sign+Vector3(0,2.51,.254).rotated(Vector3.UP,sign_turn),sign_turn,.011,Color("#fff1c4"))
+	finish_forecourt()
+
+func finish_forecourt() -> void:
+	# Give the forecourt a pedestrian edge and pump/service markings without
+	# altering its road surface classification or putting collisions in the bays.
+	var concrete_detail := SurfaceTool.new()
+	var wear := SurfaceTool.new()
+	var markings := SurfaceTool.new()
+	var caution := SurfaceTool.new()
+	for tool: SurfaceTool in [concrete_detail,wear,markings,caution]:
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	finish_rect(concrete_detail,Vector2(15.56,-19.2),Vector2(1.48,8.48),.028)
+	finish_rect(concrete_detail,Vector2(10.0,-19.4),Vector2(1.44,6.42),.023)
+	for z in [-22.35,-20.77,-17.64,-16.10]:
+		finish_rect(wear,Vector2(15.56,z),Vector2(1.38,.043),.033)
+	for z in [-24.25,-14.35]:
+		finish_rect(wear,Vector2(13.45,z),Vector2(1.42,.38),.034)
+		for slat in 6:
+			finish_rect(markings,Vector2(12.95+slat*.20,z),Vector2(.046,.27),.038)
+	for x in [12.4,12.85,13.3,13.75,14.20]:
+		finish_rect(markings,Vector2(x,-15.24),Vector2(.24,1.21),.029)
+	for z in [-21.08,-20.57,-20.04,-18.96,-18.43,-17.92]:
+		finish_rect(caution,Vector2(10.66,z),Vector2(.104,.32),.030)
+	for x in [9.44,10.56]:
+		finish_rect(wear,Vector2(x,-24.86),Vector2(.83,.63),.025)
+	for z in [-24.2,-13.1]:
+		finish_rect(caution,Vector2(7.13,z),Vector2(.23,1.10),.026)
+		finish_rect(caution,Vector2(6.88,z+.47),Vector2(.73,.19),.026)
+	add_surface("Pine Fuel - walkway and pump islands",concrete_detail,palette.concrete)
+	add_surface("Pine Fuel - grates and service seams",wear,material("#4d5550"))
+	add_surface("Pine Fuel - foot crossing and grates",markings,palette.cream)
+	add_surface("Pine Fuel - fuel lane markings",caution,palette.paint)
+
+func finish_rect(tool: SurfaceTool, center: Vector2, dimensions: Vector2, elevation: float) -> void:
+	var half := dimensions*.5
+	quad(tool,center-half,center+Vector2(half.x,-half.y),center+half,center+Vector2(-half.x,half.y),elevation)
 
 func cabins() -> void:
 	cabin("cabin_a",Vector3(-14.6,0,-17.3),0.50,Vector3(6.19,2.83,5.26),[Vector2(-15.3,-12.1),Vector2(-19.1,-13.0),

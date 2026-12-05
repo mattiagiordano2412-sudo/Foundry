@@ -107,7 +107,8 @@ func _exit_tree() -> void:
 func remember() -> Dictionary:
 	# Restart interrupted walks at their last connected point on re-entry.
 	var saved := escape_trail[0] if not escape_trail.is_empty() else position
-	return {"position":saved,"next":next,"direction":direction,"wait":waiting,"defeated":health<=0.0,"health":health}
+	return {"position":saved,"next":next,"direction":direction,"wait":waiting,"defeated":health<=0.0,"health":health,
+		"route_ward":int(identity.get("visit_ward",identity.ward))}
 
 func can_notice(kind: StringName) -> bool:
 	if reaction==&"confront":
