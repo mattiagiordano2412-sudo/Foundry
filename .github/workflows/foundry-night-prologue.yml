@@ -5,6 +5,7 @@ on:
     branches: [codex/foundry-night-pass]
     paths:
       - 'scripts/prologue/**'
+      - 'scripts/input/mobile_hud.gd'
       - 'tests/prologue_test.gd'
       - '.github/workflows/foundry-night-prologue.yml'
 
@@ -43,7 +44,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/prologue"
           xvfb-run -a godot --path . --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script tests/prologue_test.gd -- --empty "--capture-prologue=$RUNNER_TEMP/prologue" 2>&1 | tee "$RUNNER_TEMP/prologue/proof.log"
           if grep -Eq 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/prologue/proof.log"; then exit 1; fi
-          test "$(find "$RUNNER_TEMP/prologue" -name '*.png' | wc -l)" -eq 5
+          for image in 01_wake 02_portrait 03_forest_cut 04_ambush 05_escape 06_hud_depleted; do
+            if ! test -s "$RUNNER_TEMP/prologue/$image.png"; then
+              echo "::error::Missing playable frame $image.png"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
