@@ -27,6 +27,7 @@ Aggiornato il 5 dicembre 2026. Godot 4.7.2, renderer Compatibility, progetto Alp
 - **0.9.8 / build 56**: [isolato della Piccola Città rifinito dopo il feedback sui vuoti](../FOUNDRY-MAP-56.md). Fronti occupati, giardini delimitati e raccordi oltre i limiti del precedente intervento.
 - **0.9.9 / build 57**: [materiali e smussi condivisi](../FOUNDRY-MAP-57.md). Cambiamento trasversale alle zone, non rifacimento di tutti i modelli. Confronti Piccola Città, Porto, Centro e Pine Creek.
 - **0.9.10 / build 58**: [luce, acqua, silhouette e dettagli dalle reference](../FOUNDRY-MAP-58.md). Panorami volumetrici precalcolati, riflesso direzionale, fronde a due distanze, vetrate calde e bordi della cascata.
+- **0.9.11 / build 59**: [bordi in cemento contro le facciate e via dei Cordai](../FOUNDRY-MAP-59.md). Collegamento tra giardino e terrazza della Marina, portico percorribile e regola applicata ai fronti urbani generati; gli asset su misura restano da controllare singolarmente.
 - Il giocatore firma e installa l’IPA da sé: pubblicare il file IPA diretto, non chiedergli di estrarre uno ZIP. Specificare se sono stati verificati solo il pacchetto e i replay oppure anche l’installazione fisica. Non confondere i rami con quello predefinito.
 - La build 33 ha superato i replay Godot di prologo, inseguimento a veicolo fermo, NPC, percorsi, architettura e rotazione. Mantiene 400 residenti persistenti e limite mobile di 16 corpi attivi. Questi risultati non provano il framerate sul dispositivo.
 

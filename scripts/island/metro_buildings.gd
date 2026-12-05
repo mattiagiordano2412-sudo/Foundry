@@ -75,12 +75,16 @@ var street_groups: Array[Dictionary] = []
 var scene_sectors := {}
 var architecture_sites: Array[Dictionary] = []
 var roof_cache := {}
+var contact_aprons59:Dictionary={}
+var contact_faces59:=0
+var contact_buildings59:=0
 func assemble() -> void:
 	facade_audit = "--facade-audit" in OS.get_cmdline_user_args()
 	super.assemble()
 	complete_blocks()
 	flush()
 	flush_metro_sectors()
+	flush_contact_aprons59()
 
 func flush_metro_sectors() -> void:
 	for sector: Vector2i in scene_sectors:
@@ -433,6 +437,8 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 		residential_front(t,w,anchor,style,tone)
 	return_facades(t,Vector2(w,d),tone,style,retail)
 	attached_rear(t,w,d,h,style,tone,family)
+	if district not in [District.HILLS,District.RAIL]:
+		contact_apron59(t,Vector2(w,d),1.22 if retail else .94)
 	architecture_sites.append({"position":p,"district":district,"family":family,"yaw":yaw,
 		"front":front,"width":w,"height":h,"retail":retail,"style":style,"pigment":pigment,"place":place})
 	record(FAMILY_NAMES[family],&"edificio",p)
@@ -931,6 +937,7 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 	var plinth_h := 7.7 if h>65 else 5.1
 	var window_type: int=4 if coastal else [2,1,4,2,5,0][style%6]
 	box(t*Vector3(0,plinth_h*.5-.17,0),Vector3(w,plinth_h+.34,d),color,true,yaw)
+	contact_apron59(t,dims,1.52)
 	shop_row(t,w,d*.5,maxi(3,roundi(w/6.1)),district,style)
 	if coastal:
 		coastal_podium_returns(t,w,d,plinth_h,style,color,place==PlaceLanguage.Place.MARINA_WORKS)
@@ -985,6 +992,97 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 	tower_inventory.append({"height":h,"profile":form,"district":district,"position":p})
 	record("Torre con podio e coronamento "+str(form),&"edificio",p)
 	record("Facciata, terrazza e piano commerciale",&"dettaglio",p)
+
+# The doorstep connector does not cover the return walls of most city
+# lots. A narrow continuous, terrain-following plinth does. Keep it
+# grounded and sector-batched; never overwrite a planted/reserved court.
+func contact_apron59(t:Transform3D,footprint:Vector2,width:float)->void:
+	if not has_meta(&"unified_outskirts") or t.origin.y<.8:
+		return
+	var before:=contact_faces59
+	var half:=footprint*.5
+	var ext:=half+Vector2.ONE*width
+	var inner:=half-Vector2(1.34,1.34)
+	var center:=Vector2(t.origin.x,t.origin.z)
+	var own_bounds:=Rect2(center,Vector2.ZERO)
+	for a in [-1.,1.]:
+		for b in [-1.,1.]:
+			var p:=t*Vector3(half.x*float(a),0,half.y*float(b))
+			own_bounds=own_bounds.expand(Vector2(p.x,p.z))
+	var nearby:=own_bounds.grow(width+2.2)
+	var protect:Array[Rect2]=[]
+	for boundary:Rect2 in reserved_lots:
+		if not nearby.intersects(boundary):continue
+		# Placement reserves the very footprint just authored. This is
+		# the one reservation we should connect to, not treat as a park.
+		if boundary.get_center().distance_to(center)<.48 and absf(boundary.size.x-own_bounds.size.x)<=3.2 and absf(boundary.size.y-own_bounds.size.y)<=3.2:
+			continue
+		protect.append(boundary.grow(.031))
+	for park:Vector2 in road_keep_clear:
+		if nearby.grow(9.).has_point(park):
+			protect.append(Rect2(park-Vector2(8.5,8.5),Vector2(17.,17.)))
+	var rows:=[
+		[Vector2(-ext.x,-ext.y),Vector2(ext.x,-inner.y)],
+		[Vector2(-ext.x,inner.y),Vector2(ext.x,ext.y)],
+		[Vector2(-ext.x,-inner.y),Vector2(-inner.x,inner.y)],
+		[Vector2(inner.x,-inner.y),Vector2(ext.x,inner.y)],
+	]
+	var anchor:=Vector2i(floori(t.origin.x/144.),floori(t.origin.z/144.))
+	for row in rows:
+		var low:Vector2=row[0]
+		var high:Vector2=row[1]
+		var dims:=high-low
+		var nx:=ceili(dims.x/2.1)
+		var nz:=ceili(dims.y/2.1)
+		for i in nx:
+			for j in nz:
+				var step:=dims/Vector2(nx,nz)
+				var first:=low+step*Vector2(i,j)
+				var points:=PackedVector3Array()
+				var legal:=true
+				for corner in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]:
+					var v:Vector2=first+Vector2(corner)*step
+					var p:=t*Vector3(v.x,0.,v.y)
+					var q:=Vector2(p.x,p.z)
+					var y:=ground(q)
+					if y<.49 or y>t.origin.y+1.15 or y<t.origin.y-1.6 or is_road_lane(q,.13):
+						legal=false
+						break
+					for boundary:Rect2 in protect:
+						if boundary.has_point(q):
+							legal=false
+							break
+					if not legal:break
+					points.append(Vector3(q.x,y+.070,q.y))
+				if not legal:continue
+				if not contact_aprons59.has(anchor):
+					var st0:=SurfaceTool.new()
+					st0.begin(Mesh.PRIMITIVE_TRIANGLES)
+					contact_aprons59[anchor]=st0
+				var st:SurfaceTool=contact_aprons59[anchor]
+				for index in [0,1,2,0,2,3]:
+					st.set_normal(Vector3.UP)
+					st.add_vertex(points[index])
+				contact_faces59+=1
+	if contact_faces59>before:contact_buildings59+=1
+
+func flush_contact_aprons59()->void:
+	if contact_aprons59.is_empty():return
+	var finish:=ShaderMaterial.new()
+	finish.shader=preload("res://assets/island_paving.gdshader")
+	finish.set_shader_parameter("finish_library",FINISH_LIBRARY)
+	finish.set_shader_parameter("finish_detail",SCENERY_DETAIL)
+	finish.set_shader_parameter("base_color",Color("#afa99b"))
+	finish.set_shader_parameter("tile_size",Vector2(1.28,1.08))
+	finish.set_shader_parameter("joints",.21)
+	for sector:Vector2i in contact_aprons59:
+		var st:SurfaceTool=contact_aprons59[sector]
+		var slab:=surface(st.commit(),finish)
+		slab.name="UrbanContact_%d_%d" % [sector.x,sector.y]
+		slab.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	contact_aprons59.clear()
+	set_meta("urban_contact_buildings",contact_buildings59)
+	set_meta("urban_contact_quads",contact_faces59)
 
 func feature_bracing(t: Transform3D,w: float,d: float,sill: float,h: float,rise: float) -> void:
 	var levels := maxi(2,floori(h/29))

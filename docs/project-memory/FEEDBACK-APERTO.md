@@ -1,5 +1,8 @@
 # Feedback aperto
 
+## Terra contro alcuni muri, dopo la build 58
+L'utente ha confermato che restano palazzi con terra a contatto. La build 59 mette sistematicamente un piccolo basamento pavimentato attorno ai palazzi urbani ripetuti e ai podi delle torri; corregge anche il terreno sotto la torre osservata alla Marina e attorno ai fronti della via nuova. Restano da verificare i fabbricati unici costruiti a mano, gli attacchi in costa e la resa su iPhone. Non allargare le pavimentazioni dentro le aiuole per far passare il controllo.
+
 ## Quattro reference: il dettaglio deve cambiare la lettura del mondo
 Usare cumuli con volume, contrasto fra blu freddo e luce calda, acqua che risponde alla stessa luce, vegetazione a strati e forme leggibili davanti al giocatore. La qualità va verificata in più zone, non solo al landmark o con texture ravvicinate. Non interpretare la presenza della ruota panoramica come richiesta di copiarla. Per il prossimo controllo guardare oltre il punto rifatto, di giorno, di sera e in condizioni bagnate, e tenere separata la resa iPhone dal confronto software.
 
