@@ -236,8 +236,9 @@ func run() -> void:
 	await capture("04_ambush")
 	expect(scene.display.buttons.has(&"run") and scene.display.buttons.has(&"jump") and not scene.display.buttons.has(&"dodge"),
 		"Combat restores the original movement buttons")
-	expect(scene.checkpoint==scene.Checkpoint.AMBUSH and scene.fight_wave.remaining()==2 and scene.minimap.objective==scene.getaway,
-		"The ambush checkpoint and map objective activate")
+	expect(scene.checkpoint==scene.Checkpoint.AMBUSH and scene.fight_wave.remaining()==2
+		and scene.display.objective=="Resisti all’imboscata" and scene.minimap.objective==null and not scene.car_marker.visible,
+		"The ambush asks the player to fight, without a premature getaway marker")
 	touch(6,home,true)
 	drag(6,home+Vector2(0,-52),Vector2(0,-52))
 	touch(7,look_zone,true)
@@ -287,8 +288,9 @@ func run() -> void:
 	await verify_projectile()
 	await defeat_wave(&"task_heavy",1)
 	expect(await wait_for_phase(scene.Phase.GET_CAR,12),"The last agent starts the escape checkpoint")
-	expect(scene.checkpoint==scene.Checkpoint.ESCAPE and scene.patrols.size()==2 and scene.minimap.objective==scene.getaway,
-		"The car remains on the minimap and two Task Force patrols arrive")
+	expect(scene.checkpoint==scene.Checkpoint.ESCAPE and scene.patrols.size()==2
+		and scene.display.objective=="Raggiungi l’auto" and scene.minimap.objective==scene.getaway and scene.car_marker.visible,
+		"The getaway objective and both car markers appear only after combat")
 	await board()
 	if scene.patrols.is_empty():
 		quit(1)

@@ -583,12 +583,12 @@ func begin_ambush() -> void:
 	set_phase(Phase.FIGHT)
 	checkpoint = Checkpoint.AMBUSH
 	display.can_retry = true
-	display.objective = "Allontanati dall’area"
+	display.objective = "Resisti all’imboscata"
 	display.set_mode(PrologueHUD.Mode.COMBAT)
 	minimap.enabled = true
 	minimap.actor_override = null
-	minimap.objective = getaway
-	car_marker.show()
+	minimap.objective = null
+	car_marker.hide()
 	intelligence.enabled = true
 	spawn_wave()
 
