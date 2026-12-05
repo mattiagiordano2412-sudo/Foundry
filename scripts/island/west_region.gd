@@ -46,15 +46,21 @@ func register_city_street(points: Array,width: float,district: int) -> void:
 
 func build_west_routes() -> void:
 	var main_port := coast_slice(road_segments[0],Vector2(-1610,-880),Vector2(-1240,-645))
-	var main_west := coast_slice(road_segments[1],Vector2(-1240,-645),Vector2(-1320,-320))
-	var civic := coast_slice(smooth_route(WEST_STREETS[2][2],false),Vector2(-1320,-320),Vector2(-1150,-375))
+	var main_west := coast_slice(road_segments[1],Vector2(-1240,-645),Vector2(-1305,-385))
+	var civic := coast_slice(smooth_route(WEST_STREETS[2][2],false),Vector2(-1286,-363),Vector2(-1150,-375))
+	# Drivers coming from the port can peel off before the sharp angle of
+	# the older junction, joining the civic avenue in its direction of travel.
+	var station_feed := smooth_route([main_west[-1],main_west[-1]+Vector2(-1,11),
+		Vector2(-1304,-365),Vector2(-1295,-361.7),civic[0]],false)
+	add_regional_road(station_feed,8.0)
+	west_alternatives[&"station_feed"] = station_feed
 	var offices := coast_slice(smooth_route(WEST_STREETS[8][2],false),Vector2(-1150,-375),Vector2(-1130,-295))
 	var market := coast_slice(smooth_route(MARKET_STREET,false),Vector2(-1130,-295),Vector2(-1223,-294))
 	var rail := coast_slice(smooth_route(WEST_STREETS[15][2],false),Vector2(-1176,-215),Vector2(-1160,65))
 	var belt := coast_slice(road_segments[2],Vector2(-1160,65),Vector2(-1390,-20))
 	var hillside_main := coast_slice(road_segments[1],Vector2(-1390,-20),Vector2(-1450,220))
 	var last := coast_slice(smooth_route(HILL_STREETS[1][2],false),Vector2(-1340,420),Vector2(-1292,471))
-	for section: PackedVector2Array in [smooth_route(WHARF,false),main_port,main_west,civic,offices,market,
+	for section: PackedVector2Array in [smooth_route(WHARF,false),main_port,main_west,station_feed,civic,offices,market,
 			west_alternatives.market_lane,rail,belt,hillside_main,west_alternatives.hill_link,last]:
 		append_section(west_car_route,section)
 

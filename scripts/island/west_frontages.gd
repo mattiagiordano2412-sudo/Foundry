@@ -20,6 +20,7 @@ func complete_blocks() -> void:
 	market_court()
 	hill_overlook()
 	public_quay()
+	west_street_edges()
 	flush()
 	register_west_stops()
 
@@ -52,6 +53,16 @@ func market_court() -> void:
 	lamp(at(Vector2(-1215,-251)),PI*.5)
 	lamp(at(Vector2(-1184,-265.2)),0)
 	market_paving_bands()
+	var walkway := PackedVector2Array([Vector2(-1223,-265),Vector2(-1215,-263),Vector2(-1208,-258)])
+	add_walk(walkway,3.8,Color("#9a8b7b"))
+	square_panels(Rect2(-1216,-259.5,36,9),Vector2(2.4,1.8),.166)
+	for i in 4:
+		var feature := Vector2(-1220+i*2.9,-253.4+i*.52)
+		var base := at(feature)
+		if i%2==0:
+			flower_box(base,Vector2(1.7,.9),-.16)
+		else:
+			box(base+Vector3.UP*.43,Vector3(.36,.86,.37),QUAY_MARINE)
 	record("Isolato commerciale della Galleria",&"edificio",at(MARKET_COURT))
 	record("Galleria attraversabile e vetrine sul cortile",&"struttura",arcade)
 
@@ -97,6 +108,7 @@ func hill_overlook() -> void:
 		var p := at(point)
 		crag(p+Vector3.UP*.15,Vector3(1.1,.58,.88),TERRACE_STONE,.38)
 		grass_patch(p+Vector3(.32,.08,.23),.7,1.40)
+	hillside_garden()
 	record("Belvedere delle terrazze e passaggio residenziale",&"struttura",at(HILL_OVERLOOK))
 
 func hill_terrace(base: Vector3,dims: Vector2,yaw: float) -> void:
@@ -136,7 +148,115 @@ func public_quay() -> void:
 			ground_patch(oriented_lot(point+Vector2(0,-.26),Vector2(1.35,.17),-.12),.171,Color("#e4c078"))
 	lettering("01  /  MERCI",at(Vector2(-1628,-901.9))+Vector3.UP*2.35,.39,WHITE,.71)
 	lettering("PEDONI",at(Vector2(-1606,-890))+Vector3.UP*1.83,.32,WHITE,.29)
+	square_panels(Rect2(-1604,-903,12,8),Vector2(1.65,1.38),.167)
+	quay_workfront()
 	record("Atrio pubblico e corsie operative del Molo Ovest",&"struttura",canopy)
+
+func square_panels(bounds: Rect2,spacing: Vector2,lift: float) -> void:
+	var cols := floori(bounds.size.x/spacing.x)
+	var rows := floori(bounds.size.y/spacing.y)
+	for row in rows:
+		for col in cols:
+			var cell := bounds.position+spacing*Vector2(col+.5,row+.5)
+			var tint := [Color("#ac9c87"),Color("#aca08f"),Color("#b1a393"),Color("#a99c8c")][(row*5+col*13)%4] as Color
+			ground_patch(oriented_lot(cell,spacing-Vector2.ONE*.042,0),lift,tint)
+
+func hillside_garden() -> void:
+	# Two planted retaining terraces follow the actual terrain contour below
+	# the upper homes. Keep the public walk and the drive clear at both ends.
+	var rows := [
+		[Vector2(-1335,463),Vector2(-1318,458)],
+		[Vector2(-1332,470),Vector2(-1314,465)],
+	]
+	for i in rows.size():
+		var a: Vector3 = at(rows[i][0])
+		var b: Vector3 = at(rows[i][1])
+		var axis := a.direction_to(b)
+		var middle := a.lerp(b,.5)
+		var right := planar(axis).orthogonal()
+		var upstage := Vector3(right.x,0,right.y)
+		for j in 5:
+			var segment_start := a.lerp(b,float(j)/5)
+			var segment_end := a.lerp(b,float(j+1)/5)
+			var foot := at(planar(segment_start.lerp(segment_end,.5)))
+			beam(segment_start+Vector3.UP*.33,segment_end+Vector3.UP*.33,.78,TERRACE_STONE.darkened(i*.07),.51)
+			beam(segment_start+Vector3.UP*.72,segment_end+Vector3.UP*.72,.16,SEAFRONT_COPING,.62)
+			var bed := at(planar(foot+upstage*1.04))
+			shrub(bed,.82+float(j%3)*.17)
+			grass_patch(bed+axis*.67,.85,.66+i)
+		var step := at(planar(middle-upstage*1.1))
+		var prior := at(planar(step-axis*3.1))
+		residential_walk(prior+Vector3.UP*.11,step+Vector3.UP*.11,TERRACE_STONE)
+	add_walk(smooth_route([Vector2(-1344,456),Vector2(-1338,460),Vector2(-1332,462),Vector2(-1322,457),
+		Vector2(-1315,457)],false),1.85,Color("#a99177"))
+	broadleaf(at(Vector2(-1336,467)),.82)
+	bench(at(Vector2(-1336,460)),1.0)
+
+func quay_workfront() -> void:
+	# Detail the exposed end of the goods warehouse facing the public apron.
+	# Its door and load markings stay off the established transfer ramp.
+	var end_wall := -1618.92
+	for i in 3:
+		var p := at(Vector2(end_wall,-895.0+i*3.15))
+		var sill := p+Vector3.UP*3.28
+		box(sill,Vector3(.11,.96,2.14),QUAY_MARINE)
+		box(sill+Vector3.RIGHT*.075,Vector3(.045,.72,1.88),METRO_GLASS.darkened(.24))
+		for z in [-.48,.48]:
+			box(sill+Vector3(.108,0,z),Vector3(.045,.78,.08),SEAFRONT_COPING)
+		box(sill+Vector3(.19,-.50,0),Vector3(.33,.10,2.29),SEAFRONT_COPING)
+	var threshold := at(Vector2(end_wall,-890.5))
+	box(threshold+Vector3.UP*1.14,Vector3(.18,2.28,1.33),QUAY_MARINE)
+	box(threshold+Vector3(.105,1.29,.21),Vector3(.05,.70,.41),METRO_GLASS)
+	box(threshold+Vector3(.151,.88,-.43),Vector3(.055,.105,.23),SEAFRONT_COPING)
+	var passage := PackedVector2Array([Vector2(-1618.8,-891.9),Vector2(-1615.1,-893.8),
+		Vector2(-1612.5,-890.1),Vector2(-1617.9,-887.8)])
+	ground_patch(passage,.154,Color("#8b8b83"))
+	for i in 6:
+		var point := Vector2(-1617.8+i*.77,-889.1-i*.41)
+		ground_patch(oriented_lot(point,Vector2(.44,1.01),.65),.176,Color("#d6aa59"))
+	var deck_x := -1664.6
+	for i in 7:
+		var z := -930.8+3.45*i
+		box(Vector3(deck_x,1.636,z),Vector3(.15,.024,2.24),Color("#d8ad65"))
+	for point in [Vector3(-1663.8,1.57,-908.9),Vector3(-1663.9,1.57,-912.4)]:
+		barrel(point,QUAY_MARINE)
+		pallet(point+Vector3(0,0,-.8))
+
+func west_street_edges() -> void:
+	# Use the new street axes for lot orientation. Backfill close to an
+	# actual entrance after inherited city lots have been reserved.
+	var sequences := [
+		[&"market_lane",8.2,District.MARKET,Vector2(10.3,9.0),2,3],
+		[&"hill_link",8.7,District.HILLS,Vector2(10.6,10.3),3,9],
+		[&"port_lane",8.4,District.SERVICE,Vector2(10.8,8.0),2,1],
+	]
+	for entry in sequences:
+		var route: PackedVector2Array = west_alternatives[entry[0]]
+		var dimensions: Vector2 = entry[3]
+		var ward: int = entry[2]
+		var placed := 0
+		for i in range(5,route.size()-4,4):
+			var heading := route[i-2].direction_to(route[i+2])
+			for side in [-1,1]:
+				var normal := heading.orthogonal()*float(side)
+				var yaw := atan2(-normal.x,-normal.y)
+				var center := route[i]+normal*(float(entry[1])*.5+dimensions.y*.5+8.65)
+				if not city_lot(center,dimensions.x,dimensions.y,yaw):
+					continue
+				var base := at(center)
+				var style: int = entry[5]+i*7+side
+				if ward==District.HILLS:
+					terrace_house(base,dimensions,yaw,style)
+				elif ward==District.SERVICE:
+					service_building(base,dimensions,yaw,style)
+				else:
+					street_building(base,dimensions,2+(style%4),yaw,ward,style,2)
+				var frontage := route[i]+normal*(float(entry[1])*.5+2.6)
+				frontage_apron(frontage,center,heading,dimensions.x*.73)
+				placed += 1
+			if placed>=entry[4]*3:
+				break
+		flush()
 
 func open_shelter(base: Vector3,dimensions: Vector2,yaw: float,paint: Color,title: String,height: float) -> void:
 	var t := Transform3D(Basis(Vector3.UP,yaw),base)
@@ -167,9 +287,9 @@ func register_west_stops() -> void:
 	var stop_node := Node3D.new()
 	stop_node.name = "West_District_Atelier"
 	stop_node.set_meta(&"atelier_people",[
-		west_stop("Galleria del Mercato",1,[Vector2(-1215,-256.7),Vector2(-1205,-257),Vector2(-1178,-257)],[4,5,6,2],6),
-		west_stop("Belvedere delle Terrazze",6,[Vector2(-1288,485),Vector2(-1286,491),Vector2(-1280,498)],[17,13,10,3],4),
-		west_stop("Atrio del Molo Ovest",10,[Vector2(-1606,-891),Vector2(-1601,-897),Vector2(-1594,-899)],[15,14,8,13],4),
+		west_stop("Galleria del Mercato",1,[Vector2(-1215,-256.7),Vector2(-1178,-257)],[4,5,6,2],6),
+		west_stop("Belvedere delle Terrazze",6,[Vector2(-1288,488),Vector2(-1280,497.5)],[17,13,10,3],4),
+		west_stop("Atrio del Molo Ovest",10,[Vector2(-1604,-897),Vector2(-1594,-899)],[15,14,8,13],4),
 	])
 	add_child(stop_node)
 

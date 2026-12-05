@@ -1,5 +1,7 @@
 extends "res://tests/unhinged_region_test.gd"
 
+const STOPS := ["Galleria del Mercato","Belvedere delle Terrazze","Atrio del Molo Ovest"]
+
 func run() -> void:
 	change_scene_to_file("res://scenes/island/unhinged.tscn")
 	await scene_changed
@@ -11,6 +13,9 @@ func run() -> void:
 	var road: PackedVector2Array = land.west_car_route
 	var pavement: PackedVector2Array = land.west_walk_route
 	var links: Dictionary = land.west_alternatives
+	var evidence_path := OS.get_environment("FOUNDRY_WEST_ROUTE_JSON")
+	if not evidence_path.is_empty():
+		export_routes(evidence_path,land)
 	var road_metres := network_length([road])
 	var walk_metres := network_length([pavement])
 	print("WEST roads=%.1fm walk=%.1fm hill_rise=%.1fm" %
@@ -40,9 +45,39 @@ func run() -> void:
 		hero.reset_at(foot.position+Vector3.UP*.04)
 		await frames(10)
 		expect(await walk_west(cut),"walk the alternative "+String(key))
+	if is_instance_valid(scene.civilians):
+		await check_public_stops()
 	unload_current_scene()
 	await frames(6)
 	quit(1 if failures else 0)
+
+func export_routes(path: String,land: Node3D) -> void:
+	var routes := {"drive":land.west_car_route,"walk":land.west_walk_route}
+	routes.merge(land.west_alternatives)
+	for key in routes:
+		routes[key] = Array(routes[key]).map(func(p: Vector2) -> Array: return [p.x,p.y])
+	var output := FileAccess.open(path,FileAccess.WRITE)
+	if output:
+		output.store_string(JSON.stringify(routes))
+
+func check_public_stops() -> void:
+	var population: Node = scene.civilians
+	var visits: Dictionary = population.all_activity_sites
+	var walkers := preload("res://scripts/civilians/routes.gd").new()
+	walkers.setup(scene.get_world_3d().direct_space_state,scene.island,[])
+	for title in STOPS:
+		if not visits.has(title):
+			expect(false,"civilian routines include "+title)
+			continue
+		var place: Dictionary = visits[title]
+		var line: PackedVector2Array=place.route
+		var clear := true
+		var last := walkers.floor_at(line[0])
+		for i in range(1,11):
+			var foot := walkers.floor_at(line[0].lerp(line[1],i*.1))
+			clear = walkers.usable(last,foot) and clear
+			last = foot
+		expect(clear,"civilian route has grounded, unobstructed space at "+title)
 
 func drive_west(car: SandboxVehicle,route: PackedVector2Array) -> bool:
 	var next := 1
@@ -61,9 +96,12 @@ func drive_west(car: SandboxVehicle,route: PackedVector2Array) -> bool:
 		var heading := point.direction_to(goal)
 		var heading_error := angle_difference(car.rotation.y,atan2(heading.x,heading.y))
 		var steering := -heading_error*2.7
+		var immediate := route[next-1].direction_to(route[next])
 		var following := route[mini(next+3,route.size()-1)]
-		var bend := absf(heading.angle_to(route[mini(next+1,route.size()-1)].direction_to(following)))
-		var target := 17.0-13.0*clampf(absf(heading_error)*.78+bend*1.14,0.0,1.0)
+		var later := route[mini(next+6,route.size()-1)]
+		var bend := maxf(absf(immediate.angle_to(goal.direction_to(following))),
+			absf(immediate.angle_to(following.direction_to(later))))
+		var target := 15.5-11.0*clampf(absf(heading_error)*.73+bend*1.12,0.0,1.0)
 		var gas := clampf((target-car.speed)*.27,0.0,1.0)
 		scene.control.stick = Vector2(clampf(steering,-1.0,1.0),-gas)
 		scene.control.vehicle_brake = car.speed>target+2.6
