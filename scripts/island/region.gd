@@ -715,7 +715,10 @@ func docks() -> void:
 func depot() -> void:
 	district_fragment(&"southern_yard",DEPOT_OFFSET)
 	road([Vector2(-325,580),Vector2(-405,586),Vector2(-451,576)],9)
-	for i in 3:
+	# In the unified world two earlier shells occupied the same ground as the
+	# authored industrial street buildings. Keep DEP.15, leave the others to
+	# the architecture pass so roofs and walls no longer intersect.
+	for i in range(2 if has_meta(&"unified_outskirts") else 0,3):
 		var p := at(Vector2(-542-i*38,544))
 		dock_warehouse(p,25,19,BRICK.lightened(.05*i),"DEP. %d" % (13+i))
 		record("Capannone del deposito",&"edificio",p)

@@ -19,6 +19,7 @@ Aggiornato il 5 dicembre 2026. Godot 4.7.2, renderer Compatibility, progetto Alp
 - **0.9.0 / build 48**: [oltre il campetto](../FOUNDRY-MAP-48.md). Nuovo raccordo fra la strada esistente, il retro del campetto, le corti e la fascia verde, senza un taglio netto al bordo della scena.
 - **0.9.1 / build 49**: [cemento alle soglie e attacco urbano di Valle](../FOUNDRY-MAP-49.md). Sistemata la continuità del cemento sui quattro lati dietro il campetto; nuova strada abitata alla prossima zona, presso il raccordo.
 - **0.9.2 / build 50**: [fronte est di Valle](../FOUNDRY-MAP-50.md). Cemento sui quattro lati, due nuovi edifici fra quelli esistenti e marciapiede continuo per oltre 100 m.
+- **0.9.3 / build 51**: [strada dei capannoni al Deposito](../FOUNDRY-MAP-51.md). Officine senza tetti sovrapposti, piazzali di carico, marciapiede e collegamento al percorso degli Studi.
 - Il giocatore firma e installa l’IPA da sé: pubblicare il file IPA diretto, non chiedergli di estrarre uno ZIP. Specificare se sono stati verificati solo il pacchetto e i replay oppure anche l’installazione fisica. Non confondere i rami con quello predefinito.
 - La build 33 ha superato i replay Godot di prologo, inseguimento a veicolo fermo, NPC, percorsi, architettura e rotazione. Mantiene 400 residenti persistenti e limite mobile di 16 corpi attivi. Questi risultati non provano il framerate sul dispositivo.
 

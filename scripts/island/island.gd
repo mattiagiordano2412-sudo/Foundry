@@ -9,6 +9,7 @@ const MarinaInland := preload("res://scripts/island/marina_inland.gd")
 const WestHillsArt := preload("res://scripts/island/west_hills_art.gd")
 const ValleySequence := preload("res://scripts/island/valley_sequence.gd")
 const ValleyConcrete := preload("res://scripts/island/valley_concrete.gd")
+const DepotFrontages := preload("res://scripts/island/depot_frontages.gd")
 const ValleyEast := preload("res://scripts/island/valley_east.gd")
 const WeatherSystem := preload("res://scripts/graphics/weather/weather.gd")
 const SurfaceDressing := preload("res://scripts/island/surface_dressing.gd")
@@ -174,6 +175,7 @@ func build_arena() -> void:
 			ValleySequence.install(island,mobile_profile or settings.low_power)
 			ValleyConcrete.attach(island,mobile_profile or settings.low_power)
 			ValleyEast.attach(island,mobile_profile or settings.low_power)
+			DepotFrontages.attach(island,mobile_profile or settings.low_power)
 	prepare_island()
 
 func prepare_island() -> void:
