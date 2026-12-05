@@ -200,7 +200,7 @@ func connect_hood() -> void:
 		var stream := PackedVector2Array(shore)
 		EastTrail.water(self,stream,.034,brook)
 		landmark("water",stream)
-	road_sign(Vector3(-32.8,0,-74.18),PI*.5,"PONTE DEL PINO","HOOD  /  CAMPO")
+	road_sign(Vector3(-34.45,0,-75.24),PI*.5,"PONTE DEL PINO","HOOD  /  CAMPO")
 	var hood_sign := Vector3(-5.18,0,-41.3)
 	item("road_sign",hood_sign,0,Vector3(1.82,2.65,.34))
 	text_sign("HOOD",hood_sign+Vector3(0,2.60,.23),0,.015,Color("#fff0bc"))

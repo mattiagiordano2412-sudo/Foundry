@@ -174,7 +174,8 @@ func shore_walk() -> void:
 func woodland_bridge(map: Node3D) -> void:
 	# Turn the crossing into the visual threshold between forest and Hood.
 	# Everything stays outside the main driving lane, or is a thin overlay
-	# on the existing foundation. Existing movement collisions stay in charge.
+	# on the existing foundation. The two timber guards catch lateral drift
+	# at the rail, and leave the full central approach open.
 	var center := Vector3(-28.45,0,-70)
 	var bridge_tones := [Color("#8d9189"),Color("#817a6e"),Color("#90928a"),Color("#8a887b")]
 	for i in 12:
@@ -190,6 +191,7 @@ func woodland_bridge(map: Node3D) -> void:
 	for side in [-1,1]:
 		var sign := float(side)
 		var walkway := center+Vector3(0,0,4.51*sign)
+		solid(walkway+Vector3(0,.52,0),Vector3(9.43,1.04,.18))
 		box(walkway+Vector3(0,-.17,.064*sign),Vector3(9.71,.32,.49),STONE)
 		for i in 9:
 			var p := walkway+Vector3(-4.52+1.13*i,0,0)

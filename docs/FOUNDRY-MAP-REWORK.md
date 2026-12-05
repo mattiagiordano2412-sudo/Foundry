@@ -11,7 +11,8 @@ la guida.
   hanno portali e numeri civici diversi senza restringere il passaggio.
 - **Pine Creek:** distributore con nuova zona di sosta, tre giardini delle
   baite, portale del sentiero, camminamento sulla riva e costa del lago con più strati di vegetazione,
-  rocce, acqua mossa dalla luce del ciclo e appoggi. L'ingresso al parco e il percorso di pesca restano aperti.
+  rocce, acqua mossa dalla luce del ciclo e appoggi. L'ingresso al parco e il percorso di pesca restano aperti. Il Ponte del Pino
+  ha protezioni solide ai bordi e la vecchia segnaletica è fuori dalla carreggiata.
 - **Metropoli:** ampliamento della passeggiata con panchine, terrazze aperte,
   padiglioni collegati alla passeggiata e negozi a volumetrie diverse: facciate, finestre e insegne sono modellate anche sui lati. Le balconate dei mezzanini hanno ora
   un piano incastrato e parapetti che tornano sino alla facciata. Mercato Coperto e Piazza delle

@@ -5,7 +5,7 @@ const MAP_TOWN := "res://scenes/hood/pine_creek_hood.tscn"
 const MAP_METRO := "res://scenes/island/unhinged.tscn"
 const TAKE_FRAMES := 20
 const SHOTS := [
-	[MAP_TOWN,"bridge",Vector3(-19.1,2.38,-69.84),Vector3(-32.8,2.44,-70.13),Vector3(-40.2,2.99,-70.02),12.8],
+	[MAP_TOWN,"bridge",Vector3(-19.6,2.59,-69.84),Vector3(-32.8,2.44,-70.13),Vector3(-40.2,2.99,-70.02),12.8],
 	[MAP_TOWN,"plaza",Vector3(-152.62,2.22,-51.09),Vector3(-153.92,2.40,-47.85),Vector3(-155.52,1.56,-46.68),15.2],
 	[MAP_TOWN,"lake",Vector3(76.16,4.41,19.77),Vector3(74.93,4.81,15.77),Vector3(61.30,.53,11.06),15.9],
 	[MAP_METRO,"transit",Vector3(-343.71,4.32,760.10),Vector3(-352.02,4.04,756.81),Vector3(-362.67,2.59,747.82),16.7],

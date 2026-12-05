@@ -76,6 +76,22 @@ func cross_with_controls(world: Node,layer: Atelier,prefix: String) -> void:
 		checked += int(arrived)
 	print("ATELIER_WALK ",prefix," paths=",checked)
 
+func verify_bridge(world: Node) -> void:
+	var space: PhysicsDirectSpaceState3D = world.hero.get_world_3d().direct_space_state
+	for z in [-3.35,-1.62,0.0,1.62,3.35]:
+		var a := Vector3(-23.3,.76,-70.0+float(z))
+		var b := Vector3(-33.5,.76,-70.0+float(z))
+		var probe := PhysicsRayQueryParameters3D.create(a,b,1)
+		var bump := space.intersect_ray(probe)
+		expect(bump.is_empty(),"Ponte del Pino: obstacle intrudes into lane %.2f: %s" % [z,str(bump.get("position"))])
+	for side in [-1,1]:
+		var a := Vector3(-28.5,.72,-70.0+float(side)*3.95)
+		var b := Vector3(-28.5,.72,-70.0+float(side)*5.00)
+		var probe := PhysicsRayQueryParameters3D.create(a,b,1)
+		var hit := space.intersect_ray(probe)
+		expect(not hit.is_empty() and String(hit.collider.name)=="AtelierSolids","Ponte del Pino: timber guard should stop lateral motion")
+	print("ATELIER_BRIDGE five clear drive lines, two collision-tested guards")
+
 func verify_continuous_marina(region: Node3D,layer: Atelier) -> void:
 	var paths: Array = layer.get_meta("marina_links",[])
 	var measured := 0.0
@@ -111,6 +127,7 @@ func run() -> void:
 	inspect(world,"pine",world.town_map.get_node_or_null("PineCreek_District_Atelier"),80,150)
 	inspect(world,"hood",world.town_map.district.get_node_or_null("Hood_District_Atelier"),15,145)
 	expect(world.fleet.cars.size()==15 and world.day_night.installed,"fleet and sky survive Hood rework")
+	verify_bridge(world)
 	await cross_with_controls(world,world.town_map.get_node("PineCreek_District_Atelier"),"pine")
 	await cross_with_controls(world,world.town_map.district.get_node("Hood_District_Atelier"),"hood")
 	unload_current_scene()
