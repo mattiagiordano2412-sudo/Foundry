@@ -12,6 +12,7 @@ const SECTORS := [
 var plan: Node3D
 var player: Node3D
 var objective: Node3D
+var objective_label := "AUTO"
 var actor_override: Node3D
 var enabled := true
 var hud: Control
@@ -28,6 +29,7 @@ const SHORT_NAME := {
 	"Ingresso studi della Valle":"VALLE / STUDI", "GIARDINI DELLA MAREA":"GIARDINI MAREA",
 	"PINE CREEK":"PINE CREEK","HOOD":"HOOD","PONTE DEL PINO":"PONTE DEL PINO",
 	"PIAZZETTA 17":"PIAZZETTA 17","LAGO DI PINE CREEK":"LAGO","PINE FUEL":"PINE FUEL",
+	"SCALO MERCI":"SCALO MERCI",
 }
 
 func setup(world: Node3D, actor: Node3D, game_hud: Control) -> void:
@@ -190,7 +192,7 @@ func _draw() -> void:
 		var marker := map_point(Vector2(objective.global_position.x,objective.global_position.z))
 		draw_circle(marker,6.0,Color("#263340"))
 		draw_circle(marker,4.0,Color("#ffcb73"))
-		draw_string(font,marker+Vector2(7,-4),"AUTO",HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#ffdc99"))
+		draw_string(font,marker+Vector2(7,-4),objective_label,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#ffdc99"))
 	var actor := actor_override if is_instance_valid(actor_override) else player
 	if not is_instance_valid(actor):
 		return

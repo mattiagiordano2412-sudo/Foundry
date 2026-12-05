@@ -1,0 +1,3 @@
+# Convoglio merci — prologo
+- Diesel box A, boxcar, portacontainer rosso, cisterna, carro legname e rotaia dritta: [Train Kit 1.1 di Kenney](https://kenney.nl/assets/train-kit), CC0 1.0; crediti aggiuntivi originali: Guus Vermeulen e Tony Schaer. Pacchetto scaricato dal [mirror dell’autore su OpenGameArt](https://opengameart.org/content/train-kit). I GLB conservano la texture condivisa, le ruote e i ganci originali.
+- La piattaforma, la pensilina, la segnaletica, la maniglia accessibile e l’illuminazione sono costruiti in Godot per Foundry. Il rumore del diesel e il fischio sono sintetizzati per il gioco, non presi da GTA.

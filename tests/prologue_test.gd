@@ -110,37 +110,101 @@ func verify_road_escape() -> void:
 	var lead: PrologueCar = scene.patrols[0]
 	var patrol_start: Vector3 = lead.global_position
 	var home: Vector2 = scene.display.joy_home
+	expect(scene.escape_way.gates.get_child_count()==9,"three readable Task Force van roadblocks close alternative branches")
+	expect(not scene.display.buttons.has(&"vehicle"),"remaining in the car on the pursuit road is intentional")
 	touch(0,home,true)
 	var travelled := false
-	for i in 1450:
+	for i in 2350:
 		await physics_frame
 		if scene.phase!=scene.Phase.CHASE:
 			break
 		var point := Vector2(car.global_position.x,car.global_position.z)
 		var cursor: int = scene.nearest_road(point)
-		var next := mini(cursor+4,route.size()-1)
+		var next := mini(cursor+3,route.size()-1)
 		var offset: Vector2 = route[next]-point
 		var yaw := angle_difference(car.rotation.y,atan2(offset.x,offset.y))
-		var steering := -clampf(yaw*2.2,-1.0,1.0)
-		var throttle := clampf((18.0-car.speed)*.27,0.0,1.0)*lerpf(1.0,.62,clampf(absf(steering),0,1))
+		var steering := -clampf(yaw*2.35,-1.0,1.0)
+		var target := lerpf(13.2,6.3,clampf(absf(steering),0,1))
+		var throttle := clampf((target-car.speed)*.38,0.0,1.0)
 		drive_stick(Vector2(steering,-throttle).limit_length())
 		if i%150==0:
-			print("Escape tick ",i," car=",point," wanted=",scene.pursuit.level,
+			print("Rail escape tick ",i," car=",point," wanted=",scene.pursuit.level,
 				" waypoint=",route[next]," steering=",steering," speed=",car.speed," stick=",scene.control.stick,
 				" patrol=",lead.global_position," grounded=",car.is_on_floor())
-			if i>200 and absf(car.speed)<.2:
+			if i>200 and absf(car.speed)<.35:
 				for k in car.get_slide_collision_count():
 					var hit := car.get_slide_collision(k)
 					var body := hit.get_collider() as CollisionObject3D
 					var shape := body.shape_owner_get_owner(body.shape_find_owner(hit.get_collider_shape_index())) as CollisionShape3D
-					print("Contact ",hit.get_position()," ",hit.get_normal()," ",body.get_path()," ",
+					print("Contact ",hit.get_position()," ",body.get_path()," ",
 						shape.global_position if shape else "")
 		travelled = travelled or first.distance_to(car.global_position)>32.0
 	touch(0,home,false)
 	expect(travelled and patrol_start.distance_to(lead.global_position)>10.0,
 		"Touch steering drives the getaway on the island roads with active patrols")
-	expect(scene.phase==scene.Phase.COMPLETE and scene.pursuit.level==0 and completed==1,
-		"Escape completes once, when wanted reaches zero")
+	expect(scene.phase==scene.Phase.STATION and scene.fleet.active==car and completed==0,
+		"Reaching the railway stops neither the player nor the prologue by itself")
+	if scene.phase!=scene.Phase.STATION:
+		return
+	await capture("06_arrival")
+	var brake: Array = scene.display.buttons[&"vehicle_brake"]
+	touch(5,brake[0],true)
+	for i in 95:
+		await physics_frame
+		if absf(car.speed)<.22:
+			break
+	touch(5,brake[0],false)
+	expect(absf(car.speed)<1.85 and scene.display.buttons.has(&"vehicle"),"driver brakes and can leave the car at the lit pull-in")
+	await tap(&"vehicle")
+	expect(await wait_for_phase(scene.Phase.PLATFORM,65) and scene.hero.visible and scene.fleet.active==null,
+		"the normal dismount animation completes before the walk to the railcar")
+	if scene.phase!=scene.Phase.PLATFORM:
+		return
+	var initial := Vector3(scene.hero.global_position)
+	var board_point: Vector3=scene.freight.boarding_position()
+	touch(0,home,true)
+	for i in 780:
+		if scene.can_grab_train():
+			break
+		var direction := board_point-Vector3(scene.hero.global_position)
+		var local := direction.rotated(Vector3.UP,-float(scene.camera.yaw))
+		drive_stick((-Vector2(local.x,local.z)).limit_length())
+		await physics_frame
+	touch(0,home,false)
+	await frames(3)
+	expect(scene.can_grab_train() and scene.hero.global_position.distance_to(initial)>3.0 and completed==0,
+		"the player actually walks up to the wagon, not a cutscene trigger in the car")
+	if not scene.can_grab_train():
+		print("PLATFORM_POSITION ",scene.hero.global_position," wanted ",board_point)
+		for k in scene.hero.get_slide_collision_count():
+			var hit=scene.hero.get_slide_collision(k)
+			print("Platform contact ",hit.get_position()," ",hit.get_collider().get_path())
+		return
+	await capture("07_grab_prompt")
+	await tap(&"vehicle")
+	expect(await wait_for_phase(scene.Phase.BOARDING,8) and scene.cine.current and scene.rail_climb_count==1,
+		"touch interaction starts a single visible hand-grab shot")
+	expect(await wait_for_phase(scene.Phase.TRAIN,75),"the attached freight train starts rolling")
+	var departure: Vector3 = scene.hero.global_position
+	await frames(134)
+	await capture("08_rail_grip")
+	var grip: Transform3D = scene.freight.grip_transform()
+	var rig: Skeleton3D = scene.hero.graph.skeleton
+	var pose = scene.hero.graph.pose
+	var hands := 0.0
+	for name_value in [&"Hand_L",&"Hand_R"]:
+		var wrist := rig.to_global(rig.get_bone_global_pose(pose.joints[name_value]).origin)
+		hands=maxf(hands,wrist.distance_to(grip.origin))
+	print("Rail grab farthest wrist from ladder center ",hands)
+	expect(hands<.63,"hands stay visibly close to the moving handholds")
+	expect(scene.phase==scene.Phase.TRAIN and scene.hero.global_position.distance_to(departure)>3.,
+		"the hero follows the moving freight wagon, not the station floor")
+	await frames(154)
+	await capture("09_train_pulls_away")
+	expect(await wait_for_phase(scene.Phase.COMPLETE,215) and completed==1,
+		"prologue ends exactly once after the freight train has pulled away")
+	if scene.phase==scene.Phase.COMPLETE:
+		expect(float(scene.freight.distance)>48.0,"the freight travels a visible distance before the end fade")
 
 func capture(label: String) -> void:
 	if capture_path.is_empty():

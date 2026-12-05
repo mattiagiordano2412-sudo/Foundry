@@ -3,7 +3,7 @@ extends SandboxHUD
 
 const Tutorial := preload("res://scripts/prologue/tutorial_overlay.gd")
 const LIDS := preload("res://assets/prologue/eyelids.gdshader")
-enum Mode { OPENING, EXPLORE, COMBAT, ON_FOOT, DRIVING, END }
+enum Mode { OPENING, EXPLORE, COMBAT, ON_FOOT, DRIVING, STATION_DRIVING, PLATFORM, END }
 
 var mode := Mode.OPENING
 var objective := ""
@@ -26,6 +26,7 @@ var current_action := &""
 var end_opacity := 0.0
 var cinematic := false
 var letterbox := 0.0
+var near_train := false
 
 func build_panels() -> void:
 	super.build_panels()
@@ -62,7 +63,16 @@ func layout() -> void:
 				buttons[&"vehicle"] = [Vector2(right-72,bottom-295),40.0]
 		Mode.DRIVING:
 			buttons.erase(&"vehicle")
+		Mode.PLATFORM:
+			buttons.clear()
+			if near_train:
+				buttons[&"vehicle"] = [Vector2(right-72,bottom-138),48.0]
 	update_spotlight()
+
+func set_train_interaction(value: bool) -> void:
+	if near_train!=value:
+		near_train=value
+		layout()
 
 func set_mode(next: Mode, collectible := false) -> void:
 	if mode!=next or photo_near!=collectible:
@@ -131,7 +141,7 @@ func _draw() -> void:
 		draw_rect(Rect2(anchor+Vector2(0,34),Vector2(108*health/100.0,4)),Color("#e79a77"))
 		draw_ability_bar(font,anchor+Vector2(0,48),"RAGE",ability_charge.x,RAGE_COLOR)
 		draw_ability_bar(font,anchor+Vector2(105,48),"FOCUS",ability_charge.y,FOCUS_COLOR)
-	elif mode==Mode.DRIVING and not vehicle_label.is_empty():
+	elif mode in [Mode.DRIVING,Mode.STATION_DRIVING] and not vehicle_label.is_empty():
 		draw_string(font,anchor+Vector2(0,40),vehicle_label,HORIZONTAL_ALIGNMENT_LEFT,-1,13,MUTED)
 	if wanted>0:
 		draw_string(font,anchor+Vector2(0,68),"TASK FORCE",HORIZONTAL_ALIGNMENT_LEFT,-1,12,INK)
@@ -142,4 +152,4 @@ func _draw() -> void:
 			draw_string(font,anchor+Vector2(0,106),"TI CERCANO",HORIZONTAL_ALIGNMENT_LEFT,-1,12,MUTED)
 	if desktop or in_pause or mode==Mode.OPENING:
 		return
-	draw_touch_controls(font,"FOTO" if photo_near else "")
+	draw_touch_controls(font,"FOTO" if photo_near else ("PRESA" if near_train and mode==Mode.PLATFORM else ""))

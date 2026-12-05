@@ -1,0 +1,42 @@
+name: Foundry freight prologue review
+on:
+  push:
+    branches: [codex/foundry-prologue-freight]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Godot 4.7.2
+        run: |
+          set -euo pipefail
+          curl -fLS --retry 2 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+      - name: Test and photograph the story sequence
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/report"
+          mkdir -p "$output"
+          timeout 160 godot --headless --editor --import >"$output/import.log" 2>&1
+          ! grep -Eq 'SCRIPT ERROR|Parse Error' "$output/import.log"
+          timeout 350 xvfb-run -a godot --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script tests/prologue_test.gd -- --island-mobile --capture-prologue="$output/stills" 2>&1 | tee "$output/prologue.log"
+          grep -q 'Prologue checks: 0 failures' "$output/prologue.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Foundry-Prologue-Freight
+          path: ${{ runner.temp }}/report
+          retention-days: 7

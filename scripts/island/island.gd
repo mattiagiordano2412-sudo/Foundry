@@ -1,5 +1,7 @@
 extends "res://scripts/sandbox.gd"
 
+const FreightStationArt := preload("res://scripts/prologue/freight_set.gd")
+const FreightStationRoad := preload("res://scripts/prologue/freight_escape_route.gd")
 const Outskirts := preload("res://scripts/island/outskirts.gd")
 const OutskirtsLayout := preload("res://scripts/island/outskirts_layout.gd")
 const MetroAtelier := preload("res://scripts/island/metro_atelier.gd")
@@ -66,7 +68,7 @@ func _ready() -> void:
 	spawn_limit = Rect2(-133,-98,103,114) if legacy_layout else Region.CITY_GRID.grow(10)
 	alternative_scene = "res://scenes/hood/pine_creek_hood.tscn"
 	hud.map_heading = "UNHINGED"
-	hud.alternate_map_title = "" if unified_world else "Vai a Metropoli"
+	hud.alternate_map_title = "" if unified_world or scene_file_path=="res://scenes/prologue/prologue.tscn" else "Vai a Metropoli"
 	if legacy_layout:
 		alternative_scene = "res://scenes/island/unhinged.tscn"
 	if unified_world:
@@ -111,6 +113,15 @@ func build_arena() -> void:
 	if unified_world:
 		outskirts=Outskirts.new()
 		outskirts.attach_to(island,mobile_profile or settings.low_power)
+		var access := FreightStationRoad.new()
+		stage.add_child(access)
+		access.plan(island)
+		access.build_guidance()
+		var freight_platform := FreightStationArt.new()
+		stage.add_child(freight_platform)
+		freight_platform.setup(float(island.ground(FreightStationRoad.STATION)),false)
+		freight_platform.set_train_visible(false)
+		island.record("SCALO MERCI",&"struttura",island.at(FreightStationRoad.STATION))
 	if get_scene_file_path()!="res://scenes/prologue/prologue.tscn":
 		MetroAtelier.attach(island,mobile_profile or settings.low_power)
 	prepare_island()

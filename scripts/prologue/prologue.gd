@@ -2,9 +2,14 @@ extends "res://scripts/island/island.gd"
 
 signal prologue_completed
 
-enum Phase { WAKE, RISE, LOOK, PHOTO, MEMORY, LISTEN, FLYBY, EVADE, FIGHT, GET_CAR, CHASE, COMPLETE }
+enum Phase { WAKE, RISE, LOOK, PHOTO, MEMORY, LISTEN, FLYBY, EVADE, FIGHT, GET_CAR, CHASE, STATION, PLATFORM, BOARDING, TRAIN, COMPLETE }
 enum Checkpoint { NONE, AMBUSH, ESCAPE }
 
+const CinematicLight := preload("res://scripts/prologue/cinematic_light.gd")
+const EscapeRoute := preload("res://scripts/prologue/freight_escape_route.gd")
+const FreightSet := preload("res://scripts/prologue/freight_set.gd")
+const BOARD_SECONDS := .98
+const DEPARTURE_SECONDS := 7.8
 const WAKE_POINT := Vector2(1002,-329)
 const PHOTO_POINT := Vector2(1002,-334)
 const AMBUSH_POINT := Vector2(1000,-336)
@@ -63,6 +68,14 @@ var getaway: SandboxVehicle
 var escape_road := PackedVector2Array()
 var start_car_index := 0
 var car_spawn: Vector4
+var escape_way := EscapeRoute.new()
+var freight: Node3D
+var lighting: CinematicLight
+var board_start := Vector3.ZERO
+var board_view := Vector3.ZERO
+var board_inward := Vector3.FORWARD
+var board_camera_look := Vector3.ZERO
+var rail_climb_count := 0
 
 func _ready() -> void:
 	settings = settings.duplicate()
@@ -84,6 +97,10 @@ func _ready() -> void:
 	hero.set_camera_visibility(false)
 	camera.set_physics_process(false)
 	stage.add_child(cine)
+	lighting = CinematicLight.new()
+	lighting.install(stage,main_light,island,mobile_profile)
+	lighting.bind_memory_camera(cine)
+	lighting.set_phase(&"wake")
 	cine.near = .035
 	cine.far = camera.camera.far
 	cine.cull_mask = camera.camera.cull_mask
@@ -97,6 +114,11 @@ func _ready() -> void:
 	place_eyes(.34,PI,-.20)
 	ambush_spawn = island.at(AMBUSH_POINT)+Vector3.UP*.04
 	install_car_marker()
+	freight=FreightSet.new()
+	stage.add_child(freight)
+	freight.setup(float(island.ground(EscapeRoute.STATION)),settings.sound)
+	freight.set_distance(0.)
+	lighting.set_freight_location(freight.global_position)
 
 func wants_legacy_layout() -> bool:
 	return false
@@ -108,17 +130,9 @@ func prepare_island() -> void:
 	alternative_scene = "res://scenes/island/unhinged.tscn"
 	stage.set_meta(&"navigation_bake_bounds",NAVIGATION_WINDOW)
 	stage.set_meta(&"navigation_ground_source",sample_forest_floor)
-	var route: PackedVector2Array = island.road_segments[5]
-	for i in range(route.size()-1,0,-1):
-		escape_road.append(route[i])
-		if route[i].distance_to(Vector2(910,-380))<2.8:
-			break
-	var high_road: PackedVector2Array = island.road_segments[0]
-	for i in range(high_road.size()-1,0,-1):
-		if escape_road[-1].distance_squared_to(high_road[i])>.5:
-			escape_road.append(high_road[i])
-		if high_road[i].x<570:
-			break
+	stage.add_child(escape_way)
+	escape_road=escape_way.plan(island)
+	escape_way.build_guidance()
 	start_car_index = nearest_road(Vector2(1009,-390))
 	car_spawn = car_placement(start_car_index,2.1)
 
@@ -193,7 +207,7 @@ func _physics_process(delta: float) -> void:
 	if phase in [Phase.LOOK,Phase.PHOTO] and hero.global_position.y<island.SEA_LEVEL-.05:
 		recover_opening_exploration()
 		return
-	if phase in [Phase.FIGHT,Phase.GET_CAR]:
+	if phase in [Phase.FIGHT,Phase.GET_CAR,Phase.PLATFORM]:
 		if hero.health<=0.0:
 			defeat_time += delta
 			if defeat_time>.75:
@@ -241,6 +255,14 @@ func _physics_process(delta: float) -> void:
 			tick_get_car()
 		Phase.CHASE:
 			tick_chase(delta)
+		Phase.STATION:
+			tick_station(delta)
+		Phase.PLATFORM:
+			tick_platform()
+		Phase.BOARDING:
+			tick_train_boarding()
+		Phase.TRAIN:
+			tick_departure()
 
 func recover_opening_exploration() -> void:
 	# Exploring before the first checkpoint should never strand the player
@@ -255,7 +277,9 @@ func recover_opening_exploration() -> void:
 func set_phase(next: Phase) -> void:
 	phase = next
 	phase_time = 0.0
-	display.cinematic = next in [Phase.MEMORY,Phase.LISTEN,Phase.FLYBY,Phase.EVADE]
+	display.cinematic = next in [Phase.MEMORY,Phase.LISTEN,Phase.FLYBY,Phase.EVADE,Phase.BOARDING,Phase.TRAIN]
+	if is_instance_valid(lighting):
+		lighting.set_phase(StringName(Phase.keys()[int(next)].to_lower()))
 	display.hint()
 
 func tick_rise(delta: float) -> void:
@@ -649,6 +673,10 @@ func update_lesson() -> void:
 
 func begin_escape(retry: bool) -> void:
 	clear_patrols()
+	escape_way.set_roadblocks(false)
+	freight.set_distance(0.)
+	freight.set_speed(0.)
+	display.set_train_interaction(false)
 	intelligence.enabled = false
 	intelligence.reset_events()
 	abilities.reset()
@@ -670,6 +698,8 @@ func begin_escape(retry: bool) -> void:
 	display.objective = "Raggiungi l’auto"
 	display.set_mode(PrologueHUD.Mode.ON_FOOT)
 	minimap.actor_override = null
+	minimap.enabled = true
+	minimap.objective_label = "AUTO"
 	minimap.objective = getaway
 	car_marker.show()
 	announced = 2.2 if not retry else 0.0
@@ -702,8 +732,10 @@ func begin_chase() -> void:
 	reinforcement_call.stop()
 	set_phase(Phase.CHASE)
 	display.set_mode(PrologueHUD.Mode.DRIVING)
-	display.objective = "Semina la Task Force"
-	minimap.objective = null
+	display.objective = "Raggiungi lo scalo merci"
+	escape_way.set_roadblocks(true)
+	minimap.objective = escape_way.station_pin
+	minimap.objective_label = "TRENO"
 	minimap.actor_override = getaway
 	car_marker.hide()
 	pursuit.road = escape_road
@@ -711,17 +743,164 @@ func begin_chase() -> void:
 	control.pending.erase(&"vehicle")
 
 func tick_chase(delta: float) -> void:
-	# Leave the boarding action to the original fleet controller. The escape
-	# uses the same steering, pedals and driving camera as free roam.
+	# Leave the car's handling to the original fleet controller. Exiting is
+	# enabled once the player reaches the lit gravel-and-asphalt pull-in.
 	control.take(&"vehicle")
 	if getaway.global_position.y<island.SEA_LEVEL+.04 or getaway.global_position.distance_to(Vector3(car_spawn.x,car_spawn.y,car_spawn.z))>1050:
 		restart_after_defeat()
 		return
+	escape_way.tick_lights(phase_time)
 	pursuit.tick(delta,getaway,intelligence)
-	if pursuit.state==TaskForcePursuit.State.CLEAR:
+	var car_position:=Vector2(getaway.global_position.x,getaway.global_position.z)
+	if car_position.distance_to(EscapeRoute.PARKING)<9.2:
+		set_phase(Phase.STATION)
+		display.set_mode(PrologueHUD.Mode.STATION_DRIVING)
+		display.objective = "Fermati e scendi dall’auto"
+
+
+func tick_station(delta: float) -> void:
+	escape_way.tick_lights(phase_time)
+	if fleet.active==getaway:
+		var car_position:=Vector2(getaway.global_position.x,getaway.global_position.z)
+		if car_position.distance_to(EscapeRoute.PARKING)>20.0:
+			set_phase(Phase.CHASE)
+			display.set_mode(PrologueHUD.Mode.DRIVING)
+			display.objective="Torna allo scalo merci"
+			return
+		pursuit.tick(delta,getaway,intelligence)
+		if not fleet.transfer:
+			if absf(getaway.speed)>1.85:
+				display.hint("Rallenta per scendere","Frena",&"vehicle_brake")
+			else:
+				display.hint("Scendi dall’auto" if not control.desktop else "Scendi dall’auto · E","Scendi",&"vehicle")
+		return
+	if fleet.transfer:
+		return
+	# The original animation must finish first. Neither time nor losing the
+	# pursuit can skip the platform beat.
+	clear_patrols()
+	fleet.set_physics_process(false)
+	minimap.actor_override = null
+	minimap.objective = escape_way.station_pin
+	set_phase(Phase.PLATFORM)
+	display.objective = "Raggiungi il predellino del vagone"
+	display.set_mode(PrologueHUD.Mode.PLATFORM)
+	release_checkpoint_input()
+
+func can_grab_train() -> bool:
+	var target: Vector3 = freight.boarding_position()
+	var offset := hero.global_position-target
+	return Vector2(offset.x,offset.z).length()<=2.28 and absf(offset.y)<1.12 and offset.dot(freight.boarding_direction())<.59
+
+func tick_platform() -> void:
+	escape_way.tick_lights(phase_time)
+	var nearby := can_grab_train()
+	display.set_train_interaction(nearby)
+	if not nearby:
+		display.hint()
+		control.take(&"vehicle")
+		return
+	display.hint("Aggrappati al vagone" if not control.desktop else "Aggrappati al vagone · E","Aggrappati",&"vehicle")
+	if control.take(&"vehicle"):
+		begin_boarding()
+
+func begin_boarding() -> void:
+	if phase != Phase.PLATFORM or not can_grab_train():
+		return
+	board_start = hero.global_position
+	board_view = camera.camera.global_position
+	board_camera_look = hero.global_position+Vector3.UP*1.38
+	var hand: Transform3D = freight.grip_transform()
+	var from_platform := hand.origin-Vector3(freight.boarding_position())
+	from_platform.y=0.0
+	board_inward = from_platform.normalized() if from_platform.length()>.05 else Vector3.FORWARD
+	display.set_train_interaction(false)
+	minimap.enabled=false
+	display.objective=""
+	hero.combat.clear_intent()
+	hero.set_physics_process(false)
+	hero.collision_layer = 0
+	hero.collision_mask = 0
+	hero.set_camera_visibility(true)
+	hero.show()
+	hero.velocity = Vector3.ZERO
+	camera.set_physics_process(false)
+	display.release_all()
+	control.pending.clear()
+	control.blocked = true
+	control.focus()
+	cine.fov = 52.0
+	cine.make_current()
+	set_phase(Phase.BOARDING)
+	rail_climb_count+=1
+
+func train_pose(attachment: Transform3D, t: float, moving: bool) -> void:
+	var direction := Vector3(.913,0.0,.407).normalized()
+	var goal := attachment.origin-board_inward*.44-Vector3.UP*1.37
+	var progress := smoothstep(.10,.99,t)
+	var hop := sin(progress*PI)*.21
+	hero.global_position = goal if moving else board_start.lerp(goal,progress)+Vector3.UP*hop
+	hero.rotation.y=atan2(board_inward.x,board_inward.z)
+	var rig := hero.graph.skeleton
+	var pose := hero.graph.pose
+	pose.restore_base()
+	var axes := rig.global_basis.inverse()*hero.global_basis
+	pose.add_rotation(&"SpineLower",axes*Vector3(.14,0,.06*sin(phase_time*3.1)))
+	pose.add_rotation(&"Chest",axes*Vector3(.22,.08,0))
+	pose.add_rotation(&"Head",axes*Vector3(-.14,-.11*sin(phase_time*1.75),0))
+	var reach := smoothstep(.06,.68,t)
+	for i in 2:
+		var side := "L" if i==0 else "R"
+		var hand: Vector3 = (attachment.origin+direction*(float(i)*.35-.175))
+		var wrist := rig.get_bone_global_pose(pose.joints["Hand_"+side]).origin
+		pose.reach_arm(side,wrist.lerp(rig.to_local(hand),reach),axes*Vector3.BACK)
+		var feet := rig.get_bone_global_pose(pose.joints["Foot_"+side]).origin
+		var climb_foot := goal+direction*(float(i)*.26-.13)+board_inward*.12+Vector3.UP*(.20 if i==0 else .035)
+		var knee := smoothstep(.22+float(i)*.14,.91,t)
+		pose.solve_limb(pose.joints["Thigh_"+side],pose.joints["Shin_"+side],pose.joints["Foot_"+side],
+			feet.lerp(rig.to_local(climb_foot),knee),axes*Vector3.BACK)
+
+func camera_train(eye: Vector3,focus: Vector3,lens: float) -> void:
+	cine.global_position=eye
+	cine.look_at(focus)
+	cine.fov=lens
+
+func tick_train_boarding() -> void:
+	var grip: Transform3D=freight.grip_transform()
+	var t:=clampf(phase_time/BOARD_SECONDS,0.,1.)
+	train_pose(grip,t,false)
+	var direction:=Vector3(.913,0,.407).normalized()
+	var shoulder := grip.origin-board_inward*3.55-direction*3.05+Vector3.UP*1.12
+	var blend:=smoothstep(0.,.78,t)
+	camera_train(board_view.lerp(shoulder,blend),board_camera_look.lerp(grip.origin-Vector3.UP*.43,blend),lerpf(57.,49.,blend))
+	if t>=1.:
+		freight.play_horn()
+		set_phase(Phase.TRAIN)
+
+func tick_departure() -> void:
+	var t:=clampf(phase_time,0.0,DEPARTURE_SECONDS)
+	var metres:=.49*t+.83*t*t
+	freight.set_distance(metres)
+	var grip: Transform3D=freight.grip_transform()
+	train_pose(grip,1.0,true)
+	freight.set_speed(.49+1.66*t)
+	var axis:=Vector3(.913,0.,.407).normalized()
+	if t<2.7:
+		var slide:=smoothstep(0.,2.7,t)
+		var eye:=grip.origin-board_inward*lerpf(3.55,5.25,slide)-axis*lerpf(3.05,2.1,slide)+Vector3.UP*lerpf(1.12,2.13,slide)
+		camera_train(eye,grip.origin+axis*.82-Vector3.UP*.30,lerpf(49.,53.,slide))
+	else:
+		var origin: Vector3=escape_way.station_pin.global_position
+		var eye:=origin-board_inward*14.5-axis*19.0+Vector3.UP*7.0
+		var focus:=grip.origin+axis*(2.5+smoothstep(2.7,DEPARTURE_SECONDS,t)*5.5)
+		camera_train(eye,focus,46.)
+	if t>=DEPARTURE_SECONDS:
 		finish_prologue()
 
 func finish_prologue() -> void:
+	if phase==Phase.COMPLETE:
+		return
+	freight.set_train_visible(false)
 	set_phase(Phase.COMPLETE)
 	display.set_mode(PrologueHUD.Mode.END)
 	display.objective = ""
