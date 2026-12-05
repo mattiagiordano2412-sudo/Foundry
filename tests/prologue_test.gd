@@ -234,6 +234,19 @@ func run() -> void:
 	expect(await wait_for_phase(scene.Phase.FIGHT,295) and scene.camera.camera.current,
 		"The scripted near miss hands the camera back to third-person gameplay")
 	await capture("04_ambush")
+	var map_labels_clear := true
+	for width in [116.0,126.0,151.0,181.0,204.0,226.8,232.0]:
+		var chart_size := Vector2(width,width*.86)
+		var labels: Array[Dictionary] = scene.minimap.layout_labels(ThemeDB.fallback_font,chart_size)
+		map_labels_clear = map_labels_clear and labels.size()==scene.minimap.pins.size()
+		var drawn_rects: Array[Rect2] = []
+		for entry in labels:
+			var rect: Rect2 = entry.rect
+			map_labels_clear = map_labels_clear and Rect2(Vector2.ZERO,chart_size).encloses(rect)
+			for prior in drawn_rects:
+				map_labels_clear = map_labels_clear and not prior.intersects(rect)
+			drawn_rects.append(rect)
+	expect(map_labels_clear,"Every minimap label fits without collisions from 116 to 232 px")
 	expect(scene.display.buttons.has(&"run") and scene.display.buttons.has(&"jump") and not scene.display.buttons.has(&"dodge"),
 		"Combat restores the original movement buttons")
 	var attack_spot: Array = scene.display.buttons[&"attack"]

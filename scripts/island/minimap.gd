@@ -66,6 +66,70 @@ func trace(points: PackedVector2Array) -> PackedVector2Array:
 			mapped.append(projected)
 	return mapped
 
+func layout_labels(font: Font, map_size: Vector2) -> Array[Dictionary]:
+	var labels := place_labels(font,map_size,9,2.0)
+	if labels.size()!=pins.size():
+		labels = place_labels(font,map_size,8,1.0)
+	return labels
+
+func place_labels(font: Font, map_size: Vector2, text_size: int, padding: float) -> Array[Dictionary]:
+	var occupied: Array[Rect2] = []
+	var entries: Array[Dictionary] = []
+	var chart := Rect2(Vector2(2,2),map_size-Vector2(4,4))
+	occupied.append(Rect2(Vector2(map_size.x-20,2),Vector2(17,17)))
+	for sector in pins:
+		var world_pos: Vector2 = sector[0]
+		var point := (world_pos-bounds.position)/bounds.size*(map_size-Vector2(12,12))+Vector2(6,6)
+		occupied.append(Rect2(point-Vector2(2.5,2.5),Vector2(5,5)))
+		var caption: String = sector[1]
+		var width := ceilf(font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)
+		entries.append({"caption":caption,"point":point,"width":width})
+	entries.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
+		return float(a.width)>float(b.width) or (a.width==b.width and String(a.caption)<String(b.caption)))
+	var placed: Array[Dictionary] = []
+	var height := ceilf(font.get_height(text_size))+2.0
+	for entry in entries:
+		var point: Vector2 = entry.point
+		var extent := Vector2(float(entry.width)+padding*2.0,height)
+		var options := [
+			Vector2(-extent.x*.5,4), Vector2(-extent.x*.5,-height-4),
+			Vector2(4,-height*.5), Vector2(-extent.x-4,-height*.5),
+			Vector2(4,4), Vector2(-extent.x-4,4),
+			Vector2(4,-height-4), Vector2(-extent.x-4,-height-4),
+			Vector2(-extent.x*.5,height+7), Vector2(-extent.x*.5,-height*2.0-7),
+			Vector2(4,height+7), Vector2(-extent.x-4,height+7),
+			Vector2(4,-height*2.0-7), Vector2(-extent.x-4,-height*2.0-7),
+		]
+		var best := Rect2()
+		var best_distance := INF
+		for offset: Vector2 in options:
+			var start := (point+offset).clamp(chart.position,chart.end-extent).floor()
+			var rect := Rect2(start,extent)
+			if label_slot_free(rect,occupied):
+				best = rect
+				break
+		# Tight layouts need an occasional offset beyond the usual 8 compass slots.
+		# This is called only when the static backdrop is laid out, not per marker update.
+		if not best.has_area():
+			for y in range(int(chart.position.y),floori(chart.end.y-extent.y)+1,4):
+				for x in range(int(chart.position.x),floori(chart.end.x-extent.x)+1,4):
+					var rect := Rect2(Vector2(x,y),extent)
+					var distance := rect.get_center().distance_squared_to(point)
+					if distance<best_distance and label_slot_free(rect,occupied):
+						best_distance = distance
+						best = rect
+		if best.has_area():
+			placed.append({"caption":entry.caption,"point":point,"rect":best,"text_size":text_size,"padding":padding})
+			occupied.append(best)
+	return placed
+
+static func label_slot_free(rect: Rect2, occupied: Array[Rect2]) -> bool:
+	var gutter := rect.grow(1.0)
+	for used in occupied:
+		if used.intersects(gutter):
+			return false
+	return true
+
 func draw_backdrop() -> void:
 	if not plan:
 		return
@@ -77,10 +141,27 @@ func draw_backdrop() -> void:
 		backdrop.draw_polyline(route,Color("#d4c9a7"),1.1,true)
 	var font := ThemeDB.fallback_font
 	for sector in pins:
-		var p := map_point(sector[0])
-		backdrop.draw_circle(p,1.9,Color("#ffe3a2"))
-		var width := font.get_string_size(sector[1],HORIZONTAL_ALIGNMENT_LEFT,-1,9).x
-		backdrop.draw_string(font,p+Vector2(-width*.5,11),sector[1],HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("#fff6e2"))
+		backdrop.draw_circle(map_point(sector[0]),1.9,Color("#ffe3a2"))
+	var labels := layout_labels(font,size)
+	if labels.size()==pins.size():
+		for entry in labels:
+			var rect: Rect2 = entry.rect
+			var point: Vector2 = entry.point
+			var edge := point.clamp(rect.position,rect.end)
+			if point.distance_squared_to(edge)>42.0:
+				backdrop.draw_line(point,edge,Color(.9,.83,.68,.52),1.0,true)
+		for entry in labels:
+			var rect: Rect2 = entry.rect
+			var text_size: int = entry.text_size
+			var baseline := rect.position+Vector2(float(entry.padding),1.0+font.get_ascent(text_size))
+			backdrop.draw_rect(rect,Color(.045,.105,.13,.8))
+			backdrop.draw_string(font,baseline,entry.caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,Color("#fff6e2"))
+	else:
+		# Preserve every label if a future map has more pins than can fit.
+		for sector in pins:
+			var p := map_point(sector[0])
+			var width := font.get_string_size(sector[1],HORIZONTAL_ALIGNMENT_LEFT,-1,9).x
+			backdrop.draw_string(font,p+Vector2(-width*.5,11),sector[1],HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("#fff6e2"))
 	backdrop.draw_string(font,Vector2(size.x-18,15),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,12)
 
 func _draw() -> void:
