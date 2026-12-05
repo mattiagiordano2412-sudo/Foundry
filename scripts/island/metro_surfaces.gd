@@ -403,6 +403,16 @@ func pine(p: Vector3, scale_value: float, shade: float, blocks := false) -> void
 	super.pine(p,scale_value,shade,blocks)
 
 func palm(p: Vector3, factor: float) -> void:
+	if has_meta(&"unified_outskirts"):
+		# Keep the old palms but move a trunk that stood through the new
+		# covered market. Set it in the waterside row, outside its plates.
+		var q:=planar(p)
+		var hall:=Vector2(1309.0,1151.25)
+		var front:=Vector2(28.0,17.0).normalized()
+		var s:=front.orthogonal()
+		var relative:=q-hall
+		if absf(relative.dot(front))<13.6 and absf(relative.dot(s))<5.4:
+			p=at(hall+front*relative.dot(front)+s*9.3)+Vector3.UP*.03
 	if lake_inundates(planar(p),.23):
 		return
 	if collect_greenery:

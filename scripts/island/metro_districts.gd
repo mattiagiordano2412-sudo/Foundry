@@ -338,11 +338,27 @@ func lido_cityfront() -> void:
 	var facades := 0
 	var actual: Array[Vector3] = []
 	for row in LIDO_SKYLINE:
+		if made>=8:
+			break
 		var probe: Vector2=row[0]
 		var dim: Vector2=row[1]
 		var turn: float=row[3]
 		var slot: int=row[4]
 		var accepted := find_parcel(probe,dim,turn,20.0,made+slot*7)
+		# Western road and terrace reservations can change the relative phase
+		# of fallback lots. Keep the two-layer composition with a bounded
+		# second search and no overlap with roads, buildings or paths.
+		if not accepted.is_finite():
+			for step in [23.0,30.0,37.0,44.0,52.0]:
+				for i in 16:
+					var attempt := probe+Vector2.from_angle(i*TAU/16.0+slot*.41)*float(step)
+					if attempt.y>probe.y+41.0 or attempt.y<probe.y-11.0:
+						continue
+					if city_lot(attempt,dim.x,dim.y,turn):
+						accepted=attempt
+						break
+				if accepted.is_finite():
+					break
 		if not accepted.is_finite():
 			continue
 		var point := at(accepted)

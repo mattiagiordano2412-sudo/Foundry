@@ -3,6 +3,7 @@ extends "res://scripts/sandbox.gd"
 const CivicSquareFinish := preload("res://scripts/island/civic_square_finish.gd")
 const Workfronts := preload("res://scripts/island/workfronts.gd")
 const LidoDistrict := preload("res://scripts/island/lido_district.gd")
+const MarinaLinks := preload("res://scripts/island/marina_links.gd")
 const WeatherSystem := preload("res://scripts/graphics/weather/weather.gd")
 const SurfaceDressing := preload("res://scripts/island/surface_dressing.gd")
 const ForestSet := preload("res://scripts/prologue/forest_set.gd")
@@ -13,6 +14,7 @@ const OutskirtsLayout := preload("res://scripts/island/outskirts_layout.gd")
 const MetroAtelier := preload("res://scripts/island/metro_atelier.gd")
 const Region := preload("res://scripts/island/region.gd")
 const DetailedRegion := preload("res://scripts/island/street_finish.gd")
+const WesternRegion := preload("res://scripts/island/west_frontages.gd")
 const Districts := preload("res://scripts/island/districts.gd")
 const Streetscape := preload("res://scripts/island/streetscape.gd")
 const Garage := preload("res://scripts/vehicles/fleet.gd")
@@ -116,7 +118,7 @@ func build_arena() -> void:
 	if not legacy_layout:
 		stage.set_meta(&"navigation_bake_bounds",Region.CITY_GRID.grow(15))
 	stage.set_meta(&"async_navigation_bake",true)
-	island = Streetscape.new() if legacy_layout else DetailedRegion.new()
+	island = Streetscape.new() if legacy_layout else (WesternRegion.new() if unified_world else DetailedRegion.new())
 	island.name = "Districts"
 	island.lean_rendering = mobile_profile
 	stage.add_child(island)
@@ -159,6 +161,7 @@ func build_arena() -> void:
 			Workfronts.connect_workfronts(island,mobile_profile or settings.low_power)
 			island.lido_cityfront()
 			LidoDistrict.install(island,mobile_profile or settings.low_power)
+			MarinaLinks.install(island,mobile_profile or settings.low_power)
 	prepare_island()
 
 func prepare_island() -> void:

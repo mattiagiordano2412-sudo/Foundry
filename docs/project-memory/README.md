@@ -4,6 +4,7 @@ Leggere questa cartella prima di riprendere il progetto in un’altra sessione o
 
 - [Stato, build e prossima prova](STATO.md)
 - [Direzione visiva, mappa e popolazione](MAPPA-E-STILE.md)
+- [Qualità, densità e atmosfera: direzione artistica dell’isola](DIREZIONE-ARTISTICA.md)
 - [Storia, prologo e regole del gameplay](STORIA-E-GAMEPLAY.md)
 - [Come lavorare e che cosa verificare](METODO-E-QA.md)
 - [Feedback non chiusi e passi successivi](FEEDBACK-APERTO.md)
