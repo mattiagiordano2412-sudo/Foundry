@@ -870,7 +870,7 @@ func tick_train_boarding() -> void:
 	var t:=clampf(phase_time/BOARD_SECONDS,0.,1.)
 	train_pose(grip,t,false)
 	var direction:=Vector3(.913,0,.407).normalized()
-	var shoulder := grip.origin-board_inward*3.55-direction*3.05+Vector3.UP*1.12
+	var shoulder := grip.origin-board_inward*3.55-direction*3.05+Vector3.UP*.25
 	var blend:=smoothstep(0.,.78,t)
 	camera_train(board_view.lerp(shoulder,blend),board_camera_look.lerp(grip.origin-Vector3.UP*.43,blend),lerpf(57.,49.,blend))
 	if t>=1.:
@@ -887,13 +887,13 @@ func tick_departure() -> void:
 	var axis:=Vector3(.913,0.,.407).normalized()
 	if t<2.7:
 		var slide:=smoothstep(0.,2.7,t)
-		var eye:=grip.origin-board_inward*lerpf(3.55,5.25,slide)-axis*lerpf(3.05,2.1,slide)+Vector3.UP*lerpf(1.12,2.13,slide)
+		var eye:=grip.origin-board_inward*lerpf(3.55,5.25,slide)-axis*lerpf(3.05,2.1,slide)+Vector3.UP*lerpf(.25,.68,slide)
 		camera_train(eye,grip.origin+axis*.82-Vector3.UP*.30,lerpf(49.,53.,slide))
 	else:
 		var origin: Vector3=escape_way.station_pin.global_position
-		var eye:=origin-board_inward*14.5-axis*19.0+Vector3.UP*7.0
+		var eye:=origin-board_inward*15.8+axis*6.2+Vector3.UP*8.6
 		var focus:=grip.origin+axis*(2.5+smoothstep(2.7,DEPARTURE_SECONDS,t)*5.5)
-		camera_train(eye,focus,46.)
+		camera_train(eye,focus,56.)
 	if t>=DEPARTURE_SECONDS:
 		finish_prologue()
 
