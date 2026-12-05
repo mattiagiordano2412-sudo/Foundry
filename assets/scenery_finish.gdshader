@@ -1,6 +1,10 @@
 shader_type spatial;
 render_mode diffuse_burley;
 
+global uniform vec4 foundry_weather_wind;
+global uniform vec4 foundry_weather_surface;
+global uniform float foundry_weather_snowline;
+
 uniform sampler2D finish_detail : repeat_enable, filter_linear_mipmap;
 uniform vec4 base_color : source_color = vec4(1.0);
 uniform int finish = 0;
@@ -14,6 +18,19 @@ void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	axes = MODEL_NORMAL_MATRIX * NORMAL;
 	surface_type = instanced_finish ? int(round(INSTANCE_CUSTOM.x * 5.0)) : finish;
+	if (surface_type==3 && foundry_weather_wind.z>.20) {
+		// Moving crown tips, not a moving trunk or physics collider.
+		float wave = sin(world.x*.25+world.z*.19-foundry_weather_wind.w*2.35)
+			*.48+sin(world.x*.059-world.z*.097-foundry_weather_wind.w*1.14)*.52;
+		float strength=smoothstep(.22,.97,foundry_weather_wind.z);
+		vec3 anchor=MODEL_MATRIX[3].xyz;
+		float flex=smoothstep(.26,2.4,world.y-anchor.y);
+		vec3 movement=vec3(foundry_weather_wind.x,0.,foundry_weather_wind.y)*wave*strength*.19*flex;
+		vec3 x_axis=MODEL_MATRIX[0].xyz;
+		vec3 z_axis=MODEL_MATRIX[2].xyz;
+		VERTEX.x+=dot(movement,x_axis)/max(.001,dot(x_axis,x_axis));
+		VERTEX.z+=dot(movement,z_axis)/max(.001,dot(z_axis,z_axis));
+	}
 }
 
 void fragment() {
@@ -31,6 +48,11 @@ void fragment() {
 	ALBEDO = base_color.rgb * pigment * shading * (1.0 + (relief - 0.51) * strength);
 	ROUGHNESS = surface_type == 4 ? mix(0.53, 0.78, relief) : mix(0.74, 0.99, detail.r);
 	SPECULAR = surface_type == 4 ? 0.43 : 0.24;
+	if (surface_type==3 || surface_type==1) {
+		float snow=foundry_weather_surface.y*smoothstep(foundry_weather_snowline-8.,foundry_weather_snowline+19.,world.y);
+		float settled=snow*smoothstep(.45,.87,normalize(axes).y)*smoothstep(.15,.80,detail.a);
+		ALBEDO=mix(ALBEDO,vec3(.76,.83,.88),settled*.76);
+	}
 	if (surface_type == 5) {
 		float reflection = pow(1.0-abs(dot(normalize(NORMAL),normalize(VIEW))),2.0);
 		vec3 reflected_sky = ALBEDO*.43 + vec3(.08,.18,.27);

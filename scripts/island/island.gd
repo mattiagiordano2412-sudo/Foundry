@@ -1,6 +1,7 @@
 extends "res://scripts/sandbox.gd"
 
 const CivicSquareFinish := preload("res://scripts/island/civic_square_finish.gd")
+const WeatherSystem := preload("res://scripts/graphics/weather/weather.gd")
 const SurfaceDressing := preload("res://scripts/island/surface_dressing.gd")
 const ForestSet := preload("res://scripts/prologue/forest_set.gd")
 const FreightStationArt := preload("res://scripts/prologue/freight_set.gd")
@@ -48,6 +49,7 @@ var fleet: Garage
 var minimap: Control
 var civilians: Population
 var day_night: DayNight
+var weather: WeatherSystem
 var outskirts: Outskirts
 var unified_world := false
 var mobile_profile := false
@@ -96,6 +98,11 @@ func _ready() -> void:
 		day_night = DayNight.new()
 		stage.add_child(day_night)
 		day_night.install(island,main_light,hero,civilians,mobile_profile or settings.low_power)
+		if unified_world and day_night.installed:
+			weather=WeatherSystem.new()
+			stage.add_child(weather)
+			weather.install(day_night,hero,fleet,hud,settings,mobile_profile or settings.low_power)
+			hud.add_weather_controls()
 	minimap = IslandMap.new()
 	hud.add_child(minimap)
 	minimap.setup(island,hero,hud)
@@ -205,6 +212,12 @@ func reset_player() -> void:
 	super.reset_player()
 
 func handle(cmd: String) -> void:
+	if is_instance_valid(weather) and settings.enable_admin and cmd in ["weather_preview","weather_auto"]:
+		if cmd=="weather_auto":
+			weather.automatic()
+		else:
+			weather.preview(posmod(weather.visual_mode+1,WeatherSystem.Front.NAMES.size()),true)
+		return
 	if unified_world and cmd in ["change_map","switch_island"]:
 		return
 	if cmd != "switch_island":

@@ -37,6 +37,7 @@ var radius := .30
 var wheelbase := 2.45
 var is_bike := false
 var dirt := false
+var weather_traction := 1.0
 var speed := 0.0
 var steer := 0.0
 var lean := 0.0
@@ -179,7 +180,8 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 	var slope := Vector3(floor_normal.x,0,floor_normal.z)*floor_normal.y*SURFACE_ACCELERATION
 	longitudinal += slope.dot(forward)*delta
 	dirt = surfaces.is_dirt(global_position)
-	var grip := handling[Tune.DIRT_GRIP] if dirt else handling[Tune.ASPHALT_GRIP]
+	var base_grip := handling[Tune.DIRT_GRIP] if dirt else handling[Tune.ASPHALT_GRIP]
+	var grip := base_grip*lerpf(1.,weather_traction,.50 if dirt else 1.)
 	var acceleration := handling[Tune.ACCELERATION]
 	if dirt:
 		acceleration *= clampf(.54+grip*.062,.60,1.03)
@@ -189,7 +191,7 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 	if braking:
 		# With the brakes applied, the tyre resists most of the slope force.
 		longitudinal -= slope.dot(forward)*delta*.78
-		longitudinal = move_toward(longitudinal,0.0,handling[Tune.BRAKE]*(.77 if dirt else 1.0)*delta)
+		longitudinal = move_toward(longitudinal,0.0,handling[Tune.BRAKE]*(.77 if dirt else 1.0)*lerpf(1.,weather_traction,.72)*delta)
 	elif absf(throttle)>.06 and floor_hit:
 		var drive := throttle * acceleration * lerpf(1.0,.25,clampf(absf(longitudinal)/maximum,0,1))
 		longitudinal = clampf(longitudinal+drive*delta,-maximum*.28,maximum)
@@ -220,7 +222,7 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 	if floor_hit:
 		side_velocity += slope.dot(right)*delta
 		if braking:
-			side_velocity = move_toward(side_velocity,0.0,handling[Tune.BRAKE]*.54*delta)
+			side_velocity = move_toward(side_velocity,0.0,handling[Tune.BRAKE]*.54*lerpf(1.,weather_traction,.65)*delta)
 		side_velocity *= exp(-grip*(1.0-.82*slip)*delta)
 	var drive := global_basis.z*longitudinal+global_basis.x*side_velocity
 	if floor_hit and floor_normal.y<.999:

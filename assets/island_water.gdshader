@@ -1,6 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 
+global uniform vec4 foundry_weather_surface;
+global uniform vec4 foundry_weather_wind;
+
 uniform vec4 teal : source_color = vec4(0.06, 0.61, 0.70, 1.0);
 uniform vec4 deep : source_color = vec4(0.02, 0.30, 0.53, 1.0);
 uniform float tiling = 0.38;
@@ -52,6 +55,17 @@ void fragment() {
 	ALBEDO = mix(ALBEDO, vec3(0.48, 0.72, 0.85), horizon * 0.28);
 	ALBEDO = mix(ALBEDO, vec3(0.65, 0.93, 0.98), glints);
 	ALBEDO = mix(ALBEDO, vec3(0.90, 0.97, 0.98), foam * 0.91);
-	ROUGHNESS = 0.29;
-	SPECULAR = 0.58;
+	float rain=foundry_weather_surface.z;
+	float gust=foundry_weather_wind.z;
+	if (gust>.31) {
+		float gust_ripple=sin(dot(world.xz,foundry_weather_wind.xy)*3.1 + foundry_weather_wind.w*6.8);
+		ALBEDO+=vec3(.075,.107,.116)*smoothstep(.46,1.,gust)*max(0.,gust_ripple)*(1.-foam*.82);
+	}
+	if (rain>.02) {
+		float turbulence=sin(world.x*3.1+foundry_weather_surface.a*5.2)*sin(world.z*5.3-foundry_weather_surface.a*4.4);
+		ALBEDO=mix(ALBEDO,ALBEDO*.72+vec3(.035,.056,.076),rain*.58);
+		ALBEDO+=vec3(.035,.051,.056)*max(0.,turbulence)*rain;
+	}
+	ROUGHNESS = .29+rain*.14;
+	SPECULAR = .58-rain*.08;
 }

@@ -60,6 +60,8 @@ var map_heading := "ALPHA 0.5  /  SANDBOX"
 var wave_status := ""
 var development_content: VBoxContainer
 var alternate_map_title := "Vai alla mappa grande"
+var weather_readout: Label
+var weather_forecast: Label
 var safe_margin := Vector4(24,22,24,24)
 var measured_safe := Rect2i()
 var measured_screen := Vector2i.ZERO
@@ -538,6 +540,25 @@ func build_panels() -> void:
 	if offer_prologue:
 		row(box,[["Gioca il prologo","play_prologue"]])
 	pause_menu.hide()
+
+func add_weather_controls() -> void:
+	row(development_content,[["Prova meteo","weather_preview"],["Meteo automatico","weather_auto"]])
+
+func set_weather_readout(title: String, forecast_text: String) -> void:
+	if not is_instance_valid(weather_readout):
+		var panel := pause_menu.get_child(0) as VBoxContainer
+		weather_readout=label(title,15,ACCENT)
+		weather_forecast=label(forecast_text,12,MUTED)
+		for item in [weather_readout,weather_forecast]:
+			item.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			panel.add_child(item)
+			panel.move_child(item,1 if item==weather_readout else 2)
+	if weather_readout.text!=title:
+		weather_readout.text=title
+	if weather_forecast.text!=forecast_text:
+		weather_forecast.text=forecast_text
+	if in_pause:
+		pause_menu.position=size*.5-pause_menu.size*.5
 
 func label(value: String, height: int, color := INK) -> Label:
 	var item := Label.new()

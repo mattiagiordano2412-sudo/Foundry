@@ -1,5 +1,6 @@
 extends Node3D
 
+const WeatherGround := preload("res://scripts/graphics/weather/local_ground.gd")
 const KIT := "res://assets/environment/forest_town/"
 const PROP_CELL := 18.0
 const EastTrail := preload("res://scripts/forest_town/east_trail.gd")
@@ -645,7 +646,13 @@ func quad(tool: SurfaceTool,a: Vector2,b: Vector2,c: Vector2,d: Vector2,y: float
 		tool.add_vertex(Vector3(p.x,y,p.y))
 
 func add_surface(label: String,tool: SurfaceTool,mat: Material) -> void:
-	tool.set_material(mat)
+	var exterior: Material=mat
+	if embedded_in_island and mat is StandardMaterial3D:
+		if mat in [palette.road,palette.service]:
+			exterior=WeatherGround.porch_material(mat,1.)
+		elif mat in [palette.grass,palette.path,palette.gravel,palette.concrete,palette.shoulder]:
+			exterior=WeatherGround.porch_material(mat,.29 if mat==palette.grass else .68)
+	tool.set_material(exterior)
 	var instance := MeshInstance3D.new()
 	instance.name = label
 	instance.mesh = tool.commit()

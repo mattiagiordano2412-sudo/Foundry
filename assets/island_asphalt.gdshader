@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 
+#include "res://assets/weather/surface.gdshaderinc"
+
 uniform vec4 base_color : source_color = vec4(.25,.25,.27,1.);
 uniform sampler2D terrain_detail : repeat_enable, filter_linear_mipmap;
 uniform bool dense_detail = false;
@@ -26,4 +28,5 @@ void fragment() {
 	ALBEDO = base_color.rgb * age;
 	ROUGHNESS = mix(.83, .98, detail.r);
 	SPECULAR = .22;
+	wx_ground(world,1.,1.,abs(dot(normalize(NORMAL),normalize(VIEW))),ALBEDO,ROUGHNESS,SPECULAR);
 }

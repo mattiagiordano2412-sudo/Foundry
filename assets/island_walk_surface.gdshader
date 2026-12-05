@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 
+#include "res://assets/weather/surface.gdshaderinc"
+
 uniform vec4 base_color : source_color;
 uniform sampler2D finish_detail : repeat_enable, filter_linear_mipmap;
 uniform bool trail = false;
@@ -49,4 +51,5 @@ void fragment() {
 	ALBEDO = base_color.rgb*tint*stone*relief*(.94+.14*flow);
 	ROUGHNESS = mix(.72,.97,grain.g);
 	SPECULAR = .21;
+	wx_ground(world,1.,.68,abs(dot(normalize(NORMAL),normalize(VIEW))),ALBEDO,ROUGHNESS,SPECULAR);
 }

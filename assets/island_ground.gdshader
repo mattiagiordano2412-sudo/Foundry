@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley;
 
+#include "res://assets/weather/surface.gdshaderinc"
+
 uniform sampler2D terrain_detail : repeat_enable, filter_linear_mipmap;
 
 uniform bool dense_detail = false;
@@ -45,4 +47,5 @@ void fragment() {
 	}
 	ROUGHNESS = 0.87 + material.r * 0.12;
 	SPECULAR = 0.22;
+	wx_ground(world,upness,.28,abs(dot(normalize(NORMAL),normalize(VIEW))),ALBEDO,ROUGHNESS,SPECULAR);
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Meteo dinamico della mappa unica · 0.7.7 (35)
+
+- Dieci condizioni di base in fronti graduali, con nebbia dipendente dalla geografia e neve sotto quota termica.
+- Acqua, asfalto e terreno reagiscono: i ristagni, il fondo bagnato e la neve non scompaiono al termine della precipitazione.
+- Cielo, piante, visibilità, audio e lieve grip variabile; previsione nella pausa e anteprime nel pannello di sviluppo. Regia del prologo intatta.
+
 ## Facciate e continuità del progetto · 0.7.6 (34)
 
 - Le finestre sono centrate su ogni parete e non si troncano per effetto della ripetizione. Le terrazze e i balconi seguono le linee dei piani reali.

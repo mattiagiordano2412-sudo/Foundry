@@ -23,6 +23,7 @@ const KEY_COLOR := [Color("#ffc796"),Color("#fff4d9"),Color("#ffb27b"),Color("#9
 
 static var shared_hour := BASE_HOUR
 
+var weather: Node
 var look := ShaderMaterial.new()
 var environment: Environment
 var key: DirectionalLight3D
@@ -193,6 +194,8 @@ func refresh_light(value: float) -> void:
 	environment.fog_density = fog_default*lerpf(1.0,1.16,n)
 	if is_instance_valid(fill):
 		fill.light_energy = fill_default*lerpf(1.0,.40,n)
+	if is_instance_valid(weather):
+		weather.apply_lighting(environment,key,fill,look,ray)
 
 func select_lamp_positions() -> void:
 	chosen.clear()
