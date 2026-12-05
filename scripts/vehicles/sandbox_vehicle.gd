@@ -5,6 +5,9 @@ const Surfaces := preload("res://scripts/vehicles/road_surface.gd")
 const Effects := preload("res://scripts/vehicles/vehicle_effects.gd")
 const Finish := preload("res://scripts/graphics/production_finish.gd")
 
+const GRAVITY := 19.0
+const SURFACE_ACCELERATION := 8.0
+
 enum Tune {
 	ACCELERATION, BRAKE, ASPHALT_GRIP, DIRT_GRIP, STEERING,
 	SUSPENSION_TRAVEL, TOP_SPEED, POWER_SLIP, STEERING_RESPONSE,
@@ -37,6 +40,7 @@ var controlled := false
 var controls: SandboxInput
 var surfaces: Surfaces
 var spawn_pose := Transform3D.IDENTITY
+var curb_contact := KinematicCollision3D.new()
 
 func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_controls: SandboxInput, model_override: PackedScene = null) -> void:
 	vehicle_id = spec[0]
@@ -146,6 +150,11 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 	var longitudinal := velocity.dot(forward)
 	var throttle := -axis.y
 	var floor_hit := is_on_floor()
+	var floor_normal := get_floor_normal() if floor_hit else Vector3.UP
+	# The plane already supplies vertical contact. Apply only the horizontal
+	# component of gravity along its tangent to the tyres.
+	var slope := Vector3(floor_normal.x,0,floor_normal.z)*floor_normal.y*SURFACE_ACCELERATION
+	longitudinal += slope.dot(forward)*delta
 	dirt = surfaces.is_dirt(global_position)
 	var grip := handling[Tune.DIRT_GRIP] if dirt else handling[Tune.ASPHALT_GRIP]
 	var acceleration := handling[Tune.ACCELERATION]
@@ -155,12 +164,15 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 	# Reverse begins only after braking a forward roll to walking speed.
 	var braking := brake or throttle<-.10 and longitudinal>1.0 or throttle>.10 and longitudinal<-.9
 	if braking:
+		# With the brakes applied, the tyre resists most of the slope force.
+		longitudinal -= slope.dot(forward)*delta*.78
 		longitudinal = move_toward(longitudinal,0.0,handling[Tune.BRAKE]*(.77 if dirt else 1.0)*delta)
 	elif absf(throttle)>.06 and floor_hit:
 		var drive := throttle * acceleration * lerpf(1.0,.25,clampf(absf(longitudinal)/maximum,0,1))
 		longitudinal = clampf(longitudinal+drive*delta,-maximum*.28,maximum)
 	else:
-		longitudinal = move_toward(longitudinal,0.0,(1.27 if dirt else .64)*delta)
+		var rolling_drag := 1.27 if dirt else (.43 if is_bike else .64)
+		longitudinal = move_toward(longitudinal,0.0,rolling_drag*delta)
 	if dirt and handling[Tune.SUSPENSION_TRAVEL]<.105:
 		# The low cars lose speed when the chassis rides close to rough ground.
 		longitudinal = move_toward(longitudinal,0.0,(.105-handling[Tune.SUSPENSION_TRAVEL])*24.0*delta)
@@ -180,25 +192,56 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 	if slip>.03:
 		side_velocity -= turn_rate*slip*delta*3.1
 	if floor_hit:
+		side_velocity += slope.dot(right)*delta
+		if braking:
+			side_velocity = move_toward(side_velocity,0.0,handling[Tune.BRAKE]*.54*delta)
 		side_velocity *= exp(-grip*(1.0-.82*slip)*delta)
 	var drive := global_basis.z*longitudinal+global_basis.x*side_velocity
-	var floor_normal := get_floor_normal() if floor_hit else Vector3.UP
 	if floor_hit and floor_normal.y<.999:
 		# Follow the surface tangent on climbs instead of feeding a horizontal
 		# vector into the next uphill triangle at every physics step.
 		drive.y = -(floor_normal.x*drive.x+floor_normal.z*drive.z)/floor_normal.y
 		velocity = drive-floor_normal*.055
 	else:
-		velocity = drive+Vector3.UP*(velocity.y-19.0*delta)
+		velocity = drive+Vector3.UP*(velocity.y-GRAVITY*delta)
+	var old_position := global_position
 	move_and_slide()
+	var stepped := false
+	if floor_hit and is_on_wall() and absf(longitudinal)>.20 and not braking:
+		var requested_motion := Vector3(drive.x,0,drive.z)*delta
+		stepped = climb_curb(requested_motion-direction_travel(old_position))
+		if stepped:
+			velocity = drive
 	if floor_hit and not is_on_floor():
 		# Automatic snapping ignores upward velocity at the crest.
 		apply_floor_snap()
-	speed = get_real_velocity().dot(global_basis.z)
-	if is_on_wall():
+	speed = (direction_travel(old_position)/delta if stepped else get_real_velocity()).dot(global_basis.z)
+	if is_on_wall() and not stepped:
 		speed *= .65
 	update_visual(delta,turn_rate,throttle,braking)
 	effects.step_exhaust(delta,speed,throttle,braking,dirt,is_on_floor())
+
+func direction_travel(from: Vector3) -> Vector3:
+	return (global_position-from)*Vector3(1,0,1)
+
+func climb_curb(remaining: Vector3) -> bool:
+	if remaining.length_squared()<.00002:
+		return false
+	var raised := global_transform
+	var lift := Vector3.UP*clampf(.11+handling[Tune.SUSPENSION_TRAVEL]*.35,.14,.20)
+	if test_move(raised,lift,null,safe_margin):
+		return false
+	raised.origin += lift
+	if test_move(raised,remaining,null,safe_margin):
+		return false
+	raised.origin += remaining
+	if not test_move(raised,-lift-Vector3.UP*.025,curb_contact,safe_margin):
+		return false
+	var rise := lift.y+curb_contact.get_travel().y
+	if rise<.027 or curb_contact.get_normal().y<cos(floor_max_angle):
+		return false
+	global_position = raised.origin+curb_contact.get_travel()
+	return true
 
 func update_visual(delta: float, turn_rate: float, throttle: float, braking: bool) -> void:
 	var force := turn_rate*absf(speed)

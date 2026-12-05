@@ -154,8 +154,13 @@ func run() -> void:
 		if fleet.active:
 			fleet.leave_to(position)
 		car.transform = car.spawn_pose
-	await blocked_exit_keeps_driver()
-	await blocked_entry_keeps_pedestrian()
+	for car: SandboxVehicle in fleet.cars:
+		var parking := car.spawn_pose
+		print("Door obstacle checks: ",car.vehicle_id)
+		await blocked_exit_keeps_driver(car)
+		await blocked_entry_keeps_pedestrian(car)
+		car.park_at(parking.origin,parking.basis.get_euler().y)
+		await frames(2)
 	await frames(5)
 	print("RESULT failures=%d" % failures)
 	unload_current_scene()
@@ -173,9 +178,8 @@ func transfer_test_box(point: Vector3, dimensions: Vector3) -> StaticBody3D:
 	body.global_position = point
 	return body
 
-func blocked_exit_keeps_driver() -> void:
+func blocked_exit_keeps_driver(car: SandboxVehicle) -> void:
 	var fleet: Node = town.fleet
-	var car: SandboxVehicle = fleet.cars[0]
 	var center: Vector3 = town.home+Vector3.UP*8.0
 	var platform := transfer_test_box(center,Vector3(10,.3,10))
 	car.park_at(center+Vector3.UP*.18,0.0)
@@ -183,7 +187,11 @@ func blocked_exit_keeps_driver() -> void:
 	fleet.enter(car)
 	await frames(12)
 	check(absf(town.camera.camera.fov-town.camera.base_fov)<3.0,"entering a car clears inherited sprint zoom")
-	var started: bool = fleet.try_leave()
+	var button: Vector2 = town.hud.buttons[&"vehicle"][0]
+	touch(button,7,true)
+	await frames(2)
+	touch(button,7,false)
+	var started: bool = fleet.transfer!=null
 	check(started,"start exiting through a clear door")
 	if not started:
 		fleet.leave_to(town.home)
@@ -201,9 +209,8 @@ func blocked_exit_keeps_driver() -> void:
 	fleet.leave_to(town.home)
 	platform.queue_free()
 
-func blocked_entry_keeps_pedestrian() -> void:
+func blocked_entry_keeps_pedestrian(car: SandboxVehicle) -> void:
 	var fleet: Node = town.fleet
-	var car: SandboxVehicle = fleet.cars[0]
 	var center: Vector3 = town.home+Vector3.UP*8.0
 	var platform := transfer_test_box(center,Vector3(10,.3,10))
 	car.park_at(center+Vector3.UP*.18,0.0)
@@ -217,10 +224,18 @@ func blocked_entry_keeps_pedestrian() -> void:
 	check(fleet.nearest_car()==null,"boarding cannot walk through a low solid gate")
 	low_gate.queue_free()
 	var ordinary_curb := transfer_test_box(gap+Vector3.UP*.22,Vector3(.32,.14,.82))
-	await frames(4)
+	await frames(12)
 	check(fleet.nearest_car()==car,"an ordinary curb does not block the car door")
-	town.control.push(&"vehicle")
-	await frames(8)
+	if not town.hud.buttons.has(&"vehicle"):
+		check(false,"touch boarding returns after clearing the obstacle")
+		ordinary_curb.queue_free()
+		platform.queue_free()
+		return
+	var button: Vector2 = town.hud.buttons[&"vehicle"][0]
+	touch(button,7,true)
+	await frames(2)
+	touch(button,7,false)
+	await frames(6)
 	var started: bool = fleet.transfer!=null
 	check(started,"boarding starts through a clear approach")
 	ordinary_curb.queue_free()

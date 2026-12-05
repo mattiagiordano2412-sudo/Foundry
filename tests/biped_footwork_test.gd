@@ -30,10 +30,19 @@ func run() -> void:
 	var ankle := actor.ankles[0]
 	var foot_start := actor.graph.skeleton.get_bone_global_pose(ankle).origin
 	var travel := 0.0
+	var stance_slip := 0.0
+	var slip_samples := 0
 	for i in 90:
 		await tick(1)
 		planted_frames += int(actor.planted.has(true))
+		var phase := fposmod(actor.graph.gait_phase,1.0)
+		if actor.planted[0] and phase>.16 and phase<.39:
+			var foot := actor.graph.skeleton.to_global(actor.graph.skeleton.get_bone_global_pose(ankle).origin)
+			stance_slip += Vector2(foot.x-actor.foot_anchors[0].x,foot.z-actor.foot_anchors[0].z).length()
+			slip_samples += 1
 		travel = maxf(travel,actor.graph.skeleton.get_bone_global_pose(ankle).origin.distance_to(foot_start))
+	print("Slow walk middle stance: ",stance_slip/maxi(1,slip_samples)," m mean world drift over ",slip_samples," samples")
+	check(slip_samples>=6 and stance_slip/maxi(1,slip_samples)<.005, "slow stance average drift stays below 5 mm")
 	var blend: float = actor.graph.tree.get("parameters/Locomotion/blend_amount")
 	print("biped slow input: ",actor.position.distance_to(start)," blend ",blend," plant ticks ",planted_frames," foot travel ",travel)
 	check(actor.position.distance_to(start)>.60 and blend>.80 and planted_frames>20 and travel>.08,

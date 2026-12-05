@@ -411,13 +411,13 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 		var correction := Vector3.UP*hip_drop
 		var tilt := Quaternion.IDENTITY
 		var support_weight := 0.0
+		var heel_supported := false
 		if grounded:
 			var phase := fposmod(graph.feral_phase+FOOT_PHASE[i],1.0) if graph.quad_mix>.60 else fposmod(graph.gait_phase+.5*i,1.0)
 			var point := rig.to_global(rig.get_bone_global_pose(ankles[i]).origin)
 			foot_ray.from = point + Vector3.UP*.21
 			foot_ray.to = point - Vector3.UP*.45
 			var contact := get_world_3d().direct_space_state.intersect_ray(foot_ray)
-			var heel_supported := false
 			if not contact.is_empty():
 				var hit_point: Vector3 = contact.position
 				var hit_normal: Vector3 = contact.normal
@@ -447,12 +447,12 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 				# Keep the middle of stance planted. Release progressively as the work
 				# transfers to the toes, and let very sharp pivots take a fresh step.
 				var grip := smoothstep(.015,.11,portion)*(1.0-smoothstep(.85,1.0,portion))
-				grip *= tuning.foot_plant_strength*smoothstep(.34 if biped_contact else .48,.97,speed)*(1.0-smoothstep(2.4,8.0,absf(turn_speed))*.79)
+				grip *= tuning.foot_plant_strength*smoothstep(stance_hold,.78 if biped_contact else .97,speed)*(1.0-smoothstep(2.4,8.0,absf(turn_speed))*.79)
 				support_weight = grip
 				correction += slide.limit_length(lerpf(.24,.36,mix))*grip
 		else:
 			planted[i] = false
-		if i==support:
+		if heel_supported and i==support:
 			var point := rig.to_global(rig.get_bone_global_pose(ankles[i]).origin)
 			var now := Vector2i(combat.strike_id,impact_index)
 			if support_impact!=now:
@@ -461,7 +461,7 @@ func terrain_follow(delta: float, speed: float, grounded: bool) -> void:
 				support_ankle = i
 			var near_floor := 1.0-smoothstep(.145,.235,point.y-global_position.y)
 			correction += ((support_point-point)*Vector3(1,0,1)).limit_length(.13)*attack_grip*near_floor
-		elif i==carried_support:
+		elif heel_supported and i==carried_support:
 			var point := rig.to_global(rig.get_bone_global_pose(ankles[i]).origin)
 			var near_floor := 1.0-smoothstep(.14,.20,point.y-global_position.y)
 			correction += ((carried_point-point)*Vector3(1,0,1)).limit_length(.085)*carried_grip*near_floor

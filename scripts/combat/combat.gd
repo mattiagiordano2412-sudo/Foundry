@@ -214,6 +214,11 @@ func finish(obstacle: bool) -> void:
 	var prefix := "claw_" if sharp else "unarmed_"
 	var recovery_name := StringName(prefix+("combo_recovery" if made_contact and not obstacle else "missed_attack_recovery"))
 	var air: bool = active.get("context","")=="air"
+	if not obstacle and active.get("context","")=="ground" and chain>=3:
+		# Cycle the authored routes after a completed combo, even if the player
+		# starts the next sequence as soon as the recovery window opens.
+		route_index = (route_index+1)%routes[route_mode].size()
+		route_has_advanced = false
 	assisted_target = null
 	active = {}
 	active_name = &""
