@@ -1,6 +1,7 @@
 extends "res://scripts/sandbox.gd"
 
 const CivicSquareFinish := preload("res://scripts/island/civic_square_finish.gd")
+const Workfronts := preload("res://scripts/island/workfronts.gd")
 const WeatherSystem := preload("res://scripts/graphics/weather/weather.gd")
 const SurfaceDressing := preload("res://scripts/island/surface_dressing.gd")
 const ForestSet := preload("res://scripts/prologue/forest_set.gd")
@@ -154,6 +155,7 @@ func build_arena() -> void:
 		MetroAtelier.attach(island,mobile_profile or settings.low_power)
 		if unified_world:
 			CivicSquareFinish.attach(island,mobile_profile or settings.low_power)
+			Workfronts.connect_workfronts(island,mobile_profile or settings.low_power)
 	prepare_island()
 
 func prepare_island() -> void:
