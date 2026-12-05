@@ -1,5 +1,11 @@
 # Changelog
 
+## Prologo all’alba · 0.7.3 (31)
+
+- Tronchi delle conifere prolungati dietro la chioma, fondi delle chiome chiusi anche a distanza e tronchi delle latifoglie raccordati.
+- Radura con aghi, foglie, ciuffi, radici e legno caduto; breccia e piccoli detriti allo scalo.
+- Nuova apertura bassa all’alba, stacco in prima persona con il battito delle palpebre e finale con carrello più ampio. [Descrizione tecnica](docs/FOUNDRY-PROLOGUE-DAWN.md)
+
 ## Pine Creek e Hood · 0.6.0-beta.7
 
 - Rivisti i cicli di camminata, corsa e sprint ferale, con appoggi più leggibili.

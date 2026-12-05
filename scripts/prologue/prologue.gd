@@ -15,8 +15,6 @@ const PHOTO_POINT := Vector2(1002,-334)
 const AMBUSH_POINT := Vector2(1000,-336)
 const ESCAPE_RESUME := Vector2(1002,-370)
 const NAVIGATION_WINDOW := Rect2(964,-410,83,104)
-const FERN := preload("res://assets/island_packs/nature/Fern_1.gltf")
-const ROCK := preload("res://assets/island_packs/nature/Rock_Big_1.gltf")
 const Wardrobe := preload("res://scripts/graphics/production_finish.gd")
 const TARGETS := [
 	[Vector2(998,-341),Vector2(1005,-344)],
@@ -109,14 +107,15 @@ func _ready() -> void:
 	control.stick = Vector2.ZERO
 	display.set_lids(0.0,2.8)
 	build_photo_scene()
-	dress_opening()
+	dawn_set.set_light_strength(1.17)
 	make_soundscape()
-	place_eyes(.34,PI,-.20)
+	tick_wake()
 	ambush_spawn = island.at(AMBUSH_POINT)+Vector3.UP*.04
 	install_car_marker()
 	freight=FreightSet.new()
 	stage.add_child(freight)
 	freight.setup(float(island.ground(EscapeRoute.STATION)),settings.sound)
+	freight.dress_rail_verge(island,mobile_profile)
 	freight.set_distance(0.)
 	lighting.set_freight_location(freight.global_position)
 
@@ -220,13 +219,7 @@ func _physics_process(delta: float) -> void:
 		hero.camera_yaw = camera.yaw
 	match phase:
 		Phase.WAKE:
-			var opening := smoothstep(.32,1.35,phase_time)*.58+smoothstep(1.38,WAKE_DURATION-.27,phase_time)*.42
-			var blink := .43*exp(-pow((phase_time-1.48)*8.6,2.0))+.16*exp(-pow((phase_time-2.37)*11.0,2.0))
-			var settle := smoothstep(1.05,WAKE_DURATION-.17,phase_time)
-			display.set_lids(opening*(1.0-blink),2.8*(1.0-settle))
-			place_eyes(lerpf(.27,.34,settle),PI+sin(phase_time*1.55)*opening*(1.0-settle)*.17,lerpf(-.30,-.20,settle))
-			cine.rotation.z = .105*(1.0-settle)
-			cine.fov = lerpf(64.0,58.0,settle)
+			tick_wake()
 			if phase_time>=WAKE_DURATION:
 				set_phase(Phase.RISE)
 				display.set_mode(PrologueHUD.Mode.EXPLORE)
@@ -280,6 +273,8 @@ func set_phase(next: Phase) -> void:
 	display.cinematic = next in [Phase.MEMORY,Phase.LISTEN,Phase.FLYBY,Phase.EVADE,Phase.BOARDING,Phase.TRAIN]
 	if is_instance_valid(lighting):
 		lighting.set_phase(StringName(Phase.keys()[int(next)].to_lower()))
+	if is_instance_valid(dawn_set):
+		dawn_set.set_light_strength(1.17 if next in [Phase.WAKE,Phase.RISE,Phase.LOOK,Phase.PHOTO,Phase.MEMORY] else (.55 if next in [Phase.LISTEN,Phase.FLYBY,Phase.EVADE,Phase.FIGHT] else 0.0))
 	display.hint()
 
 func tick_rise(delta: float) -> void:
@@ -400,34 +395,25 @@ func prop(mesh: Mesh,color: Color) -> MeshInstance3D:
 	visual.material_override = material
 	return visual
 
-func dress_opening() -> void:
-	for detail in [
-		[FERN,Vector2(1000.5,-330.7),.67,-.8],
-		[FERN,Vector2(1003.1,-330.7),.55,.9],
-		[FERN,Vector2(1004.1,-332.1),.83,.41],
-		[FERN,Vector2(1000.5,-335.7),.57,-1.7],
-		[ROCK,Vector2(1000.6,-332.6),.21,1.3],
-		[ROCK,Vector2(1002.8,-336.9),.18,-.34],
-	]:
-		var model: Node3D = detail[0].instantiate()
-		model.position = island.at(detail[1])
-		model.rotation.y = detail[3]
-		model.scale = Vector3.ONE*detail[2]
-		stage.add_child(model)
-	var patches := MultiMesh.new()
-	patches.transform_format = MultiMesh.TRANSFORM_3D
-	patches.mesh = island.grass_mesh
-	patches.instance_count = 64 if not mobile_profile else 38
-	for i in patches.instance_count:
-		var side := 1.0 if i%2==0 else -1.0
-		var offset := Vector2(side*(1.55+fposmod(i*1.713,6.6)),4.9-fposmod(i*.883,21.0))
-		var pose := Transform3D(Basis(Vector3.UP,i*2.39).scaled(Vector3.ONE*(.65+(i%6)*.17)),island.at(WAKE_POINT+offset))
-		patches.set_instance_transform(i,pose)
-	var ground_cover := MultiMeshInstance3D.new()
-	ground_cover.multimesh = patches
-	ground_cover.material_override = island.scenery_finish(island.Finish.LEAVES,Color("#8b9b48"))
-	ground_cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	stage.add_child(ground_cover)
+func tick_wake() -> void:
+	# Ground-level establishing slider, masked cut to first person on a blink.
+	# Hold the end orientation so the handoff to the movement lesson is exact.
+	var root: Vector3 = island.at(WAKE_POINT)
+	display.cinematic = true
+	if phase_time<1.38:
+		var reveal := smoothstep(.0,1.30,phase_time)
+		camera_train(root+Vector3(lerpf(-3.55,-2.36,reveal),lerpf(.72,1.04,reveal),lerpf(3.90,3.35,reveal)),
+			root+Vector3(lerpf(1.42,.84,reveal),1.21,-7.2),lerpf(55.,51.,reveal))
+		var iris := smoothstep(.06,.68,phase_time)*(1.-smoothstep(1.22,1.38,phase_time))
+		display.set_lids(iris,0.0)
+	else:
+		var t := phase_time-1.38
+		var settle := smoothstep(.20,1.69,t)
+		var blink := .35*exp(-pow((t-.85)*9.1,2.0))
+		display.set_lids(smoothstep(.03,.50,t)*(1.0-blink),1.8*(1.-settle))
+		place_eyes(lerpf(.41,.34,settle),PI+lerpf(-.27,0.0,settle),lerpf(.05,-.20,settle))
+		cine.rotation.z = .13*(1.-settle)
+		cine.fov = lerpf(57.,58.,settle)
 
 func begin_memory() -> void:
 	beat_origin = hero.global_position
@@ -474,8 +460,8 @@ func tick_listen(delta: float) -> void:
 	var glance := smoothstep(.25,LISTEN_DURATION-.25,phase_time)
 	hero.rotation.y = lerpf(PI+.27,PI,glance)
 	hero.graph.tick(delta)
-	cine.global_position = beat_origin+Vector3(lerpf(-1.63,-1.12,glance),lerpf(1.69,1.55,glance),lerpf(2.68,2.26,glance))
-	cine.look_at(beat_origin+Vector3(lerpf(.21,.56,glance),1.43,-3.35))
+	cine.global_position = beat_origin+Vector3(lerpf(-2.28,-1.29,glance),lerpf(1.22,1.38,glance),lerpf(2.46,2.20,glance))
+	cine.look_at(beat_origin+Vector3(lerpf(.15,.64,glance),1.45,-2.90))
 	cine.fov = lerpf(46.0,41.0,glance)
 	ambience.volume_db = lerpf(-22.0,-40.0,glance)
 	breath.volume_db = lerpf(-32.0,-22.0,glance)
@@ -891,9 +877,10 @@ func tick_departure() -> void:
 		camera_train(eye,grip.origin+axis*.82-Vector3.UP*.30,lerpf(49.,53.,slide))
 	else:
 		var origin: Vector3=escape_way.station_pin.global_position
-		var eye:=origin-board_inward*15.8+axis*6.2+Vector3.UP*8.6
-		var focus:=grip.origin+axis*(2.5+smoothstep(2.7,DEPARTURE_SECONDS,t)*5.5)
-		camera_train(eye,focus,56.)
+		var panorama:=smoothstep(2.7,DEPARTURE_SECONDS,t)
+		var eye:=origin-board_inward*lerpf(14.8,19.5,panorama)+axis*lerpf(6.6,9.0,panorama)+Vector3.UP*lerpf(7.5,10.4,panorama)
+		var focus:=grip.origin+axis*lerpf(2.5,8.0,panorama)
+		camera_train(eye,focus,lerpf(54.,60.,panorama))
 	if t>=DEPARTURE_SECONDS:
 		finish_prologue()
 

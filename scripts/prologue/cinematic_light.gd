@@ -12,8 +12,8 @@ const STATION := Vector2(1042,-260)
 # then the exposure and contrast grades. Keep a safe ambient floor so the
 # road, tutorial and faces stay readable on a mobile screen.
 const DAILIES := {
-	&"dawn": [Color("#8daec6"), .52, Color("#ffbd82"), .95, Color("#859fac"), .0068, 1.015, 1.055],
-	&"photo": [Color("#afc3d7"), .56, Color("#ffd199"), .81, Color("#8da6b6"), .0047, 1.03, 1.025],
+	&"dawn": [Color("#91a3bd"), .39, Color("#ffd097"), 1.22, Color("#b4ad96"), .011, 1.025, 1.087],
+	&"photo": [Color("#9eb2cb"), .46, Color("#ffd199"), .96, Color("#a2a795"), .0072, 1.04, 1.055],
 	&"tension": [Color("#829fbf"), .49, Color("#ffbe91"), .78, Color("#8099ab"), .0051, .99, 1.072],
 	&"fight": [Color("#a1b9cc"), .53, Color("#ffd2ab"), .81, Color("#91aab8"), .0036, 1.02, 1.038],
 	&"escape": [Color("#acbfd1"), .54, Color("#ffd3ab"), .87, Color("#9badbd"), .0018, 1.025, 1.045],
@@ -57,7 +57,7 @@ func install(stage_node: Node3D, sun: DirectionalLight3D, terrain: Node3D, low: 
 	environment.fog_sky_affect = .15
 	environment.fog_light_energy = .95
 	environment.fog_height = float(terrain.at(WAKE).y) + .25
-	environment.fog_height_density = .11
+	environment.fog_height_density = .145
 	environment.adjustment_enabled = true
 	environment.adjustment_brightness = 1.03
 	environment.adjustment_saturation = .93
@@ -79,7 +79,7 @@ func install(stage_node: Node3D, sun: DirectionalLight3D, terrain: Node3D, low: 
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = dawn_sky
 	# Low early sun gives trees and the carriage a long, coherent shadow.
-	key.rotation_degrees = Vector3(-21.0,-54.0,0.0)
+	key.rotation_degrees = Vector3(-24.0,53.0,0.0)
 	key.directional_shadow_max_distance = 42.0 if mobile else 94.0
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if mobile else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	key.shadow_normal_bias = maxf(.72,key.shadow_normal_bias)

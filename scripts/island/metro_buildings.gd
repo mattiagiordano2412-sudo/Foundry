@@ -53,11 +53,14 @@ func assemble() -> void:
 	super.assemble()
 	complete_blocks()
 	flush()
+	flush_metro_sectors()
+
+func flush_metro_sectors() -> void:
 	for sector: Vector2i in scene_sectors:
 		var anchor := Node3D.new()
 		anchor.name = "Scenery_%s_%s" % [sector.x,sector.y]
 		anchor.position = Vector3(sector.x*144,0,sector.y*144)
-		add_child(anchor)
+		add_child(anchor,true)
 		for key: Array in scene_sectors[sector]:
 			var instances: Array = scene_sectors[sector][key]
 			var batch := MultiMesh.new()

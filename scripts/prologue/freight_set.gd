@@ -45,6 +45,7 @@ func setup(ground_y: float, play_sound := true) -> void:
 	rotation.y = atan2(TRAIN_DIRECTION.x,TRAIN_DIRECTION.y)
 	_build_rails()
 	_build_platform()
+	_dress_ballast()
 	_build_train()
 	set_distance(0.0)
 
@@ -122,6 +123,85 @@ func _build_rails() -> void:
 	for e in [-1,1]:
 		_box(self,Vector3(float(e)*1.44,.006,RAIL_ORIGIN+span*.5),Vector3(.32,.048,span),
 			Color("#665e54"),false,"Gravel shoulder")
+
+func _dress_ballast() -> void:
+	# Two static gravel shoulders and sparse leaf piles on the outside of the
+	# apron. One visual surface, no stone collision or per-object updates.
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 1313484
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 1060:
+		var side := -1. if i%2==0 else 1.
+		var z := dice.randf_range(-32.0,39.0)
+		var platform_litter := i>=820
+		var point := Vector3(side*dice.randf_range(.79,1.58),.041,z)
+		var hue := Color("#6a5d53").lerp(Color("#918475"),dice.randf())
+		if platform_litter:
+			point = Vector3(dice.randf_range(-4.96,-4.52),PLATFORM_TOP+.009,dice.randf_range(-11.48,11.50))
+			hue = Color("#985f33").lerp(Color("#6e5f3c"),dice.randf())
+		var scale_value := dice.randf_range(.019,.087)
+		var bearing := dice.randf_range(0,TAU)
+		var peak := point+Vector3.UP*scale_value*(.14 if platform_litter else .49)
+		for j in 4:
+			var a := Vector2.from_angle(bearing+j*PI*.5)*scale_value
+			var b := Vector2.from_angle(bearing+(j+1)*PI*.5)*scale_value*.84
+			st.set_color(hue.darkened(.19+j*.065))
+			st.add_vertex(point+Vector3(a.x,0,a.y))
+			st.set_color(hue)
+			st.add_vertex(peak)
+			st.set_color(hue.darkened(.19))
+			st.add_vertex(point+Vector3(b.x,0,b.y))
+	st.generate_normals()
+	var finish := StandardMaterial3D.new()
+	finish.vertex_color_use_as_albedo = true
+	finish.vertex_color_is_srgb = true
+	finish.roughness=1.
+	finish.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var accents := MeshInstance3D.new()
+	accents.name="BallastChipsAndApronLeaves"
+	accents.mesh=st.commit()
+	accents.material_override=finish
+	accents.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(accents)
+
+func dress_rail_verge(terrain: Node3D, low: bool) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed=1144168
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in (780 if low else 1240):
+		var band := 1.0 if i%2==0 else -1.0
+		var z := r.randf_range(-32.0,66.0)
+		var offset := r.randf_range(1.65,11.50) if band>0.0 else r.randf_range(5.35,12.0)
+		var world := to_global(Vector3(offset*band,0,z))
+		var map_point := Vector2(world.x,world.z)
+		if band<0 and z>-19.0 and z<12.0:
+			continue # Keep the drive-in and the boarding approach clear.
+		if not terrain.away_from_road(map_point,6.0):
+			continue
+		var loc := to_local(terrain.at(map_point))
+		var height := r.randf_range(.09,.32)
+		var wheat := Color("#4c5730").lerp(Color("#9b8950"),r.randf())
+		for j in 3:
+			var dir := r.randf_range(0,TAU)
+			var spread := Vector3(cos(dir),0,sin(dir))*height*.17
+			var tip := loc+Vector3.UP*height+Vector3(-spread.z,0,spread.x)*1.69
+			for k in 3:
+				st.set_color(wheat.lightened(.14) if k==2 else wheat.darkened(.22))
+				st.add_vertex([loc-spread,loc+spread,tip][k])
+	st.generate_normals()
+	var finish := StandardMaterial3D.new()
+	finish.vertex_color_use_as_albedo=true
+	finish.vertex_color_is_srgb=true
+	finish.roughness=1.
+	finish.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var accents := MeshInstance3D.new()
+	accents.name="WildGrassAlongFreightVerge"
+	accents.mesh=st.commit()
+	accents.material_override=finish
+	accents.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(accents)
 
 func _build_platform() -> void:
 	var platform := StaticBody3D.new()

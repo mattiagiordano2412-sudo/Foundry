@@ -250,7 +250,9 @@ func pine(p: Vector3, scale_value: float, shade: float, blocks := false) -> void
 	var green := Color("#91a74a").lerp(Color("#446e43"),shade)
 	var form := posmod(floori(p.x*.81)+floori(p.z*1.81),crowns.size())
 	var yaw := fposmod(p.x*.57+p.z*.41,TAU)
-	column(p+Vector3.UP*scale_value*1.12,.27*scale_value,.12*scale_value,2.24*scale_value,Color("#705139"),7)
+	# Grow the tapered core through the upper canopy, not just up to its skirt.
+	# This also joins the open silhouette of the cheap two-tier LOD from below.
+	column(p+Vector3.UP*scale_value*1.93,.285*scale_value,.045*scale_value,4.12*scale_value,Color("#73523a"),7)
 	piece(crowns[form],p,Vector3.ONE*scale_value,green,Basis(Vector3.UP,yaw))
 	if blocks:
 		var collider := CollisionShape3D.new()
@@ -281,8 +283,8 @@ func pine_crown(form: int, sides: int, tiers: int) -> ArrayMesh:
 			var next := (i+1)%sides
 			canopy.set_smooth_group(-1)
 			canopy.set_color(Color.WHITE.darkened(.31+float(i%3)*.035))
-			if tiers>2:
-				for vertex in [lower[i],Vector3(0,bottom+.14,0),lower[next]]:
+			if tiers>1:
+				for vertex in [lower[i],Vector3(0,bottom+.20,0),lower[next]]:
 					canopy.add_vertex(vertex)
 			canopy.set_color(Color.WHITE.darkened(.095+float(i%3)*.040))
 			var panels := [lower[i],lower[next],shoulder[next],lower[i],shoulder[next],shoulder[i]]
@@ -298,7 +300,7 @@ func pine_crown(form: int, sides: int, tiers: int) -> ArrayMesh:
 	return canopy.commit()
 
 func broadleaf(p: Vector3, scale_value: float) -> void:
-	column(p+Vector3.UP*1.14*scale_value,.23,.15,2.4*scale_value,WOOD,7)
+	column(p+Vector3.UP*1.71*scale_value,.23*scale_value,.10*scale_value,3.54*scale_value,WOOD,7)
 	for i in 4:
 		var angle := TAU*i/4.0
 		var offset := Vector3(cos(angle),0,sin(angle))*scale_value*.7

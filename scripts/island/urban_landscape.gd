@@ -533,9 +533,13 @@ func add_woodlands() -> void:
 			var strength := zone_rng.randf_range(.66,1.34)
 			var color: Color = CANOPY[(i/8+int(wetness*2))%CANOPY.size()]
 			if wetness<.4:
-				piece(crown_mesh,p+Vector3.UP*(strength*5.2),Vector3(9.8,11.3,9.8)*strength,color,
-					Basis(Vector3.UP,zone_rng.randf()*TAU))
-				column(p+Vector3.UP*(strength*1.1),.29*strength,.22*strength,2.4*strength,WOOD,6)
+				var yaw := zone_rng.randf()*TAU
+				if not has_meta(&"dawn_canopy_slot") or not Rect2(989,-346,29,25).has_point(point):
+					piece(crown_mesh,p+Vector3.UP*(strength*5.2),Vector3(9.8,11.3,9.8)*strength,color,
+						Basis(Vector3.UP,yaw))
+					# The lower crown starts at (5.2 - .13 * 11.3) * strength,
+					# not at the top of the original 2.4m short stem.
+					column(p+Vector3.UP*(strength*3.00),.34*strength,.07*strength,6.20*strength,WOOD,7)
 			elif i%4==0:
 				broadleaf(p,1.6*strength)
 			else:

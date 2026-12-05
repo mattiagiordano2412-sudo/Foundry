@@ -1,5 +1,6 @@
 extends "res://scripts/sandbox.gd"
 
+const ForestSet := preload("res://scripts/prologue/forest_set.gd")
 const FreightStationArt := preload("res://scripts/prologue/freight_set.gd")
 const FreightStationRoad := preload("res://scripts/prologue/freight_escape_route.gd")
 const Outskirts := preload("res://scripts/island/outskirts.gd")
@@ -39,6 +40,7 @@ const REGION_PARKING: Array[Vector4] = [
 
 @export var legacy_layout := false
 var island: Districts
+var dawn_set: Node3D
 var fleet: Garage
 var minimap: Control
 var civilians: Population
@@ -108,8 +110,17 @@ func build_arena() -> void:
 	if unified_world:
 		island.set_meta(&"unified_outskirts",true)
 		island.reserved_lots.append(OutskirtsLayout.PARCEL)
+	var intro := scene_file_path=="res://scenes/prologue/prologue.tscn"
+	if intro or unified_world:
+		island.set_meta(&"dawn_canopy_slot",true)
 	main_light = island.build_world()
 	island.assemble()
+	if island.has_meta(&"dawn_canopy_slot"):
+		island.remove_meta(&"dawn_canopy_slot")
+	if intro or unified_world:
+		dawn_set = ForestSet.new()
+		stage.add_child(dawn_set)
+		dawn_set.build(island,mobile_profile,intro)
 	if unified_world:
 		outskirts=Outskirts.new()
 		outskirts.attach_to(island,mobile_profile or settings.low_power)
@@ -120,6 +131,7 @@ func build_arena() -> void:
 		var freight_platform := FreightStationArt.new()
 		stage.add_child(freight_platform)
 		freight_platform.setup(float(island.ground(FreightStationRoad.STATION)),false)
+		freight_platform.dress_rail_verge(island,mobile_profile)
 		freight_platform.set_train_visible(false)
 		island.record("SCALO MERCI",&"struttura",island.at(FreightStationRoad.STATION))
 	if get_scene_file_path()!="res://scenes/prologue/prologue.tscn":
