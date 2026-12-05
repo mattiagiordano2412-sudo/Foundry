@@ -70,9 +70,11 @@ func layout_labels(font: Font, map_size: Vector2) -> Array[Dictionary]:
 	var labels := place_labels(font,map_size,9,2.0)
 	if labels.size()!=pins.size():
 		labels = place_labels(font,map_size,8,1.0)
+	if labels.size()!=pins.size():
+		labels = place_labels(font,map_size,8,1.0,.25,2)
 	return labels
 
-func place_labels(font: Font, map_size: Vector2, text_size: int, padding: float) -> Array[Dictionary]:
+func place_labels(font: Font, map_size: Vector2, text_size: int, padding: float, spacing := 1.0, scan_step := 4) -> Array[Dictionary]:
 	var occupied: Array[Rect2] = []
 	var entries: Array[Dictionary] = []
 	var chart := Rect2(Vector2(2,2),map_size-Vector2(4,4))
@@ -105,17 +107,17 @@ func place_labels(font: Font, map_size: Vector2, text_size: int, padding: float)
 		for offset: Vector2 in options:
 			var start := (point+offset).clamp(chart.position,chart.end-extent).floor()
 			var rect := Rect2(start,extent)
-			if label_slot_free(rect,occupied):
+			if label_slot_free(rect,occupied,spacing):
 				best = rect
 				break
 		# Tight layouts need an occasional offset beyond the usual 8 compass slots.
 		# This is called only when the static backdrop is laid out, not per marker update.
 		if not best.has_area():
-			for y in range(int(chart.position.y),floori(chart.end.y-extent.y)+1,4):
-				for x in range(int(chart.position.x),floori(chart.end.x-extent.x)+1,4):
+			for y in range(int(chart.position.y),floori(chart.end.y-extent.y)+1,scan_step):
+				for x in range(int(chart.position.x),floori(chart.end.x-extent.x)+1,scan_step):
 					var rect := Rect2(Vector2(x,y),extent)
 					var distance := rect.get_center().distance_squared_to(point)
-					if distance<best_distance and label_slot_free(rect,occupied):
+					if distance<best_distance and label_slot_free(rect,occupied,spacing):
 						best_distance = distance
 						best = rect
 		if best.has_area():
@@ -123,8 +125,8 @@ func place_labels(font: Font, map_size: Vector2, text_size: int, padding: float)
 			occupied.append(best)
 	return placed
 
-static func label_slot_free(rect: Rect2, occupied: Array[Rect2]) -> bool:
-	var gutter := rect.grow(1.0)
+static func label_slot_free(rect: Rect2, occupied: Array[Rect2], spacing: float) -> bool:
+	var gutter := rect.grow(spacing)
 	for used in occupied:
 		if used.intersects(gutter):
 			return false

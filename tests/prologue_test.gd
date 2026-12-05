@@ -235,7 +235,7 @@ func run() -> void:
 		"The scripted near miss hands the camera back to third-person gameplay")
 	await capture("04_ambush")
 	var map_labels_clear := true
-	for width in [116.0,126.0,151.0,181.0,204.0,226.8,232.0]:
+	for width in [116.0,116.4,118.0,126.0,151.0,181.0,204.0,226.8,232.0]:
 		var chart_size := Vector2(width,width*.86)
 		var labels: Array[Dictionary] = scene.minimap.layout_labels(ThemeDB.fallback_font,chart_size)
 		map_labels_clear = map_labels_clear and labels.size()==scene.minimap.pins.size()
