@@ -30,6 +30,7 @@ var low_power := false
 var visual_items := 0
 var props := 0
 var new_traversable := []
+var public_activities: Array[Dictionary] = []
 var sources_used := {}
 var casting_cache := {}
 var collision_boxes := 0
@@ -153,6 +154,12 @@ func label(copy: String,location: Vector3,size_value: float,yaw: float,tint := C
 	node.visibility_range_end = 72.0 if low_power else 135.0
 	add_child(node)
 
+func people_route(ward: int,copy: String,a: Vector3,b: Vector3,half_width: float,when: Array,roles: Array,capacity := 3) -> void:
+	var start := to_global(a)
+	var end := to_global(b)
+	public_activities.append({"ward":ward,"name":copy,"route":PackedVector2Array([Vector2(start.x,start.z),Vector2(end.x,end.z)]),
+		"width":half_width,"periods":when,"roles":roles,"capacity":capacity})
+
 func finish() -> void:
 	for key in cells:
 		var record: Dictionary = cells[key]
@@ -195,5 +202,6 @@ func finish() -> void:
 	set_meta("atelier_colliders",collision_boxes)
 	set_meta("atelier_landmarks",authored)
 	set_meta("atelier_clearance",new_traversable)
+	set_meta("atelier_people",public_activities)
 	cells.clear()
 	thin_batches.clear()

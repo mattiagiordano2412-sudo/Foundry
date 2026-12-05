@@ -42,7 +42,7 @@ jobs:
           timeout 160 godot --headless --editor --path after --import >"$result/import.log" 2>&1
           ! grep -Eq 'SCRIPT ERROR|Parse Error' "$result/import.log" || { tail -110 "$result/import.log"; exit 1; }
           failed=0
-          for check in district_atelier hood_route civilian_population civilian_district_world fleet_paint_variants prologue day_night; do
+          for check in district_atelier district_venues hood_route civilian_population civilian_district_world fleet_paint_variants prologue day_night; do
             timeout 170 godot --headless --fixed-fps 60 --path after --script "tests/${check}_test.gd" -- --island-mobile 2>&1 | tee "$result/$check.log" || failed=1
             ! grep -Eq 'SCRIPT ERROR|Parse Error' "$result/$check.log" || failed=1
           done

@@ -169,6 +169,7 @@ func shore_walk() -> void:
 	box(Vector3(61.43,1.67,21.53),Vector3(1.06,.40,.115),GREEN)
 	label("ANELLO LAGO",Vector3(61.43,1.68,21.458),.123,PI,WHITE)
 	authored["Lake bank walk"]=1
+	people_route(21,"Passeggiata sul lago",Vector3(54.55,0,20.72),Vector3(64.42,0,20.41),1.03,[0,1],[9,11,12,13],3)
 
 func woodland_bridge(map: Node3D) -> void:
 	# Turn the crossing into the visual threshold between forest and Hood.

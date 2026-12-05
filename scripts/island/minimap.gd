@@ -20,12 +20,21 @@ var pins := SECTORS
 var shoreline := PackedVector2Array()
 var roads: Array[PackedVector2Array] = []
 var backdrop := Control.new()
+var local_venues: Array[Dictionary] = []
+const SHORT_NAME := {
+	"MARINA CLUB":"MARINA CLUB","CAFFE DEL MOLO":"CAFFE DEL MOLO",
+	"NOLEGGIO TAVOLE":"NOLEGGIO TAVOLE","Piazza Canal Union":"CANAL UNION",
+	"Ingresso studi della Valle":"VALLE / STUDI",
+}
 
 func setup(world: Node3D, actor: Node3D, game_hud: Control) -> void:
 	plan = world
 	if world is Region:
 		bounds = world.REGION_BOUNDS
 		pins = world.REGION_PINS
+		for entry: Dictionary in world.inventory:
+			if SHORT_NAME.has(entry.name):
+				local_venues.append({"point":Vector2(entry.position.x,entry.position.z),"label":SHORT_NAME[entry.name]})
 	player = actor
 	hud = game_hud
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -178,7 +187,22 @@ func _draw() -> void:
 	var actor := actor_override if is_instance_valid(actor_override) else player
 	if not is_instance_valid(actor):
 		return
-	var position_on_map := map_point(Vector2(actor.global_position.x,actor.global_position.z))
+	var world_pos := Vector2(actor.global_position.x,actor.global_position.z)
+	var venue := {}
+	var nearest := 92.0*92.0
+	for item: Dictionary in local_venues:
+		var distance := world_pos.distance_squared_to(item.point)
+		if distance<nearest:
+			nearest = distance
+			venue = item
+	if not venue.is_empty() and not is_instance_valid(objective):
+		var marker := map_point(venue.point)
+		draw_arc(marker,4.0,0.0,TAU,12,Color("#8de0cd"),1.1,true)
+		var caption: String = venue.label
+		var width := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
+		draw_rect(Rect2(Vector2(size.x*.5-width*.5-5,size.y-18),Vector2(width+10,15)),Color("#203641e8"))
+		draw_string(font,Vector2(size.x*.5-width*.5,size.y-6),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#f0e2bc"))
+	var position_on_map := map_point(world_pos)
 	var forward := actor.global_basis.z
 	var direction := Vector2(forward.x,forward.z).normalized()
 	var side := direction.orthogonal()

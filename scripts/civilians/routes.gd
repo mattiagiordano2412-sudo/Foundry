@@ -110,7 +110,7 @@ func build(zone: Dictionary) -> Dictionary:
 				if a==b or walking[a] or walking[b]:
 					continue
 				var stretch := graph.get_point_position(a).distance_to(graph.get_point_position(b))
-				if stretch<6.0:
+				if stretch<float(zone.get("minimum_span",6.0)):
 					continue
 				var proposal := graph.get_point_path(a,b)
 				if proposal.size()<3:
@@ -120,7 +120,7 @@ func build(zone: Dictionary) -> Dictionary:
 					crossing = crossing or walking[point]
 				if crossing and not zone.crossing:
 					continue
-				var score := 30.0-absf(stretch-(13.0+(index%8)*2.7))-proposal.size()*.14
+				var score := 30.0-absf(stretch-(float(zone.get("preferred_span",13.0))+(index%8)*2.7))-proposal.size()*.14
 				if crossing and index%3==0:
 					score += 5.0
 				if score>best_score:

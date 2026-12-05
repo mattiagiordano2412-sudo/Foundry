@@ -8,6 +8,13 @@ const DistrictDetails := preload("res://scripts/civilians/district_details.gd")
 const Routes := preload("res://scripts/civilians/routes.gd")
 const Pedestrian := preload("res://scripts/civilians/pedestrian.gd")
 
+const VENUE_GESTURE := {
+	"Passeggiata sul lago":[4,5],
+	"Piazzetta 17":[3,4],
+	"Terrace Marina Club":[4,5],
+	"Piazzale Canal Union":[1,2],
+}
+
 signal observed(id: int, kind: StringName, response: StringName, direct: bool)
 
 static var memory := {}
@@ -22,6 +29,8 @@ var district_details: DistrictDetails
 var local_props: SiteProps
 var active := {}
 var baked := {}
+var activity_sites := {}
+var baked_sites := {}
 var posted: Array[Dictionary] = []
 var hero: SandboxHero
 var fleet: Node
@@ -49,6 +58,9 @@ func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: No
 	low_power = mobile
 	maximum = 16 if mobile else 24
 	wards = Catalog.zones(map_id,hood)
+	for atelier: Node in terrain.find_children("*_District_Atelier","Node3D",true,false):
+		for site: Dictionary in atelier.get_meta("atelier_people",[]):
+			activity_sites[site.ward] = site
 	afternoon = Neighborhoods.assigned(wards,1)
 	refresh_schedule()
 	district_details = DistrictDetails.new()
@@ -150,13 +162,23 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 	var point := Vector2(origin.x,origin.z)
 	for ward in wards:
 		var corridor: PackedVector2Array = ward.route
-		var distance := Geometry2D.get_closest_point_to_segment(point,corridor[0],corridor[1]).distance_to(point)
+		var local_distance := Geometry2D.get_closest_point_to_segment(point,corridor[0],corridor[1]).distance_to(point)
+		var site: Dictionary = activity_sites.get(ward.key,{})
+		var chosen_site := false
+		var distance := local_distance
+		if not site.is_empty() and window in site.periods:
+			var new_corridor: PackedVector2Array = site.route
+			var site_distance := Geometry2D.get_closest_point_to_segment(point,new_corridor[0],new_corridor[1]).distance_to(point)
+			chosen_site = site_distance<43.0 and (site_distance+1.4<local_distance or (site_distance<5.4 and site_distance<=local_distance+2.6))
+			distance = minf(local_distance,site_distance)
 		if distance<range_in:
 			var target := Neighborhoods.target(ward.key,window,low_power)
-			nearby.append({"ward":ward,"distance":distance,"target":target})
+			nearby.append({"ward":ward,"distance":distance,"target":target,"site":site if chosen_site else {}})
 			demand += target
 	nearby.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return a.distance<b.distance)
 	var intended := {}
+	var designated := {}
+	var orders := {}
 	allocation.clear()
 	var quota := maximum
 	var sum_weight := 0.0
@@ -173,7 +195,10 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 		quota -= limit
 		var preferred := {}
 		var expected := 0
-		for person: Dictionary in roster[group]:
+		var arrangement := site_order(roster[group],entry.site,mini(limit,3 if low_power else 4))
+		orders[group] = arrangement.people
+		designated[group] = arrangement.guests
+		for person: Dictionary in arrangement.people:
 			if memory.get(person.id,{}).get("defeated",false):
 				continue
 			expected += 1
@@ -192,6 +217,8 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 		ped.appearance.shadows(distance<(16.0 if low_power else 30.0))
 		var group: int = int(ped.identity.get("visit_ward",ped.identity.ward))
 		var off_schedule: bool = not intended.has(group) or not intended[group].has(id)
+		if designated.has(group) and designated[group].has(id):
+			off_schedule = off_schedule or String(ped.identity.get("visit_site","")).is_empty()
 		var may_switch: bool = off_schedule and replacements<2 and ped.age>9.0 and distance>13.0 and ped.reaction==&"" and ped.health>0.0
 		if (distance>range_out or may_switch) and concealed(camera,ped.global_position):
 			memory[id] = ped.remember()
@@ -211,7 +238,8 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 		var group: int = ward.key
 		var limit: int = allocation[group]
 		var count: int = living_counts.get(group,0)
-		if limit<=count:
+		var pending_activity: bool = not entry.site.is_empty() and not baked_sites.has(group)
+		if limit<=count and not pending_activity:
 			continue
 		if not baked.has(group):
 			if baked_this_scan:
@@ -225,16 +253,36 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 			baked[group] = routes.build(plan_ward)
 			baked_this_scan = true
 		var plans: Dictionary = baked[group]
-		for person: Dictionary in roster[group]:
+		var side_plans := {}
+		if not entry.site.is_empty():
+			if not baked_sites.has(group) and not baked_this_scan:
+				var site_ward := ward.duplicate()
+				site_ward["route"] = entry.site.route
+				site_ward["width"] = entry.site.width
+				site_ward["crossing"] = false
+				site_ward["minimum_span"] = 3.75
+				site_ward["preferred_span"] = 5.95
+				site_ward["people"] = ward.people + afternoon[group].filter(func(p: Dictionary) -> bool: return p.ward!=group)
+				baked_sites[group] = routes.build(site_ward)
+				baked_this_scan = true
+			side_plans = baked_sites.get(group,{})
+			if not baked_sites.has(group) and not designated[group].is_empty():
+				continue # Hold local places until the alternate walkway has been checked.
+		for person: Dictionary in orders[group]:
 			if count>=limit or budget<=0:
 				break
 			var id: int = person.id
 			if active.has(id) or retired.has(id) or not plans.has(id) or memory.get(id,{}).get("defeated",false):
 				continue
-			var way: PackedVector3Array = plans[id]
+			var site_guest: bool = designated[group].has(id)
+			if site_guest and not baked_sites.has(group):
+				continue # Wait for the next streaming sample to bake the short path.
+			var at_site: bool = site_guest and side_plans.has(id)
+			var way: PackedVector3Array = side_plans[id] if at_site else plans[id]
+			var shown_site: String = entry.site.name if at_site else ""
 			var record: Dictionary = memory.get(id,{})
-			# Stored route indexes belong to the last ward, not the resident.
-			if not record.is_empty() and int(record.get("route_ward",person.ward))!=group:
+			# Route indexes are attached to a location; the identity and health survive.
+			if not record.is_empty() and (int(record.get("route_ward",person.ward))!=group or String(record.get("visit_site",""))!=shown_site):
 				record = {"health":record.get("health",76.0)}
 			var candidate := staging(person,way,record,camera,origin)
 			if candidate.is_empty():
@@ -243,7 +291,13 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 			ped.reduced = low_power
 			ped.world = world
 			var profile := person.duplicate()
-			var spine: PackedVector2Array = ward.route
+			var spine: PackedVector2Array = entry.site.route if at_site else ward.route
+			if at_site:
+				profile["visit_site"] = shown_site
+				profile["activity"] = shown_site
+				var poses: Array = VENUE_GESTURE.get(shown_site,[])
+				if not poses.is_empty():
+					profile["gesture"] = poses[id%poses.size()]
 			var focal := spine[0].lerp(spine[1],float(person.focus_fraction))
 			var first := Vector2(way[0].x,way[0].z)
 			var last := Vector2(way[-1].x,way[-1].z)
@@ -254,6 +308,22 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 			active[id] = ped
 			count += 1
 			budget -= 1
+
+func site_order(people: Array, site: Dictionary, available: int) -> Dictionary:
+	if site.is_empty():
+		return {"people":people,"guests":{}}
+	var invited: Array = []
+	var remaining: Array = []
+	var chosen := {}
+	var limit := mini(site.capacity,available)
+	for person: Dictionary in people:
+		if invited.size()<limit and int(person.job) in site.roles and not memory.get(person.id,{}).get("defeated",false):
+			invited.append(person)
+			chosen[person.id] = true
+		else:
+			remaining.append(person)
+	invited.append_array(remaining)
+	return {"people":invited,"guests":chosen}
 
 func staging(person: Dictionary, way: PackedVector3Array, record: Dictionary, camera: Camera3D, origin: Vector3) -> Dictionary:
 	for attempt in range(-1,way.size()-1):

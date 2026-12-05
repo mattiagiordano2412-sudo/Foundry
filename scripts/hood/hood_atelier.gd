@@ -189,6 +189,7 @@ func public_square() -> void:
 	prop("recycle_bin",center+Vector3(1.78,.09,-2.25),Vector3(.54,.65,.51),.31)
 	new_traversable.append([Vector3(-18.78,.22,-99.28),Vector3(-23.85,.22,-99.28)])
 	authored["Piazzetta 17"]=1
+	people_route(24,"Piazzetta 17",Vector3(-18.78,0,-99.28),Vector3(-24.6,0,-99.41),1.13,[1,2],[6,17,18,19],3)
 
 func service_blocks() -> void:
 	for i in 4:

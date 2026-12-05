@@ -17,6 +17,14 @@ const ATLAS_BOUNDS := Rect2(-193,-65,294,185)
 const ATLAS_SCALE := 3.0
 const LAYER_ORDER := ["land","urban","trees","green","water","paving","paths","roads","buildings","courts"]
 
+const DESTINATIONS := [
+	[Vector2(12,-18.5),"PINE FUEL",Color("#e2ba76")],
+	[Vector2(63.3,18.55),"LAGO",Color("#91d6d3")],
+	[Vector2(-28.45,-70),"PONTE DEL PINO",Color("#c1cb9f")],
+	[Vector2(-77.35,-52.25),"CAMPETTO",Color("#9ad5b2")],
+	[Vector2(-154.67,-46.83),"PIAZZETTA 17",Color("#dec586")],
+]
+
 var hero: Node3D
 var hud: Control
 var frame: Control
@@ -169,6 +177,24 @@ func _draw() -> void:
 		draw_string_outline(font,point,label,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE,3,EDGE)
 		draw_string(font,point,label,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE,Color("#ecede2"))
 	var center := size*.5
+	var text := ""
+	var nearest := 36.0*36.0
+	for pin in DESTINATIONS:
+		var location: Vector2 = pin[0]
+		var point := to_map(location)
+		if Rect2(Vector2(7,22),size-Vector2(14,32)).has_point(point):
+			var t: Color = pin[2]
+			draw_colored_polygon(PackedVector2Array([point+Vector2(0,-3.3),point+Vector2(3.3,0),
+				point+Vector2(0,3.3),point+Vector2(-3.3,0)]),t)
+			draw_arc(point,3.6,0.0,TAU,10,EDGE,1.1,true)
+		var distance := last_position.distance_squared_to(location)
+		if distance<nearest:
+			nearest = distance
+			text = pin[1]
+	if text!="":
+		var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
+		draw_rect(Rect2(Vector2(size.x*.5-width*.5-5,size.y-17),Vector2(width+10,14)),Color("#233139df"))
+		draw_string(font,Vector2(size.x*.5-width*.5,size.y-6),text,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#f1e4c9"))
 	var forward := heading_vector()
 	var cross := Vector2(-forward.y,forward.x)
 	var arrow := PackedVector2Array([center+forward*11,center-forward*6+cross*6,

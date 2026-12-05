@@ -41,12 +41,14 @@ func run() -> void:
 		eye.far = 900
 		eye.fov = 64
 		eye.global_position = shot[2]
-		eye.look_at(target)
+		eye.look_at(eye.global_position+(eye.global_position-target).normalized())
 		eye.make_current()
+		scene.civilians.warm = true
 		var sequence := folder.path_join(shot[1])
 		DirAccess.make_dir_recursive_absolute(sequence)
-		for warmup in 22:
+		for warmup in 77:
 			await physics_frame
+		eye.look_at(target)
 		RenderingServer.render_loop_enabled = true
 		await RenderingServer.frame_post_draw
 		RenderingServer.render_loop_enabled = false

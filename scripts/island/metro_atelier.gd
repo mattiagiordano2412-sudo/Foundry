@@ -124,6 +124,8 @@ func link_terrace(center: Vector2,venue: String) -> void:
 		new_traversable.append([p3(trace[0],.22),p3(trace[min(5,trace.size()-1)],.22)])
 		var physical_path := PackedVector2Array(trace)
 		public_links.append(physical_path)
+		if venue=="MARINA CLUB" and trace.size()>10:
+			people_route(2,"Terrace Marina Club",p3(trace[1]),p3(trace[10]),1.20,[1],[5,7,8,9],4)
 		# Later decoration parcels cannot overlap the new footpaths.
 		region.walking_routes.append(physical_path)
 		authored[venue+" - pedestrian link"]=1
@@ -389,6 +391,8 @@ func valley_transit() -> void:
 		var a := TAU*float(i)/12
 		box(clock+Vector3(cos(a)*.37,3.144+sin(a)*.37,.157),Vector3(.028,.034,.027),slate,0,false)
 	authored["Canal Union - piazzale"] = 1
+	people_route(7,"Piazzale Canal Union",union+Vector3(-7.3,0,22.0),union+Vector3(7.5,0,22.0),
+		1.85,[0,1],[1,2,3,16],3)
 	region.record("Piazza Canal Union",&"struttura",union+Vector3(0,0,23.5))
 	new_traversable.append([union+Vector3(0,.11,26.8),union+Vector3(0,.11,19.5)])
 	for lateral in [-1,1]:
@@ -408,3 +412,11 @@ func valley_transit() -> void:
 			box(banner+Vector3(3.61*side,3.72,0),Vector3(1.31,.065,.30),slate)
 		authored["Valle - ingresso studi"]=1
 		region.record("Ingresso studi della Valle",&"struttura",banner)
+
+func harbor_legacy() -> void:
+	for i in 7:
+		var p := Vector3(-120.+float(i)*8.31,.10,-62.4)
+		plate("Compact town plaza trim",p,Vector2(1.48,.21),LINEN)
+		if i<4:
+			prop(["palmetto_01","evergreen_hedge","flowering_hedge","recycle_bin"][i],p+Vector3(0,0,-1.15),Vector3(.7,.82,.71),.37*i)
+	authored["Compact plaza edge"]=1
