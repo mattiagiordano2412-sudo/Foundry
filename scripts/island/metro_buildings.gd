@@ -439,7 +439,7 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 		box_collision(step_position+Vector3.UP*upper*.5,Vector3(shaft_w*.57,upper,shaft_d*.59),Basis(Vector3.UP,shaft_yaw))
 		box(t*Vector3(0,plinth_h+lower+.015,0),Vector3(shaft_w*.91,.15,shaft_d*.83),METRO_LIGHT,false,yaw)
 	if coastal:
-		coastal_balconies(t,shaft_w,shaft_d,plinth_h,lower,style)
+		coastal_balconies(Transform3D(Basis(Vector3.UP,shaft_yaw),tier_p),shaft_w,shaft_d,lower,style,form)
 	elif style%3==1:
 		for side in [-1,1]:
 			box(t*Vector3(shaft_w*.35*side,(plinth_h+lower*.5),shaft_d*.411),
@@ -483,16 +483,50 @@ func feature_bracing(t: Transform3D,w: float,d: float,sill: float,h: float,rise:
 			for j in [0,1,3,4]:
 				beam(points[j],points[j+1],.36,METRO_LIGHT)
 
-func coastal_balconies(t: Transform3D,w: float,d: float,base: float,h: float,style: int) -> void:
+func coastal_balcony_face(w: float,d: float,form: int) -> PackedVector2Array:
+	var outline := profile(form)
+	var best := PackedVector2Array()
+	var best_score := -1.0
+	for i in outline.size():
+		var right := outline[i]*Vector2(w,d)
+		var left := outline[(i+1)%outline.size()]*Vector2(w,d)
+		var span := right-left
+		var forward := Vector2(-span.y,span.x).normalized()
+		# Prefer a broad front-facing face. On a round tower, select a real facet,
+		# not an assumed rectangular plane that would disappear into the wall.
+		if forward.y<.70:
+			continue
+		var score := span.length()*pow(forward.y,4)
+		if score>best_score:
+			best_score = score
+			best = PackedVector2Array([left,right])
+	return best
+
+func coastal_balconies(shaft: Transform3D,w: float,d: float,h: float,style: int,form: int) -> void:
+	var face := coastal_balcony_face(w,d,form)
+	if face.size()!=2:
+		return
+	var edge := face[1]-face[0]
+	var tangent := edge.normalized()
+	var forward := Vector2(-tangent.y,tangent.x)
+	var center := (face[0]+face[1])*.5
+	var attachment := Transform3D(Basis(Vector3(tangent.x,0,tangent.y),Vector3.UP,
+		Vector3(forward.x,0,forward.y)),Vector3(center.x,0,center.y))
+	var t := shaft*attachment
 	var yaw := t.basis.get_euler().y
+	var frontage := edge.length()
+	var width := frontage*.88
 	var spacing := 6.56 if lean_rendering else 3.28
+	var rail := Color("#8da8ae")
 	for i in range(1, floori(h/spacing)):
-		var y := base+i*spacing
-		var sway := sin(i*.44)*.77 if style%3==0 else .03
-		box(t*Vector3(sway,y,d*.39),Vector3(w*.84,.24,1.40),METRO_LIGHT,false,yaw)
-		box(t*Vector3(sway,y+.43,d*.39+.65),Vector3(w*.80,.68,.085),Color("#8da8ae"),false,yaw)
-		if style%2==0:
-			box(t*Vector3(w*.39,y,d*.14),Vector3(1.36,.22,d*.60),METRO_LIGHT,false,yaw)
+		var y := i*spacing
+		var sway := sin(i*.44)*minf(.30,frontage*.033) if style%3==0 else .0
+		# The slab spans -.24..+1.53 m from this actual shaft facet. The front
+		# and return guards land on top of it rather than floating off the edge.
+		box(t*Vector3(sway,y,.645),Vector3(width,.24,1.77),METRO_LIGHT,false,yaw)
+		box(t*Vector3(sway,y+.59,1.476),Vector3(width-.08,.94,.085),rail,false,yaw)
+		for side in [-1,1]:
+			box(t*Vector3(sway+side*(width*.5-.073),y+.59,.734),Vector3(.085,.94,1.485),rail,false,yaw)
 
 func open_store(p: Vector3,yaw: float,district: int,style: int,width := 11.2,depth := 8.6) -> void:
 	var frame := Basis(Vector3.UP,yaw)

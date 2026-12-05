@@ -9,7 +9,7 @@ permissions:
 
 concurrency:
   group: foundry-map-and-paint-visual
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   compare:
@@ -49,7 +49,7 @@ jobs:
             timeout 180s godot --headless --editor --path "$PWD/$variant" --import
             timeout 420s xvfb-run -a godot --path "$PWD/$variant" --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script "$script" -- "$out/$variant" --empty --island-mobile 2>&1 | tee "$out/$variant.log"
             if grep -Eq 'SCRIPT ERROR|Parse Error|SHADER ERROR|Shader compilation failed' "$out/$variant.log"; then exit 1; fi
-            for name in 01-mercato-ingresso 02-mercato-corsia 03-metropoli-taxi 04-pine-creek-pickup 05-hood-coupe 06-pine-fuel; do
+            for name in 01-mercato-ingresso 02-mercato-corsia 03-metropoli-taxi 04-pine-creek-pickup 05-hood-coupe 06-pine-fuel 07-balconi; do
               test -s "$out/$variant/$name.png"
             done
             test "$(wc -l < "$out/$variant/placements.csv")" -eq 31

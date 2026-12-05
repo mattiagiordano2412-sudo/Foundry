@@ -36,13 +36,13 @@ func visit(scene_path: String) -> Node:
 		await physics_frame
 	return scene
 
-func car_view(view: Camera3D, fleet: Node, identifier: String, label: String) -> void:
+func car_view(view: Camera3D, fleet: Node, identifier: String, label: String, fixed_offset := Vector3.ZERO) -> void:
 	for car: SandboxVehicle in fleet.cars:
 		if car.vehicle_id!=identifier:
 			continue
 		var point := car.spawn_pose.origin
 		var axes := Basis(Vector3.UP,car.spawn_pose.basis.get_euler().y)
-		var offset := axes*Vector3(3.5,1.72,4.0)
+		var offset := axes*Vector3(3.5,1.72,4.0) if fixed_offset.is_zero_approx() else fixed_offset
 		await capture(view,label,point+offset,point+Vector3.UP*.66,47.0)
 		return
 	failures += 1
@@ -62,16 +62,17 @@ func run() -> void:
 	region.add_child(city_view)
 	var p: Vector3 = region.island.at(Vector2(-1403,-260))+Vector3.UP*.14
 	var market := Transform3D(Basis(Vector3.UP,-.29),p)
-	await capture(city_view,"01-mercato-ingresso",market*Vector3(9,3.8,17),market*Vector3(0,2.1,0))
+	await capture(city_view,"01-mercato-ingresso",market*Vector3(0.0,2.10,12.25),market*Vector3(-1.7,2.58,-.8),68.0)
 	await capture(city_view,"02-mercato-corsia",market*Vector3(1.25,1.64,8.2),market*Vector3(-2.2,1.25,-6.8),68.0)
 	log_placement("metropoli",region.fleet)
 	await car_view(city_view,region.fleet,"taxi","03-metropoli-taxi")
+	await capture(city_view,"07-balconi",Vector3(1094.627,18.36,708.2358),Vector3(1083.842,15.66,682.8981),45.0)
 	var towns := await visit("res://scenes/hood/pine_creek_hood.tscn")
 	var town_view := Camera3D.new()
 	towns.add_child(town_view)
 	log_placement("pine-creek-hood",towns.fleet)
 	await capture(town_view,"06-pine-fuel",Vector3(7.5,2.5,-11.2),Vector3(14.8,.72,-20.5),61.0)
-	await car_view(town_view,towns.fleet,"work_pickup","04-pine-creek-pickup")
+	await car_view(town_view,towns.fleet,"work_pickup","04-pine-creek-pickup",Vector3(-4.3,1.72,2.4))
 	await car_view(town_view,towns.fleet,"sport_coupe","05-hood-coupe")
 	var file := FileAccess.open(output.path_join("placements.csv"),FileAccess.WRITE)
 	if file==null:
