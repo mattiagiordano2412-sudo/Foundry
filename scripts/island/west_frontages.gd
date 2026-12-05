@@ -94,6 +94,7 @@ func hill_overlook() -> void:
 		# side retaining walls extend down to the local terrain surface.
 		hill_terrace(building,dims,yaw)
 		terrace_house(building,dims,yaw,site[3])
+		terrace_side(building,dims,yaw,site[3])
 		var garden := building+frame*Vector3(0,0,-dims.y*.5-2.0)
 		shrub(at(planar(garden+frame.x*2.7)),1.04)
 		shrub(at(planar(garden-frame.x*2.6)),.77)
@@ -107,13 +108,26 @@ func hill_overlook() -> void:
 	coping_rail(at(Vector2(-1281,489)),at(Vector2(-1275,494)),TERRACE_STONE)
 	coping_rail(at(Vector2(-1275,494)),at(Vector2(-1278,500)),TERRACE_STONE)
 	bench(at(Vector2(-1281,491.2)),.73)
-	lettering("TERRAZZE  /  BELVEDERE",at(Vector2(-1284,490))+Vector3.UP*1.04,.24,WHITE,.72)
+	signboard(at(Vector2(-1283,490)),"BELVEDERE",1.20)
 	for point in [Vector2(-1293,491),Vector2(-1279,487),Vector2(-1276,500),Vector2(-1291,502)]:
 		var p := at(point)
 		crag(p+Vector3.UP*.15,Vector3(1.1,.58,.88),TERRACE_STONE,.38)
 		grass_patch(p+Vector3(.32,.08,.23),.7,1.40)
 	hillside_garden()
 	record("Belvedere delle terrazze e passaggio residenziale",&"struttura",at(HILL_OVERLOOK))
+
+func terrace_side(base: Vector3,dims: Vector2,yaw: float,style: int) -> void:
+	var turn := yaw+PI*.5
+	var frame := Basis(Vector3.UP,yaw)
+	var wall := Transform3D(Basis(Vector3.UP,turn),base+frame.x*dims.x*.5)
+	var trim := [Color("#8d745e"),Color("#7d9185"),Color("#b08c68")][style%3] as Color
+	architect_window(wall,Vector3(dims.y*.24,1.77,.018),1.52,1.24,trim)
+	architect_window(wall,Vector3(-dims.y*.26,1.78,.018),1.34,1.07,trim)
+	box(wall*Vector3(dims.y*.24,2.52,.245),Vector3(1.92,.17,.48),trim.darkened(.21),false,turn)
+	box(wall*Vector3(-dims.y*.26,1.18,.15),Vector3(1.66,.15,.3),SEAFRONT_COPING,false,turn)
+	if style%3!=0:
+		architect_window(wall,Vector3(0,3.8,.019),1.86,1.05,trim)
+		terrace_guard(wall,Vector3(0,3.22,.24),2.65,0,trim)
 
 func hill_terrace(base: Vector3,dims: Vector2,yaw: float) -> void:
 	var frame := Basis(Vector3.UP,yaw)
@@ -150,8 +164,8 @@ func public_quay() -> void:
 		if not is_road_lane(point,.67):
 			bollard(p)
 			ground_patch(oriented_lot(point+Vector2(0,-.26),Vector2(1.35,.17),-.12),.171,Color("#e4c078"))
-	lettering("01  /  MERCI",at(Vector2(-1628,-901.9))+Vector3.UP*2.35,.39,WHITE,.71)
-	lettering("PEDONI",at(Vector2(-1606,-890))+Vector3.UP*1.83,.32,WHITE,.29)
+	signboard(at(Vector2(-1628,-903.6)),"01 / MERCI",.71)
+	signboard(at(Vector2(-1607,-889.1)),"PEDONI",.29)
 	square_panels(Rect2(-1604,-903,12,8),Vector2(1.65,1.38),.167)
 	quay_workfront()
 	record("Atrio pubblico e corsie operative del Molo Ovest",&"struttura",canopy)
