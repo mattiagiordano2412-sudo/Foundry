@@ -28,6 +28,14 @@ static func dress(visual: Node3D, style: int, tint: Color) -> void:
 			dressed_meshes[source] = tailor(source)
 		part.mesh = dressed_meshes[source]
 		part.set_surface_override_material(0,clothing(style,tint))
+	if style!=0:
+		remove_legacy_face(visual)
+
+static func remove_legacy_face(visual: Node3D) -> void:
+	for part_name in ["Eye whites","Face contours"]:
+		var part := visual.find_child(part_name,true,false) as MeshInstance3D
+		if part:
+			part.free()
 
 static func tailor(source: ArrayMesh) -> ArrayMesh:
 	# Two rest-position UV channels travel with the original bone weights.
@@ -63,6 +71,7 @@ static func clothing(style: int, tint: Color) -> ShaderMaterial:
 		material.shader = CLOTHING
 		material.set_shader_parameter("finish_detail",MATERIAL_DETAIL)
 		material.set_shader_parameter("uniform_style",style)
+		material.set_shader_parameter("round_npc_eyes",style!=0)
 		match style:
 			0:
 				material.set_shader_parameter("jacket",HERO_JACKET)

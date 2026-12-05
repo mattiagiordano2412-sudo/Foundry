@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley;
 
+#include "res://assets/npc_round_eyes.gdshaderinc"
+
 uniform sampler2D finish_detail : repeat_enable, filter_linear_mipmap;
 uniform vec4 jacket : source_color;
 uniform vec4 trousers : source_color;
@@ -8,6 +10,7 @@ uniform vec4 trim : source_color;
 uniform vec4 skin : source_color;
 uniform int outfit = 0;
 uniform int cut = 0;
+uniform float head_width = 1.0;
 
 varying vec3 rest_position;
 
@@ -84,7 +87,9 @@ void fragment() {
 	vec3 footwear = mix(trousers.rgb*.56,trim.rgb*.43,smoothstep(.045,.109,p.z));
 	footwear = mix(footwear,vec3(.068,.063,.071),sole*.88);
 	canvas = mix(canvas,footwear,ankle);
-	ALBEDO = mix(canvas,skin.rgb*(.96+finish.g*.095),bare);
+	vec2 eyes = npc_eye_coverage(p, head_width);
+	ALBEDO = npc_eye_albedo(mix(canvas,skin.rgb*(.96+finish.g*.095),bare), eyes);
+	EMISSION = vec3(.10, .11, .13) * eyes.y;
 	ROUGHNESS = mix(.84+finish.r*.09,.62,bare);
 	SPECULAR = mix(.24,.39,bare);
 }

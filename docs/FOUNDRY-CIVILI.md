@@ -1,6 +1,6 @@
 # Foundry · Zone, ruoli e routine
 
-400 residenti con ID stabile, distribuiti in 25 zone delle scene di esplorazione. Ogni zona ha 16 combinazioni di abiti, capelli e accessori sulla base del protagonista, con la stessa pelle porcellana. Al ritorno in una zona il gioco può attivare altri residenti, entro il budget del profilo.
+400 residenti con ID stabile, distribuiti in 25 zone delle scene di esplorazione. Ogni zona ha 16 combinazioni di abiti, capelli e accessori sulla base del protagonista, con pelle porcellana e occhi bianchi rotondi. Al ritorno in una zona il gioco può attivare altri residenti, entro il budget del profilo.
 
 | Zona | Ruoli e abitudini |
 | --- | --- |

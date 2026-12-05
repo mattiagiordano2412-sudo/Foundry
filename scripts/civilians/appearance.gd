@@ -11,6 +11,7 @@ const JOINTS := [&"Head",&"Chest",&"UpperArm_R",&"UpperArm_L",&"Forearm_R",&"For
 static var sphere := SphereMesh.new()
 static var cube := BoxMesh.new()
 static var cylinder := CylinderMesh.new()
+static var glasses_rim := TorusMesh.new()
 static var plain: StandardMaterial3D
 static var wardrobe_cache := {}
 
@@ -36,13 +37,13 @@ class Part:
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 
-	func add_shape(mesh: PrimitiveMesh, at: Vector3, size: Vector3, tint: Color, roll := 0.0) -> void:
+	func add_shape(mesh: PrimitiveMesh, at: Vector3, size: Vector3, tint: Color, roll := 0.0, pitch := 0.0) -> void:
 		var arrays := mesh.get_mesh_arrays()
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var directions: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var faces: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		var base := points.size()
-		var spin := Basis(Vector3.BACK,roll)
+		var spin := Basis(Vector3.BACK,roll)*Basis(Vector3.RIGHT,pitch)
 		for i in vertices.size():
 			points.append(at+spin*(vertices[i]*size))
 			normals.append((spin*(directions[i]/size)).normalized())
@@ -68,6 +69,10 @@ static func initialize_palette() -> void:
 	sphere.rings = 7
 	cylinder.radial_segments = 12
 	cylinder.rings = 0
+	glasses_rim.inner_radius = .90
+	glasses_rim.outer_radius = 1.0
+	glasses_rim.rings = 28
+	glasses_rim.ring_segments = 8
 	plain = StandardMaterial3D.new()
 	plain.vertex_color_use_as_albedo = true
 	plain.vertex_color_is_srgb = true
@@ -80,25 +85,19 @@ func fit(identity: Dictionary) -> void:
 	add_child(model)
 	skeleton = model.get_node("Rig/Skeleton3D")
 	body = skeleton.get_node("Body")
-	var eyes: MeshInstance3D = skeleton.get_node("Eye whites")
-	var contours: MeshInstance3D = skeleton.get_node("Face contours")
+	Finish.remove_legacy_face(model)
 	var id: int = person.id
 	if not wardrobe_cache.has(id):
 		if wardrobe_cache.size()>=32:
 			wardrobe_cache.erase(wardrobe_cache.keys()[0])
 		wardrobe_cache[id] = [
-			refit(body.mesh,person,0),refit(eyes.mesh,person,1),refit(contours.mesh,person,2),
-			make_hair(person),make_gear(person),make_clothing(person),
+			refit(body.mesh,person),make_hair(person),make_gear(person),make_clothing(person),
 		]
 	var wardrobe: Array = wardrobe_cache[id]
 	body.mesh = wardrobe[0]
-	body.set_surface_override_material(0,wardrobe[5])
-	eyes.mesh = wardrobe[1]
-	contours.mesh = wardrobe[2]
-	eyes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	contours.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	head_follow = mount(wardrobe[3])
-	chest_follow = mount(wardrobe[4])
+	body.set_surface_override_material(0,wardrobe[3])
+	head_follow = mount(wardrobe[1])
+	chest_follow = mount(wardrobe[2])
 	for joint in JOINTS:
 		var bone := skeleton.find_bone(joint)
 		joints.append(bone)
@@ -151,56 +150,36 @@ func mount(mesh: ArrayMesh) -> MeshInstance3D:
 	add_child(piece)
 	return piece
 
-static func refit(source: ArrayMesh, profile: Dictionary, part: int) -> ArrayMesh:
+static func refit(source: ArrayMesh, profile: Dictionary) -> ArrayMesh:
 	var arrays := source.surface_get_arrays(0)
 	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var uv := PackedVector2Array()
 	var depth := PackedVector2Array()
 	uv.resize(positions.size())
 	depth.resize(positions.size())
+	var style: int = profile.wardrobe
+	var work_boot := style in [6,7]
 	for i in positions.size():
 		var vertex := positions[i]
 		var normal := normals[i]
 		var stretch := proportions(profile,vertex)
-		if part==0:
-			uv[i] = Vector2(vertex.x,vertex.y)
-			depth[i] = Vector2(vertex.z,0.0)
-			var coat := smoothstep(.60,.74,vertex.y)*(1.0-smoothstep(1.11,1.22,vertex.y))
-			var style: int = profile.wardrobe
-			var work_boot := style in [6,7]
-			var toe := 1.0-smoothstep(.082,.195 if work_boot else .14,vertex.y)
-			var drape := 0.0
-			if style in [0,4,9]:
-				drape = smoothstep(.585,.675,vertex.y)*(1.0-smoothstep(.74,.87,vertex.y))
-			vertex += normal*(coat*(.008+.003*float(profile.cut))+drape*.021+toe*(.022 if work_boot else .009))
-		else:
-			var face: int = profile.face
-			var socket := Vector3(signf(vertex.x)*.112,1.448,.226)
-			var corner := vertex-socket
-			vertex.x = socket.x+corner.x*(.89+.065*float(face%4))
-			vertex.y = socket.y+corner.y*(.85+.073*float(face%5))+.018*float(face/5)
-			vertex.y += corner.x*signf(socket.x)*(-.16+.075*float(face%5))
-			vertex.z += .004
+		uv[i] = Vector2(vertex.x,vertex.y)
+		depth[i] = Vector2(vertex.z,0.0)
+		var coat := smoothstep(.60,.74,vertex.y)*(1.0-smoothstep(1.11,1.22,vertex.y))
+		var toe := 1.0-smoothstep(.082,.195 if work_boot else .14,vertex.y)
+		var drape := 0.0
+		if style in [0,4,9]:
+			drape = smoothstep(.585,.675,vertex.y)*(1.0-smoothstep(.74,.87,vertex.y))
+		vertex += normal*(coat*(.008+.003*float(profile.cut))+drape*.021+toe*(.022 if work_boot else .009))
 		positions[i] = Vector3(vertex.x*stretch.x,vertex.y,vertex.z*stretch.y)
 		normals[i] = (normal/Vector3(stretch.x,1.0,stretch.y)).normalized()
-	if part==2:
-		var eye_only := PackedInt32Array()
-		var original: PackedVector3Array = source.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		for i in range(0,indices.size(),3):
-			if minf(original[indices[i]].y,minf(original[indices[i+1]].y,original[indices[i+2]].y))>=1.396:
-				eye_only.append_array(indices.slice(i,i+3))
-		arrays[Mesh.ARRAY_INDEX] = eye_only
-	if part==0:
-		arrays[Mesh.ARRAY_TEX_UV] = uv
-		arrays[Mesh.ARRAY_TEX_UV2] = depth
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = depth
 	arrays[Mesh.ARRAY_VERTEX] = positions
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	var mesh := ArrayMesh.new()
-	var material := source.surface_get_material(0)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	mesh.surface_set_material(0,material)
 	return mesh
 
 static func proportions(profile: Dictionary, p: Vector3) -> Vector2:
@@ -225,22 +204,25 @@ static func make_clothing(profile: Dictionary) -> ShaderMaterial:
 	material.set_shader_parameter("trousers",tone.lerp(Color("#343a42"),.69 if style in [0,6,7,9] else .46))
 	material.set_shader_parameter("trim",Color("#cfac61") if style==6 else tone.lightened(.31))
 	material.set_shader_parameter("skin",Finish.PORCELAIN)
+	material.set_shader_parameter("head_width",proportions(profile,Vector3.UP*1.454).x)
 	material.set_shader_parameter("outfit",style)
 	material.set_shader_parameter("cut",int(profile.cut))
 	return material
 
 static func make_hair(profile: Dictionary) -> ArrayMesh:
 	var art := Part.new()
-	var width := .525*proportions(profile,Vector3.UP*1.46).x
-	style_hair(art,int(profile.hair),profile.hair_color,width)
+	var head := proportions(profile,Vector3.UP*1.454)
+	style_hair(art,int(profile.hair),profile.hair_color,.525*head.x)
 	if int(profile.face) in [2,8]:
 		var glasses := Color("#4b4c52").lerp(profile.fabric,.24)
+		var center_x := .112*head.x
+		var frame_depth := .252*head.y
+		var eye_offset := 1.454-1.47
 		for side in [-1,1]:
-			var center := Vector3(width*.231*side,1.453,-.0)+Vector3(0,-1.47,.238)
-			art.add_shape(cube,center+Vector3(side*.008,.038,.015),Vector3(.153,.025,.040),glasses,side*.08)
-			art.add_shape(cube,center+Vector3(side*.008,-.034,.015),Vector3(.135,.021,.036),glasses,side*.10)
-			art.add_shape(cube,center+Vector3(side*.076,.003,-.001),Vector3(.022,.075,.045),glasses)
-		art.add_shape(cube,Vector3(0,-.013,.253),Vector3(.096,.018,.028),glasses)
+			var center := Vector3(center_x*side,eye_offset,frame_depth)
+			art.add_shape(glasses_rim,center,Vector3(.069,.092,.069),glasses,0.0,PI*.5)
+			art.add_shape(cube,center+Vector3(.068*side,.0,-.045),Vector3(.015,.013,.092),glasses)
+		art.add_shape(cube,Vector3(0,eye_offset+.006,frame_depth),Vector3(2.0*(center_x-.064),.011,.016),glasses)
 	return art.mesh() if not art.points.is_empty() else null
 
 static func make_gear(profile: Dictionary) -> ArrayMesh:
