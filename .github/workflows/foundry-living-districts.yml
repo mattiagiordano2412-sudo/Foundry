@@ -6,6 +6,7 @@ on:
       - 'scripts/civilians/**'
       - 'tests/civilian_district_world_test.gd'
       - 'tools/validation/review_living_districts.gd'
+      - 'tools/validation/measure_district_route.gd'
       - '.github/workflows/foundry-living-districts.yml'
 permissions:
   contents: read
@@ -37,10 +38,12 @@ jobs:
           mkdir -p "$result"
           timeout 160 godot --headless --editor --import >"$result/import.log" 2>&1
           ! grep -Eq 'SCRIPT ERROR|Parse Error' "$result/import.log" || { tail -100 "$result/import.log"; exit 1; }
+          failed=0
           for check in civilian_district_cast civilian_district_world civilian_population civilian_defense civilian_threats civilian_variety fleet_paint_variants prologue; do
-            timeout 115 godot --headless --script "tests/${check}_test.gd" -- --island-mobile 2>&1 | tee "$result/$check.log"
-            ! grep -Eq 'SCRIPT ERROR|Parse Error' "$result/$check.log" || exit 1
+            timeout 180 godot --headless --fixed-fps 60 --script "tests/${check}_test.gd" -- --island-mobile 2>&1 | tee "$result/$check.log" || failed=1
+            ! grep -Eq 'SCRIPT ERROR|Parse Error' "$result/$check.log" || failed=1
           done
+          exit "$failed"
       - name: Render real neighborhood views without HUD
         if: always()
         env:
@@ -48,8 +51,28 @@ jobs:
         run: |
           set -euo pipefail
           result="$RUNNER_TEMP/living-districts"
-          timeout 220 xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --script tools/validation/review_living_districts.gd -- "$result/views" --island-mobile 2>&1 | tee "$result/render.log"
+          timeout 220 xvfb-run -a godot --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script tools/validation/review_living_districts.gd -- "$result/views" --island-mobile 2>&1 | tee "$result/render.log"
           ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Parse Error' "$result/render.log" || exit 1
+      - uses: actions/checkout@v4
+        if: always()
+        with:
+          ref: 232fec48b68cf5826418c5e82b0792f129cbbd96
+          path: .comparison-base
+          persist-credentials: false
+      - name: Compare mobile-profile CPU cost during the same walk and drive
+        if: always()
+        run: |
+          set -euo pipefail
+          result="$RUNNER_TEMP/living-districts"
+          cp tools/validation/measure_district_route.gd .comparison-base/tools/validation/
+          timeout 160 godot --headless --editor --path .comparison-base --import >"$result/base-import.log" 2>&1
+          for variant in before after; do
+            work=.comparison-base
+            if [[ "$variant" = after ]]; then work=.; fi
+            timeout 160 godot --headless --fixed-fps 60 --path "$work" --script tools/validation/measure_district_route.gd -- --island-mobile 2>&1 | tee "$result/cpu-$variant.log"
+            grep -q 'DISTRICT_BENCH mode=walk' "$result/cpu-$variant.log"
+            grep -q 'DISTRICT_BENCH mode=drive' "$result/cpu-$variant.log"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

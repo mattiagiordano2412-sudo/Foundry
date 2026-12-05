@@ -64,6 +64,15 @@ const COLORS := ["#407171","#ad664c","#436d8f","#93759a","#d39b4e","#678759","#8
 	"#b4a07e","#626a80","#ca8072","#467e94","#7b8969","#744d54","#8c744f","#657eb5"]
 const HAIR := ["#282830","#5d3426","#d9a95e","#815040","#916847","#433028","#aeb0b6","#884333","#20232b","#c8b9a2"]
 
+const WARD_PALETTE := [
+	["#354a58","#5d515d","#41534d","#6c6252","#515f7d","#825d50"], # downtown
+	["#806447","#a3755b","#58756a","#633f4f","#5b6d84","#a58e5f"], # shops + homes
+	["#446f7c","#89a5a2","#a57768","#aa956a","#637e98","#bdb397"], # waterfront
+	["#56694d","#78794f","#6e6552","#9c8660","#55726c","#925e49"], # forest and lake
+	["#585e64","#596578","#7a694f","#536c64","#6f5653","#a3845f"], # transport/service
+	["#6d586f","#40667c","#75734d","#8c5a51","#577268","#827060"], # Hood 
+]
+const WARD_FAMILY := [0,1,2,2,3,4,3,0,4,1,4,2,4,0,3,2,4,4,1,4,3,3,5,5,5]
 const PERSONA := ["Prudente","Diretto","Socievole","Premuroso","Osservatore"]
 const IMPULSE := ["misura le distanze","va dritto per la sua strada","cerca compagnia","nota chi ha bisogno","studia quel che succede"]
 const RHYTHM := ["con pause brevi","senza fretta","con passo deciso","con soste frequenti"]
@@ -102,7 +111,13 @@ static func people_at(zone: int) -> Array[Dictionary]:
 		var person: Dictionary = result[-1]
 		var temper: int = person.temper
 		person["personality"] = "%s: %s %s" % [PERSONA[temper],IMPULSE[temper],RHYTHM[(id/5+zone)%4]]
-		person["routine_pause"] = 2.9+float((id*23+zone*3)%43)*.104
+		var rhythm := float(posmod(id*137,401))/400.0
+		person["routine_pause"] = 2.8+rhythm*4.4
+		person["lag"] = float(person.lag)+rhythm*.032
+		var palette: Array = WARD_PALETTE[WARD_FAMILY[zone]]
+		var regional := Color(palette[(role*3+id*17+number/4)%palette.size()])
+		var variation: Color = person.fabric
+		person["fabric"] = regional.lerp(variation,.33 if job[1] in [0,5,6,7] else .49)
 		DistrictCast.apply(person)
 	return result
 

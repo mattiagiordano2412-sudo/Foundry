@@ -9,7 +9,7 @@ const SHOTS := [
 	["res://scenes/island/unhinged.tscn",2,"metropoli-marina"],
 ]
 var output := ""
-var metadata := PackedStringArray(["place,hour,ward,local_people,active,dt_90_ms"])
+var metadata := PackedStringArray(["place,hour,ward,local_people,active"])
 var images := 0
 
 func _initialize() -> void:
@@ -24,6 +24,7 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(output)
 	root.size = Vector2i(1050,590)
 	root.content_scale_size = Vector2i(1050,590)
+	RenderingServer.render_loop_enabled = false
 	for shot in SHOTS:
 		if not current_scene or current_scene.scene_file_path!=shot[0]:
 			change_scene_to_file(shot[0])
@@ -72,14 +73,10 @@ func run() -> void:
 				var p := plate.global_position
 				view.position = p+Vector3.UP*2.22-direction*3.35+direction.cross(Vector3.UP)*4.25
 				view.look_at(p+direction*3.1+Vector3.UP*.55)
-			var samples: Array[float] = []
-			for i in 12:
-				var previous := Time.get_ticks_usec()
-				await process_frame
-				samples.append(float(Time.get_ticks_usec()-previous)*.001)
-			samples.sort()
-			metadata.append("%s,%.1f,%d,%d,%d,%.2f" % [shot[2],hour,ward.key,count,pop.active.size(),samples[10]])
+			metadata.append("%s,%.1f,%d,%d,%d" % [shot[2],hour,ward.key,count,pop.active.size()])
+			RenderingServer.render_loop_enabled = true
 			await RenderingServer.frame_post_draw
+			RenderingServer.render_loop_enabled = false
 			var frame := root.get_texture().get_image()
 			var name_value := "%s-%02d.png" % [shot[2],floori(hour)]
 			if frame.save_png(output.path_join(name_value))==OK:

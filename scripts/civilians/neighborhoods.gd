@@ -82,6 +82,19 @@ static func destination(person: Dictionary, block: int, available: Dictionary) -
 			return other
 	return home
 
+static func focus_fraction(person: Dictionary, ward: int, block: int) -> float:
+	var job := int(person.job)
+	# Working and visiting routes gather at different ends of a local corridor.
+	# Anchor order is authored as in the catalog; do not extend across roads.
+	match ward:
+		0,7: return .19 if job in [0,1,3,16] and block==0 else .76
+		1,22: return .24 if job in [2,4,14] else .72
+		2,3,10,12,15: return .27 if job in [8,14,15,16] and block==0 else .82
+		5,8,16,17,24: return .18 if job in [2,14,15,18] else .78
+		19: return .34 if job in [2,14] else .76
+		23: return .80 if job in [10,19] and block==1 else .27
+		_: return .27 if job in [1,11,12,17] and block==0 else .78
+
 static func assigned(wards: Array[Dictionary],block: int) -> Dictionary:
 	var source := {}
 	var groups := {}
@@ -94,6 +107,7 @@ static func assigned(wards: Array[Dictionary],block: int) -> Dictionary:
 			var record := person.duplicate()
 			record["visit_ward"] = dest
 			record["activity"] = PLACES[dest][1][block]
+			record["focus_fraction"] = focus_fraction(person,dest,block)
 			if dest != person.ward:
 				record["slot"] = 16+int(person.id)
 			groups[dest].append(record)

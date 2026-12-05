@@ -236,7 +236,13 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 			var ped := Pedestrian.new()
 			ped.reduced = low_power
 			ped.world = world
-			ped.setup(person,way,candidate)
+			var profile := person.duplicate()
+			var spine: PackedVector2Array = ward.route
+			var focal := spine[0].lerp(spine[1],float(person.focus_fraction))
+			var first := Vector2(way[0].x,way[0].z)
+			var last := Vector2(way[-1].x,way[-1].z)
+			profile["pause_end"] = 0 if first.distance_squared_to(focal)<last.distance_squared_to(focal) else way.size()-1
+			ped.setup(profile,way,candidate)
 			ped.reacted.connect(func(who,kind,answer,direct): observed.emit(who,kind,answer,direct))
 			add_child(ped)
 			active[id] = ped

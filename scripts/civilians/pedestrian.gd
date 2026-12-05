@@ -421,9 +421,13 @@ func walk(delta: float) -> void:
 		if reached and next!=0 and next!=way.size()-1:
 			next += direction
 		else:
+			var endpoint := next
 			direction = -direction
 			next = clampi(next+direction,0,way.size()-1)
-			waiting = float(identity.get("routine_pause",3.4+float(identity.id%5)*1.25)) if reached else 1.3
+			var rest := float(identity.get("routine_pause",3.4+float(identity.id%5)*1.25))
+			if endpoint!=int(identity.get("pause_end",endpoint)):
+				rest *= .38
+			waiting = rest if reached else 1.3
 
 func set_reaction(state: StringName) -> void:
 	reaction = state
