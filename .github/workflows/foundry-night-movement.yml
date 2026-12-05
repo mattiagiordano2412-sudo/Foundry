@@ -51,8 +51,14 @@ jobs:
           script='tools/validation/review_locomotion.gd'
           mkdir -p "$before/tools/validation" "$RUNNER_TEMP/movement"
           cp "$after/$script" "$before/$script"
+          mkdir -p "$before/tests"
+          cp "$after/tests/defeat_lockout_test.gd" "$before/tests/defeat_lockout_test.gd"
           for variant in before after; do
             godot --headless --editor --path "$PWD/$variant" --import
+            flags=()
+            if [ "$variant" = before ]; then flags+=(--expect-legacy); fi
+            godot --headless --path "$PWD/$variant" --fixed-fps 60 --script tests/defeat_lockout_test.gd -- --empty "${flags[@]}" 2>&1 | tee "$RUNNER_TEMP/defeat-$variant.log"
+            if grep -Eq 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/defeat-$variant.log"; then exit 1; fi
             xvfb-run -a godot --path "$PWD/$variant" --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script "$script" -- "$RUNNER_TEMP/movement/$variant" 2>&1 | tee "$RUNNER_TEMP/$variant.log"
             test "$(find "$RUNNER_TEMP/movement/$variant" -name '*.png' | wc -l)" -eq 11
             test -s "$RUNNER_TEMP/movement/$variant/movement.txt"

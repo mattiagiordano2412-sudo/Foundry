@@ -112,7 +112,7 @@ func _physics_process(delta: float) -> void:
 		commands = []
 		for cmd in batch:
 			handle(cmd)
-	if not paused and not admin and wave_state!=3:
+	if not paused and not admin and wave_state!=3 and hero.health>0.0:
 		abilities.tick(delta,control)
 	else:
 		control.take(&"rage")

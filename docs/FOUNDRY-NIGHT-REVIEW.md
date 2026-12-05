@@ -43,3 +43,5 @@ Metodo: analisi del problema, modifica minima, verifica giocabile o riproducibil
 - **Respawn nel sandbox:** il ripristino del personaggio ora svuota gli input temporanei e annulla gli indici dei tocchi precedenti. Il collaudo attraversa una morte con il joystick ancora premuto, scarta gli input in coda e prova un nuovo dito senza aspettare il rilascio del primo.
 
 - **Animazioni a confronto:** stessa arena, inquadratura e comandi nella versione di partenza e in quella notturna. Le immagini riguardano il passo lento, la girata, la transizione sulle quattro zampe, il salto e un colpo in movimento. Aggiunto anche uno stato numerico per distinguere una posa di passaggio da un difetto persistente; la cattura non è un test prestazioni iPhone.
+
+- **Dopo la sconfitta:** fra l'ultimo colpo e il respawn il personaggio non può più accettare salto, movimento o artigli e annulla l'attacco in corso. Rimangono gravità e arresto naturale. Prova separata sul comportamento precedente e su quello corretto, con lo stesso scenario nell'arena.

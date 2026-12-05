@@ -33,6 +33,7 @@ var support_point := Vector3.ZERO
 var support_ankle := -1
 var harm := HurtboxRig.new()
 var health := 100.0
+var defeat_input_cleared := false
 var movement_multiplier := 1.0
 var damage_taken_multiplier := 1.0
 var condition := LocalCondition.new()
@@ -111,6 +112,9 @@ func _physics_process(delta: float) -> void:
 	if controls == null:
 		return
 	condition.tick(delta)
+	if health<=0.0:
+		tick_defeat(delta)
+		return
 	var command := controls.move_vector()
 	var running := controls.running()
 	var grounded := is_on_floor()
@@ -320,6 +324,32 @@ func _physics_process(delta: float) -> void:
 		hand_planted.fill(false)
 	claws.sync_pose()
 	combat.sample_pose()
+	harm.sync_pose()
+
+func tick_defeat(delta: float) -> void:
+	# Inputs still arrive before the checkpoint reset, but the defeated
+	# fighter must not jump, steer or finish an existing damage sweep.
+	controls.take(&"jump")
+	controls.take(&"claws")
+	controls.cancel_attack()
+	if not defeat_input_cleared:
+		defeat_input_cleared = true
+		combat.release_interrupted_attack()
+		graph.fade_action()
+		graph.four_contact(false,true)
+		quad_active = false
+		takeoff = -1.0
+		hand_planted.fill(false)
+	var planar := Vector2(velocity.x,velocity.z).move_toward(Vector2.ZERO,tuning.braking*1.6*delta)
+	velocity.x = planar.x
+	velocity.z = planar.y
+	if not is_on_floor():
+		velocity.y -= tuning.gravity*delta
+	move_and_slide()
+	graph.tick(delta,planar.length(),tuning.walk_speed,tuning.run_speed)
+	graph.pose.drive(delta,Vector3.ZERO,Vector3.ZERO)
+	graph.pose.apply(delta)
+	claws.sync_pose()
 	harm.sync_pose()
 
 func apply_strike_transfer() -> void:
@@ -538,6 +568,7 @@ func reset_at(point: Vector3) -> void:
 	air_feral = false
 	hand_planted.fill(false)
 	health = 100.0
+	defeat_input_cleared = false
 	last_hit = -1
 	condition.reset()
 	set_meta(&"unavailable",false)
