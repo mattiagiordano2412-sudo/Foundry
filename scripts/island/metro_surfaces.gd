@@ -1,4 +1,21 @@
 extends "res://scripts/island/metro_places.gd"
+const AuditTreeClearance := preload("res://scripts/island/audit_tree_clearance.gd")
+var tree_review:RefCounted
+func begin_tree_review()->void:
+	tree_review=AuditTreeClearance.new()
+
+func finish_tree_review()->void:
+	if not is_instance_valid(tree_review):return
+	var result:Array=tree_review.finalize(self)
+	tree_review=null
+	for row in result:
+		match int(row[3]):
+			0: super.pine(row[1],row[2],row[4],row[5])
+			1: super.palm(row[1],row[2])
+			2: super.broadleaf(row[1],row[2])
+	set_meta("map_audit_tree_resolved",result)
+	flush()
+
 
 const NightProps := preload("res://scripts/island/night_props.gd")
 var connector_sites: Array[Dictionary] = []
@@ -400,6 +417,7 @@ func pine(p: Vector3, scale_value: float, shade: float, blocks := false) -> void
 		return
 	if collect_greenery:
 		preexisting_greenery.append(Vector3(p.x,p.z,1.15*scale_value))
+	if is_instance_valid(tree_review) and tree_review.hold(p,scale_value,0,shade,blocks):return
 	super.pine(p,scale_value,shade,blocks)
 
 func palm(p: Vector3, factor: float) -> void:
@@ -430,6 +448,7 @@ func palm(p: Vector3, factor: float) -> void:
 		return
 	if collect_greenery:
 		preexisting_greenery.append(Vector3(p.x,p.z,.8*factor))
+	if is_instance_valid(tree_review) and tree_review.hold(p,factor,1):return
 	super.palm(p,factor)
 
 func shrub(p: Vector3, factor: float) -> void:
@@ -444,6 +463,7 @@ func broadleaf(p: Vector3, scale_value: float) -> void:
 		return
 	if collect_greenery:
 		preexisting_greenery.append(Vector3(p.x,p.z,1.95*scale_value))
+	if is_instance_valid(tree_review) and tree_review.hold(p,scale_value,2):return
 	super.broadleaf(p,scale_value)
 
 func blob(point: Vector3, dimensions: Vector3, color: Color, yaw := 0.0) -> void:

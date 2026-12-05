@@ -15,6 +15,7 @@ const PineThreshold := preload("res://scripts/island/pine_threshold.gd")
 const BoroughLanes := preload("res://scripts/island/borough_lanes.gd")
 const BoroughBlocks := preload("res://scripts/island/borough_blocks.gd")
 const MarinaCordai := preload("res://scripts/island/marina_cordai.gd")
+const AuditGroundFix := preload("res://scripts/island/audit_ground_fix.gd")
 const ValleyEast := preload("res://scripts/island/valley_east.gd")
 const WeatherSystem := preload("res://scripts/graphics/weather/weather.gd")
 const SurfaceDressing := preload("res://scripts/island/surface_dressing.gd")
@@ -145,6 +146,8 @@ func build_arena() -> void:
 	var intro := scene_file_path=="res://scenes/prologue/prologue.tscn"
 	if intro or unified_world:
 		island.set_meta(&"dawn_canopy_slot",true)
+	if unified_world and not intro:
+		island.begin_tree_review()
 	main_light = island.build_world()
 	island.assemble()
 	if island.has_meta(&"dawn_canopy_slot"):
@@ -186,6 +189,8 @@ func build_arena() -> void:
 			BoroughLanes.attach(island,mobile_profile or settings.low_power)
 			BoroughBlocks.attach(island,mobile_profile or settings.low_power)
 			MarinaCordai.attach(island,mobile_profile or settings.low_power)
+			AuditGroundFix.attach(island,mobile_profile or settings.low_power)
+			island.finish_tree_review()
 	prepare_island()
 
 func prepare_island() -> void:
