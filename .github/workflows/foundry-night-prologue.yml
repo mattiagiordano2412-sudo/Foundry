@@ -1,0 +1,53 @@
+name: Foundry prologue visual check
+
+on:
+  push:
+    branches: [codex/foundry-night-pass]
+    paths:
+      - 'scripts/prologue/**'
+      - 'tests/prologue_test.gd'
+      - '.github/workflows/foundry-night-prologue.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prologue-foundry-night
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Godot and software OpenGL
+        run: |
+          set -euo pipefail
+          curl -fLS --retry 2 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+      - name: Play the existing touch path with real camera frames
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path . --import
+          mkdir -p "$RUNNER_TEMP/prologue"
+          xvfb-run -a godot --path . --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script tests/prologue_test.gd -- --empty "--capture-prologue=$RUNNER_TEMP/prologue" 2>&1 | tee "$RUNNER_TEMP/prologue/proof.log"
+          if grep -Eq 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/prologue/proof.log"; then exit 1; fi
+          test "$(find "$RUNNER_TEMP/prologue" -name '*.png' | wc -l)" -eq 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Foundry-prologue-playable-review
+          path: ${{ runner.temp }}/prologue
+          if-no-files-found: error
+          retention-days: 10

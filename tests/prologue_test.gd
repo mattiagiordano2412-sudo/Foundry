@@ -4,6 +4,7 @@ const Flight := preload("res://scripts/prologue/task_force_projectile.gd")
 var scene: Node
 var failures := 0
 var completed := 0
+var capture_path := ""
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -141,7 +142,18 @@ func verify_road_escape() -> void:
 	expect(scene.phase==scene.Phase.COMPLETE and scene.pursuit.level==0 and completed==1,
 		"Escape completes once, when wanted reaches zero")
 
+func capture(label: String) -> void:
+	if capture_path.is_empty():
+		return
+	await RenderingServer.frame_post_draw
+	var frame := root.get_texture().get_image()
+	expect(frame.save_png(capture_path.path_join(label+".png"))==OK,"Render "+label)
+
 func run() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--capture-prologue="):
+			capture_path = arg.trim_prefix("--capture-prologue=")
+			DirAccess.make_dir_recursive_absolute(capture_path)
 	root.size = Vector2i(1260,690)
 	root.content_scale_size = Vector2i(1260,690)
 	scene = load("res://scenes/prologue/prologue.tscn").instantiate()
@@ -156,6 +168,9 @@ func run() -> void:
 	await frames(18)
 	expect(scene.phase==scene.Phase.WAKE and scene.cine.current and not scene.hero.is_physics_processing(),
 		"Opening starts at ground level in the expanded island")
+	if not capture_path.is_empty():
+		await frames(100)
+		await capture("01_wake")
 	expect(await wait_for_phase(scene.Phase.RISE,220),"Eyelids open before the movement lesson")
 	var home: Vector2 = scene.display.joy_home
 	touch(0,home,true)
@@ -190,15 +205,19 @@ func run() -> void:
 	if scene.phase!=scene.Phase.MEMORY:
 		quit(1)
 		return
-	await frames(240)
+	await frames(120)
+	await capture("02_portrait")
+	await frames(120)
 	expect(scene.phase==scene.Phase.MEMORY,"The print stays in view before the ambush")
 	expect(await wait_for_phase(scene.Phase.LISTEN,90) and not scene.held_photo.visible,
 		"The photo is lowered before the wide exterior beat")
+	await capture("03_forest_cut")
 	expect(scene.cine.cull_mask==scene.camera.camera.cull_mask,
 		"The cinematic camera excludes the gameplay effects mask")
 	expect(await wait_for_phase(scene.Phase.FLYBY,115),"The exterior beat leads into slow motion")
 	expect(await wait_for_phase(scene.Phase.FIGHT,295) and scene.camera.camera.current,
 		"The scripted near miss hands the camera back to third-person gameplay")
+	await capture("04_ambush")
 	expect(scene.display.buttons.has(&"run") and scene.display.buttons.has(&"jump") and not scene.display.buttons.has(&"dodge"),
 		"Combat restores the original movement buttons")
 	expect(scene.checkpoint==scene.Checkpoint.AMBUSH and scene.fight_wave.remaining()==2 and scene.minimap.objective==scene.getaway,
@@ -267,6 +286,7 @@ func run() -> void:
 		patrol.park_at(car.global_position+Vector3(0,0,85),0.0)
 	await frames(8)
 	expect(scene.pursuit.state==TaskForcePursuit.State.SEARCHING and scene.display.searching,"Losing sight starts the flashing search")
+	await capture("05_escape")
 	var pursuer: PrologueCar = scene.patrols[0]
 	pursuer.park_at(car.global_position-car.global_basis.z*6.0,car.rotation.y)
 	await frames(8)
