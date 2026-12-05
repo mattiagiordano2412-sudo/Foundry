@@ -60,12 +60,12 @@ func build_west_routes() -> void:
 
 	# Walk from the dock apron to the outer side of the regional avenue and
 	# carry the through-walk through the western shopping junction.
-	var port_walk := smooth_route([Vector2(-1654,-903),Vector2(-1646,-903),Vector2(-1640,-902.6),
-		Vector2(-1633,-902.9),Vector2(-1626,-902.65),Vector2(-1619,-898),Vector2(-1610,-885),Vector2(-1613,-872)],false)
+	var port_walk := smooth_route([Vector2(-1654,-901.7),Vector2(-1646,-901.6),Vector2(-1640,-902.15),
+		Vector2(-1633,-902.25),Vector2(-1626,-902.25),Vector2(-1619,-898),Vector2(-1610,-885),Vector2(-1608,-867),Vector2(-1597,-861)],false)
 	var through := coast_slice(road_segments[1],Vector2(-1240,-645),Vector2(-1450,220))
 	var hill_walk := smooth_route(HILL_LINK,false)
 	var foot_alcove := shoulder(last,7.8)
-	for section: PackedVector2Array in [port_walk,shoulder(main_port,9.3),shoulder(through,9.3),
+	for section: PackedVector2Array in [port_walk,shoulder(main_port,9.3).slice(6),shoulder(through,9.3),
 			shoulder(hill_walk,7.8),foot_alcove]:
 		append_section(west_walk_route,section)
 	var downtown_cut := smooth_route([Vector2(-1329,-319),Vector2(-1293,-296),Vector2(-1260,-287),
@@ -125,8 +125,8 @@ func docks() -> void:
 	# The original ramp meets the raised wharf. The new road feeds its
 	# eastern landing rather than running into the warehouse side wall.
 	add_regional_road(smooth_route(WHARF.slice(1),false),7.2)
-	var transfer := Vector3(-1626.0,1.58,-900.15)
+	var transfer := Vector3(-1626.0,1.51,-900.15)
 	var inland := at(Vector2(-1618.0,-893.9))+Vector3.UP*.13
-	port_ramp_section(Vector3(-1639.8,1.62,-900.2),transfer)
+	port_ramp_section(Vector3(-1641.8,1.457,-900.2),transfer)
 	port_ramp_section(transfer,inland)
 	flush()
