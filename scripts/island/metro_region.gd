@@ -256,25 +256,94 @@ func public_market(p: Vector2,angle: float,polygon: PackedVector2Array,district:
 	var base := at(p)+Vector3.UP*.14
 	var frame := Basis(Vector3.UP,angle)
 	var t := Transform3D(frame,base)
-	var name_value := "MERCATO COPERTO"
+	var enamel := Color("#365c5d")
+	var brass := Color("#bd9057")
 	for x in [-9.0,9.0]:
 		for z in [-9.0,-2.5,4.0,10.1]:
 			box(t*Vector3(x,2.90,z),Vector3(.32,5.80,.36),METRO_DEEP,true,angle)
+			# Paint the steel foot, collar and capital without widening the collision.
+			box(t*Vector3(x,.13,z),Vector3(.46,.26,.48),METRO_STONE,false,angle)
+			box(t*Vector3(x,.42,z),Vector3(.354,.09,.394),brass,false,angle)
+			box(t*Vector3(x,5.36,z),Vector3(.46,.18,.47),enamel,false,angle)
 		box(t*Vector3(x,5.62,0),Vector3(.46,.93,21.2),METRO_DEEP,false,angle)
+	# Match the seven roof panels to the same crown curve as the cross-frames.
+	var roof_height := [6.60,6.70,6.77,6.80,6.77,6.70,6.60]
 	for i in 7:
 		var side := (i-3)*2.65
 		var tilt := (i-3)*.10
-		piece(cube,t*Vector3(side,6.1+cos(tilt*2)*.7,0),Vector3(2.72,.24,21.7),
+		piece(cube,t*Vector3(side,roof_height[i],0),Vector3(2.72,.24,21.7),
 			METRO_LIGHT if i%3==0 else Color("#7299a0"),frame*Basis(Vector3.BACK,-tilt))
+	for z in [-9.0,-2.5,4.0,10.1]:
+		for i in 6:
+			beam(t*Vector3((i-3)*2.65,roof_height[i]-.16,z),
+				t*Vector3((i-2)*2.65,roof_height[i+1]-.16,z),.14,enamel)
+		for edge in [-1,1]:
+			beam(t*Vector3(edge*9.0,5.61,z),t*Vector3(edge*7.7,6.45,z),.16,enamel)
+	# Signs face both real approaches, and the lintels reach the existing posts.
+	for edge in [-1,1]:
+		var z: float = -9.0 if edge<0 else 10.1
+		var facing := angle+PI if edge<0 else angle
+		box(t*Vector3(0,5.15,z),Vector3(18.14,.20,.245),enamel,false,angle)
+		box(t*Vector3(0,5.64,z),Vector3(11.9,.83,.30),enamel,false,angle)
+		box(t*Vector3(0,5.20,z),Vector3(12.1,.10,.35),brass,false,angle)
+		beam(t*Vector3(-4.75,5.93,z),t*Vector3(-4.75,6.63,z),.096,METRO_DEEP)
+		beam(t*Vector3(4.75,5.93,z),t*Vector3(4.75,6.63,z),.096,METRO_DEEP)
+		lettering("MERCATO COPERTO",t*Vector3(0,5.65,z+edge*.174),.58,WHITE,facing)
+	market_aisle(t)
+	var stall_labels := ["ORTO","FORNO","FIORI","AGRUMI","SPEZIE","PANE"]
+	var vendor_names := ["ORTO DEL BORGO","FORNO DEL MERCATO","FIORI DI RIVA","AGRUMI DEL SOLE","SPEZIE DEL PORTO","PANE E PASTA"]
 	for x in [-6.4,6.4]:
 		for n in 3:
 			var spot := t*Vector3(x,.065,-5.7+n*5.7)
-			market_stall(spot,angle+(PI*.5 if x<0 else -PI*.5),district,n+(0 if x<0 else 3))
-	lettering(name_value,t*Vector3(0,5.56,10.45),.70,WHITE,angle)
+			var facing := angle+(PI*.5 if x<0 else -PI*.5)
+			var style := n+(0 if x<0 else 3)
+			market_stall(spot,facing,district,style,vendor_names[style])
+			# Service stock stays outside the counters, never in the walking corridor.
+			var palettes := [Color("#8c684e"),Color("#bd9163"),Color("#a27b56")]
+			var side := -1.0 if x<0 else 1.0
+			box(t*Vector3(x+side*1.21,.32,-5.7+n*5.7+.71),Vector3(.67,.48,.78),palettes[n],false,angle)
+			box(t*Vector3(x+side*1.21,.58,-5.7+n*5.7+.71),Vector3(.70,.067,.815),palettes[n].lightened(.20),false,angle)
+			if n!=2:
+				box(t*Vector3(x+side*1.26,.80,-5.7+n*5.7+.70),Vector3(.49,.39,.59),palettes[2-n],false,angle)
+			# Products identify what each stall sells from the aisle; the original retailer name stays on the canopy.
+			var badge := Transform3D(Basis(Vector3.UP,facing),spot)
+			box(badge*Vector3(-.72,.68,.67),Vector3(1.13,.37,.075),enamel,false,facing)
+			lettering(stall_labels[style],badge*Vector3(-.72,.68,.719),.19,WHITE,facing)
 	record("Mercato pubblico con corridoio percorribile",&"struttura",base)
 	flush()
 
-func market_stall(p: Vector3,yaw: float,district: int,style: int) -> void:
+func market_aisle(t: Transform3D) -> void:
+	# Two bays of terracotta and a flush threshold, rendered in the same colour-batched ground mesh.
+	# Short quads sample the same terrain as the walking surface; no raised walk or collision is added.
+	var tile := Color("#ad8067")
+	var mortar := Color("#dbb89a")
+	var inset := Color("#546c69")
+	for x in [-2.96,2.96]:
+		for i in 14:
+			var z := -11.2+i*1.61
+			market_floor_quad(t,Vector2(x-.28,z),Vector2(x+.28,z+1.57),tile)
+			market_floor_quad(t,Vector2(x-.28,z+1.57),Vector2(x+.28,z+1.61),mortar)
+		for i in 14:
+			var z := -11.2+i*1.61
+			var edge: float = x-.37 if x<0 else x+.31
+			market_floor_quad(t,Vector2(edge,z),Vector2(edge+.06,z+1.61),inset)
+	for z in [-10.32,10.75]:
+		for i in 8:
+			var x := -3.2+i*.80
+			market_floor_quad(t,Vector2(x,z-.24),Vector2(x+.77,z+.24),tile)
+		# The center diamond marks each entrance without an obstacle or arrow in the road.
+		var corners := PackedVector2Array()
+		for q in [Vector2(-.37,z),Vector2(0,z-.36),Vector2(.37,z),Vector2(0,z+.36)]:
+			corners.append(planar(t*Vector3(q.x,0,q.y)))
+		ground_patch(corners,.183,inset)
+
+func market_floor_quad(t: Transform3D,lo: Vector2,hi: Vector2,color: Color) -> void:
+	var points := PackedVector2Array()
+	for q in [lo,Vector2(hi.x,lo.y),hi,Vector2(lo.x,hi.y)]:
+		points.append(planar(t*Vector3(q.x,0,q.y)))
+	ground_patch(points,.169,color)
+
+func market_stall(p: Vector3,yaw: float,district: int,style: int,vendor_name := "") -> void:
 	var frame := Basis(Vector3.UP,yaw)
 	var t := Transform3D(frame,p)
 	var accent: Color = RETAIL_COLORS[(district+style*3)%RETAIL_COLORS.size()]
@@ -283,12 +352,19 @@ func market_stall(p: Vector3,yaw: float,district: int,style: int) -> void:
 	for x in [-1.66,1.66]:
 		box(t*Vector3(x,1.76,-.55),Vector3(.14,1.02,.16),METRO_DEEP,false,yaw)
 	awning(t*Vector3(0,2.38,.29),3.94,yaw,accent,true)
+	var produce_palette := [Color("#78a750"),Color("#c79761"),Color("#c16f83"),
+		Color("#e7a24f"),Color("#b86f4a"),Color("#c9a061")]
+	var produce: Color = accent if vendor_name.is_empty() else produce_palette[style%6]
 	for j in 5:
 		box(t*Vector3((j-2.0)*.62,1.39,.18),Vector3(.54,.24,.68),METRO_BRONZE,false,yaw)
 		for k in 3:
 			var product := t*Vector3((j-2.0)*.62+(k-1)*.12,1.57,.14+.07*k)
-			blob(product,Vector3(.19,.20,.205),accent.lightened(.11*k),.44*k)
-	var name_value := shop_name(district,style)
+			var tint := produce.lightened(.11*k)
+			if not vendor_name.is_empty() and style in [1,5]:
+				blob(product,Vector3(.19,.17,.39),tint,yaw+.25*k)
+			else:
+				blob(product,Vector3(.19,.20,.205),tint,.44*k)
+	var name_value := shop_name(district,style) if vendor_name.is_empty() else vendor_name
 	lettering(name_value,t*Vector3(0,2.40,1.04),.26,WHITE,yaw)
 	shopfronts.append({"name":name_value,"district":district,"position":p})
 	record("Banco "+name_value,&"negozio",p)
