@@ -21,3 +21,6 @@ Ordine: (1) riva reale e geometria, (2) ingressi e facciate in tutte le direzion
 - Il render di confronto usa geometria e trasformazioni effettive della scena in Godot ed è passato a una cattura offline per la grafica; non equivale al test del renderer completo sul telefono.
 
 Secondo controllo a camera fissa prima di consegnare: rimossi i tronchi che nella nuova riva risultavano immersi, anche quando venivano dal bosco generale. Spostata da davanti alla porta la panchina sul retro dei blocchi del Lido. Sul pendio a valle dei laghi, inserite chiazze di pietrisco senza invadere il sentiero o il ponte.
+
+## Passaggio strutturale
+Il giocatore ha chiarito che la mappa è ancora lontanissima dal livello finale. La revisione diventa una revisione di struttura e sequenze, non l'aggiunta di una nuova mano di arredo. Primo checkpoint: [Hood e Pine Creek](FOUNDRY-COUNTY-REWORK.md). Si prosegue nel resto della giornata senza chiedere al giocatore di installare una nuova IPA a ogni ritocco.

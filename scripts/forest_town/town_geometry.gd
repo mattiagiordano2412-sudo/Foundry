@@ -1,5 +1,6 @@
 extends Node3D
 
+const CountyPlaces := preload("res://scripts/island/county_places.gd")
 const WeatherGround := preload("res://scripts/graphics/weather/local_ground.gd")
 const KIT := "res://assets/environment/forest_town/"
 const PROP_CELL := 18.0
@@ -83,7 +84,11 @@ func build(reduced: bool) -> DirectionalLight3D:
 	if hood_open:
 		connect_hood()
 	build_prop_cells()
-	PineAtelier.attach(self,hood_open,low_power or OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args())
+	var mobile := low_power or OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args()
+	PineAtelier.attach(self,hood_open,mobile)
+	if embedded_in_island and hood_open:
+		CountyPlaces.pine(self,mobile)
+		CountyPlaces.hood(self,mobile)
 	return null if embedded_in_island else light_set()
 
 func material(html: String, tile := "") -> StandardMaterial3D:
@@ -391,7 +396,9 @@ func plant_forest() -> void:
 			var keep := not hood_open or z>=-44 or absf(x)>=8.0
 			if hood_open and x>38 and z>-9.4 and z<32.3:
 				keep = false
-			if keep:
+			var reserved_for_ranger := embedded_in_island and (CountyPlaces.PINE_SITE.has_point(p) or (
+				absf(p.x-24.65)<1.70 and p.y>=-5.7 and p.y<=24.10))
+			if keep and not reserved_for_ranger:
 				var available: Array[String] = ["birch_01","birch_04","maple_05","pine_05"]
 				var selector := posmod(row*7+column*13,23)
 				var alternate := (x<-26 and z>-37 and z<37 and selector<4) or (x>19 and x<38 and z>-16 and z<37 and selector<3)
@@ -407,11 +414,13 @@ func plant_forest() -> void:
 				var bush := position_3d+Vector3(rng.randf_range(-.9,1.2),0,rng.randf_range(-1.1,1.0))
 				var bush_yaw := rng.randf_range(0,PI)
 				var bush_scale := Vector3.ONE*rng.randf_range(.72,1.55)
-				if keep:
+				if keep and not reserved_for_ranger:
 					batch("shrub",bush,bush_yaw,bush_scale)
 			if rng.randf()<.065 and keep:
 				var rock := position_3d+Vector3(1,0,.8)
-				item("rock",rock,rng.randf_range(0,PI),Vector3(1.45,.71,1.12))
+				var rock_turn := rng.randf_range(0,PI)
+				if not reserved_for_ranger:
+					item("rock",rock,rock_turn,Vector3(1.45,.71,1.12))
 	for m in [
 		Vector3(-10,0,-35),Vector3(-14,0,-31),Vector3(-22,0,-26),Vector3(-33,0,-18),
 		Vector3(-34,0,-5),Vector3(-33,0,4),Vector3(-31,0,15),Vector3(-28,0,21),

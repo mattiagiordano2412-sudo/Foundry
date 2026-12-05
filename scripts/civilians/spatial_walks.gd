@@ -29,11 +29,11 @@ func register(ground: Node3D, wards: Array[Dictionary], venues: Dictionary) -> v
 				var foot:=p+axis.orthogonal()*float(offset)*float(ward.width)*.71
 				var position: Vector3=ground.at(foot)
 				add(position,axis,int(ward.key),1,"",3)
-	for key: int in venues:
-		var site: Dictionary=venues[key]
+	for site: Dictionary in venues.values():
+		var key := int(site.ward)
 		var route: PackedVector2Array=site.route
 		var axis:=route[0].direction_to(route[1])
-		visits[key]=site
+		visits[site.name]=site
 		for i in 5:
 			var p:=route[0].lerp(route[1],(float(i)+.5)/5.)
 			var position: Vector3=ground.at(p)

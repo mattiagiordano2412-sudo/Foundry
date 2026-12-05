@@ -31,6 +31,7 @@ var local_props: SiteProps
 var active := {}
 var baked := {}
 var activity_sites := {}
+var all_activity_sites := {}
 var baked_sites := {}
 var posted: Array[Dictionary] = []
 var hero: SandboxHero
@@ -62,10 +63,12 @@ func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: No
 	wards = Catalog.zones(map_id,hood)
 	for atelier: Node in terrain.find_children("*_District_Atelier","Node3D",true,false):
 		for site: Dictionary in atelier.get_meta("atelier_people",[]):
-			activity_sites[site.ward] = site
+			if not String(atelier.name).begins_with("County") or not activity_sites.has(site.ward):
+				activity_sites[site.ward] = site
+			all_activity_sites[site.name] = site
 	if map_id==&"unified":
 		local_walks=SpatialWalks.new()
-		local_walks.register(terrain,wards,activity_sites)
+		local_walks.register(terrain,wards,all_activity_sites)
 	afternoon = Neighborhoods.assigned(wards,1)
 	refresh_schedule()
 	district_details = DistrictDetails.new()
@@ -390,10 +393,11 @@ func spawn_block(cell: Vector2i, plans: Array, origin: Vector3,camera: Camera3D,
 		var crossing: bool=int(plan[4])==4
 		if crossing and not pick_crossing:
 			continue
-		if not site.is_empty() and not window in activity_sites[group].periods:
+		var activity: Dictionary=all_activity_sites.get(site,{})
+		if not activity.is_empty() and not window in activity.periods:
 			continue
 		var people: Array=roster[group]
-		var preference: Array=activity_sites[group].roles if not site.is_empty() else []
+		var preference: Array=activity.get("roles",[])
 		var mix_start:=posmod(cell.x*11-cell.y*9+layer*7,mini(7,people.size()))
 		for order in people.size():
 			var person: Dictionary=people[(mix_start+order)%people.size()]
