@@ -14,6 +14,7 @@ var posted: Array[Dictionary] = []
 var hero: SandboxHero
 var fleet: Node
 var terrain: Node3D
+var world: EnemyWorld
 var wards: Array[Dictionary]
 var routes := Routes.new()
 var maximum := 18
@@ -29,6 +30,7 @@ func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: No
 	hero = player
 	fleet = vehicles
 	terrain = ground
+	world = get_parent().get_parent().intelligence
 	low_power = mobile
 	maximum = 16 if mobile else 24
 	wards = Catalog.zones(map_id,hood)
@@ -87,9 +89,10 @@ func _physics_process(delta: float) -> void:
 		warm = false
 	if interaction_time<=0.0 or not posted.is_empty():
 		interaction_time = .15 if low_power else .115
-		interact(subject,car,sample_elapsed)
+		var events := posted
+		posted = []
+		interact(subject,car,sample_elapsed,events)
 		sample_elapsed = 0.0
-		posted.clear()
 
 func stream(origin: Vector3, camera: Camera3D) -> void:
 	var range_in := 103.0 if low_power else 125.0
@@ -139,6 +142,7 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 				continue
 			var ped := Pedestrian.new()
 			ped.reduced = low_power
+			ped.world = world
 			ped.setup(person,way,candidate)
 			ped.reacted.connect(func(who,kind,answer,direct): observed.emit(who,kind,answer,direct))
 			add_child(ped)
@@ -166,7 +170,7 @@ func staging(person: Dictionary, way: PackedVector3Array, record: Dictionary, ca
 				return record
 			var forward := -1 if int(person.id)%2 else 1
 			return {"position":spot,"next":clampi(cursor+forward,0,way.size()-1),"direction":forward,
-				"wait":float(person.id%7)*.82}
+				"wait":float(person.id%7)*.82,"health":record.get("health",76.0)}
 	return {}
 
 func concealed(camera: Camera3D, spot: Vector3) -> bool:
@@ -178,7 +182,7 @@ func concealed(camera: Camera3D, spot: Vector3) -> bool:
 	var hit := routes.cast(camera.global_position,point)
 	return not hit.is_empty() and hit.position.distance_to(point)>.48
 
-func interact(subject: Node3D, car: SandboxVehicle, elapsed: float) -> void:
+func interact(subject: Node3D, car: SandboxVehicle, elapsed: float, events: Array[Dictionary]) -> void:
 	var target := subject.global_position
 	var travel := Pedestrian.flat(car.get_real_velocity() if car else hero.get_real_velocity())
 	var speed := travel.length()
@@ -206,16 +210,21 @@ func interact(subject: Node3D, car: SandboxVehicle, elapsed: float) -> void:
 				aggregate += from_neighbor*(1.0-spacing/1.6)
 		ped.separation = aggregate.limit_length(.9)
 		ped.crossing_wait = false
+		if ped.reaction==&"call_help" and not ped.help_announced:
+			ped.help_announced = true
+			queue_notice(&"alarm",spot,null,1.0)
+		if ped.reaction==&"confront":
+			ped.track_opponent(elapsed,car==null and same_height and distance<8.5 and sees(ped,target,null),car==null)
 		if car:
 			ped.follow_time = maxf(0.0,ped.follow_time-elapsed)
 			if same_height and distance<19.0 and speed>3.0:
 				traffic(ped,car,target,offset,travel)
 		else:
-			if same_height:
+			if same_height and ped.reaction!=&"confront":
 				foot_traffic(ped,target,offset,speed,aim,person_touched==ped,elapsed)
 			else:
 				ped.follow_time = maxf(0.0,ped.follow_time-2.0*elapsed)
-		for event in posted:
+		for event in events:
 			witness(ped,event)
 		if ped.reaction==&"flee":
 			var aware := distance<15.0 and same_height and sees(ped,target,car)
@@ -285,6 +294,9 @@ func witness(ped: Pedestrian,event: Dictionary) -> void:
 		&"crash",&"collision":
 			audible = clampf(21.0+float(event.strength)*.85,25.0,33.0)
 			occluded_range = 12.0
+		&"alarm":
+			audible = 14.0
+			occluded_range = 6.5
 		&"swing":
 			audible = lerpf(2.4,4.5,float(event.strength))
 			occluded_range = .8
@@ -295,11 +307,11 @@ func witness(ped: Pedestrian,event: Dictionary) -> void:
 		return
 	var direct := sees(ped,source,event.actor)
 	# Behind a solid wall only the approximate direction of nearby sound is known.
-	if not direct and distance>occluded_range:
+	if (kind==&"alarm" and distance<.05) or (not direct and distance>occluded_range):
 		return
 	var noticed := source if direct else ped.global_position.lerp(source,.67)+Vector3(sin(ped.identity.id)*2.1,0,cos(ped.identity.id)*2.1)
 	var reach := 4.7 if kind in [&"fatal",&"collision",&"assault"] else 2.7
-	var escape := safe_retreat(ped,source,reach,Vector3.ZERO) if direct else Vector3.ZERO
+	var escape := safe_retreat(ped,source,reach,Vector3.ZERO) if direct and kind!=&"alarm" else Vector3.ZERO
 	ped.notify(kind,noticed,direct,escape)
 
 func safe_retreat(ped: Pedestrian,source: Vector3,reach: float,axis: Vector3,lane := 0.0, shelter := false) -> Vector3:

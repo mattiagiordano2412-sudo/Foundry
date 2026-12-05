@@ -1,10 +1,10 @@
 extends CharacterBody3D
 
 const Appearance := preload("res://scripts/civilians/appearance.gd")
+const Counter := preload("res://scripts/civilians/counter.gd")
 const LAYER := 32
 const PRIORITY := {&"following":1,&"blocking":2,&"bump":3,&"horn":3,&"near_car":4,&"crash":4,
-	&"pursued":5,&"claws":5,&"swing":6,&"assault":7,&"fatal":8,&"collision":8,&"struck":9,&"incoming_car":10}
-const FLEE := [&"flee",&"dive"]
+	&"pursued":5,&"claws":5,&"swing":6,&"assault":7,&"fatal":8,&"collision":8,&"struck":9,&"incoming_car":10,&"alarm":5,&"warn":9,&"retreat":9}
 const MOVING := [&"yield",&"back_off",&"flee",&"dive"]
 
 signal reacted(id: int, kind: StringName, response: StringName, direct: bool)
@@ -13,6 +13,19 @@ var identity: Dictionary
 var way := PackedVector3Array()
 var harm := HurtboxRig.new()
 var health := 76.0
+var world: EnemyWorld
+var counter := Counter.new()
+var aggressor: SandboxHero
+var confrontation_center := Vector3.ZERO
+var patience := 0.0
+var unseen := 0.0
+var aggressor_visible := false
+var counter_wait := 0.0
+var counter_attempts := 0
+var last_provoked := -30.0
+var provocations := 0
+var help_announced := false
+var notice_label: Label3D
 var last_strike := -1
 var vehicle_lock := 0.0
 var follow_time := 0.0
@@ -70,6 +83,7 @@ func setup(profile: Dictionary, route: PackedVector3Array, record: Dictionary) -
 	waiting = float(record.get("wait",float(profile.id%5)*.51))
 	var start := clampi(next-direction,0,way.size()-1)
 	position = record.get("position",way[start]+Vector3.UP*.035)
+	health = float(record.get("health",76.0))
 	var towards := way[next]-position
 	rotation.y = atan2(towards.x,towards.z) if towards.length_squared()>.01 else float(profile.id)*.57
 
@@ -79,17 +93,26 @@ func _ready() -> void:
 	harm.setup(self,appearance.skeleton,HitSweep.CIVILIAN_HURTBOX,appearance.scale.y,width,1.0,
 		[&"Head",&"Chest",&"Pelvis",&"Thigh_L",&"Thigh_R"])
 
+func _exit_tree() -> void:
+	cancel_counter()
+
 func remember() -> Dictionary:
 	# Restart interrupted walks at their last connected point on re-entry.
 	var saved := escape_trail[0] if not escape_trail.is_empty() else position
-	return {"position":saved,"next":next,"direction":direction,"wait":waiting,"defeated":health<=0.0}
+	return {"position":saved,"next":next,"direction":direction,"wait":waiting,"defeated":health<=0.0,"health":health}
 
 func can_notice(kind: StringName) -> bool:
+	if reaction==&"confront":
+		return kind in [&"incoming_car",&"fatal",&"collision"]
 	return health>0.0 and (maxf(cooldown,maxf(thinking,hold))<=0.0 or int(PRIORITY.get(kind,0))>int(PRIORITY.get(stimulus,0)))
 
 func notify(kind: StringName, point: Vector3, direct: bool, path_away := Vector3.ZERO) -> void:
 	if not can_notice(kind):
 		return
+	if reaction==&"confront":
+		aggressor = null
+		cancel_counter()
+		reaction = &""
 	var temper: int = identity.temper
 	var response := &""
 	match kind:
@@ -100,9 +123,14 @@ func notify(kind: StringName, point: Vector3, direct: bool, path_away := Vector3
 		&"crash",&"horn": response = (&"back_off" if temper in [0,2] else &"watch") if direct else &"listen"
 		&"claws": response = &"freeze" if temper==4 else (&"back_off" if temper==3 else &"flee")
 		&"swing": response = (&"flee" if temper in [0,2] else &"back_off") if direct else &"listen"
-		&"assault": response = (&"flee" if temper!=4 else &"freeze") if direct else &"listen"
+		&"assault":
+			response = (&"call_help" if temper==3 else (&"flee" if temper!=4 else &"freeze")) if direct else &"listen"
 		&"fatal",&"collision": response = (&"freeze" if temper==4 else &"flee") if direct else &"listen"
-		&"struck",&"pursued": response = &"flee"
+		&"struck":
+			response = &"call_help" if temper==2 else (&"shield" if temper==4 else &"flee")
+		&"pursued",&"retreat": response = &"flee"
+		&"warn": response = &"warn"
+		&"alarm": response = &"watch" if direct else &"listen"
 		&"incoming_car": response = &"dive"
 	if response==&"":
 		return
@@ -111,28 +139,126 @@ func notify(kind: StringName, point: Vector3, direct: bool, path_away := Vector3
 	focus = point
 	if response in MOVING:
 		set_escape(path_away)
-	elif response==&"freeze":
+	elif response in [&"freeze",&"call_help",&"shield"]:
 		aside = path_away
 	pending = response
 	var lag: float = identity.lag
 	thinking = .045 if kind in [&"incoming_car",&"struck"] else lag*(.59 if kind==&"blocking" else 1.0)
 
 func receive_hit(damage: float, impulse: Vector3, _contact: Vector3, strike: int, _zone: StringName = &"",
-		_kind: StringName = &"fist", source: CharacterBody3D = null, _tuning: SandboxTuning = null) -> bool:
+		kind: StringName = &"fist", source: CharacterBody3D = null, _tuning: SandboxTuning = null) -> bool:
 	if health<=0.0 or damage<=0.0 or last_strike==strike:
 		return false
 	last_strike = strike
-	health = maxf(0.0,health-damage)
+	var assailant := source as SandboxHero
+	var facing := global_basis.z.dot(flat(source.global_position-global_position).normalized()) if source else 0.0
+	var guarded := assailant!=null and kind==&"fist" and defending() and facing>.58
+	set_meta(&"guarded_last_hit",guarded)
+	health = maxf(0.0,health-damage*(.48 if guarded else 1.0))
 	down_heading = flat(impulse).normalized()
-	hurt_time = .34
+	hurt_time = .17 if guarded else .37
+	cancel_counter()
 	if health<=0.0:
+		clear_notice()
 		velocity = Vector3.ZERO
 		collision_layer = 0
 		harm.set_enabled(false)
 		return true
 	var origin := source.global_position if is_instance_valid(source) else global_position-down_heading
-	notify(&"struck",origin,true)
+	if assailant and kind in [&"fist",&"claw"]:
+		if age-last_provoked>10.0:
+			provocations = 0
+		last_provoked = age
+		provocations += 1
+		var temper: int = identity.temper
+		var willing := kind==&"fist" and assailant.claws.fraction<.23 and health>=29.0
+		if willing and (temper==3 or (temper==1 and provocations>=2)):
+			begin_defense(assailant)
+			return true
+		if willing and temper==1:
+			notify(&"warn",origin,true)
+			return true
+		if not willing and reaction==&"warn":
+			end_defense(origin)
+			return true
+	if reaction==&"confront":
+		end_defense(origin)
+	else:
+		notify(&"struck",origin,true)
 	return true
+
+func begin_defense(attacker: SandboxHero) -> void:
+	if reaction==&"confront":
+		counter_wait = maxf(counter_wait,.48)
+		return
+	clear_notice()
+	aggressor = attacker
+	confrontation_center = global_position
+	if escape_trail.is_empty():
+		escape_trail.append(position)
+	patience = 7.2
+	unseen = 0.0
+	counter_attempts = 0
+	counter_wait = .34+float(identity.lag)
+	pending = &""
+	thinking = 0.0
+	hold = 0.0
+	focus = attacker.global_position
+	stimulus = &"struck"
+	reaction = &"confront"
+	reacted.emit(identity.id,&"struck",reaction,true)
+
+func defending() -> bool:
+	return reaction==&"confront" and not counter.active() and hurt_time<.24
+
+func track_opponent(delta: float, visible: bool, on_foot: bool) -> void:
+	patience -= delta
+	aggressor_visible = visible
+	unseen = 0.0 if visible else unseen+delta
+	if not is_instance_valid(aggressor) or aggressor.health<=0.0 or not on_foot or unseen>1.18 or patience<=0.0 or global_position.distance_squared_to(confrontation_center)>81.0:
+		end_defense(focus)
+		return
+	if visible:
+		focus = aggressor.global_position
+		if aggressor.claws.fraction>.23:
+			end_defense(focus)
+
+func end_defense(threat: Vector3) -> void:
+	clear_notice()
+	aggressor = null
+	aggressor_visible = false
+	cancel_counter()
+	reaction = &""
+	hold = 0.0
+	cooldown = 0.0
+	thinking = 0.0
+	notify(&"retreat",threat,true)
+
+func defense_step(delta: float) -> void:
+	counter_wait = maxf(0.0,counter_wait-delta)
+	var toward := flat(focus-global_position)
+	if toward.length_squared()>.01:
+		var angle := atan2(toward.x,toward.z)
+		rotation.y = lerp_angle(rotation.y,angle,minf(11.0*delta,1.0))
+	if counter.active():
+		counter.elapsed += delta
+		if counter.elapsed>=Counter.DURATION:
+			cancel_counter()
+			counter_wait = .95+float(identity.lag)*1.3
+			if counter_attempts>=3:
+				end_defense(focus)
+	elif aggressor_visible and counter_wait<=0.0 and hurt_time<=0.0 and toward.length_squared()<1.03:
+		if is_instance_valid(world) and world.enabled and world.attacks_enabled and not world.navigation_only \
+				and world.coordinator.acquire(self,aggressor,false):
+			counter_attempts += 1
+			counter.start(appearance.skeleton)
+			reacted.emit(identity.id,&"struck",&"counter",true)
+
+func cancel_counter() -> void:
+	if counter.active():
+		if is_instance_valid(world):
+			world.coordinator.release(self)
+		counter.cancel()
 
 func set_escape(goal: Vector3) -> void:
 	if goal==Vector3.ZERO:
@@ -151,6 +277,7 @@ func update_fear(delta: float) -> void:
 		if thinking<=0.0:
 			reaction = pending
 			pending = &""
+			clear_notice()
 			match reaction:
 				&"flee": hold = 5.0+float(identity.temper)*.34
 				&"dive":
@@ -158,6 +285,14 @@ func update_fear(delta: float) -> void:
 					hop = aside!=Vector3.ZERO and flat(aside-position).length_squared()>1.4
 				&"yield",&"glance": hold = 1.22
 				&"freeze": hold = 1.65
+				&"warn":
+					hold = 2.05
+					show_notice("Stai indietro!")
+				&"shield": hold = .88
+				&"call_help":
+					hold = 1.25
+					help_announced = false
+					show_notice("Aiuto!")
 				&"protest": hold = 2.12
 				_: hold = 2.60
 			hold += float(identity.id%5)*.12
@@ -166,7 +301,9 @@ func update_fear(delta: float) -> void:
 	if hold>0.0:
 		hold -= delta
 		if hold<=0.0:
-			if reaction==&"freeze" and visible_source and stimulus in [&"fatal",&"collision",&"assault"]:
+			clear_notice()
+			var shocked := reaction==&"freeze" and visible_source and stimulus in [&"fatal",&"collision",&"assault"]
+			if shocked or reaction in [&"shield",&"call_help"]:
 				pending = &"flee"
 				set_escape(aside)
 				thinking = .13
@@ -186,11 +323,18 @@ func _physics_process(delta: float) -> void:
 		return
 	hurt_time = maxf(0.0,hurt_time-delta)
 	update_fear(delta)
+	if reaction==&"confront":
+		defense_step(delta)
+	elif reaction==&"warn":
+		var toward := flat(focus-global_position)
+		rotation.y = lerp_angle(rotation.y,atan2(toward.x,toward.z),minf(delta*8.0,1.0))
 	walk(delta)
 	render_elapsed += delta
-	if render_elapsed>=(.066 if reduced else .026):
+	if counter.active() or render_elapsed>=(.066 if reduced else .026):
 		render_pose(render_elapsed)
 		harm.sync_pose()
+		if counter.active() and is_instance_valid(aggressor):
+			counter.sample(self,aggressor,world,appearance.skeleton,render_elapsed,aggressor_visible)
 		render_elapsed = 0.0
 
 func walk(delta: float) -> void:
@@ -204,6 +348,9 @@ func walk(delta: float) -> void:
 			goal = escape_trail[-1]
 	elif moving:
 		goal = aside
+	var confronting := reaction==&"confront"
+	if confronting:
+		goal = focus
 	var stride := flat(goal-position_on_ground)
 	var velocity_limit := float(identity.speed)
 	if moving:
@@ -213,6 +360,12 @@ func walk(delta: float) -> void:
 			&"back_off": velocity_limit *= 1.38
 			_: velocity_limit *= 1.19
 	var still := (not routine and not moving) or (routine and not returning and (waiting>0.0 or crossing_wait))
+	if confronting:
+		still = not aggressor_visible or counter.active() or stride.length_squared()<.71 or stalled>.35
+		velocity_limit = 1.92
+		if counter.active() and aggressor_visible and counter.phase()<.41 and stride.length_squared()>.30:
+			still = false
+			velocity_limit = .77
 	var drive := Vector3.ZERO if still or hurt_time>.15 or stride.length_squared()<.065 else stride.normalized()*velocity_limit
 	if drive.length_squared()>.01 and reaction!=&"dive":
 		drive = (drive+separation*.48).limit_length(velocity_limit)
@@ -268,10 +421,35 @@ func render_pose(delta: float) -> void:
 			gesture = 11
 		elif reaction==&"flee":
 			gesture = 12
+		elif reaction==&"confront":
+			gesture = 13
+		elif reaction==&"call_help":
+			gesture = 14
+		elif reaction==&"shield":
+			gesture = 15
+		elif reaction==&"warn":
+			gesture = 16
 	else:
 		source_angle = sin(age*.71+float(identity.id)*1.1)*(.35 if waiting>0.0 else .09)
 	look_angle = lerpf(look_angle,source_angle,minf(delta*5.4,1.0))
-	appearance.pose(delta,pace,gesture,look_angle,look_angle*.75 if reaction!=&"" else 0.0)
+	appearance.pose(delta,pace,gesture,look_angle,look_angle*.75 if reaction!=&"" else 0.0,counter.phase())
+
+func show_notice(message: String) -> void:
+	if not notice_label:
+		notice_label = Label3D.new()
+		notice_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		notice_label.font_size = 34
+		notice_label.outline_size = 7
+		notice_label.pixel_size = .004
+		notice_label.modulate = Color("#fff1cc")
+		notice_label.position.y = float(identity.height)+.26
+		add_child(notice_label)
+	notice_label.text = message
+	notice_label.show()
+
+func clear_notice() -> void:
+	if notice_label:
+		notice_label.hide()
 
 static func flat(value: Vector3) -> Vector3:
 	return Vector3(value.x,0,value.z)

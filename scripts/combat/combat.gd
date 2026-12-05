@@ -444,7 +444,7 @@ func resolve_impact(events: Array[Dictionary], strike: int) -> bool:
 				intensity = maxf(.77,intensity)
 			if chain>=3 or (active.impacts.size()>1 and strike==active.impacts.size()-1):
 				intensity = minf(1.0,intensity+.13)
-			var guarded: bool = enemy!=null and enemy.condition.last.get("kind")==&"blocked"
+			var guarded: bool = enemy.condition.last.get("kind")==&"blocked" if enemy else bool(receiver.get_meta(&"guarded_last_hit",false))
 			var defeated: bool = receiver.health<=0.0
 			var duration := tuning.impact_pause*lerpf(tuning.light_pause_ratio,1.0,intensity)
 			if defeated and tuning.impact_pause>0:

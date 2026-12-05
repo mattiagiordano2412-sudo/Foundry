@@ -47,3 +47,9 @@ Il clacson è **H** su desktop e ha un pulsante nella visuale di guida su touch.
 - Se il giocatore resta alle spalle di un civile mentre cammina, il civile prima si volta e poi cerca una via di fuga. Preferisce un tragitto che interrompa il contatto visivo. Quando perde il giocatore, rientra sul suo percorso.
 - Artigli visibili e attacchi vicini possono far sussultare, arretrare o scappare. I testimoni di un colpo fatale fuggono, alcuni dopo un breve blocco. Una persona dietro una parete può reagire al rumore senza identificare la scena.
 - Quando l’auto e il pedone stanno per incrociarsi, il pedone cerca uno scarto laterale con spazio libero. Un contatto fisico può ferirlo. Un civile morto non riappare durante la stessa sessione di gioco.
+
+## Autodifesa
+
+- Dopo un’aggressione alcuni civili alzano la guardia, riducono il danno dei pugni frontali e contrattaccano a mani nude. Altri avvertono il giocatore prima di reagire a una seconda aggressione, si coprono o chiedono aiuto e scappano.
+- Il colpo di risposta segue il movimento della mano e può andare a vuoto. Il civile si allontana se perde il contatto visivo, è ferito o vede gli artigli.
+- Una richiesta di aiuto fa voltare i presenti. Chi è dietro un ostacolo può reagire al rumore senza vedere la scena.
