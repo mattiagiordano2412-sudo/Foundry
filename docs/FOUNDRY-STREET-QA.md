@@ -24,3 +24,5 @@ Secondo controllo a camera fissa prima di consegnare: rimossi i tronchi che nell
 
 ## Passaggio strutturale
 Il giocatore ha chiarito che la mappa è ancora lontanissima dal livello finale. La revisione diventa una revisione di struttura e sequenze, non l'aggiunta di una nuova mano di arredo. Primo checkpoint: [Hood e Pine Creek](FOUNDRY-COUNTY-REWORK.md). Si prosegue nel resto della giornata senza chiedere al giocatore di installare una nuova IPA a ogni ritocco.
+
+Per il giro successivo vedere [forma dei quartieri e dettagli](FOUNDRY-MAP-LANGUAGE.md).

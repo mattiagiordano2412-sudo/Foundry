@@ -1,5 +1,7 @@
 extends "res://scripts/island/urban_landscape.gd"
 
+const PlaceLanguage := preload("res://scripts/island/place_language.gd")
+
 enum District { CIVIC, FINANCIAL, MARKET, RAIL, HILLS, OCEAN, MARINA, CANAL, LIDO, SERVICE }
 
 const METRO_STONE := Color("#d0c3ad")
@@ -275,6 +277,16 @@ func subdivision_front(p: Vector3,dims: Vector2,yaw: float,mode: int,index: int)
 func site_language(p: Vector3,district: int,style: int) -> int:
 	var position_signature := floori(p.x*.383)^floori(p.z*.607)
 	var choices: Array=DISTRICT_FAMILIES[district]
+	var place := PlaceLanguage.kind(district,Vector2(p.x,p.z))
+	match place:
+		PlaceLanguage.Place.TERRACED_SHORE:
+			choices=[BuildingFamily.TERRACE,BuildingFamily.DECO,BuildingFamily.ARCADE,BuildingFamily.PORCH]
+		PlaceLanguage.Place.MARINA_WORKS:
+			choices=[BuildingFamily.HARBOR,BuildingFamily.DEPOT,BuildingFamily.ROW,BuildingFamily.HARBOR]
+		PlaceLanguage.Place.OCEAN_AVENUE:
+			choices=[BuildingFamily.ARCADE,BuildingFamily.DECO,BuildingFamily.OFFICE,BuildingFamily.TERRACE]
+		PlaceLanguage.Place.MARINA_HOMES:
+			choices=[BuildingFamily.ROW,BuildingFamily.PORCH,BuildingFamily.ROW,BuildingFamily.TERRACE]
 	return choices[posmod(position_signature+style,choices.size())]
 
 func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: int,style: int,shops: int) -> void:
@@ -287,6 +299,13 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 		if last.family==family and p.distance_squared_to(point)<37.0*37.0 and last.get("pigment",-1)==pigment:
 			pigment=posmod(pigment+1,choices.size())
 	var tone: Color=choices[pigment]
+	var place := PlaceLanguage.kind(district,Vector2(p.x,p.z))
+	var signature := posmod(style+roundi(p.x*.174+p.z*.391),41)
+	if place!=PlaceLanguage.Place.NORMAL:
+		var tint: Color=PlaceLanguage.COLORS[place]
+		tone=tone.lerp(tint,.21 if place==PlaceLanguage.Place.MARINA_WORKS else .145)
+	floors=PlaceLanguage.stories(place,floors,signature)
+	shops=PlaceLanguage.effective_shops(place,shops,signature)
 	var accent: Color=RETAIL_COLORS[posmod(style+district*3,RETAIL_COLORS.size())]
 	var t := Transform3D(Basis(Vector3.UP,yaw),p)
 	var w := dims.x
@@ -409,7 +428,7 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 	return_facades(t,Vector2(w,d),tone,style,retail)
 	attached_rear(t,w,d,h,style,tone,family)
 	architecture_sites.append({"position":p,"district":district,"family":family,"yaw":yaw,
-		"front":front,"width":w,"height":h,"retail":retail,"style":style,"pigment":pigment})
+		"front":front,"width":w,"height":h,"retail":retail,"style":style,"pigment":pigment,"place":place})
 	record(FAMILY_NAMES[family],&"edificio",p)
 	record("Ingressi e retro di " + FAMILY_NAMES[family],&"dettaglio",p)
 
@@ -831,19 +850,62 @@ func rear_services(t: Transform3D,w: float,d: float,style: int) -> void:
 		box(rear,Vector3(1.21,.69,.60),METRO_ROOF,false,yaw)
 		beam(rear,rear+Vector3.DOWN*2.50,.083,METRO_DEEP)
 
+func coastal_podium_returns(t: Transform3D,w: float,d: float,h: float,style: int,tone: Color,workfront: bool) -> void:
+	var yaw:=t.basis.get_euler().y
+	var trim:=METRO_LIGHT.lerp(tone,.32)
+	var sill:=tone.lerp(METRO_DEEP,.27)
+	# Corners need a full set of street bays, not the rear of a lone window.
+	# Each bay is centred in a straight wall and ends before the corner.
+	var count:=clampi(floori((d-2.2)/4.3),3,9)
+	var pitch: float=(d-1.6)/count
+	for side in [-1,1]:
+		var sign_x:=float(side)
+		var side_x:=sign_x*w*.5
+		box(t*Vector3(side_x,.47,0),Vector3(.28,.50,d-.15),sill,false,yaw)
+		box(t*Vector3(side_x,h-.52,0),Vector3(.32,.23,d+.15),trim,false,yaw)
+		for j in count:
+			var z: float=(j+.5-count*.5)*pitch
+			var door := (j==0 if workfront else j==count/2)
+			var opening_y:=1.52 if door else (2.01 if workfront else 1.91)
+			var opening_h:=2.94 if door else (1.43 if workfront else 2.20)
+			var width:=minf(pitch*.72,3.8 if door else 3.5)
+			var full_frame := sill if workfront else trim
+			box(t*Vector3(side_x+sign_x*.07,opening_y,z),Vector3(.22,opening_h+.18,width+.24),full_frame,false,yaw)
+			var panel:=METRO_GLASS.lerp(tone,.12) if not workfront else METRO_DEEP.lightened(.12)
+			box(t*Vector3(side_x+sign_x*.192,opening_y,z),Vector3(.061,opening_h,width),panel,false,yaw)
+			if workfront and door:
+				for i in 8:
+					box(t*Vector3(side_x+sign_x*.236,opening_y+(-3.5+i)*opening_h/8.0,z),Vector3(.064,.037,width),METRO_ROOF,false,yaw)
+			elif not workfront:
+				for x in [-.27,.0,.27]:
+					box(t*Vector3(side_x+sign_x*.223,opening_y,z+x*width),Vector3(.068,opening_h,.056),sill,false,yaw)
+				box(t*Vector3(side_x+sign_x*.209,opening_y-.76,z),Vector3(.067,.10,width-.133),sill,false,yaw)
+			box(t*Vector3(side_x+sign_x*.13,opening_y+opening_h*.5+.17,z),Vector3(.37,.13,width+.26),trim,false,yaw)
+			box(t*Vector3(side_x+sign_x*.06,3.76,z-pitch*.5),Vector3(.19,maxf(.16,h-4.1),.124),sill,false,yaw)
+			if door:
+				var entry:=t*Vector3(side_x+sign_x*.58,0,z)
+				var p:=Vector2(entry.x,entry.z)
+				if absf(ground(p)-t.origin.y)<.26 and not is_road_lane(p,.33):
+					box(Vector3(entry.x,ground(p)+.095,entry.z),Vector3(.79,.165,width+.32),trim,false,yaw)
+
 func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,district: int,style: int) -> void:
 	var w := dims.x
 	var d := dims.y
-	var h := total_height
 	var t := Transform3D(Basis(Vector3.UP,yaw),p)
 	var tower_key := posmod(style*3+floori(p.x*.19+p.z*.173),TOWER_WALLS.size())
 	var color: Color=TOWER_WALLS[tower_key].lerp(METRO_WALLS[district],.19)
-	var plinth_h := 7.7 if h>65 else 5.1
 	var coastal := district in [District.OCEAN,District.MARINA]
+	var place := PlaceLanguage.kind(district,Vector2(p.x,p.z))
+	var scale_h := .67 if place==PlaceLanguage.Place.TERRACED_SHORE else (.72 if place==PlaceLanguage.Place.MARINA_WORKS else 1.0)
+	var h := total_height*scale_h
+	var plinth_h := 7.7 if h>65 else 5.1
 	var window_type: int=4 if coastal else [2,1,4,2,5,0][style%6]
 	box(t*Vector3(0,plinth_h*.5-.17,0),Vector3(w,plinth_h+.34,d),color,true,yaw)
 	shop_row(t,w,d*.5,maxi(3,roundi(w/6.1)),district,style)
-	return_facades(t,Vector2(w,d),color,style,true)
+	if coastal:
+		coastal_podium_returns(t,w,d,plinth_h,style,color,place==PlaceLanguage.Place.MARINA_WORKS)
+	else:
+		return_facades(t,Vector2(w,d),color,style,true)
 	box(t*Vector3(0,plinth_h+.08,0),Vector3(w+.62,.65,d+.81),METRO_LIGHT,false,yaw)
 	var shaft_h := h-plinth_h
 	var tier_p := t*Vector3(0,plinth_h,0)

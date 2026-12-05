@@ -481,27 +481,45 @@ func fill_street_group(ward: int,coastal: bool) -> void:
 		pavements_for_city(route,width,ward)
 		flush()
 
+func flush_city_pavement(points: PackedVector2Array,place: int) -> void:
+	if points.size()>1:
+		regional_strip(points,3.10,.118,PlaceLanguage.PAVING[place],false)
+
 func pavements_for_city(route: PackedVector2Array,width: float,ward: int) -> void:
 	for side in [-1,1]:
 		var inner := PackedVector2Array()
+		var former := 0
+		var distance := 0.0
 		for i in range(1,route.size()-1,2):
 			var heading := route[i-1].direction_to(route[i+1])
 			var normal: Vector2 = side*heading.orthogonal()
 			var center := route[i]+normal*(width*.5+1.65)
-			if ground(center)<.84 or not away_from_road(center,5.25):
-				if inner.size()>1:
-					regional_strip(inner,3.10,.118,METRO_PAVERS,false)
+			var place := PlaceLanguage.kind(ward,center)
+			if ground(center)<.84 or is_road_lane(center,.23) or not away_from_road(center,5.25):
+				flush_city_pavement(inner,former)
 				inner.clear()
 				continue
+			if place!=former and not inner.is_empty():
+				var seam:=inner[-1].lerp(center,.50)
+				inner.append(seam)
+				flush_city_pavement(inner,former)
+				inner=PackedVector2Array([seam])
+			former=place
+			if not inner.is_empty():
+				distance+=inner[-1].distance_to(center)
 			inner.append(center)
-			if i%10==1:
+			# One cross joint in the paving and an inset border match the
+			# whole neighborhood. No separate curb blocks drifting apart.
+			if distance>=4.2:
 				var pos := at(center)
 				var turn := atan2(heading.x,heading.y)
-				box(pos+Vector3.UP*.13,Vector3(3.0,.021,.054),Color("#8f8577"),false,turn)
-				var lip := at(center-normal*1.52)
-				box(lip+Vector3.UP*.155,Vector3(.171,.119,3.88),METRO_LIGHT,false,turn)
-		if inner.size()>1:
-			regional_strip(inner,3.10,.118,METRO_PAVERS,false)
+				var pigment: Color=PlaceLanguage.EDGE[place]
+				box(pos+Vector3.UP*.127,Vector3(2.94,.014,.038),pigment,false,turn)
+				var lip := at(center-normal*1.39)
+				if not is_road_lane(Vector2(lip.x,lip.z),.14):
+					box(lip+Vector3.UP*.136,Vector3(.126,.043,2.1),pigment,false,turn)
+				distance=0.0
+		flush_city_pavement(inner,former)
 
 func street_corner(p: Vector2,yaw: float,ward: int,index: int) -> void:
 	if point_reserved(p,1.1) or not away_from_road(p,7.25) or ground(p)<.88:
