@@ -1,6 +1,8 @@
 extends RefCounted
 
 const HoodLayout := preload("res://assets/environment/hood/layout.gd")
+const SEGMENT_BLOCK := 16
+var last_segment_checks := 0
 var lanes: Array[Dictionary] = []
 var paving: Array[PackedVector2Array] = []
 
@@ -24,9 +26,18 @@ func record_lane(points: PackedVector2Array, width: float) -> void:
 	var bounds := Rect2(points[0],Vector2.ZERO)
 	for point in points:
 		bounds = bounds.expand(point)
-	lanes.append({"points":points,"radius":width*.5,"bounds":bounds.grow(width*.5)})
+	var blocks: Array[Rect2] = []
+	for start in range(1,points.size(),SEGMENT_BLOCK):
+		var block := Rect2(points[start-1],Vector2.ZERO)
+		var stop := mini(start+SEGMENT_BLOCK,points.size())
+		for i in range(start,stop):
+			block = block.expand(points[i])
+		# Slight padding keeps this only a conservative rejection test.
+		blocks.append(block.grow(width*.5+.001))
+	lanes.append({"points":points,"radius":width*.5,"bounds":bounds.grow(width*.5),"blocks":blocks})
 
 func is_dirt(world: Vector3) -> bool:
+	last_segment_checks = 0
 	if lanes.is_empty():
 		return false
 	var point := Vector2(world.x,world.z)
@@ -34,9 +45,16 @@ func is_dirt(world: Vector3) -> bool:
 		if not road.bounds.has_point(point):
 			continue
 		var points: PackedVector2Array = road.points
-		for index in range(1,points.size()):
-			if Geometry2D.get_closest_point_to_segment(point,points[index-1],points[index]).distance_to(point)<road.radius:
-				return false
+		var blocks: Array[Rect2] = road.blocks
+		for block in blocks.size():
+			if not blocks[block].has_point(point):
+				continue
+			var start := 1+block*SEGMENT_BLOCK
+			var stop := mini(start+SEGMENT_BLOCK,points.size())
+			for i in range(start,stop):
+				last_segment_checks += 1
+				if Geometry2D.get_closest_point_to_segment(point,points[i-1],points[i]).distance_to(point)<road.radius:
+					return false
 	for pad in paving:
 		if Geometry2D.is_point_in_polygon(point,pad):
 			return false

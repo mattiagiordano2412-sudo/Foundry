@@ -52,7 +52,7 @@ def main():
         for test in ("wave_mode_test.gd", "locomotion_target_test.gd", "drivable_fleet_test.gd", "unhinged_map_test.gd", "vehicle_downhill_test.gd", "prologue_test.gd",
                      "biped_footwork_test.gd", "sprint_jump_test.gd", "slope_foot_contact_test.gd",
                      "combat_voice_priority_test.gd", "connector_sites_test.gd",
-                     "minimap_cache_test.gd", "combat_overhaul_test.gd", "camera_wall_recovery_test.gd", "input_suspend_test.gd", "hit_sweep_regression_test.gd", "sandbox_respawn_touch_test.gd", "defeat_lockout_test.gd", "pursuit_road_index_test.gd"):
+                     "minimap_cache_test.gd", "combat_overhaul_test.gd", "camera_wall_recovery_test.gd", "input_suspend_test.gd", "hit_sweep_regression_test.gd", "sandbox_respawn_touch_test.gd", "defeat_lockout_test.gd", "pursuit_road_index_test.gd", "road_surface_index_test.gd"):
             shutil.copy2(ROOT / "tests" / test, source / "tests" / test)
             checked_godot(["godot", "--headless", "--path", work, "--fixed-fps", "60",
                            "--script", f"tests/{test}", "--", "--empty"], timeout=120)

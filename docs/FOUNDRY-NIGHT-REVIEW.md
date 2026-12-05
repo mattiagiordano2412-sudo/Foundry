@@ -52,3 +52,5 @@ Metodo: analisi del problema, modifica minima, verifica giocabile o riproducibil
 - **Prologo giocato:** l'acquisizione nasce dalla prova touch già esistente e conserva cinque fotogrammi: risveglio, ritratto, campo largo nel bosco, inizio combattimento e fuga. Controllare che la scena sia leggibile nelle catture effettive.
 
 - **Caduta prima del primo checkpoint:** il ritorno sulla terraferma non azzera il prologo. La prova simula la caduta in mare con il joystick ancora premuto, mantiene la foto da raccogliere e prosegue con un nuovo tocco fino alla fuga.
+
+- **Guida: asfalto e sterrato.** Le verifiche a ogni aggiornamento ora saltano i tratti lontani, ma usano la stessa distanza reale dal bordo stradale ed esaminano le stesse piazze. Su 1.250 campioni di un tracciato di prova il risultato è identico (anche bordo esatto e lastricato), con 17.018 verifiche di segmento invece di 830.121. Il collaudo di tutti i veicoli e della discesa su asfalto resta attivo. Non è una misura FPS.
