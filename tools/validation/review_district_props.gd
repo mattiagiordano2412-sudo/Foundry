@@ -2,11 +2,11 @@ extends SceneTree
 
 const SHOTS := [
 	[19,"pine-fuel",&"pine_fuel",Vector2(15.15,-22.2),Vector3(-3.85,2.1,3.8)],
-	[22,"hood-shops",&"hood_shops",Vector2(-71,-77.85),Vector3(3.0,2.2,4.0)],
-	[23,"hood-court",&"hood_court",Vector2(-77.35,-52.25),Vector3(4.5,2.4,-3.15)],
+	[22,"hood-shops",&"hood_shops",Vector2(-73.6,-77.85),Vector3(3.0,2.2,4.0)],
+	[23,"hood-court",&"hood_court",Vector2(-80.30,-59.80),Vector3(4.5,2.4,-3.15)],
 	[24,"hood-workshop",&"hood_workshop",Vector2(-112.1,-77.4),Vector3(3.1,2.2,4.15)],
-	[1,"metro-market",&"metro_market",Vector2(-1410,-252),Vector3(3.8,2.3,4.0)],
-	[2,"metropoli-marina",&"marina",Vector2(1220,1121),Vector3(-4.2,2.35,4.0)],
+	[1,"metro-market",&"metro_market",Vector2(-1411,-254.8),Vector3(3.8,2.3,4.0)],
+	[2,"metropoli-marina",&"marina",Vector2(1224.0,1124.5),Vector3(-4.2,2.35,4.0)],
 ]
 var written := 0
 
@@ -62,7 +62,19 @@ func run() -> void:
 			for p in points:
 				focus += p
 			focus = focus / points.size() if not points.is_empty() else region
-			center = focus+delta
+			var best_score := -INF
+			var space: PhysicsDirectSpaceState3D = terrain.get_world_3d().direct_space_state
+			for turn in [0.0,.62,-.62,1.16,-1.16,1.76,-1.76,PI]:
+				var peek := focus+delta.rotated(Vector3.UP,float(turn))
+				var score := 0.0
+				for p in points:
+					var ray := PhysicsRayQueryParameters3D.create(peek,p+Vector3.UP*.44,1)
+					ray.hit_from_inside = true
+					score += 1.0 if space.intersect_ray(ray).is_empty() else 0.0
+				score -= absf(float(turn))*.07
+				if score>best_score:
+					center = peek
+					best_score = score
 			focus.y += .48
 			cameras[entry[1]] = [center.x,center.y,center.z,focus.x,focus.y,focus.z]
 		camera.global_position = center

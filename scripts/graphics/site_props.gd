@@ -15,11 +15,11 @@ const MODELS := {
 # Per piece: asset, target largest dimension in metres, yaw, offset from group.
 const SITE := {
 	19:[&"pine_fuel",Vector2(15.15,-22.20),[[&"fuel",.47,.31,Vector2(-.35,0)],[&"stock",.57,-.15,Vector2(.35,.68)],[&"bin",.66,.25,Vector2(-.59,1.08)]]],
-	22:[&"hood_shops",Vector2(-71.0,-77.85),[[&"produce",.71,.15,Vector2(.50,0)],[&"produce",.63,-.44,Vector2(-.36,0)],[&"stock",.53,-.01,Vector2(-.81,.38)],[&"stock",.60,.14,Vector2(.17,.70)]]],
-	23:[&"hood_court",Vector2(-77.35,-52.25),[[&"ball",.245,.1,Vector2(-.52,0)],[&"seat",1.77,.0,Vector2(1.02,-.60)],[&"bin",.64,.35,Vector2(-1.14,-.40)]]],
+	22:[&"hood_shops",Vector2(-73.6,-77.85),[[&"produce",.71,.15,Vector2(.50,0)],[&"produce",.63,-.44,Vector2(-.36,0)],[&"stock",.53,-.01,Vector2(-.81,.38)],[&"stock",.60,.14,Vector2(.17,.70)]]],
+	23:[&"hood_court",Vector2(-80.30,-59.80),[[&"ball",.245,.1,Vector2(-.72,.05)],[&"seat",1.77,.0,Vector2(.58,-.38)],[&"bin",.64,.35,Vector2(1.94,-.35)]]],
 	24:[&"hood_workshop",Vector2(-112.1,-77.40),[[&"tires",1.15,-.15,Vector2(.3,0)],[&"stock",.61,.14,Vector2(-.61,.20)],[&"fuel",.46,.65,Vector2(-.72,.87)]]],
-	1:[&"metro_market",Vector2(-1410,-252),[[&"produce",.80,.44,Vector2(.33,-.60)],[&"produce",.66,-.41,Vector2(-.68,-.46)],[&"stock",.61,.34,Vector2(.78,.97)]]],
-	2:[&"marina",Vector2(1220,1121),[[&"seat",1.80,.31,Vector2(.25,0)],[&"bin",.69,.55,Vector2(1.70,.22)],[&"anchor",1.65,-.38,Vector2(-1.45,.31)]]],
+	1:[&"metro_market",Vector2(-1411,-254.8),[[&"produce",.80,.44,Vector2(.33,-.60)],[&"produce",.66,-.41,Vector2(-.68,-.46)],[&"stock",.61,.34,Vector2(.78,.97)]]],
+	2:[&"marina",Vector2(1224.0,1124.5),[[&"seat",1.80,.31,Vector2(.25,0)],[&"bin",.69,.55,Vector2(1.70,.22)],[&"anchor",1.50,-.38,Vector2(2.85,1.10)]]],
 }
 const ADJUST := [Vector2.ZERO,Vector2(.8,0),Vector2(-.8,0),Vector2(0,1.15),Vector2(0,-1.15),
 	Vector2(1.85,0),Vector2(-1.85,0),Vector2(0,2.25),Vector2(0,-2.25),Vector2(1.9,2.1),
@@ -79,12 +79,32 @@ func place(routes: RefCounted,site: Array,entry: Array) -> bool:
 	var preferred: Vector2 = site[1]+entry[3]
 	for shift: Vector2 in ADJUST:
 		var p := preferred+shift
+		# Keep the equipment alongside the south fence, not on the
+		# painted playing surface; preserve the storefront door area.
+		if site[0]==&"hood_court" and p.y>-59.45:
+			continue
+		if site[0]==&"hood_shops" and p.x>-72.45 and p.x<-69.75:
+			continue
 		var floor: Vector3 = routes.floor_at(p)
 		if not floor.is_finite() or not legal_footprint(routes,p,floor.y,half,height,radians):
 			continue
 		if placed.any(func(it: Dictionary) -> bool: return it.position.distance_squared_to(floor)<pow(it.radius+maxf(half.x,half.y),2.0)):
 			continue
 		mount.global_position = floor+Vector3.UP*.047
+		if entry[0]==&"anchor":
+			# The anchor is an exhibit on a stone plinth, not loose debris.
+			model.position.y += .156
+			var base := BoxMesh.new()
+			base.size = Vector3(half.x*2.15,.16,half.y*2.15)
+			var stone := StandardMaterial3D.new()
+			stone.albedo_color = Color("#626d73")
+			stone.roughness = .89
+			var pedestal := MeshInstance3D.new()
+			pedestal.mesh = base
+			pedestal.material_override = stone
+			pedestal.position.y = .076
+			pedestal.visibility_range_end = 48.0
+			mount.add_child(pedestal)
 		for child: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 			child.visibility_range_end = 48.0
 		placed.append({"position":floor,"kind":entry[0],"site":site[0],"radius":maxf(half.x,half.y),"footprint":half})

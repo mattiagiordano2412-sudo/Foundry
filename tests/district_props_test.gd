@@ -49,5 +49,9 @@ func site(scene: Node,key: int) -> void:
 			continue
 		var real: Vector3 = piece.position
 		expect(not Props.on_road(terrain,Vector2(real.x,real.z)),"prop at live road coordinate")
+		if key==23:
+			expect(real.z<=-59.45,"court decoration is in the playing space")
+		if key==22:
+			expect(real.x<=-72.45 or real.x>=-69.75,"prop in front of shop entrance")
 		expect(real.distance_to(Vector3(p.x,elevation,p.y))<8.5,"prop drifted too far from the group")
 		print(piece.kind," at ",real)
