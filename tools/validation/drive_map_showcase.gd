@@ -17,11 +17,47 @@ var images := 0
 func _initialize() -> void:
 	run.call_deferred()
 
+func capture_playable_crossing(folder: String) -> void:
+	var scene := current_scene
+	scene.settings.sound = false
+	scene.control.desktop = false
+	scene.civilians.clock_rate = 0.0
+	scene.day_night.set_hour(14.25)
+	scene.hero.reset_at(Vector3(-20.70,.22,-70.0))
+	scene.camera.yaw = -PI*.5
+	scene.camera.pitch = -.10
+	scene.camera.distance = 4.12
+	scene.camera.follow_heading = false
+	scene.camera.camera.make_current()
+	scene.hud.hide()
+	scene.hero.show()
+	var sequence := folder.path_join("touch")
+	DirAccess.make_dir_recursive_absolute(sequence)
+	for n in 26:
+		await physics_frame
+	var goal := Vector3(-42.0,.07,-70.0)
+	for i in 36:
+		for j in 12:
+			var heading: Vector3 = (goal-scene.hero.global_position).rotated(Vector3.UP,-float(scene.camera.yaw))
+			scene.control.stick = -Vector2(heading.x,heading.z).normalized()
+			await physics_frame
+		RenderingServer.render_loop_enabled = true
+		await RenderingServer.frame_post_draw
+		var data := root.get_texture().get_image()
+		RenderingServer.render_loop_enabled = false
+		if data.save_png(sequence.path_join("%02d.png"%i))==OK:
+			images += 1
+	scene.control.stick = Vector2.ZERO
+	print("MAP_SHOWCASE touch travelled=",snappedf(absf(scene.hero.global_position.x+20.70),.01),"m")
+
 func run() -> void:
 	var folder := OS.get_cmdline_user_args()[0]
 	root.content_scale_size = Vector2i(700,394)
 	root.size = Vector2i(700,394)
 	RenderingServer.render_loop_enabled = false
+	change_scene_to_file(MAP_TOWN)
+	await scene_changed
+	await capture_playable_crossing(folder)
 	for shot: Array in SHOTS:
 		if not current_scene or current_scene.scene_file_path!=shot[0]:
 			change_scene_to_file(shot[0])
@@ -84,4 +120,4 @@ func run() -> void:
 		eye.queue_free()
 		await physics_frame
 	print("MAP_SHOWCASE frames=",images)
-	quit(0 if images==SHOTS.size()*TAKE_FRAMES else 1)
+	quit(0 if images==SHOTS.size()*TAKE_FRAMES+36 else 1)
