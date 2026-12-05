@@ -1,5 +1,8 @@
 # Feedback aperto
 
+## 5 dicembre: le strade ordinarie devono reggere il confronto
+Il giocatore ha segnalato quattro difetti in foto e molti altri visti in cinque minuti. Riferimento: densità, identità e continuità a livello di isolato di Vice City Stories, senza copiarne asset. La build 36 corregge casi diffusi; non considera né la mappa completa né i puntini di arredo da soli una soluzione. Continuare [il diario dei giri e dei punti verificati](../FOUNDRY-STREET-QA.md).
+
 ## 5 dicembre: facciate e controllo visivo
 Il giocatore vede nel confronto della build 33 finestre tagliate e palazzi troppo simili per infissi e colore. Correggere il ripetersi della griglia a fine parete, allineare architettura e aperture e alternare infissi/materiali adiacenti. Il confronto della 33 nascondeva anche i pigmenti reali delle pareti nell’anteprima: controllare il renderer indipendentemente dal gioco. Resta da raccogliere un giudizio del giocatore sulla revisione e su quali isolati specifici stonano ancora.
 

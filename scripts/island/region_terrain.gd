@@ -60,6 +60,15 @@ const REGION_PINS := [
 	[Vector2(765,209),"Piccola Città"],[Vector2(1180,913),"Marina"],
 ]
 
+# The water mesh is clipped to these same terrain triangles, never drawn as an
+# oversized floating ellipse across the valley. Keep a drowned center and a
+# continuous rim so isolated low points outside the basin cannot become water.
+var regional_lakes: Array[Dictionary] = []
+const LAKE_PROFILES := [
+	[UPPER_LAKE,Vector2(90,64),30.0],
+	[LOWER_LAKE,Vector2(124,92),3.0],
+]
+
 var samples := PackedFloat32Array()
 var walking_routes: Array[PackedVector2Array] = []
 var shore_edges := PackedVector2Array()
@@ -128,10 +137,25 @@ func raw_height(p: Vector2) -> float:
 	var runway := (p-Vector2(710,-525)).abs()
 	var platform := (1.0-smoothstep(220,355,runway.x))*(1.0-smoothstep(105,235,runway.y))
 	relief = lerpf(relief,AIRFIELD_HEIGHT,platform)
-	for lake in [[UPPER_LAKE,Vector2(90,64),30.0],[LOWER_LAKE,Vector2(124,92),3.0]]:
-		var radius: float = ((p-lake[0])/lake[1]).length()
-		var lake_grade := smoothstep(.83,1.42,radius)
-		relief = lerpf(lake[2]-4.0,relief,lake_grade)
+	for lake in LAKE_PROFILES:
+		var offset: Vector2 = p-lake[0]
+		var radial: Vector2 = offset/lake[1]
+		var nominal := radial.length()
+		if nominal>1.46:
+			continue
+		var variation := contours.get_noise_2dv(p*.53)*.098+sin(radial.angle()*3.0)*.023
+		var radius := nominal+variation*smoothstep(.35,.68,nominal)
+		var altitude: float = lake[2]
+		# There was no southern rim on the high lake: some of the plain was
+		# below its water level and the large flat blue cap showed from below.
+		var grade := lerpf(altitude-4.1,altitude+1.55,smoothstep(.68,1.14,radius))
+		var core_blend := 1.0-smoothstep(1.13,1.45,nominal)
+		relief = lerpf(relief,grade,core_blend)
+		if nominal<1.38:
+			var rim := altitude+1.35
+			var defended := rim - smoothstep(1.16,1.38,nominal)*8.0
+			if radius>=1.14:
+				relief=maxf(relief,defended)
 	if p.y>-100:
 		var valley := absf(p.x-canal_x(p.y))
 		var bed := lerpf(-3.9,minf(relief,1.4),smoothstep(CANAL_WIDTH,CANAL_WIDTH+29.0,valley))
@@ -388,29 +412,63 @@ func region_water() -> void:
 			draw.set_color(Color("#2aaab5").lerp(Color("#147c91"),drop))
 			draw.add_vertex(Vector3(p.x,lerpf(-1.95,SEA_LEVEL-.05,drop),p.y))
 	surface(draw.commit(),material).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	lake_surface(UPPER_LAKE,Vector2(103,77),30)
-	lake_surface(LOWER_LAKE,Vector2(138,100),3)
+	for lake in LAKE_PROFILES:
+		lake_surface(lake[0],lake[1],lake[2])
+
+func lake_vertex(p: Vector3,altitude: float,mesh: SurfaceTool) -> void:
+	mesh.set_uv(Vector2(p.x,p.z)*.035)
+	mesh.set_uv2(Vector2(maxf(altitude-p.y,0.0),0.0))
+	mesh.set_normal(Vector3.UP)
+	mesh.set_tangent(Plane(1,0,0,1))
+	mesh.add_vertex(Vector3(p.x,altitude,p.z))
+
+func clipped_lake_triangle(triangle: Array[Vector3],altitude: float,mesh: SurfaceTool) -> int:
+	var wet: Array[Vector3] = []
+	for i in 3:
+		var a := triangle[i]
+		var b := triangle[(i+1)%3]
+		if a.y<altitude:
+			wet.append(a)
+		if (a.y<altitude)!=(b.y<altitude):
+			wet.append(a.lerp(b,(altitude-a.y)/(b.y-a.y)))
+	for i in range(1,wet.size()-1):
+		for point in [wet[0],wet[i],wet[i+1]]:
+			lake_vertex(point,altitude,mesh)
+	return maxi(0,wet.size()-2)
 
 func lake_surface(center: Vector2, radii: Vector2, altitude: float) -> void:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 48:
-		var a := Vector2.from_angle(i*TAU/48.0)
-		var b := Vector2.from_angle((i+1)*TAU/48.0)
-		for p in [center,center+a*radii,center+b*radii]:
-			mesh.set_uv(p*.035)
-			mesh.set_normal(Vector3.UP)
-			mesh.set_tangent(Plane(1,0,0,1))
-			mesh.add_vertex(Vector3(p.x,altitude,p.y))
+	var lower := ((center-radii*1.10-SAMPLE_ORIGIN)/SAMPLE_STEP).floor()
+	var upper := ((center+radii*1.10-SAMPLE_ORIGIN)/SAMPLE_STEP).ceil()
+	var triangles := 0
+	for z in range(int(lower.y),int(upper.y)):
+		for x in range(int(lower.x),int(upper.x)):
+			var cell := SAMPLE_ORIGIN+Vector2(x,z)*SAMPLE_STEP
+			if ((cell+Vector2.ONE*SAMPLE_STEP*.5-center)/radii).length()>1.14:
+				continue
+			var a := at(cell)
+			var b := at(cell+Vector2(SAMPLE_STEP,0))
+			var c := at(cell+Vector2(0,SAMPLE_STEP))
+			var d := at(cell+Vector2.ONE*SAMPLE_STEP)
+			triangles+=clipped_lake_triangle([a,b,d],altitude,mesh)
+			triangles+=clipped_lake_triangle([a,d,c],altitude,mesh)
+	if triangles<=0:
+		return
 	var material := ShaderMaterial.new()
 	material.shader = ocean_shader
 	material.set_shader_parameter("terrain_detail",GROUND_DETAIL)
-	material.set_shader_parameter("teal",Color("#2bb9c5"))
-	material.set_shader_parameter("deep",Color("#19769b"))
+	material.set_shader_parameter("teal",Color("#649a8a") if altitude>10.0 else Color("#58928f"))
+	material.set_shader_parameter("deep",Color("#2b6573") if altitude>10.0 else Color("#2a6470"))
 	material.set_shader_parameter("tiling",.57)
 	material.set_shader_parameter("deep_mix",.30)
+	material.set_shader_parameter("lake_depth_uv",true)
+	material.set_shader_parameter("shelf_depth",2.4)
 	material.set_shader_parameter("lite",lean_rendering)
-	surface(mesh.commit(),material).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var water_mesh := surface(mesh.commit(),material)
+	water_mesh.name="RivaLagoAlto" if altitude>10.0 else "RivaLagoBasso"
+	water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	regional_lakes.append({"center":center,"altitude":altitude,"triangles":triangles,"mesh":water_mesh})
 
 func water(rect: Rect2, y: float, light: Color, dark: Color, rate: float, fade: float, coastal := false) -> void:
 	super.water(rect,y,light,dark,rate,fade,coastal)

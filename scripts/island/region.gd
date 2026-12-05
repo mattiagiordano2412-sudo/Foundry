@@ -18,6 +18,7 @@ const START_PARKING := Vector4(-1104,1.56,-378.6,-PI*.5)
 var inventory: Array[Dictionary] = []
 var glass_batches := {}
 var facade_quad := QuadMesh.new()
+var beach_route_stops: Array[Vector2] = []
 
 func assemble() -> void:
 	region_water()
@@ -239,15 +240,57 @@ func marina() -> void:
 
 func deco(p: Vector3, style: int) -> void:
 	var color: Color = PASTELS[style]
+	var trim := color.lerp(Color("#e2d7c3"),.48)
+	var frame := Color("#555d62") if style%2==0 else Color("#646967")
+	var glazing := Color("#557484")
+	var base := at(Vector2(p.x,p.z))
 	box(p+Vector3.UP*6,Vector3(27,12,22),color,true)
-	box(p+Vector3(0,1.5,11.10),Vector3(24,2.6,.18),GLASS.darkened(.28))
-	box(p+Vector3(0,3.15,11.7),Vector3(27.4,.40,2.0),PALE)
-	for floor_y in [5,8,11]:
-		box(p+Vector3(0,floor_y,11.08),Vector3(25,1.22,.19),GLASS.lightened(.23))
-		box(p+Vector3(0,floor_y+1,11.24),Vector3(27.3,.24,.53),PALE)
-	box(p+Vector3(0,12.6,5),Vector3(15,1.25,12),color.lightened(.13))
+	# Detail belongs on the street AND at the beach-facing rear. Wrap the
+	# cornice over all four corners. Remove the unsupported slabs.
+	box(p+Vector3.UP*12.01,Vector3(27.5,.30,22.45),trim)
+	var penthouse := Vector2(16.5+style,10.5)
+	box(p+Vector3(0,12.67,-1.2),Vector3(penthouse.x,1.34,penthouse.y),color.lightened(.10))
+	box(p+Vector3(0,13.39,-1.2),Vector3(penthouse.x+.31,.18,penthouse.y+.30),frame)
+	for side in 4:
+		var turn := side*TAU*.25
+		var face := Transform3D(Basis(Vector3.UP,turn),p)
+		var width := 27.0 if side%2==0 else 22.0
+		var front := 11.0 if side%2==0 else 13.5
+		var count := 5 if side%2==0 else 4
+		var step := (width-3.0)/count
+		var level := [4.57,7.36,10.04]
+		box(face*Vector3(0,3.10,front+.10),Vector3(width-.13,.27,.25),trim,false,turn)
+		for y: float in level:
+			box(face*Vector3(0,y-.81,front+.12),Vector3(width-.22,.12,.32),trim,false,turn)
+			for bay in count:
+				var x := (bay+.5)*step-(width-3.0)*.5
+				var breadth: float = step*[.49,.62,.56,.67][style]
+				box(face*Vector3(x,y,front+.09),Vector3(breadth,1.34,.19),frame,false,turn)
+				box(face*Vector3(x,y+.01,front+.196),Vector3(breadth-.22,1.11,.05),glazing,false,turn)
+				if side%2==0 and (style+bay)%3==0:
+					# Each balcony has a matching opening, solid edge and rail.
+					box(face*Vector3(x,y-.89,front+.71),Vector3(breadth+.53,.20,1.40),trim,false,turn)
+					box(face*Vector3(x,y-.43,front+1.40),Vector3(breadth+.47,.08,.08),frame,false,turn)
+					for offset in [-1,0,1]:
+						box(face*Vector3(x+(breadth+.32)*offset*.46,y-.64,front+1.40),Vector3(.07,.51,.08),frame,false,turn)
+					for offset in [-1,1]:
+						box(face*Vector3(x+(breadth+.39)*offset*.5,y-.43,front+.77),Vector3(.07,.08,1.25),frame,false,turn)
+		var actual := face*Vector3(0,0,front+.31)
+		var sill := ground(Vector2(actual.x,actual.z))
+		var foundation := clampf(base.y-sill+.13,.15,3.5)
+		box(face*Vector3(0,-foundation*.5+.03,front+.045),Vector3(width,foundation,.19),color.darkened(.22),false,turn)
+		if side%2==0:
+			box(face*Vector3(0,1.24,front+.096),Vector3(2.22,2.50,.19),frame,false,turn)
+			box(face*Vector3(0,1.24,front+.204),Vector3(1.82,2.20,.06),glazing,false,turn)
+			box(face*Vector3(0,2.77,front+.61),Vector3(3.66,.25,1.28),trim,false,turn)
+			for x in [-1.57,1.57]:
+				box(face*Vector3(x,1.24,front+1.14),Vector3(.14,2.49,.13),trim,false,turn)
+		else:
+			for x in [-.29,.29]:
+				box(face*Vector3(width*x,1.60,front+.10),Vector3(step*.82,1.60,.18),frame,false,turn)
+				box(face*Vector3(width*x,1.60,front+.20),Vector3(step*.82-.2,1.36,.06),glazing,false,turn)
 	record("Fronte Art déco",&"edificio",p)
-	record("Pensilina e fasce orizzontali",&"dettaglio",p)
+	record("Fronte Art déco su quattro lati",&"dettaglio",p)
 
 func hillside() -> void:
 	for row in 5:
@@ -286,6 +329,17 @@ func california_house(p: Vector3, color: Color, style: int) -> void:
 	box(p+Vector3(1.1,.10,size.z*.5+1.8),Vector3(8,.20,3.6),CONCRETE)
 	record("Casa bassa moderna",&"edificio",p)
 	record("Ingresso e vetrata",&"dettaglio",p)
+
+func residential_walk(start: Vector3,finish: Vector3,color: Color) -> void:
+	var delta := finish-start
+	var yaw := -atan2(delta.z,delta.x)
+	var pitch := atan2(delta.y,Vector2(delta.x,delta.z).length())
+	var frame := Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,pitch)
+	var mid := start.lerp(finish,.5)-frame.y*.09
+	var dimensions := Vector3(delta.length()+.085,.18,2.24)
+	piece(cube,mid,dimensions,color,frame)
+	box_collision(mid,dimensions,frame)
+
 
 func valley() -> void:
 	var studios := at(Vector2(96,610))
@@ -432,7 +486,27 @@ func suburb_amenities() -> void:
 	flush()
 
 func lido() -> void:
-	path([Vector2(-478,-951),Vector2(-310,-919),Vector2(-180,-923),Vector2(-40,-950),Vector2(98,-991),Vector2(233,-1040)],8.0,PALE)
+	# Longitudinal promenade is a warm mineral path, not a pure white
+	# ribbon. Its seven beach accesses end in timber slats under the sand.
+	var spine := [Vector2(-478,-951),Vector2(-310,-919),Vector2(-180,-923),Vector2(-40,-950),Vector2(98,-991),Vector2(233,-1040)]
+	var stone := Color("#a49b89")
+	path(spine,5.25,stone)
+	for i in range(-2,3):
+		var access_x := -172.0+i*54.5
+		var on_spine := Vector2(access_x,lido_z_at_x(spine,access_x))
+		var tail := on_spine+Vector2(-3.0+2.0*sin(i),-16.0-i*1.7)
+		beach_link(on_spine,tail,i+2)
+		if i in [-2,0,2]:
+			beach_service(tail+Vector2(6.6,-2.0),i+2)
+	beach_meeting_place(Vector2(-145,-963),.19)
+	beach_meeting_place(Vector2(17,-991),-.24)
+	for i in 41:
+		var x := -475.0+i*17.50
+		var base_z := lido_z_at_x(spine,x)
+		for side in [-1,1]:
+			var q := Vector2(x,base_z+side*(7.9+3.1*sin(i*1.83)))
+			beach_dune(q,i*3+side)
+
 	for j in 10:
 		var p := at(Vector2(-420+j*58,-970-j*4.8))
 		if p.y>SEA_LEVEL+.2:
@@ -462,6 +536,124 @@ func lido() -> void:
 		record("Ombrellone e lettini del lido",&"arredo",p)
 	lido_stairs()
 	flush()
+
+func beach_meeting_place(center: Vector2,yaw: float) -> void:
+	if ground(center)<SEA_LEVEL+.60 or is_road_lane(center,7.0):
+		return
+	var t := Transform3D(Basis(Vector3.UP,yaw),at(center))
+	var pulse: Array[Color] = [Color("#8b6753"),Color("#bc9874"),Color("#d0b391")]
+	var tile := Color("#a08b72")
+	for rail in [-1,1]:
+		var pier := t*Vector3(rail*2.35,.17,0)
+		for z in [-2.7,2.7]:
+			box(pier+t.basis*Vector3(0,1.30,z),Vector3(.16,2.61,.16),pulse[0],false,yaw)
+		box(pier+t.basis*Vector3(0,2.64,0),Vector3(.19,.21,5.92),pulse[0],false,yaw)
+	for z in 8:
+		var board := t*Vector3(0,.085,(z-3.5)*.81)
+		box(board,Vector3(5.35,.18,.791),tile.lightened(float(z%3)*.07),false,yaw)
+		box(t*Vector3(0,2.89,(z-3.5)*.81),Vector3(5.62,.105,.211),pulse[0],false,yaw)
+	for x in 9:
+		var shadow := t*Vector3((x-4)*.60,2.99,0)
+		box(shadow,Vector3(.318,.065,5.99),pulse[2],false,yaw)
+	var broad := t*Vector3(-1.35,.14,-1.30)
+	town_beach_bench(broad)
+	town_beach_bench(t*Vector3(1.18,.14,1.69))
+	var panel := Color("#4c7277")
+	var view := t*Vector3(2.40,1.79,2.78)
+	box(view,Vector3(1.25,1.03,.099),panel,false,yaw)
+	box(view+t.basis*Vector3(0,.21,.057),Vector3(1.0,.13,.028),Color("#e7d8b8"),false,yaw)
+	for y in range(3):
+		box(view+t.basis*Vector3(-.14,-.02-y*.14,.06),Vector3(.72-y*.11,.031,.023),Color("#c1bcad"),false,yaw)
+	var wash_xz := Vector2(center.x+11.5,center.y+4.9)
+	beach_service(wash_xz,2)
+	var zstart := lido_z_at_x([Vector2(-180,-923),Vector2(-40,-950),Vector2(98,-991)],center.x)
+	beach_link(Vector2(center.x-1,zstart),Vector2(center.x-1,center.y+4.4),8)
+	for i in 11:
+		beach_dune(center+Vector2(7.7*cos(i*2.399),7.3*sin(i*2.399)),i+51)
+	record("Pergolato e punto d'incontro sulla spiaggia",&"arredo",t.origin)
+
+func lido_z_at_x(spine: Array, x: float) -> float:
+	for i in range(1,spine.size()):
+		var a: Vector2 = spine[i-1]
+		var b: Vector2 = spine[i]
+		if x<=b.x:
+			return lerpf(a.y,b.y,clampf(inverse_lerp(a.x,b.x,x),0,1))
+	return spine[-1].y
+
+func beach_link(start: Vector2,end: Vector2,variant: int) -> void:
+	var direction := start.direction_to(end)
+	var lateral := direction.orthogonal()
+	var yaw := atan2(direction.x,direction.y)
+	var length := start.distance_to(end)
+	var landing := start.lerp(end,.72)
+	if ground(end)<SEA_LEVEL+.43:
+		return
+	beach_route_stops.append(end)
+	walking_routes.append(PackedVector2Array([start,landing,end]))
+	var width := 2.85
+	for j in ceili(length/.48):
+		var fraction := minf(1.0,(j+.5)*.48/length)
+		var q := start.lerp(end,fraction)
+		if is_road_lane(q,.40):
+			continue
+		var deck := at(q)
+		var cut := smoothstep(.60,1.0,fraction)
+		var fade := lerpf(1.0,.62,cut)
+		var tread := Color("#99836a").lerp(Color("#b8a183"),float(posmod(j*7+variant,11))*.088)
+		box(deck+Vector3.UP*(.144-.111*cut),Vector3(width*fade,.143,.468),tread,false,yaw)
+		if j%8==0 and fraction<.79:
+			for side in [-1.0,1.0]:
+				var stake := at(q+lateral*side*(width*.5+.15))
+				box(stake+Vector3.UP*.34,Vector3(.108,.71,.12),Color("#776451"),false,yaw)
+				box(stake+Vector3.UP*.57,Vector3(.114,.077,.124),Color("#d0c0a1"),false,yaw)
+	record("Passaggio pedonale del Lido",&"dettaglio",at(landing))
+
+func beach_service(point: Vector2,variant: int) -> void:
+	var p := at(point)
+	if p.y<SEA_LEVEL+.6 or not away_from_road(point,4.0):
+		return
+	var accent := [Color("#ac715f"),Color("#779498"),Color("#c79b61")][variant%3] as Color
+	# Rinse/post station and salvaged wood screen, grouped together rather
+	# than evenly spreading unrelated furniture over the open swimming area.
+	var metal := Color("#59646a")
+	for x in [-1.40,1.40]:
+		column(p+Vector3(x,1.38,0),.09,.075,2.72,metal,7)
+	box(p+Vector3.UP*2.7,Vector3(3.13,.14,.31),metal)
+	for k in 6:
+		box(p+Vector3(-1.30+k*.44,1.28,-.078),Vector3(.40,2.02,.105),accent)
+	for i in 7:
+		box(p+Vector3(-1.51+i*.50,.06,1.16),Vector3(.475,.135,2.20),Color("#a89074"))
+	column(p+Vector3(.93,1.08,1.42),.07,.064,2.12,metal,8)
+	box(p+Vector3(.93,2.05,1.62),Vector3(.10,.091,.48),metal)
+	box(p+Vector3(.93,1.99,1.87),Vector3(.27,.076,.25),metal)
+	town_beach_bench(p+Vector3(-2.3,.0,1.65))
+	record("Docce e appoggio del Lido",&"arredo",p)
+
+func town_beach_bench(p: Vector3) -> void:
+	var timber := Color("#917559")
+	var metal := Color("#606971")
+	for side in [-1.0,1.0]:
+		box(p+Vector3(side*.63,.24,0),Vector3(.09,.49,.59),metal)
+		box(p+Vector3(side*.63,.63,-.26),Vector3(.08,.57,.10),metal)
+	for j in 3:
+		box(p+Vector3(0,.51,-.22+j*.21),Vector3(1.76,.08,.19),timber)
+	for j in 2:
+		box(p+Vector3(0,.74+j*.17,-.28),Vector3(1.76,.13,.066),timber)
+
+func beach_dune(point: Vector2,variant: int) -> void:
+	if not away_from_road(point,5.1) or ground(point)<SEA_LEVEL+.6:
+		return
+	for k in range(2 if lean_rendering else 4):
+		var offset := Vector2.from_angle(variant*1.71+k*2.399)*(1.35+.63*k)
+		var place := point+offset
+		if ground(place)<SEA_LEVEL+.57:
+			continue
+		var q := at(place)
+		var skin := .59+.26*(.5+.5*sin(variant+k*1.1))
+		if posmod(variant+k,4)!=0:
+			grass_patch(q,skin,variant+k*1.8)
+		else:
+			crag(q+Vector3.UP*.11,Vector3(.36+.2*skin,.27,.25),Color("#bdaa8c"),variant)
 
 func lido_stairs() -> void:
 	var start := at(Vector2(-237,-927))

@@ -547,8 +547,10 @@ func add_woodlands() -> void:
 				broadleaf(p,1.6*strength)
 			else:
 				blob(p+Vector3.UP*(1.72*strength),Vector3(10.3,6.65,10.5)*strength,color,zone_rng.randf()*TAU)
+			if i%3==0 and height<107.0:
+				woodland_floor(point,i,wetness)
 			if i%13==0:
-				shrub(p+Vector3(.9,.05,2),1.25)
+				shrub(at(point+Vector2(.9,2))+Vector3.UP*.05,1.25)
 				for k in range(2 if lean_rendering else 4):
 					var footprint := point+Vector2.from_angle(k*2.38+i)*(.75+k*.46)
 					grass_patch(at(footprint),.64+k*.16,k*2.04+i)
@@ -558,6 +560,30 @@ func add_woodlands() -> void:
 			if i%124==0:
 				flush()
 		flush()
+
+func woodland_floor(point: Vector2,seed_value: int,wetness: float) -> void:
+	# Break the flat lawn effect with irregular clusters under actual trees.
+	# Each piece samples terrain independently, not the trunk's elevation.
+	for k in range(3 if lean_rendering else 5):
+		var q := point+Vector2.from_angle(seed_value*1.341+k*2.399)*(.72+k*.57)
+		var h := ground(q)
+		if h<1.6 or is_road_lane(q,.65) or forestry_path(q):
+			continue
+		var steep := absf(ground(q+Vector2(1.0,.0))-h)+absf(ground(q+Vector2(.0,1.0))-h)
+		if steep>.48 or absf(h-ground(point))>1.8:
+			continue
+		var base := at(q)
+		var density := .44+.25*sin(seed_value+k*.81)
+		if (seed_value+k)%5==0:
+			shrub(base,density*1.65)
+		elif k%2==0:
+			crag(base+Vector3.UP*.115,Vector3(.43,.29,.34)*(1.0+density),RIDGE_ROCK,seed_value*.23)
+		else:
+			grass_patch(base,.51+density,seed_value*.43+k*2.1)
+		if wetness<.4 and seed_value%9==0 and k==1:
+			var end := q+Vector2.from_angle(seed_value*.71)*1.8
+			if not forestry_path(end) and not is_road_lane(end,.55):
+				beam(base+Vector3.UP*.15,at(end)+Vector3.UP*.15,.22,WOOD,.19)
 
 func forestry_path(point: Vector2) -> bool:
 	for i in mini(road_bounds_for_walks.size(),walking_routes.size()):

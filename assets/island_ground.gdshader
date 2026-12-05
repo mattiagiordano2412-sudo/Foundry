@@ -39,8 +39,15 @@ void fragment() {
 		float ground_patches = smoothstep(.35,.68,shaped*.68+moisture*.32);
 		vec3 soil = mix(vec3(1.11,.93,.72),vec3(.85,1.08,.83),ground_patches);
 		vec3 crumbled = mix(vec3(.82,.83,.85),vec3(1.22,1.18,1.12),smoothstep(.2,.82,fine.b));
-		float rippled = .5+.5*cos(repeat_axis.y*10.0+2.2*material.a+sin(p.x*.12));
-		vec3 sand = mix(vec3(.85,.82,.77),vec3(1.12,1.09,1.01),.68*fine.a+.32*rippled);
+		// Irregular ripples only where sand is exposed; do not make a
+		// uniform wallpaper of the whole Lido with a single sine direction.
+		float drift = sin(p.x*.095+p.y*.037)+cos(p.y*.136-p.x*.06);
+		float dry_dune = smoothstep(.20,.79,material.a*.59+moisture*.41);
+		float rippled = .5+.5*cos(repeat_axis.y*9.7+4.4*material.a+drift*1.12);
+		float trough = (rippled-.5)*.24*dry_dune;
+		vec3 damp_sand = vec3(.87,.86,.81)+(fine.a-.5)*.12;
+		vec3 dry_sand = vec3(1.08,1.04,.97)+(fine.a-.5)*.17;
+		vec3 sand = mix(damp_sand,dry_sand,dry_dune)+trough;
 		ALBEDO *= mix(vec3(.85+fine.r*.33),soil,scrub*.65);
 		ALBEDO *= mix(vec3(1.),crumbled,rock_mask*.67);
 		ALBEDO *= mix(vec3(1.),sand,beach_mask*.76);

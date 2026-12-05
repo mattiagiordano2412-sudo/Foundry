@@ -123,29 +123,51 @@ func terrace_house(p: Vector3,dims: Vector2,yaw: float,style: int) -> void:
 	var h := 3.4+float(style%5)*.81
 	var w := dims.x
 	var d := dims.y
-	box(t*Vector3(0,-.83,0),Vector3(w+.55,1.88,d+.42),color.darkened(.29),false,yaw)
+	var min_ground := p.y
+	for x in [-.5,.5]:
+		for z in [-.5,.5]:
+			var corner := planar(t*Vector3(w*x,0,d*z))
+			min_ground=minf(min_ground,ground(corner))
+	var depth := clampf(p.y-min_ground+.22,.31,3.8)
+	box(t*Vector3(0,-depth*.5,0),Vector3(w+.46,depth+.07,d+.44),color.darkened(.24),false,yaw)
 	box(t*Vector3(0,h*.5,0),Vector3(w,h,d),color,true,yaw)
 	if style%3==0:
-		roof_wings(t,h,w,d,Color("#a36d50"))
+		gabled_roof(t,h,w,d,clampf(w*.10,.91,1.52),Color("#8e6e5c"),style%2==0)
 	elif style%3==1:
-		box(t*Vector3(-w*.1,h+.47,-d*.13),Vector3(w*.67,.91,d*.72),color.lightened(.10),false,yaw)
+		box(t*Vector3(0,h+.075,0),Vector3(w+.31,.22,d+.35),METRO_LIGHT,false,yaw)
+		box(t*Vector3(-w*.1,h+.49,-d*.13),Vector3(w*.67,.91,d*.72),color.lightened(.10),false,yaw)
+		box(t*Vector3(-w*.1,h+.93,-d*.13),Vector3(w*.69,.21,d*.74),Color("#606e74"),false,yaw)
 	else:
-		box(t*Vector3(0,h+.25,0),Vector3(w+.65,.21,d+.63),METRO_LIGHT,false,yaw)
-		box(t*Vector3(-w*.18,h+.53,-d*.18),Vector3(w*.46,.26,d*.48),Color("#759074"),false,yaw)
+		box(t*Vector3(0,h+.13,0),Vector3(w+.65,.32,d+.63),METRO_LIGHT,false,yaw)
+		box(t*Vector3(-w*.18,h+.37,-d*.18),Vector3(w*.46,.26,d*.48),Color("#687e72"),false,yaw)
 	home_entry(t,w,d,style,color)
 	if h>4.6:
-		box(t*Vector3(0,h-1.10,d*.5+.053),Vector3(w*.83,1.13,.14),METRO_GLASS.darkened(.26),false,yaw)
+		for side in [-1,1]:
+			architect_window(t,Vector3(w*.24*side,h-1.10,d*.5),w*.26,1.13,color)
 		if style%2==0:
-			box(t*Vector3(0,h-1.76,d*.5+.68),Vector3(w*.90,.21,1.39),METRO_LIGHT,false,yaw)
-			box(t*Vector3(0,h-1.31,d*.5+1.25),Vector3(w*.88,.63,.078),METRO_DEEP,false,yaw)
+			terrace_guard(t,Vector3(0,h-1.73,d*.5+.44),w*.77,0.0,color)
+	for k in [-1,1]:
+		var edge := t*Vector3(w*.235*k,1.58,-d*.5-.045)
+		box(edge,Vector3(w*.24,1.35,.107),METRO_DEEP,false,yaw)
+		box(edge-t.basis.z*.071,Vector3(w*.213,1.17,.063),METRO_GLASS.darkened(.14),false,yaw)
+		var side := t*Vector3(w*.5*k,1.8,-d*.19)
+		box(side+t.basis.x*k*.058,Vector3(.13,1.3,1.85),METRO_DEEP,false,yaw)
+		box(side+t.basis.x*k*.127,Vector3(.04,1.09,1.61),METRO_GLASS,false,yaw)
+	var step := t*Vector3(0,.177,d*.5+1.05)
+	var approach_xz := planar(t*Vector3(0,0,d*.5+4.0))
+	var approach := at(approach_xz)+Vector3.UP*.135
+	if not is_road_lane(approach_xz,1.22):
+		residential_walk(step,approach,color.lerp(METRO_PAVERS,.67))
+	for k in [-1,1]:
+		var retaining := at(planar(t*Vector3(k*w*.31,0,d*.5+2.35)))
+		retaining_strip(retaining-Vector3.UP*.19,w*.265,.62,yaw)
 	var side := 1 if style%3==1 else -1
-	retaining_strip(t*Vector3(w*.14,-.38,d*.5+2.35),w*.66,1.04,yaw)
-	var pot := t*Vector3(w*.33*side,.06,d*.5+2.82)
+	var pot := at(planar(t*Vector3(w*.33*side,0,d*.5+2.82)))+Vector3.UP*.08
 	flower_box(pot,Vector2(2.42,1.70),yaw)
 	if style%4==0:
-		palm(t*Vector3(w*.37,.04,-d*.33),1.11)
+		palm(at(planar(t*Vector3(w*.63,0,-d*.33))),1.11)
 	elif style%4==1:
-		broadleaf(t*Vector3(-w*.31,.07,-d*.38),1.0)
+		broadleaf(at(planar(t*Vector3(-w*.63,0,-d*.38))),1.0)
 	record("Casa terrazzata della collina",&"edificio",p)
 	record("Veranda, giardino e contenimento",&"dettaglio",p)
 
@@ -256,7 +278,8 @@ func lido() -> void:
 			open_store(at(accepted)+Vector3.UP*.02,yaw,District.LIDO,j,13.5,9.6)
 		var before := origin.lerp(shore,.17)
 		var middle := origin.lerp(shore,.54)+Vector2(3.2,1.9)
-		path([before,middle,shore],3.7,METRO_PAVERS if j%2==0 else WOOD)
+		path([before,middle],3.15,Color("#a49b89"))
+		beach_link(middle,shore,j+5)
 		var terrace := at(middle)
 		if terrace.y>SEA_LEVEL+.4:
 			cafe_chairs(terrace+Vector3(6.7,.03,1.5),yaw,3,PASTELS[j%4])

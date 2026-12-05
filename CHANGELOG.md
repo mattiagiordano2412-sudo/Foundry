@@ -1,5 +1,11 @@
 # Changelog
 
+## Giro della mappa a livello strada · 0.7.8 (36)
+
+- Rive dei due laghi raccordate al terreno al posto delle superfici blu sospese, con vegetazione da sponda.
+- Lido con percorsi e pergolati, revisione su quattro lati dei blocchi Art déco e ingressi adattati all'altimetria delle Colline.
+- 120 margini pedonali rifiniti secondo il quartiere, nuovi margini degli Studi e test ripetibile della mappa da strada.
+
 ## Meteo dinamico della mappa unica · 0.7.7 (35)
 
 - Dieci condizioni di base in fronti graduali, con nebbia dipendente dalla geografia e neve sotto quota termica.

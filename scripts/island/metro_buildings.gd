@@ -695,11 +695,6 @@ func street_elevation_trim(t: Transform3D,dims: Vector3,stone: Color,accent: Col
 			else:
 				box(crown,Vector3(dims.x*.67,.69,dims.z*.77),METRO_STONE,false,yaw)
 
-func roof_wings(t: Transform3D,h: float,w: float,d: float,color: Color) -> void:
-	for side in [-1,1]:
-		var roof := t.basis*Basis(Vector3.BACK,side*.14)
-		piece(cube,t*Vector3(side*w*.24,h+.38,0),Vector3(w*.535,.23,d+.82),color.darkened(.32),roof)
-
 func shop_row(t: Transform3D,width: float,front: float,count: int,district: int,style: int,allow_canopy := true) -> void:
 	var start := -width*.5
 	var yaw := t.basis.get_euler().y
@@ -817,9 +812,11 @@ func home_entry(t: Transform3D,w: float,d: float,style: int,color: Color) -> voi
 	box(t*Vector3(0,2.68,d*.5+.49),Vector3(2.71,.19,1.10),color.darkened(.18),false,yaw)
 	box(t*Vector3(0,.17,d*.5+.59),Vector3(2.91,.34,1.24),color.lightened(.28),false,yaw)
 	if style%2==0:
-		bench(t*Vector3(2,.03,d*.5+1.6),yaw)
+		var pos := t*Vector3(2,0,d*.5+1.6)
+		bench(at(Vector2(pos.x,pos.z))+Vector3.UP*.05,yaw)
 	else:
-		broadleaf(t*Vector3(w*.42,.05,d*.5+2.55),.66)
+		var pos := t*Vector3(w*.42,0,d*.5+2.55)
+		broadleaf(at(Vector2(pos.x,pos.z)),.66)
 
 func rear_services(t: Transform3D,w: float,d: float,style: int) -> void:
 	var yaw := t.basis.get_euler().y

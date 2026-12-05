@@ -11,6 +11,7 @@ uniform float deep_mix = 0.42;
 uniform float shelf_depth = 0.79;
 uniform bool lite = false;
 uniform bool use_bathymetry = false;
+uniform bool lake_depth_uv = false;
 uniform sampler2D bathymetry : filter_linear, repeat_disable;
 uniform sampler2D terrain_detail : repeat_enable, filter_linear_mipmap;
 uniform vec2 terrain_origin = vec2(-220.0, -199.0);
@@ -36,7 +37,9 @@ void fragment() {
 	float drift = sin(p.x * 0.18 + sin(p.y * 0.22)) * sin(p.y * 0.13);
 	float depth = clamp(deep_mix + drift * 0.16, 0.0, 1.0);
 	float foam = 0.0;
-	if (use_bathymetry) {
+	if (lake_depth_uv) {
+		depth = smoothstep(0.06, shelf_depth, UV2.x);
+	} else if (use_bathymetry) {
 		vec2 shore_uv = (world.xz - terrain_origin) / terrain_span;
 		float floor_y = -5.0;
 		if (all(greaterThanEqual(shore_uv, vec2(0.0))) && all(lessThanEqual(shore_uv, vec2(1.0)))) {
@@ -60,6 +63,9 @@ void fragment() {
 	if (gust>.31) {
 		float gust_ripple=sin(dot(world.xz,foundry_weather_wind.xy)*3.1 + foundry_weather_wind.w*6.8);
 		ALBEDO+=vec3(.075,.107,.116)*smoothstep(.46,1.,gust)*max(0.,gust_ripple)*(1.-foam*.82);
+	}
+	if (lake_depth_uv) {
+		ALBEDO *= mix(0.83,1.0,smoothstep(.04,.44,UV2.x));
 	}
 	if (rain>.02) {
 		float turbulence=sin(world.x*3.1+foundry_weather_surface.a*5.2)*sin(world.z*5.3-foundry_weather_surface.a*4.4);
