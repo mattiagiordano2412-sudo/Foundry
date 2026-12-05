@@ -21,3 +21,5 @@ Il giocatore ha chiarito che intende entrambi: non basta correggere piccoli dife
 Usare come punto di riferimento la densità e leggibilità delle strade quotidiane di Vice City Stories, non cercare di raggiungerle con un numero di prop sparsi. La consegna mobile viene dopo un miglioramento d'insieme osservabile e i controlli del pacchetto esatto.
 
 Nel primo confronto di Marina il viale e le vie interne erano diversi ma il retro del podio sul molo restava quasi cieco. Secondo passaggio: campate complete su entrambi i lati, portoni o vetrate distinti per zona e soglie solo dove la quota e la corsia lo consentono. Anche le torri vicino alla riva e ai moli scendono rispetto ai viali interni. Il percorso a terra verso il molo resta un passo successivo, non è segnato come risolto.
+
+Dettaglio: i portoni delle basi sul lungomare si raccordano al marciapiede dove una corsia vicina e un dislivello piccolo consentono un accesso; non si disegnano percorsi finti su tutto il retro del lotto.

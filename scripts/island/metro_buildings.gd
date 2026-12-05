@@ -865,7 +865,7 @@ func coastal_podium_returns(t: Transform3D,w: float,d: float,h: float,style: int
 		box(t*Vector3(side_x,h-.52,0),Vector3(.32,.23,d+.15),trim,false,yaw)
 		for j in count:
 			var z: float=(j+.5-count*.5)*pitch
-			var door := (j==0 if workfront else j==count/2)
+			var door := j==count/2
 			var opening_y:=1.52 if door else (2.01 if workfront else 1.91)
 			var opening_h:=2.94 if door else (1.43 if workfront else 2.20)
 			var width:=minf(pitch*.72,3.8 if door else 3.5)
@@ -887,6 +887,30 @@ func coastal_podium_returns(t: Transform3D,w: float,d: float,h: float,style: int
 				var p:=Vector2(entry.x,entry.z)
 				if absf(ground(p)-t.origin.y)<.26 and not is_road_lane(p,.33):
 					box(Vector3(entry.x,ground(p)+.095,entry.z),Vector3(.79,.165,width+.32),trim,false,yaw)
+					var axis := t.basis.x*sign_x
+					var out := Vector2(axis.x,axis.z)
+					podium_path_to_curb(p,out,trim)
+
+func podium_path_to_curb(entry: Vector2,out: Vector2,paving: Color) -> void:
+	# A complete door bay is not useful if there is lawn between the sill
+	# and the street. Add a path only when facing a real pavement nearby.
+	var base := ground(entry)
+	var edge:=0.0
+	for i in range(1,23):
+		var length:=float(i)*.55
+		var point:=entry+out*length
+		if absf(ground(point)-base)>.41:
+			return
+		if is_road_lane(point,.05):
+			edge=length
+			break
+	if edge<3.2:
+		return
+	var end:=entry+out*(edge-1.42)
+	var bend:=entry.lerp(end,.70)
+	var walk:=PackedVector2Array([entry,bend,end])
+	regional_strip(walk,1.76,.122,paving,false)
+	map_features.append({"kind":"paths","points":walk,"width":1.76})
 
 func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,district: int,style: int) -> void:
 	var w := dims.x
