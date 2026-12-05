@@ -30,3 +30,13 @@ Ogni cambio di quota importante ha un itinerario alternativo percorribile
 e si controlla con il personaggio a piedi (anche in senso inverso), non
 soltanto dal cielo. Il bordo basso non invade la carreggiata. Verificare
 a camera giocatore che le fasce si tocchino e servano un uso reale.
+
+## Verifica delle piante vicino alle facciate
+
+La foto della Marina sulla 44 mostrava una facciata che tagliava il tronco.
+Non basta valutare il punto di posa o nascondere la parte difettosa:
+controllare radice, curvatura del fusto e ingombro della chioma rispetto
+a finestre, balconi, insegne e coperture. Riservare lo spazio per il
+verde nel disegno della strada; una pianta va collocata nel suolo o
+nell'aiuola, non nel muro. Le nuove reference costiere chiedono
+atmosfera, luce, verde e composizione, non la ruota panoramica.

@@ -407,6 +407,19 @@ func palm(p: Vector3, factor: float) -> void:
 		# Keep the old palms but move a trunk that stood through the new
 		# covered market. Set it in the waterside row, outside its plates.
 		var q:=planar(p)
+		# Two legacy trees occupied the same jamb as the east workshop.
+		# Move both whole trees, not just the crown, into the nearby planted court.
+		var shift:=Vector2.INF
+		if q.distance_squared_to(Vector2(1440.801,1010.569))<.32:
+			shift=Vector2(1439.85,1025.18)
+		elif q.distance_squared_to(Vector2(1442.342,1013.769))<.32:
+			shift=Vector2(1446.42,1025.76)
+		if shift.is_finite():
+			p=at(shift)+Vector3.UP*.185
+			var moved:Array=get_meta("marina_palm_clearance",[])
+			moved.append({"old":q,"point":p,"scale":factor})
+			set_meta("marina_palm_clearance",moved)
+			q=shift
 		var hall:=Vector2(1309.0,1151.25)
 		var front:=Vector2(28.0,17.0).normalized()
 		var s:=front.orthogonal()

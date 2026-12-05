@@ -248,11 +248,16 @@ func landscaped_court(q:Vector2,dims:Vector2,yaw:float,pattern:int) -> void:
 		var loc:=Vector3(float(j-1)*dims.x*.225,0.,(.59 if j%2==0 else -.76))
 		var p:=ground_court(frame,loc,.22)
 		var key:String=["maple_04","birch_04","maple_05"][(pattern+j)%3]
-		prop(key,p,Vector3(5.3+float(j)*.42,6.1+float(j)*.59,5.4),yaw+float(j),true,215.)
-		solid(p+Vector3.UP*.89,Vector3(.34,1.78,.34),0.)
+		if pattern!=1:
+			prop(key,p,Vector3(5.3+float(j)*.42,6.1+float(j)*.59,5.4),yaw+float(j),true,215.)
+			solid(p+Vector3.UP*.89,Vector3(.34,1.78,.34),0.)
 		for side in [-1,1]:
 			var bush:=ground_court(frame,loc+Vector3(.32,0,float(side)*1.12),.20)
 			prop("flowering_low" if (j+pattern)%3==0 else "hedge_broad",bush,Vector3(1.48,.63,1.05),yaw,false,94.)
+	if pattern==1:
+		for q0:Vector2 in [Vector2(1439.85,1025.18),Vector2(1446.42,1025.76)]:
+			var trunk:Vector3=land.at(q0)+Vector3.UP*1.12
+			solid(trunk,Vector3(.59,1.83,.59),0.)
 	for j in [-1,1]:
 		var place:=ground_court(frame,Vector3(float(j)*dims.x*.20,0.,dims.y*.37),.14)
 		prop("street_seat",place,Vector3(2.15,.85,.58),yaw+PI,false,100.)
