@@ -10,7 +10,7 @@ la guida.
   campetto e le porte rimangono liberi.
 - **Pine Creek:** distributore con nuova zona di sosta, tre giardini delle
   baite, portale del sentiero, camminamento sulla riva e costa del lago con più strati di vegetazione,
-  rocce e appoggi. L'ingresso al parco e il percorso di pesca restano aperti.
+  rocce, acqua mossa dalla luce del ciclo e appoggi. L'ingresso al parco e il percorso di pesca restano aperti.
 - **Metropoli:** ampliamento della passeggiata con panchine, terrazze aperte,
   padiglioni e negozi a volumetrie diverse. Mercato Coperto e Piazza delle
   Maree hanno rivestimenti e piantumazioni diversi dal lungomare.

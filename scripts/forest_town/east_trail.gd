@@ -1,5 +1,7 @@
 extends RefCounted
 
+const LAKE_WATER := preload("res://assets/environment/map_rework/pine_lake.gdshader")
+
 const TRAIL := [Vector2(3.35,-7.4),Vector2(17,-7.0),Vector2(25,-5.7),Vector2(35,-5.1),
 	Vector2(46,-4.8),Vector2(53,-3.3),Vector2(63,-1.7),Vector2(72,.3),Vector2(76,6.1),
 	Vector2(76,16.3),Vector2(71,23.2),Vector2(63,27.0),Vector2(52,26.8),Vector2(42,24.5),
@@ -31,8 +33,9 @@ static func build(town: Node3D) -> void:
 		pebbles.append(center+edge*1.14)
 	town.landmark("water",lake)
 	water(town,pebbles,.029,town.palette.gravel)
-	var lagoon: StandardMaterial3D = town.material("#376c74")
-	lagoon.roughness = .67
+	var lagoon := ShaderMaterial.new()
+	lagoon.shader = LAKE_WATER
+	lagoon.set_shader_parameter("lake_center",center)
 	water(town,lake,.034,lagoon)
 	for index in range(0,lake.size(),2):
 		var start := lake[index]
@@ -44,11 +47,6 @@ static func build(town: Node3D) -> void:
 		town.collision_box("Lake edge",Vector3(mid.x,.58,mid.y),Vector3(heading.length()+.28,1.16,.33),-heading.angle())
 		if index%4==0:
 			town.item("rock",Vector3(mid.x,.018,mid.y),heading.angle(),Vector3(1.38,.49,.79))
-	for index in 12:
-		var edge := lake[index*2]
-		var ripple := edge.lerp(center,.26+.07*cos(float(index)))
-		var size := .48+.26*cos(index*3.0)
-		town.pad("Lake glint",ripple,Vector2(size,.033),.037,town.material("#79b8a8"))
 	var shelter := Vector3(49.55,0,17.2)
 	town.model("picnic_shelter",shelter,0)
 	for x in [-1.84,1.84]:
