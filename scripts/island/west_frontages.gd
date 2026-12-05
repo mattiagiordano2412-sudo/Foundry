@@ -21,13 +21,14 @@ func complete_blocks() -> void:
 	hill_overlook()
 	public_quay()
 	west_street_edges()
+	complete_west_blocks()
 	flush()
 	register_west_stops()
 
 func market_court() -> void:
 	var forecourt := PackedVector2Array([Vector2(-1218,-271),Vector2(-1209,-270),Vector2(-1207,-263),
 		Vector2(-1176,-265),Vector2(-1174,-250),Vector2(-1208,-246),Vector2(-1217,-250)])
-	ground_patch(forecourt,.158,Color("#a99b8c"))
+	west_paved(forecourt,.158,Color("#a99b8c"))
 	var east_row := [
 		[Vector2(-1206,-267.5),Vector2(12,9),4,-.14,10],
 		[Vector2(-1192,-267.0),Vector2(14,9.5),6,-.12,19],
@@ -53,6 +54,9 @@ func market_court() -> void:
 	lamp(at(Vector2(-1215,-251)),PI*.5)
 	lamp(at(Vector2(-1184,-265.2)),0)
 	market_paving_bands()
+	var threshold := PackedVector2Array([Vector2(-1226.0,-269.5),Vector2(-1217.4,-269.7),
+		Vector2(-1215.0,-251.0),Vector2(-1221.2,-250.5)])
+	west_paved(threshold,.156,Color("#8d8982"))
 	var walkway := PackedVector2Array([Vector2(-1223,-265),Vector2(-1215,-263),Vector2(-1208,-258)])
 	add_walk(walkway,3.8,Color("#9a8b7b"))
 	square_panels(Rect2(-1216,-259.5,36,9),Vector2(2.4,1.8),.166)
@@ -96,7 +100,7 @@ func hill_overlook() -> void:
 
 	var rim := PackedVector2Array([Vector2(-1292,492),Vector2(-1289,488),Vector2(-1281,489),
 		Vector2(-1275,494),Vector2(-1278,500),Vector2(-1289,500)])
-	ground_patch(rim,.169,Color("#bdac92"))
+	west_paved(rim,.169,Color("#bdac92"))
 	var spine := PackedVector2Array([Vector2(-1288,483),Vector2(-1288,488),Vector2(-1285,493),
 		Vector2(-1281,497),Vector2(-1277,501)])
 	bind_walk(spine,2.1,Color("#b8aa96"))
@@ -131,7 +135,7 @@ func hill_terrace(base: Vector3,dims: Vector2,yaw: float) -> void:
 func public_quay() -> void:
 	var apron := PackedVector2Array([Vector2(-1608,-899),Vector2(-1601,-911),Vector2(-1592,-911),
 		Vector2(-1588,-899),Vector2(-1596,-892),Vector2(-1606,-892)])
-	ground_patch(apron,.164,Color("#a99f8c"))
+	west_paved(apron,.164,Color("#a99f8c"))
 	var concourse := PackedVector2Array([Vector2(-1608,-867),Vector2(-1607,-882),Vector2(-1607,-890),
 		Vector2(-1604,-896),Vector2(-1600,-900),Vector2(-1596,-903)])
 	bind_walk(concourse,2.65,WHARF_PAVING)
@@ -151,6 +155,24 @@ func public_quay() -> void:
 	square_panels(Rect2(-1604,-903,12,8),Vector2(1.65,1.38),.167)
 	quay_workfront()
 	record("Atrio pubblico e corsie operative del Molo Ovest",&"struttura",canopy)
+
+func west_paved(outline: PackedVector2Array,lift: float,color: Color) -> void:
+	var triangles := Geometry2D.triangulate_polygon(outline)
+	for vertex in range(0,triangles.size(),3):
+		var a := outline[triangles[vertex]]
+		var b := outline[triangles[vertex+1]]
+		var c := outline[triangles[vertex+2]]
+		# Subdivide across terrain cells so a court follows its grade instead
+		# of cutting through a convex shoulder or floating at the low edge.
+		var step_count := maxi(1,ceili(maxf(a.distance_to(b),maxf(b.distance_to(c),c.distance_to(a)))/2.1))
+		for row in step_count:
+			for col in step_count-row:
+				var p := a+(b-a)*float(row)/step_count+(c-a)*float(col)/step_count
+				var next_b := p+(b-a)/step_count
+				var next_c := p+(c-a)/step_count
+				ground_patch(PackedVector2Array([p,next_b,next_c]),lift,color)
+				if row+col<step_count-1:
+					ground_patch(PackedVector2Array([next_b,next_b+next_c-p,next_c]),lift,color)
 
 func square_panels(bounds: Rect2,spacing: Vector2,lift: float) -> void:
 	var cols := floori(bounds.size.x/spacing.x)
@@ -210,7 +232,7 @@ func quay_workfront() -> void:
 	box(threshold+Vector3(.151,.88,-.43),Vector3(.055,.105,.23),SEAFRONT_COPING)
 	var passage := PackedVector2Array([Vector2(-1618.8,-891.9),Vector2(-1615.1,-893.8),
 		Vector2(-1612.5,-890.1),Vector2(-1617.9,-887.8)])
-	ground_patch(passage,.154,Color("#8b8b83"))
+	west_paved(passage,.154,Color("#8b8b83"))
 	for i in 6:
 		var point := Vector2(-1617.8+i*.77,-889.1-i*.41)
 		ground_patch(oriented_lot(point,Vector2(.44,1.01),.65),.176,Color("#d6aa59"))
@@ -257,6 +279,67 @@ func west_street_edges() -> void:
 			if placed>=entry[4]*3:
 				break
 		flush()
+
+func complete_west_blocks() -> void:
+	var city_rows := [WEST_STREETS[2],WEST_STREETS[5],WEST_STREETS[7],WEST_STREETS[10],
+		WEST_STREETS[11],WEST_STREETS[12],WEST_STREETS[13],WEST_STREETS[15]]
+	var hill_rows := [HILL_STREETS[0],HILL_STREETS[1],HILL_STREETS[2],HILL_STREETS[3],HILL_STREETS[4]]
+	var wharf_rows := [
+		[District.SERVICE,9.4,[Vector2(-1581,-927),Vector2(-1550,-961),Vector2(-1488,-1000)]],
+		[District.SERVICE,10.5,[Vector2(-1584,-847),Vector2(-1535,-806),Vector2(-1502,-779)]],
+	]
+	var city_count := build_west_parcels(city_rows,38)
+	var hill_count := build_west_parcels(hill_rows,24)
+	var port_count := build_west_parcels(wharf_rows,12)
+	print("Western frontage parcels: Downtown %d, hills %d, harbor %d" % [city_count,hill_count,port_count])
+
+func build_west_parcels(rows: Array,limit: int) -> int:
+	var count := 0
+	for r in rows.size():
+		var entry: Array = rows[r]
+		var ward: int = entry[0]
+		var width: float = entry[1]
+		var route := smooth_route(entry[2],false)
+		var offset := 0.0
+		var station := 14.0
+		for i in range(3,route.size()-3):
+			offset += route[i-1].distance_to(route[i])
+			if offset<station:
+				continue
+			station += 19.0 if ward==District.HILLS else 23.0
+			var turn := route[i-2].direction_to(route[i+2])
+			for flank in [-1,1]:
+				var outward := turn.orthogonal()*float(flank)
+				var yaw := atan2(-outward.x,-outward.y)
+				var style := 47+i*3+r*5+int(flank)
+				var breadth := 10.4+float(style%6)*1.12
+				var depth := 9.0+float(style%4)*1.36
+				var lot := Vector2(breadth,depth)
+				var shoulder_distance := width*.5+9.4+depth*.5
+				var p := route[i]+outward*shoulder_distance
+				# Alternate deeper and shallower frontage lines, starting from
+				# the real sidewalk. Leave larger open gardens on steep lots.
+				if not city_lot(p,lot.x,lot.y,yaw):
+					p += outward*8.9
+					if not city_lot(p,lot.x,lot.y,yaw):
+						continue
+				var base := at(p)
+				if ward==District.HILLS:
+					hill_terrace(base,lot,yaw)
+					terrace_house(base,lot,yaw,style)
+				elif ward==District.SERVICE:
+					service_building(base,lot,yaw,style)
+				else:
+					var height := 3+style%4+int(ward==District.FINANCIAL)
+					street_building(base,lot,height,yaw,ward,style,2)
+				var sidewalk := route[i]+outward*(width*.5+3.1)
+				frontage_apron(sidewalk,p,turn,lot.x*.77)
+				count += 1
+				if count==limit:
+					flush()
+					return count
+		flush()
+	return count
 
 func open_shelter(base: Vector3,dimensions: Vector2,yaw: float,paint: Color,title: String,height: float) -> void:
 	var t := Transform3D(Basis(Vector3.UP,yaw),base)

@@ -6,6 +6,10 @@ func run() -> void:
 	change_scene_to_file("res://scenes/island/unhinged.tscn")
 	await scene_changed
 	scene = current_scene
+	if not is_instance_valid(scene) or not is_instance_valid(scene.get("island")):
+		expect(false,"the playable island scene opens")
+		quit(1)
+		return
 	scene.settings.sound = false
 	scene.control.desktop = false
 	await frames(24)
@@ -24,15 +28,8 @@ func run() -> void:
 	expect(scene.fleet.cars.size()==30,"retained fleet is available")
 	var hero := scene.hero as SandboxHero
 	if not "--west-walk-only" in OS.get_cmdline_user_args():
-		var car: SandboxVehicle = scene.fleet.cars[0]
-		var start := road[0]
-		var tangent := start.direction_to(road[1])
-		var floor := road_floor(start,land.road_height(start,10)+.14)
-		car.park_at(Vector3(start.x,floor.position.y+.04,start.y),atan2(tangent.x,tangent.y))
-		scene.fleet.enter(car)
-		await frames(9)
-		expect(await drive_west(car,road),"uninterrupted drive through the three western districts")
-		scene.fleet.leave_to(scene.home)
+		expect(await drive_from_start(road),"uninterrupted drive through the three western districts")
+		expect(await drive_from_start(links.bypass),"drive the retained western avenue as an alternative")
 	var first := pavement[0]
 	var hit := road_floor(first,land.road_height(first,10)+.12)
 	hero.reset_at(hit.position+Vector3.UP*.04)
@@ -50,6 +47,20 @@ func run() -> void:
 	unload_current_scene()
 	await frames(6)
 	quit(1 if failures else 0)
+
+func drive_from_start(route: PackedVector2Array) -> bool:
+	var car: SandboxVehicle = scene.fleet.cars[0]
+	var start := route[0]
+	var tangent := start.direction_to(route[1])
+	var floor := road_floor(start,scene.island.road_height(start,10)+.14)
+	if floor.is_empty():
+		return false
+	car.park_at(Vector3(start.x,floor.position.y+.04,start.y),atan2(tangent.x,tangent.y))
+	scene.fleet.enter(car)
+	await frames(9)
+	var finished := await drive_west(car,route)
+	scene.fleet.leave_to(scene.home)
+	return finished
 
 func export_routes(path: String,land: Node3D) -> void:
 	var routes := {"drive":land.west_car_route,"walk":land.west_walk_route}

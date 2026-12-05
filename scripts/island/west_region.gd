@@ -64,6 +64,14 @@ func build_west_routes() -> void:
 			west_alternatives.market_lane,rail,belt,hillside_main,west_alternatives.hill_link,last]:
 		append_section(west_car_route,section)
 
+	# Keep the old western spine available as a second way between the
+	# districts, for drivers who do not need to enter the Market blocks.
+	var bypass := PackedVector2Array()
+	var outer_avenue := coast_slice(road_segments[1],Vector2(-1240,-645),Vector2(-1340,420))
+	append_section(bypass,outer_avenue)
+	append_section(bypass,last)
+	west_alternatives[&"bypass"] = bypass
+
 	# Walk from the dock apron to the outer side of the regional avenue and
 	# carry the through-walk through the western shopping junction.
 	var port_walk := smooth_route([Vector2(-1654,-901.7),Vector2(-1646,-901.6),Vector2(-1640,-902.15),

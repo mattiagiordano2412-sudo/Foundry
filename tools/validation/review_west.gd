@@ -5,9 +5,9 @@ const SHOTS := [
 	["02-downtown",Vector3(-1228,3.23,-266.0),Vector3(-1189,5.1,-261),63.0],
 	["03-vicolo",Vector3(-1213,3.24,-256),Vector3(-1178,4.7,-260),65.0],
 	["04-colline",Vector3(-1353,30.7,452),Vector3(-1270,26.8,508),55.0],
-	["05-terrazze",Vector3(-1314,28.2,482),Vector3(-1273,25.9,505),64.0],
+	["05-terrazze",Vector3(-1270,26.8,496),Vector3(-1296,26.0,502),64.0],
 	["06-porto-accesso",Vector3(-1590,3.41,-897),Vector3(-1639,4.4,-901),61.0],
-	["07-banchina",Vector3(-1657,3.33,-898),Vector3(-1651,3.81,-921),62.0],
+	["07-banchina",Vector3(-1654.7,3.38,-918.5),Vector3(-1669.3,6.4,-890.5),62.0],
 ]
 
 func _initialize() -> void:
@@ -40,7 +40,10 @@ func capture() -> void:
 	view.cull_mask = arena.camera.camera.cull_mask
 	arena.add_child(view)
 	view.make_current()
+	var selected := OS.get_environment("FOUNDRY_WEST_SHOTS").split(",",false)
 	for shot in SHOTS:
+		if not selected.is_empty() and not shot[0] in selected:
+			continue
 		var eye: Vector3 = shot[1]
 		var target: Vector3 = shot[2]
 		view.position = eye
