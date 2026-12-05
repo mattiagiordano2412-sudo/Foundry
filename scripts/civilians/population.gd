@@ -1,6 +1,7 @@
 extends Node3D
 ## Ambient population and witness reactions in free roam.
 
+const SiteProps := preload("res://scripts/graphics/site_props.gd")
 const Catalog := preload("res://scripts/civilians/catalog.gd")
 const Neighborhoods := preload("res://scripts/civilians/neighborhoods.gd")
 const DistrictDetails := preload("res://scripts/civilians/district_details.gd")
@@ -18,6 +19,7 @@ var afternoon := {}
 var allocation := {}
 var parked: Array[RID] = []
 var district_details: DistrictDetails
+var local_props: SiteProps
 var active := {}
 var baked := {}
 var posted: Array[Dictionary] = []
@@ -53,6 +55,9 @@ func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: No
 	district_details.name = "NeighborhoodDetails"
 	add_child(district_details)
 	district_details.install(map_id,hood)
+	local_props = SiteProps.new()
+	local_props.name = "LocalProps"
+	add_child(local_props)
 	hero.collision_mask |= Pedestrian.LAYER
 	hero.combat.sweep.query.collision_mask |= HitSweep.CIVILIAN_HURTBOX
 	hero.combat.swing.connect(func(sharp: bool, heavy: bool):
@@ -128,6 +133,7 @@ func _physics_process(delta: float) -> void:
 		stream(subject.global_position,camera)
 		if not warm:
 			district_details.build_near(routes,terrain,subject.global_position)
+			local_props.build_near(routes,terrain,subject.global_position,wards)
 		warm = false
 	if interaction_time<=0.0 or not posted.is_empty():
 		interaction_time = .15 if low_power else .115

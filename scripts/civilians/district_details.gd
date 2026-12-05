@@ -1,6 +1,7 @@
 extends Node3D
 ## Ground-level wayfinding and service markings, using the existing collision
 ## surface. No new obstacles, random clutter, or lane changes.
+const Props := preload("res://scripts/graphics/site_props.gd")
 const Sites := preload("res://scripts/civilians/neighborhoods.gd")
 const Places := preload("res://scripts/civilians/catalog.gd")
 # Local signage: title, secondary text, paving color, accent, local style.
@@ -69,7 +70,7 @@ func create_site(ward: Dictionary,routes: RefCounted,terrain: Node3D) -> Node3D:
 			var sample: Vector2 = path[0].lerp(path[1],t)
 			for offset in [1.0,-1.0,.62,-.62]:
 				var p: Vector2 = sample+side*(float(ward.width)*offset+.13)+axis*(float(i)*.27-1.20)
-				if terrain.has_method("is_road_lane") and terrain.is_road_lane(p,1.30):
+				if Props.on_road(terrain,p) or Props.on_road(terrain,p+axis*1.25) or Props.on_road(terrain,p-axis*1.25) or Props.on_road(terrain,p+side*.61) or Props.on_road(terrain,p-side*.61):
 					continue
 				var floor_point: Vector3 = routes.floor_at(p)
 				if not floor_point.is_finite() or centers.any(func(c: Vector3) -> bool: return c.distance_to(floor_point)<4.0):

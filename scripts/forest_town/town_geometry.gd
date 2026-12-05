@@ -103,6 +103,31 @@ func road_sign(p: Vector3, yaw: float, title: String, detail: String) -> void:
 	text_sign(title,p+front+Vector3.UP*2.58,yaw,.009,Color("#fff0bc"))
 	text_sign(detail,p+front+Vector3.UP*2.32,yaw,.007,Color("#fff0bc"))
 
+const HoodRoadPlan := preload("res://assets/environment/hood/layout.gd")
+
+func is_prop_road(point: Vector2,extra := .20) -> bool:
+	var points := road_z()
+	for i in range(1,points.size()):
+		if Geometry2D.get_closest_point_to_segment(point,points[i-1],points[i]).distance_to(point)<3.7+extra:
+			return true
+	if not hood_open:
+		return false
+	for feature in map_features:
+		if feature.kind!= "roads" or not feature.has("points"):
+			continue
+		var road_line: PackedVector2Array = feature.points
+		for i in range(1,road_line.size()):
+			if Geometry2D.get_closest_point_to_segment(point,road_line[i-1],road_line[i]).distance_to(point)<float(feature.width)*.5+extra:
+				return true
+	for record in HoodRoadPlan.GEOMETRY["roads"]:
+		var way: Array = record[1]
+		for i in range(1,way.size()):
+			var a := Vector2(-54.0-float(way[i-1][1]),-70.0-float(way[i-1][0]))
+			var b := Vector2(-54.0-float(way[i][1]),-70.0-float(way[i][0]))
+			if Geometry2D.get_closest_point_to_segment(point,a,b).distance_to(point)<float(record[0])*.5+extra:
+				return true
+	return false
+
 func road_z() -> PackedVector2Array:
 	return PackedVector2Array([Vector2(0,-46),Vector2(0,39),Vector2(.5,46)])
 
