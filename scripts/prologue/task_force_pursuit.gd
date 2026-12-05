@@ -4,7 +4,7 @@ extends RefCounted
 enum State { CLEAR, SIGHTED, SEARCHING }
 
 const SEARCH_SECONDS := 6.0
-const SIGHT_RANGE := 37.0
+const SIGHT_RANGE := 57.0
 
 var state := State.CLEAR
 var level := 0
@@ -12,7 +12,18 @@ var search_left := 0.0
 var elapsed := 0.0
 var last_seen := Vector3.ZERO
 var pursuers: Array[PrologueCar] = []
-var paths: Array[EnemyNavigation] = []
+var distances := PackedFloat32Array()
+var cursors := PackedFloat32Array()
+var velocities := PackedFloat32Array()
+var lane_offsets := PackedFloat32Array()
+var last_positions := PackedVector3Array()
+var land: Node3D
+var closest_gap := INF
+var contact_events := 0
+var radio_calls := 0
+var contact_pause := 0.0
+var route_memory := -100.0
+var pressure_progress := 0.0
 var siren: AudioStreamWAV
 var visibility_ray := PhysicsRayQueryParameters3D.new()
 const RoadIndex := preload("res://scripts/prologue/pursuit_road_index.gd")
@@ -24,32 +35,47 @@ var road := PackedVector2Array():
 	set(value):
 		road = value
 		road_index.set_points(road)
+		distances.resize(road.size())
+		for i in range(1,road.size()):
+			distances[i]=distances[i-1]+road[i-1].distance_to(road[i])
 		road_hints.fill(0)
 		target_road_point = Vector2.INF
 
 
-func start(vehicles: Array[PrologueCar], point: Vector3, alarm: AudioStreamWAV) -> void:
+func start(vehicles: Array[PrologueCar], point: Vector3, alarm: AudioStreamWAV, terrain: Node3D = null) -> void:
 	state = State.SIGHTED
 	level = 3
 	search_left = SEARCH_SECONDS
 	last_seen = point
 	pursuers = vehicles
 	siren = alarm
-	paths.clear()
+	land=terrain
+	cursors.resize(pursuers.size())
+	velocities.resize(pursuers.size())
+	lane_offsets.resize(pursuers.size())
+	last_positions.resize(pursuers.size())
+	velocities.fill(0.0)
 	road_hints.resize(pursuers.size())
 	road_hints.fill(0)
 	target_road_point = Vector2.INF
 	target_road_index = 0
 	visibility_ray.collision_mask = 1
 	visibility_ray.hit_from_inside = true
-	for car in pursuers:
-		paths.append(EnemyNavigation.new())
+	for i in pursuers.size():
+		var p := pursuers[i].global_position
+		last_positions[i]=p
+		cursors[i]=measure(Vector2(p.x,p.z))
+		lane_offsets[i]=-1.45 if i==0 else 2.92
 
 
 func tick(delta: float, target: SandboxVehicle, world: EnemyWorld) -> void:
 	if state == State.CLEAR:
 		return
 	elapsed += delta
+	contact_pause = maxf(0.0,contact_pause-delta)
+	var current := Vector2(target.global_position.x,target.global_position.z)
+	var progress := measure(current)
+	pressure_progress=maxf(pressure_progress,progress)
 	if can_see(target, world):
 		last_seen = target.global_position
 		search_left = SEARCH_SECONDS
@@ -59,8 +85,15 @@ func tick(delta: float, target: SandboxVehicle, world: EnemyWorld) -> void:
 		state = State.SEARCHING
 		search_left = maxf(0.0, search_left - delta)
 		level = ceili(search_left * 3.0 / SEARCH_SECONDS)
-		if level == 0:
-			state = State.CLEAR
+		# This is a story chase. A lost line of sight changes to search,
+		# never erases the pursuit while the relay crews are still ahead.
+		level=maxi(1,level)
+		if search_left<=.0 and progress>route_memory+23.0 and road.size()>1:
+			var candidate:=sample(progress)
+			if candidate.distance_squared_to(current)<100.0:
+				last_seen=target.global_position
+				route_memory=progress
+				radio_calls+=1
 	if road.size()>1:
 		var target_on_map := Vector2(last_seen.x,last_seen.z)
 		# Both patrols share exactly the same road point; during SEARCHING it
@@ -69,13 +102,8 @@ func tick(delta: float, target: SandboxVehicle, world: EnemyWorld) -> void:
 			target_road_point = target_on_map
 			target_road_index = road_index.closest(target_on_map,target_road_index)
 	for i in pursuers.size():
-		var car := pursuers[i]
-		var car_point := -1
-		if road.size()>1 and car.integrity>0.0 and state!=State.CLEAR:
-			car_point = road_index.closest(Vector2(car.global_position.x,car.global_position.z),road_hints[i])
-			road_hints[i] = car_point
-		drive_pursuer(car,paths[i],last_seen,world,delta,car_point,target_road_index)
-		car.alarm(state != State.CLEAR, elapsed + i * .12, siren)
+		drive_pursuer(i,target,delta,progress)
+		pursuers[i].alarm(pursuers[i].integrity>0.0,elapsed+i*.12,siren)
 
 
 func can_see(target: SandboxVehicle, world: EnemyWorld) -> bool:
@@ -102,22 +130,103 @@ func clear_line(origin: Vector3, destination: Vector3, world: EnemyWorld) -> boo
 	return world.get_world_3d().direct_space_state.intersect_ray(visibility_ray).is_empty()
 
 
-func drive_pursuer(car: PrologueCar, path: EnemyNavigation, point: Vector3, world: EnemyWorld, delta: float,current: int,target: int) -> void:
-	if car.integrity <= 0.0 or state == State.CLEAR:
-		car.drive(delta, Vector2.ZERO, true)
+func measure(point: Vector2) -> float:
+	if road.size()<2:
+		return 0.0
+	var hint:=road_index.closest(point,target_road_index)
+	var best:=INF
+	var value:=distances[hint]
+	for i in range(maxi(0,hint-2),mini(road.size()-1,hint+3)):
+		var ab:=road[i+1]-road[i]
+		var span2:=ab.length_squared()
+		if span2<.00001:
+			continue
+		var t:=clampf((point-road[i]).dot(ab)/span2,0.0,1.0)
+		var d:=point.distance_squared_to(road[i]+ab*t)
+		if d<best:
+			best=d
+			value=lerpf(distances[i],distances[i+1],t)
+	return value
+
+func sample(metres: float) -> Vector2:
+	if road.size()<2:
+		return Vector2.ZERO
+	var low:=0
+	var high:=road.size()-1
+	metres=clampf(metres,0.0,distances[-1])
+	while high-low>1:
+		var middle: int=(low+high)/2
+		if distances[middle]>metres:
+			high=middle
+		else:
+			low=middle
+	return road[low].lerp(road[high],(metres-distances[low])/maxf(.001,distances[high]-distances[low]))
+
+func drive_pursuer(index: int, target: SandboxVehicle, delta: float, progress: float) -> void:
+	var car:=pursuers[index]
+	if car.integrity<=0.0 or not is_instance_valid(land) or road.size()<2:
 		return
-	var distance := EnemyNavigation.planar(point - car.global_position).length()
-	var heading := EnemyNavigation.planar(point - car.global_position)
-	if current>=0:
-		if absi(target-current)>3:
-			var follow := clampi(current+(4 if target>current else -4),0,road.size()-1)
-			var next := road[follow]
-			heading = Vector3(next.x-car.global_position.x,0,next.y-car.global_position.z)
-	elif not clear_line(car.global_position + Vector3.UP * .85, point + Vector3.UP * .85, world):
-		heading = path.steer(car, world, point, 7.5, delta)
-	var angle := 0.0
-	if heading.length_squared() > .36:
-		angle = angle_difference(car.rotation.y, atan2(heading.x, heading.z))
-	var steering := clampf(angle * 1.30, -1.0, 1.0)
-	var throttle := (1.0 - .52 * smoothstep(.34, 1.7, absf(angle))) * smoothstep(1.7, 5.4, distance)
-	car.drive(delta, Vector2(-steering, -throttle), distance < 1.7)
+	var actual:=car.global_position
+	var gap:=Vector2(actual.x-target.global_position.x,actual.z-target.global_position.z).length()
+	closest_gap=minf(closest_gap,gap)
+	# If gameplay/debug has physically displaced a truck off the authored
+	# corridor, it does not jump back under the player or reset its pose.
+	if actual.distance_squared_to(last_positions[index])>12.25:
+		var q:=Vector2(actual.x,actual.z)
+		var mark:=measure(q)
+		if q.distance_squared_to(sample(mark))>64.0:
+			return
+		cursors[index]=mark
+		velocities[index]=0.
+	var chase_goal:=maxf(measure(Vector2(last_seen.x,last_seen.z)),pressure_progress-(18.0 if state==State.SEARCHING else 0.0))
+	var pressing := progress-cursors[index]<18.0 and gap<23.0
+	var gap_goal:=6.2 if index==0 else 12.35
+	var stalled:=absf(target.speed)<1.9 and pressing and elapsed>3.10 and index==0
+	if stalled:
+		gap_goal=2.58
+	var intercept:=index==1 and progress<cursors[index]+2.5
+	var desired:=chase_goal-gap_goal
+	if intercept and gap<27.5:
+		# Ease the parked unit forward on the far shoulder before it joins.
+		# The middle lane remains available throughout the story beat.
+		desired=maxf(desired,minf(progress+12.0,cursors[index]+12.0))
+	var gain:=maxf(0.0,desired-cursors[index])
+	var speed_request:=minf(17.2 if index==0 else 16.4,maxf(0.0,absf(target.speed)+gain*.48))
+	speed_request=minf(speed_request,gain*(1.72 if stalled else 1.25))
+	if intercept:
+		speed_request=minf(speed_request,5.0)
+	velocities[index]=move_toward(velocities[index],speed_request,(5.2 if speed_request>velocities[index] else 11.6)*delta)
+	var next:=minf(cursors[index]+velocities[index]*delta,distances[-1])
+	var spine:=sample(next)
+	var ahead:=sample(next+1.6)-sample(next-1.1)
+	if ahead.length_squared()<.00001:
+		return
+	var tangent:=ahead.normalized()
+	var swerve:=(.46+.36*sin(elapsed*.95+float(index)*1.8)) if pressing else 0.0
+	var lane_target:=(-1.36-swerve) if index==0 else (2.92 if intercept else (1.42+swerve))
+	if stalled:
+		var player_line:=Vector2(target.global_position.x,target.global_position.z)-sample(progress)
+		lane_target=clampf(player_line.dot(tangent.orthogonal())-.30,-2.75,2.75)
+	lane_offsets[index]=move_toward(lane_offsets[index],lane_target,delta*(1.93 if stalled else 1.12))
+	var at_road:=spine+tangent.orthogonal()*lane_offsets[index]
+	var in_world:Vector3=land.at(at_road)+Vector3.UP*.075
+	var next_gap:=Vector2(in_world.x-target.global_position.x,in_world.z-target.global_position.z).length()
+	var colliding:=next_gap<2.66 and absf(in_world.y-target.global_position.y)<1.45
+	if colliding:
+		next=cursors[index]
+		velocities[index]=move_toward(velocities[index],0.,9.2*delta)
+	elif in_world.distance_squared_to(actual)<12.0:
+		car.global_position=in_world
+		cursors[index]=next
+	var wanted_yaw:=atan2(tangent.x,tangent.y)
+	var turn:=angle_difference(car.rotation.y,wanted_yaw)
+	car.rotation.y=lerp_angle(car.rotation.y,wanted_yaw,1.0-exp(-8.1*delta))
+	car.speed=velocities[index]
+	car.steer=clampf(turn*.52,-.30,.30)
+	car.update_visual(delta,turn*2.7,.78 if speed_request>car.speed else .16,colliding or gain<.25)
+	last_positions[index]=car.global_position
+	if index==0 and next_gap<4.02 and absf(target.speed)<4.0 and elapsed>4.0 and contact_pause<=.0 and pressing:
+		var separation:Vector3=(target.global_position-car.global_position)*Vector3(1.,0.,1.)
+		target.velocity += separation.normalized()*1.42
+		contact_pause=2.2
+		contact_events+=1

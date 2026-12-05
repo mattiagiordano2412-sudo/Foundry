@@ -6,6 +6,7 @@ enum Phase { WAKE, RISE, LOOK, PHOTO, MEMORY, LISTEN, FLYBY, EVADE, FIGHT, GET_C
 enum Checkpoint { NONE, AMBUSH, ESCAPE }
 
 const CinematicLight := preload("res://scripts/prologue/cinematic_light.gd")
+const Sentry := preload("res://scripts/prologue/escape_sentry.gd")
 const EscapeRoute := preload("res://scripts/prologue/freight_escape_route.gd")
 const FreightSet := preload("res://scripts/prologue/freight_set.gd")
 const BOARD_SECONDS := .98
@@ -14,7 +15,7 @@ const WAKE_POINT := Vector2(1002,-329)
 const PHOTO_POINT := Vector2(1002,-334)
 const AMBUSH_POINT := Vector2(1000,-336)
 const ESCAPE_RESUME := Vector2(1002,-370)
-const NAVIGATION_WINDOW := Rect2(964,-410,83,104)
+const NAVIGATION_WINDOW := Rect2(964,-410,94,172)
 const Wardrobe := preload("res://scripts/graphics/production_finish.gd")
 const TARGETS := [
 	[Vector2(998,-341),Vector2(1005,-344)],
@@ -44,6 +45,7 @@ var car_marker: Label3D
 var ambience := AudioStreamPlayer.new()
 var breath := AudioStreamPlayer.new()
 var reinforcement_call := AudioStreamPlayer.new()
+var chase_music := AudioStreamPlayer.new()
 var look_origin := Vector2.ZERO
 var rise_started := false
 var memory_yaw := PI
@@ -74,6 +76,17 @@ var board_view := Vector3.ZERO
 var board_inward := Vector3.FORWARD
 var board_camera_look := Vector3.ZERO
 var rail_climb_count := 0
+var escape_foot_squad: Array[SandboxDummy]=[]
+var train_squad: Array[SandboxDummy]=[]
+var road_watch_posts: Array=[]
+var visible_sentries: Dictionary={}
+var road_watch_root: Node3D
+var watch_timer := .0
+var watch_encounters := 0
+var visited_posts: Dictionary = {}
+var chase_contact := 0
+var station_alarm := false
+var train_look_amount := 0.0
 
 func _ready() -> void:
 	settings = settings.duplicate()
@@ -167,6 +180,7 @@ func car_placement(index: int, shoulder: float) -> Vector4:
 	return Vector4(point.x,island.ground(point)+.14,point.y,atan2(heading.x,heading.y))
 
 func _process(delta: float) -> void:
+	update_chase_music(delta)
 	if control.take(&"pause"):
 		commands.append("pause")
 	if not paused:
@@ -245,13 +259,13 @@ func _physics_process(delta: float) -> void:
 			demonstrated_focus = demonstrated_focus or abilities.focus_active
 			tick_fight(delta)
 		Phase.GET_CAR:
-			tick_get_car()
+			tick_get_car(delta)
 		Phase.CHASE:
 			tick_chase(delta)
 		Phase.STATION:
 			tick_station(delta)
 		Phase.PLATFORM:
-			tick_platform()
+			tick_platform(delta)
 		Phase.BOARDING:
 			tick_train_boarding()
 		Phase.TRAIN:
@@ -659,11 +673,16 @@ func update_lesson() -> void:
 
 func begin_escape(retry: bool) -> void:
 	clear_patrols()
+	station_alarm=false
+	watch_encounters=0
+	visited_posts.clear()
+	train_look_amount=0.0
+	chase_contact=0
 	escape_way.set_roadblocks(false)
 	freight.set_distance(0.)
 	freight.set_speed(0.)
 	display.set_train_interaction(false)
-	intelligence.enabled = false
+	intelligence.enabled = true
 	intelligence.reset_events()
 	abilities.reset()
 	if retry:
@@ -692,7 +711,8 @@ func begin_escape(retry: bool) -> void:
 	if not retry and settings.sound:
 		reinforcement_call.play()
 	for i in 2:
-		var spot := car_placement(maxi(0,start_car_index-4-i*5),-1.6+float(i)*3.2)
+		var index := maxi(0,start_car_index-7) if i==0 else mini(start_car_index+38,escape_road.size()-3)
+		var spot := car_placement(index,-1.89 if i==0 else 2.92)
 		var patrol := PrologueCar.new()
 		patrol.name = "TaskForcePatrol"
 		patrol.configure(true,control,Vector3(spot.x,spot.y,spot.z),spot.w)
@@ -700,7 +720,28 @@ func begin_escape(retry: bool) -> void:
 		patrol.alarm(true,float(i)*.12,SIREN if settings.sound else null)
 		patrols.append(patrol)
 
-func tick_get_car() -> void:
+func add_escape_agent(point: Vector2, look: Vector3, profile: StringName) -> SandboxDummy:
+	var where: Vector3=island.at(point)+Vector3.UP*.075
+	var facing:=EnemyNavigation.planar(look-where).normalized()
+	var agent:=spawner.spawn_at(where,-facing,intelligence.profiles[profile],&"task_force")
+	agent.can_recover=false
+	agent.brain.memory.provoke(hero,intelligence.simulation_time,hero.global_position)
+	return agent
+
+func spawn_foot_pressure() -> void:
+	var hero_point:=Vector2(hero.global_position.x,hero.global_position.z)
+	var from := ESCAPE_RESUME if hero_point.y<ESCAPE_RESUME.y-13.0 else hero_point
+	# Both men start visibly behind the player's path and must close on foot.
+	var start:=Vector2(clampf(from.x,983.,1017.),clampf(from.y+12.0,-371.0,-320.0))
+	escape_foot_squad.append(add_escape_agent(start+Vector2(-3.3,1.3),hero.global_position,&"task_mobile"))
+	escape_foot_squad.append(add_escape_agent(start+Vector2(4.0,4.0),hero.global_position,&"task_standard"))
+	intelligence.sound(&"alarm",hero.global_position,24.,hero)
+	if settings.sound:
+		feedback.play(SIREN,island.at(start)+Vector3.UP*1.1,-19.0)
+
+func tick_get_car(_delta: float) -> void:
+	if escape_foot_squad.is_empty() and phase_time>.44 and fleet.active!=getaway:
+		spawn_foot_pressure()
 	if phase_time>=2.2 and reinforcement_call.playing:
 		reinforcement_call.stop()
 	if fleet.active==getaway:
@@ -725,7 +766,12 @@ func begin_chase() -> void:
 	minimap.actor_override = getaway
 	car_marker.hide()
 	pursuit.road = escape_road
-	pursuit.start(patrols,getaway.global_position,SIREN if settings.sound else null)
+	pursuit.start(patrols,getaway.global_position,SIREN if settings.sound else null,island)
+	road_watch_posts=escape_way.watch_posts()
+	road_watch_root=Node3D.new()
+	road_watch_root.name="StaffedTaskForcePosts"
+	stage.add_child(road_watch_root)
+	watch_timer=0.0
 	control.pending.erase(&"vehicle")
 
 func tick_chase(delta: float) -> void:
@@ -736,7 +782,7 @@ func tick_chase(delta: float) -> void:
 		restart_after_defeat()
 		return
 	escape_way.tick_lights(phase_time)
-	pursuit.tick(delta,getaway,intelligence)
+	update_chase_pressure(delta)
 	var car_position:=Vector2(getaway.global_position.x,getaway.global_position.z)
 	if car_position.distance_to(EscapeRoute.PARKING)<9.2:
 		set_phase(Phase.STATION)
@@ -753,7 +799,7 @@ func tick_station(delta: float) -> void:
 			display.set_mode(PrologueHUD.Mode.DRIVING)
 			display.objective="Torna allo scalo merci"
 			return
-		pursuit.tick(delta,getaway,intelligence)
+		update_chase_pressure(delta)
 		if not fleet.transfer:
 			if absf(getaway.speed)>1.85:
 				display.hint("Rallenta per scendere","Frena",&"vehicle_brake")
@@ -764,22 +810,76 @@ func tick_station(delta: float) -> void:
 		return
 	# The original animation must finish first. Neither time nor losing the
 	# pursuit can skip the platform beat.
-	clear_patrols()
 	fleet.set_physics_process(false)
+	getaway.stop()
+	for chaser in escape_foot_squad:
+		if is_instance_valid(chaser):
+			spawner.despawn(chaser)
+	escape_foot_squad.clear()
 	minimap.actor_override = null
 	minimap.objective = escape_way.station_pin
 	set_phase(Phase.PLATFORM)
 	display.objective = "Raggiungi il predellino del vagone"
 	display.set_mode(PrologueHUD.Mode.PLATFORM)
 	release_checkpoint_input()
+	spawn_station_pressure()
 
 func can_grab_train() -> bool:
 	var target: Vector3 = freight.boarding_position()
 	var offset := hero.global_position-target
 	return Vector2(offset.x,offset.z).length()<=2.28 and absf(offset.y)<1.12 and offset.dot(freight.boarding_direction())<.59
 
-func tick_platform() -> void:
+func spawn_station_pressure() -> void:
+	if station_alarm:
+		return
+	station_alarm=true
+	for i in 2:
+		var point := EscapeRoute.PARKING+Vector2(-12.0-float(i)*4.20,-3.60+float(i)*5.45)
+		train_squad.append(add_escape_agent(point,hero.global_position,&"task_mobile" if i==0 else &"task_standard"))
+	for car in patrols:
+		if is_instance_valid(car):
+			car.alarm(true,float(train_squad.size())*.12,SIREN if settings.sound else null)
+
+func update_chase_pressure(delta:float) -> void:
+	pursuit.tick(delta,getaway,intelligence)
+	if pursuit.contact_events>chase_contact:
+		chase_contact=pursuit.contact_events
+		camera.kick(-getaway.global_basis.x,.054,1.25)
+		if settings.sound:
+			feedback.play(SandboxVehicle.IMPACT,getaway.global_position+Vector3.UP*.60,-11.0)
+	update_road_watch(delta,getaway.global_position,true)
+
+func update_road_watch(delta:float, point:Vector3, driving:bool) -> void:
+	if not is_instance_valid(road_watch_root):
+		return
+	var plane:=Vector2(point.x,point.z)
+	watch_timer-=delta
+	if watch_timer<=0.0:
+		watch_timer=.26
+		for i in road_watch_posts.size():
+			var post: Array=road_watch_posts[i]
+			var p:Vector2=post[0]
+			var distance:=plane.distance_squared_to(p)
+			if not visible_sentries.has(i) and distance<96.0*96.0:
+				var man:=Sentry.new()
+				road_watch_root.add_child(man,true)
+				man.install(island,p,post[1],post[2],i)
+				visible_sentries[i]=man
+			elif visible_sentries.has(i) and distance>113.0*113.0:
+				visible_sentries[i].queue_free()
+				visible_sentries.erase(i)
+			if not visited_posts.has(i) and distance<27.0*27.0:
+				visited_posts[i]=true
+				watch_encounters+=1
+	for man in visible_sentries.values():
+		man.update_guard(delta,point,driving)
+
+func tick_platform(delta: float) -> void:
 	escape_way.tick_lights(phase_time)
+	update_road_watch(delta,hero.global_position,false)
+	for car in patrols:
+		if is_instance_valid(car):
+			car.alarm(true,phase_time,SIREN if settings.sound else null)
 	var nearby := can_grab_train()
 	display.set_train_interaction(nearby)
 	if not nearby:
@@ -805,6 +905,12 @@ func begin_boarding() -> void:
 	display.objective=""
 	hero.combat.clear_intent()
 	hero.set_physics_process(false)
+	# Patrols remain in the shot, but the cinematic player is invulnerable.
+	intelligence.enabled = false
+	intelligence.reset_events()
+	for chaser in train_squad:
+		if is_instance_valid(chaser):
+			chaser.brain.combat.cancel()
 	hero.collision_layer = 0
 	hero.collision_mask = 0
 	hero.set_camera_visibility(true)
@@ -831,9 +937,15 @@ func train_pose(attachment: Transform3D, t: float, moving: bool) -> void:
 	var pose := hero.graph.pose
 	pose.restore_base()
 	var axes := rig.global_basis.inverse()*hero.global_basis
-	pose.add_rotation(&"SpineLower",axes*Vector3(.14,0,.06*sin(phase_time*3.1)))
-	pose.add_rotation(&"Chest",axes*Vector3(.22,.08,0))
-	pose.add_rotation(&"Head",axes*Vector3(-.14,-.11*sin(phase_time*1.75),0))
+	var glance := 0.0
+	if moving:
+		glance=smoothstep(.15,.83,phase_time)*(1.-smoothstep(2.12,2.77,phase_time))
+	train_look_amount=glance
+	var rear_yaw:=signf(board_inward.cross(-direction).dot(Vector3.UP))
+	pose.add_rotation(&"SpineLower",axes*Vector3(.14,rear_yaw*.135*glance,.06*sin(phase_time*3.1)))
+	pose.add_rotation(&"Chest",axes*Vector3(.22,.08+rear_yaw*.385*glance,-.06*rear_yaw*glance))
+	pose.add_rotation(&"Neck",axes*Vector3(-.07,rear_yaw*.185*glance,0.0))
+	pose.add_rotation(&"Head",axes*Vector3(-.14,rear_yaw*.91*glance-.055*sin(phase_time*1.75),.06*rear_yaw*glance))
 	var reach := smoothstep(.06,.68,t)
 	for i in 2:
 		var side := "L" if i==0 else "R"
@@ -865,6 +977,7 @@ func tick_train_boarding() -> void:
 
 func tick_departure() -> void:
 	var t:=clampf(phase_time,0.0,DEPARTURE_SECONDS)
+	update_road_watch(get_physics_process_delta_time(),freight.boarding_position(),false)
 	var metres:=.49*t+.83*t*t
 	freight.set_distance(metres)
 	var grip: Transform3D=freight.grip_transform()
@@ -874,7 +987,9 @@ func tick_departure() -> void:
 	if t<2.7:
 		var slide:=smoothstep(0.,2.7,t)
 		var eye:=grip.origin-board_inward*lerpf(3.55,5.25,slide)-axis*lerpf(3.05,2.1,slide)+Vector3.UP*lerpf(.25,.68,slide)
-		camera_train(eye,grip.origin+axis*.82-Vector3.UP*.30,lerpf(49.,53.,slide))
+		eye+=board_inward*.53*train_look_amount-axis*.52*train_look_amount
+		camera_train(eye,grip.origin+axis*lerpf(.82,.10,train_look_amount)-Vector3.UP*.30,
+			lerpf(49.,53.,slide)-train_look_amount*4.5)
 	else:
 		var origin: Vector3=escape_way.station_pin.global_position
 		var panorama:=smoothstep(2.7,DEPARTURE_SECONDS,t)
@@ -899,6 +1014,13 @@ func finish_prologue() -> void:
 	prologue_completed.emit()
 
 func clear_patrols() -> void:
+	if is_instance_valid(road_watch_root):
+		road_watch_root.queue_free()
+		road_watch_root=null
+	visible_sentries.clear()
+	road_watch_posts.clear()
+	escape_foot_squad.clear()
+	train_squad.clear()
 	for patrol in patrols:
 		patrol.alarm(false,0.0,null)
 		patrol.queue_free()
@@ -914,6 +1036,7 @@ func make_soundscape() -> void:
 	add_child(ambience)
 	add_child(breath)
 	add_child(reinforcement_call)
+	add_child(chase_music)
 	reinforcement_call.stream = SIREN
 	reinforcement_call.volume_db = -26.0
 	if not settings.sound:
@@ -924,6 +1047,38 @@ func make_soundscape() -> void:
 	breath.stream = soundscape(true)
 	breath.volume_db = -19.0
 	breath.play()
+	const CHASE_CUE := "res://assets/prologue/chase_tension.ogg"
+	if ResourceLoader.exists(CHASE_CUE):
+		var cue := ResourceLoader.load(CHASE_CUE).duplicate() as AudioStreamOggVorbis
+		if cue:
+			cue.loop = true
+			chase_music.stream=cue
+			chase_music.volume_db=-60.0
+
+func update_chase_music(delta:float) -> void:
+	if chase_music.stream==null:
+		return
+	chase_music.stream_paused=paused
+	if paused:
+		return
+	var bed:float=-62.0
+	match phase:
+		Phase.GET_CAR:
+			bed=-26.0 if phase_time>=.35 else -46.0
+		Phase.CHASE:
+			bed=-24.0 if pursuit.state==TaskForcePursuit.State.SEARCHING else -18.5
+		Phase.STATION,Phase.PLATFORM:
+			bed=-16.0
+		Phase.BOARDING:
+			bed=-24.0
+		Phase.TRAIN:
+			bed=lerpf(-20.0,-52.0,smoothstep(1.0,6.65,phase_time))
+	if bed>-55.0 and not chase_music.playing:
+		chase_music.volume_db=-54.0
+		chase_music.play()
+	chase_music.volume_db=lerpf(chase_music.volume_db,bed,1.0-exp(-2.2*delta))
+	if bed<-55.0 and chase_music.volume_db<-56.0:
+		chase_music.stop()
 
 func soundscape(is_breath: bool) -> AudioStreamWAV:
 	const RATE := 16000

@@ -1,5 +1,11 @@
 # Changelog
 
+## Fuga e quartieri abitati · 0.7.5 (33)
+
+- La fuga comincia a piedi dopo lo scontro. Le pattuglie rimangono sulla strada e continuano fino allo scalo; gli agenti presidiano i furgoni. Il protagonista si volta verso l’inseguimento mentre si aggrappa al treno.
+- I pedoni si distribuiscono su più isolati, usando marciapiedi e percorsi effettivi. Le attività e l’abbigliamento cambiano con il quartiere.
+- Otto famiglie di edifici per Metropoli, coperture e facciate più riconoscibili nella Hood, pavimentazione e sedute civiche fuori dai passaggi principali.
+
 ## Superfici della mappa unica · 0.7.4 (32)
 
 - Più grana e variazioni sul terreno, sulle strade e sulle pavimentazioni. Lastre, riparazioni, tombini, foglie e vegetazione variano fra città, Hood, Pine Creek e paesaggio.

@@ -5,6 +5,7 @@ const SiteProps := preload("res://scripts/graphics/site_props.gd")
 const Catalog := preload("res://scripts/civilians/catalog.gd")
 const Neighborhoods := preload("res://scripts/civilians/neighborhoods.gd")
 const DistrictDetails := preload("res://scripts/civilians/district_details.gd")
+const SpatialWalks := preload("res://scripts/civilians/spatial_walks.gd")
 const Routes := preload("res://scripts/civilians/routes.gd")
 const Pedestrian := preload("res://scripts/civilians/pedestrian.gd")
 
@@ -47,6 +48,7 @@ var interaction_time := 0.0
 var warm := true
 var sample_elapsed := 0.0
 var traffic_strike := -1
+var local_walks: SpatialWalks
 
 func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: Node3D, mobile: bool, hood := false) -> void:
 	name = "CivilianPopulation"
@@ -61,6 +63,9 @@ func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: No
 	for atelier: Node in terrain.find_children("*_District_Atelier","Node3D",true,false):
 		for site: Dictionary in atelier.get_meta("atelier_people",[]):
 			activity_sites[site.ward] = site
+	if map_id==&"unified":
+		local_walks=SpatialWalks.new()
+		local_walks.register(terrain,wards,activity_sites)
 	afternoon = Neighborhoods.assigned(wards,1)
 	refresh_schedule()
 	district_details = DistrictDetails.new()
@@ -155,6 +160,9 @@ func _physics_process(delta: float) -> void:
 		sample_elapsed = 0.0
 
 func stream(origin: Vector3, camera: Camera3D) -> void:
+	if local_walks:
+		stream_blocks(origin,camera)
+		return
 	var range_in := 103.0 if low_power else 125.0
 	var range_out := range_in+36.0
 	var nearby: Array[Dictionary] = []
@@ -309,6 +317,133 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 			count += 1
 			budget -= 1
 
+func stream_blocks(origin: Vector3,camera: Camera3D) -> void:
+	var direction:=Vector3.ZERO
+	if is_instance_valid(camera):
+		direction=-camera.global_basis.z
+	var blocks:=local_walks.around(origin,direction)
+	var nearby_by_block: Dictionary={}
+	allocation.clear()
+	var retired := {}
+	for id in active.keys():
+		var ped: Pedestrian=active[id]
+		var distance:=ped.global_position.distance_to(origin)
+		ped.reduced=low_power or distance>23.0
+		ped.appearance.shadows(distance<(16.0 if low_power else 30.0))
+		var current_block: Vector2i=local_walks.cell(SpatialWalks.planar(ped.global_position))
+		# The outer distance is a hard cut even in a long straight road.
+		# A visible actor is otherwise kept stable as long as it is nearby.
+		var leave := distance>129.0 or (distance>89.0 and blocks.size()>5 and concealed(camera,ped.global_position))
+		var reassign := distance>22.0 and ped.age>17.0 and ped.health>0.0 and ped.reaction==&"" \
+			and int(ped.identity.get("daily_window",window))!=window and concealed(camera,ped.global_position)
+		if leave or reassign:
+			memory[id]=ped.remember()
+			retired[id]=true
+			active.erase(id)
+			ped.queue_free()
+		else:
+			var group: int=ped.identity.get("visit_ward",ped.identity.ward)
+			allocation[group]=1+int(allocation.get(group,0))
+			nearby_by_block[current_block]=1+int(nearby_by_block.get(current_block,0))
+	var desired := maximum if window!=2 else (10 if low_power else 14)
+	var allowance:=desired-active.size()
+	var budget:=mini(7 if warm else (4 if active.size()<5 else 3),allowance)
+	if budget<=0:
+		return
+	var new_blocks := 4 if warm else 3
+	var legal_blocks: Array[Vector2i]=[]
+	var plans_by_block := {}
+	for cell in blocks:
+		if int(nearby_by_block.get(cell,0))>=2:
+			continue
+		if not local_walks.checked.has(cell):
+			if new_blocks<=0:
+				continue
+			new_blocks-=1
+		var plans:=local_walks.plans(cell,routes)
+		if not plans.is_empty():
+			legal_blocks.append(cell)
+			plans_by_block[cell]=plans
+		if legal_blocks.size()>=12:
+			break
+	# Breadth comes before filling the closest queue. Use a second person only
+	# after the other checked blocks have had the chance to receive their first.
+	for layer in [0,1]:
+		for cell in legal_blocks:
+			if budget<=0:
+				return
+			var n:=int(nearby_by_block.get(cell,0))
+			if n!=layer:
+				continue
+			if spawn_block(cell,plans_by_block[cell],origin,camera,retired,n):
+				nearby_by_block[cell]=n+1
+				budget-=1
+
+func spawn_block(cell: Vector2i, plans: Array, origin: Vector3,camera: Camera3D, retired: Dictionary, layer: int) -> bool:
+	var pick_crossing := layer==0 and posmod(cell.x*5+cell.y*3+window,3)!=1 and int(plans[0][4])==4
+	var start_index := 0 if pick_crossing else posmod(cell.x*19+cell.y*27+window+layer,plans.size())
+	for i in plans.size():
+		var plan: Array=plans[(start_index+i)%plans.size()]
+		var route: PackedVector3Array=plan[0]
+		var group: int=plan[1]
+		var site: String=plan[3]
+		var crossing: bool=int(plan[4])==4
+		if crossing and not pick_crossing:
+			continue
+		if not site.is_empty() and not window in activity_sites[group].periods:
+			continue
+		var people: Array=roster[group]
+		var preference: Array=activity_sites[group].roles if not site.is_empty() else []
+		var mix_start:=posmod(cell.x*11-cell.y*9+layer*7,mini(7,people.size()))
+		for order in people.size():
+			var person: Dictionary=people[(mix_start+order)%people.size()]
+			var id: int=person.id
+			if active.has(id) or retired.has(id) or memory.get(id,{}).get("defeated",false):
+				continue
+			if not preference.is_empty() and not person.job in preference and order<people.size()-4:
+				continue
+			var nonce := posmod(id*19+cell.x*7+cell.y*17,route.size())
+			for attempt in route.size():
+				var cursor := (nonce+attempt)%route.size()
+				var point := route[cursor]+Vector3.UP*.035
+				var distance := point.distance_to(origin)
+				if distance<5.0 or distance>94.0 or (crossing and terrain.is_road_lane(SpatialWalks.planar(point),.40)):
+					continue
+				# No requirement to spawn behind the user on an empty visible
+				# street; only new near-camera pop-ins are prohibited.
+				if not warm and distance<27.0 and not concealed(camera,point):
+					continue
+				if active.values().any(func(p:Pedestrian)->bool:return p.global_position.distance_squared_to(point)<7.8):
+					continue
+				var sign_value := -1 if (id+attempt)%2 else 1
+				if cursor+sign_value<0 or cursor+sign_value>=route.size():
+					sign_value*=-1
+				var profile := person.duplicate()
+				profile["daily_window"]=window
+				profile["uses_crossing"]=crossing
+				profile["street_block"]=Vector2i(cell)
+				profile["pause_end"]=0 if (id+group)%3==0 else route.size()-1
+				profile["street_label"]=site if not site.is_empty() else String(Neighborhoods.PLACES[group][0])
+				if not site.is_empty():
+					profile["visit_site"]=site
+					profile["activity"]=site
+					var poses: Array=VENUE_GESTURE.get(site,[])
+					if not poses.is_empty():
+						profile["gesture"]=poses[id%poses.size()]
+				var old: Dictionary=memory.get(id,{})
+				var wait: float = float((id*23+layer)%11)*.19
+				var ped:=Pedestrian.new()
+				ped.reduced=low_power
+				ped.world=world
+				ped.setup(profile,route,{"position":point,"next":cursor+sign_value,"direction":sign_value,
+					"wait":wait,"health":old.get("health",76.0)})
+				ped.reacted.connect(func(who,kind,answer,direct):observed.emit(who,kind,answer,direct))
+				add_child(ped)
+				active[id]=ped
+				allocation[group]=1+int(allocation.get(group,0))
+				return true
+	return false
+
 func site_order(people: Array, site: Dictionary, available: int) -> Dictionary:
 	if site.is_empty():
 		return {"people":people,"guests":{}}
@@ -383,7 +518,7 @@ func interact(subject: Node3D, car: SandboxVehicle, elapsed: float, events: Arra
 			if neighbor!=ped and neighbor.health>0.0 and spacing>.001 and spacing<1.6:
 				aggregate += from_neighbor*(1.0-spacing/1.6)
 		ped.separation = aggregate.limit_length(.9)
-		ped.crossing_wait = false
+		ped.crossing_wait = car!=null and waits_at_crossing(ped,car)
 		if ped.reaction==&"call_help" and not ped.help_announced:
 			ped.help_announced = true
 			queue_notice(&"alarm",spot,null,1.0)
@@ -441,12 +576,29 @@ func foot_traffic(ped: Pedestrian, target: Vector3, offset: Vector3, speed: floa
 		elif speed>.45 and offset.dot(aim)>.27 and offset.dot(aim)>distance*.77 and visible:
 			ped.notify(&"blocking",target,true,safe_retreat(ped,target,1.22,aim))
 
+func waits_at_crossing(ped: Pedestrian, car: SandboxVehicle) -> bool:
+	if not ped.identity.get("uses_crossing",false):
+		return false
+	var position:=ped.global_position
+	if position.distance_squared_to(car.global_position)>27.0*27.0:
+		return false
+	var destination:=ped.way[ped.next]
+	if terrain.is_road_lane(SpatialWalks.planar(position),.08) or not terrain.is_road_lane(SpatialWalks.planar(destination),.27):
+		return false # Clear the road rather than freezing on the stripe.
+	var speed:=Pedestrian.flat(car.get_real_velocity())
+	if speed.length_squared()<3.8:
+		return false
+	var offset:=Pedestrian.flat(position-car.global_position)
+	var direction:=speed.normalized()
+	var travel:=offset.dot(direction)
+	return travel>-1.5 and travel<maxf(8.0,speed.length()*2.9) and absf(offset.cross(direction).y)<9.7
+
 func traffic(ped: Pedestrian, car: SandboxVehicle, target: Vector3, offset: Vector3, travel: Vector3) -> void:
 	var aim := travel.normalized()
 	var forward := offset.dot(aim)
 	var current_width := (offset-aim*forward).length()
 	var goal_offset := Pedestrian.flat(ped.way[ped.next]-target)
-	ped.crossing_wait = forward>-1.0 and forward<9.5 and absf(goal_offset.cross(aim).y)<1.6 and current_width>1.3
+	ped.crossing_wait = ped.crossing_wait or (forward>-1.0 and forward<9.5 and absf(goal_offset.cross(aim).y)<1.6 and current_width>1.3)
 	if forward<.3:
 		return
 	var approach := travel-Pedestrian.flat(ped.get_real_velocity())

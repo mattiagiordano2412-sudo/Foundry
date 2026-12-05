@@ -48,9 +48,48 @@ const PROFILES := {
 	397: [&"street",16,"#5c5780","#795d50","#b8bd9b",7,"#493633",17,"Attenta e pronta a dare una mano","fa soste brevi, con passo regolare tra i cortili",2,1.27,3.7,.33],
 }
 
+## Distinct visual languages for the rest of the cast. Not every resident in
+## one block wears the same uniform: where there is a uniform it follows the job.
+const FAMILIES := [
+	[&"office", [10,13,11,14,4], [11,14,12,15], ["#344951","#614a55","#64685d","#416064","#756455"]],
+	[&"shop", [1,4,9,16,2], [4,14,18,0], ["#80694f","#3e6268","#76505f","#a57e56","#526955"]],
+	[&"waterfront", [12,11,5,8,7], [16,22,12,17], ["#a6bb9f","#517984","#b79582","#477570","#7c8dac"]],
+	[&"outdoors", [5,9,3,5,2], [17,22,4,18], ["#626c4c","#9c7d52","#537773","#935e43","#747657"]],
+	[&"workwear", [6,7,19,6,2], [19,22,2,17], ["#576472","#536753","#926a46","#70605d","#766653"]],
+	[&"street", [16,15,17,18,19], [17,18,20,21,22], ["#476a81","#895061","#79714d","#557364","#806e58"]],
+]
+const LOCALS := [0,1,2,2,3,4,3,0,4,1,4,2,4,0,3,2,4,4,1,4,3,3,5,5,5]
+
+static func default_style(person: Dictionary) -> void:
+	var family := int(LOCALS[int(person.ward)])
+	var selection: Array=FAMILIES[family]
+	var index:=int(person.id)
+	var job:=int(person.job)
+	var mix:=posmod(index*17+int(person.slot)*13+family*13,5)
+	var style: int=selection[1][mix]
+	var wearable: int=selection[2][posmod(index+job*7,selection[2].size())]
+	if job in [2,14,15,16,18] and family!=0:
+		style=[2,6,7,19][posmod(job+index,4)]
+		wearable=19 if style in [6,7,19] else 17
+	elif job in [10,19]:
+		style=18 if family==5 else 3
+		wearable=21 if family==5 else 22
+	elif job in [11,12] and family==3:
+		style=5 if mix>1 else 2
+		wearable=17 if mix>1 else 22
+	var tone:=Color(selection[3][mix]).lerp(person.fabric,.38)
+	person["wardrobe_family"]=selection[0]
+	person["wardrobe"]=style
+	person["fabric"]=tone
+	person["trouser_tone"]=tone.lerp(Color("#303641") if family in [0,4,5] else Color("#b5aa8b"),.64)
+	person["accent"]=tone.lightened(.36 if family!=4 else .48)
+	person["prop"]=wearable
+	person["hair_color"]=(person.hair_color as Color).lerp(tone,.16 if person.hair in [10,11,12,13] else .03)
+
 static func apply(person: Dictionary) -> void:
 	var row: Array = PROFILES.get(person.id,[])
 	if row.is_empty():
+		default_style(person)
 		return
 	person.merge({
 		"district_style":row[0],"wardrobe":row[1],"fabric":Color(row[2]),"trouser_tone":Color(row[3]),

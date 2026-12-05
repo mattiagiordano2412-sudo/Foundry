@@ -114,11 +114,28 @@ func verify_road_escape() -> void:
 	expect(not scene.display.buttons.has(&"vehicle"),"remaining in the car on the pursuit road is intentional")
 	touch(0,home,true)
 	var travelled := false
+	var grounded_error := 0.0
+	var live_alert := 0
+	var visible_posts := 0
+	var saw_interceptor := false
 	for i in 2350:
 		await physics_frame
 		if scene.phase!=scene.Phase.CHASE:
 			break
 		var point := Vector2(car.global_position.x,car.global_position.z)
+		live_alert+=int(scene.pursuit.level>0)
+		visible_posts=maxi(visible_posts,scene.visible_sentries.size())
+		for patrol in scene.patrols:
+			var patrol_point:Vector3=patrol.global_position
+			var measured:float=scene.island.ground(Vector2(patrol_point.x,patrol_point.z))
+			grounded_error=maxf(grounded_error,absf(patrol_point.y-measured))
+		var chase_distance: float=scene.pursuit.measure(point)
+		saw_interceptor=saw_interceptor or (scene.pursuit.cursors[1]>chase_distance+4.0 and
+			scene.patrols[1].global_position.distance_to(car.global_position)<29.0 and scene.patrols[1].speed>.6)
+		if i==132:
+			await capture("05a_pursuit_on_the_road")
+		elif i==1060:
+			await capture("05b_guarded_forward_post")
 		var cursor: int = scene.nearest_road(point)
 		var next := mini(cursor+3,route.size()-1)
 		var offset: Vector2 = route[next]-point
@@ -140,6 +157,12 @@ func verify_road_escape() -> void:
 						shape.global_position if shape else "")
 		travelled = travelled or first.distance_to(car.global_position)>32.0
 	touch(0,home,false)
+	print("ESCAPE_PRESSURE wanted_frames=%d road_watch=%d relay_posts=%d ground_delta=%.3f sight_gap=%.2f interceptor=%s" %
+		[live_alert,visible_posts,scene.watch_encounters,grounded_error,scene.pursuit.closest_gap,str(saw_interceptor)])
+	expect(live_alert>950 and visible_posts>=4 and scene.watch_encounters>=8,
+		"pursuit stays active and the player passes staffed roadblock posts")
+	expect(grounded_error<.26 and scene.pursuit.closest_gap<10.0 and saw_interceptor,
+		"grounded pursuers stay close and the shoulder unit makes a visible forward move")
 	expect(travelled and patrol_start.distance_to(lead.global_position)>10.0,
 		"Touch steering drives the getaway on the island roads with active patrols")
 	expect(scene.phase==scene.Phase.STATION and scene.fleet.active==car and completed==0,
@@ -160,6 +183,8 @@ func verify_road_escape() -> void:
 		"the normal dismount animation completes before the walk to the railcar")
 	if scene.phase!=scene.Phase.PLATFORM:
 		return
+	expect(scene.train_squad.size()==2 and scene.patrols.size()==2 and scene.station_alarm,
+		"the station stays hot after leaving the car; two agents actively pursue on foot")
 	var initial := Vector3(scene.hero.global_position)
 	var board_point: Vector3=scene.freight.boarding_position()
 	touch(0,home,true)
@@ -186,7 +211,16 @@ func verify_road_escape() -> void:
 		"touch interaction starts a single visible hand-grab shot")
 	expect(await wait_for_phase(scene.Phase.TRAIN,75),"the attached freight train starts rolling")
 	var departure: Vector3 = scene.hero.global_position
-	await frames(134)
+	var head_rig: Skeleton3D=scene.hero.graph.skeleton
+	var neck_id: int=head_rig.find_bone(&"Head")
+	var before_head:Quaternion=head_rig.get_bone_global_pose(neck_id).basis.get_rotation_quaternion()
+	await frames(78)
+	var looked_back:Quaternion=head_rig.get_bone_global_pose(neck_id).basis.get_rotation_quaternion()
+	var glance_degrees:=rad_to_deg(before_head.angle_to(looked_back))
+	print("TRAIN_LOOK_BACK degrees=%.1f weight=%.2f" % [glance_degrees,scene.train_look_amount])
+	expect(glance_degrees>55.0 and scene.train_look_amount>.8,"the attached hero turns his head and shoulders back towards the pursuing force")
+	await capture("08a_rail_look_back")
+	await frames(56)
 	await capture("08_rail_grip")
 	var grip: Transform3D = scene.freight.grip_transform()
 	var rig: Skeleton3D = scene.hero.graph.skeleton
@@ -375,6 +409,17 @@ func run() -> void:
 	expect(scene.checkpoint==scene.Checkpoint.ESCAPE and scene.patrols.size()==2
 		and scene.display.objective=="Raggiungi l’auto" and scene.minimap.objective==scene.getaway and scene.car_marker.visible,
 		"The getaway objective and both car markers appear only after combat")
+	await frames(38)
+	expect(scene.escape_foot_squad.size()==2 and scene.escape_foot_squad[0].brain!=null and scene.intelligence.enabled,
+		"fresh visible, interactive agents join the first escape beat on foot")
+	if scene.escape_foot_squad.size()>0:
+		var starting:Vector3=scene.escape_foot_squad[0].global_position
+		var distance:=starting.distance_to(scene.hero.global_position)
+		await frames(58)
+		var now:float=scene.escape_foot_squad[0].global_position.distance_to(scene.hero.global_position)
+		print("FOOT_PRESSURE before=%.2f after=%.2f" % [distance,now])
+		expect(now<distance-.3,"pursuit on foot actually closes on the player")
+	await capture("04b_reinforcements_on_foot")
 	await board()
 	if scene.patrols.is_empty():
 		quit(1)

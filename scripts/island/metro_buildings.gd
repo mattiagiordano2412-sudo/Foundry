@@ -49,6 +49,8 @@ var shopfronts: Array[Dictionary] = []
 var tower_inventory: Array[Dictionary] = []
 var street_groups: Array[Dictionary] = []
 var scene_sectors := {}
+var architecture_sites: Array[Dictionary] = []
+var roof_cache := {}
 func assemble() -> void:
 	super.assemble()
 	complete_blocks()
@@ -145,12 +147,12 @@ func profile(shape: int) -> PackedVector2Array:
 			polygon = PackedVector2Array([Vector2(-.5,-.5),Vector2(.46,-.5),Vector2(.50,.22),Vector2(.12,.22),Vector2(.12,.50),Vector2(-.50,.5)])
 	return polygon
 
-func elevation(shape: int, style: int, palette: int) -> Mesh:
-	var key := Vector3i(shape,style,palette)
+func elevation(shape: int, style: int, palette: int, finish_wall := Color.TRANSPARENT) -> Mesh:
+	var key := [shape,style,palette,finish_wall]
 	if elevation_meshes.has(key):
 		return elevation_meshes[key]
 	var outline := profile(shape)
-	var wall_color: Color = METRO_WALLS[palette]
+	var wall_color: Color = METRO_WALLS[palette] if finish_wall.a<.01 else finish_wall
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://assets/island_building.gdshader")
 	material.set_shader_parameter("wall",wall_color)
@@ -191,8 +193,8 @@ func elevation(shape: int, style: int, palette: int) -> Mesh:
 	elevation_meshes[key] = mesh
 	return mesh
 
-func building_volume(p: Vector3,dims: Vector3,yaw: float,shape: int, style: int,district: int) -> void:
-	var mesh := elevation(shape,style,district)
+func building_volume(p: Vector3,dims: Vector3,yaw: float,shape: int, style: int,district: int,finish_wall := Color.TRANSPARENT) -> void:
+	var mesh := elevation(shape,style,district,finish_wall)
 	var pose := Transform3D(Basis(Vector3.UP,yaw).scaled_local(dims),p)
 	batch_scenery(mesh,pose,Color.WHITE,not lean_rendering,false,0.0)
 
@@ -200,50 +202,369 @@ func shop_name(district: int,index: int) -> String:
 	var names: Array = SHOP_GROUPS[district]
 	return names[index%names.size()]
 
+enum BuildingFamily { ARCADE, DECO, OFFICE, ROW, TERRACE, HARBOR, DEPOT, PORCH }
+const FAMILY_NAMES := ["Portico civico","Palazzo déco","Uffici a terrazze","Case di bottega","Terrazze sul mare","Case del canale","Officina a falde","Case con veranda"]
+const FAMILY_PALETTES := [
+	[Color("#d0b38b"),Color("#b79c84"),Color("#d0ba9c"),Color("#a69c87")],
+	[Color("#c79d72"),Color("#d9c6a9"),Color("#bca78e"),Color("#b9a2a3")],
+	[Color("#708b92"),Color("#8d9494"),Color("#99a8a4"),Color("#6f8588")],
+	[Color("#a96654"),Color("#c48f69"),Color("#c1ab80"),Color("#84998c")],
+	[Color("#e4d7b6"),Color("#a2bcba"),Color("#e3af91"),Color("#b1c2a8")],
+	[Color("#986b58"),Color("#ae8264"),Color("#97877d"),Color("#748d88")],
+	[Color("#8c8580"),Color("#9a7a5e"),Color("#818787"),Color("#87948b")],
+	[Color("#c49f79"),Color("#96a28b"),Color("#b99586"),Color("#d4ba91")],
+]
+const DISTRICT_FAMILIES := [
+	[BuildingFamily.ARCADE,BuildingFamily.DECO,BuildingFamily.ARCADE,BuildingFamily.ROW],
+	[BuildingFamily.OFFICE,BuildingFamily.DECO,BuildingFamily.OFFICE,BuildingFamily.ARCADE],
+	[BuildingFamily.ROW,BuildingFamily.ROW,BuildingFamily.HARBOR,BuildingFamily.ARCADE],
+	[BuildingFamily.DEPOT,BuildingFamily.HARBOR,BuildingFamily.DEPOT,BuildingFamily.ROW],
+	[BuildingFamily.PORCH,BuildingFamily.ROW,BuildingFamily.PORCH,BuildingFamily.HARBOR],
+	[BuildingFamily.TERRACE,BuildingFamily.TERRACE,BuildingFamily.OFFICE,BuildingFamily.PORCH],
+	[BuildingFamily.TERRACE,BuildingFamily.HARBOR,BuildingFamily.TERRACE,BuildingFamily.ROW],
+	[BuildingFamily.HARBOR,BuildingFamily.ROW,BuildingFamily.HARBOR,BuildingFamily.DECO],
+	[BuildingFamily.PORCH,BuildingFamily.TERRACE,BuildingFamily.PORCH,BuildingFamily.ROW],
+	[BuildingFamily.DEPOT,BuildingFamily.DEPOT,BuildingFamily.HARBOR,BuildingFamily.ROW],
+]
+
+func subdivision_front(p: Vector3,dims: Vector2,yaw: float,mode: int,index: int) -> void:
+	# Keep the layout's existing random sequence independent of architecture.
+	zone_rng.randi_range(0,SHOP_COLORS.size()-1)
+	var old_height := 3.35+zone_rng.randf_range(.15,3.8)
+	if mode==1:
+		old_height+=zone_rng.randf_range(4.3,16)
+	elif mode==2:
+		old_height+=zone_rng.randf_range(1.5,9.0)
+	elif mode==3:
+		zone_rng.randf()
+	var district: int=[District.HILLS,District.MARKET,District.MARINA,District.HILLS,District.SERVICE][clampi(mode,0,4)]
+	var seed_value := posmod(index*31+roundi(p.x*.89+p.z*1.63),1021)
+	var levels := maxi(1,roundi(old_height/3.3))
+	if mode==4:
+		levels=2
+	street_building(p,dims,levels,yaw,district,seed_value,0 if mode in [0,3,4] else maxi(2,floori(dims.x/6.4)))
+	built_fronts+=1
+
+func site_language(p: Vector3,district: int,style: int) -> int:
+	var position_signature := floori(p.x*.383)^floori(p.z*.607)
+	var choices: Array=DISTRICT_FAMILIES[district]
+	return choices[posmod(position_signature+style,choices.size())]
+
 func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: int,style: int,shops: int) -> void:
-	var accent: Color = RETAIL_COLORS[(district*4+style)%RETAIL_COLORS.size()]
-	var weight := .15 if district==District.FINANCIAL else (.42 if district==District.OCEAN else .25)
-	var color: Color = METRO_WALLS[district].lerp(accent,weight*float(style%5)/4.0)
+	var family := site_language(p,district,style)
+	var choices: Array=FAMILY_PALETTES[family]
+	var tone: Color=choices[posmod(style+floori(p.x*.27+p.z*.1),choices.size())]
+	var accent: Color=RETAIL_COLORS[posmod(style+district*3,RETAIL_COLORS.size())]
 	var t := Transform3D(Basis(Vector3.UP,yaw),p)
 	var w := dims.x
 	var d := dims.y
-	var h := 4.12+maxf(0,floors-1)*3.28
-	var foundation := color.darkened(.24)
-	box(t*Vector3(0,-.55,0),Vector3(w+.62,1.48,d+.60),foundation,false,yaw)
-	# The base stays orthogonal to the pedestrian edge. Rooflines and upper
-	# volume changes are large enough to read across a block.
-	box(t*Vector3(0,1.93,0),Vector3(w,3.86,d),color,true,yaw)
-	if h>4.18:
-		var upper_width := w*(.76 if style%6==0 else .98)
-		var upper_depth := d*(.81 if style%6==0 else .99)
-		var upper := t*Vector3(0,3.85,-.37 if style%3==0 else 0)
-		building_volume(upper,Vector3(upper_width,h-3.85,upper_depth),yaw,(style%5 if floors>3 else 0),style%5,district)
-		box_collision(t*Vector3(0,(h+3.85)*.5,-.37 if style%3==0 else 0),Vector3(upper_width,h-3.85,upper_depth),t.basis)
-	else:
-		box(t*Vector3(0,3.98,0),Vector3(w+.46,.22,d+.48),METRO_LIGHT,false,yaw)
-	box(t*Vector3(0,3.81,d*.5+.15),Vector3(w+.23,.31,.36),color.lightened(.20),false,yaw)
-	var size_factor := d*.24
-	if floors>=2:
-		if style%7==3:
-			box(t*Vector3(-w*.26,h+.32,-size_factor),Vector3(w*.42,.65,size_factor*1.3),METRO_LEAF,false,yaw)
-			if not lean_rendering:
-				box(t*Vector3(-w*.28,h+.73,-size_factor),Vector3(w*.23,.20,size_factor*.8),POOL,false,yaw)
-		elif style%3==0:
-			box(t*Vector3(w*.25,h+.88,-size_factor),Vector3(3.55,1.52,3.20),METRO_ROOF,false,yaw)
-		else:
-			box(t*Vector3(0,h+.2,0),Vector3(w*.93,.37,d*.93),color.darkened(.12),false,yaw)
-	if district in [District.HILLS,District.MARINA] and style%4==0:
-		roof_wings(t,h,w,d,color)
-	street_elevation_trim(t,Vector3(w,h,d),color,accent,style,district)
-	return_facades(t,Vector2(w,d),color,style,shops>0)
-	if shops>0:
-		shop_row(t,w,d*.5,shops,district,style)
-	else:
-		home_entry(t,w,d,style,color)
-	if not lean_rendering:
-		rear_services(t,w,d,style)
-	record("Edificio "+str(district)+"/"+str(style%7),&"edificio",p)
-	record("Fondazioni, attici e ingressi",&"dettaglio",p)
+	var h := 3.72+maxf(0,floors-1)*3.21
+	var margin := .0
+	# Compute the foundation from the four actual parcel corners. Never leave a
+	# sidewalk-facing floating plinth where the terrain starts sloping away.
+	for dx in [-.46,.46]:
+		for dz in [-.46,.46]:
+			var corner := t*Vector3(w*dx,0,d*dz)
+			margin=maxf(margin,p.y-ground(Vector2(corner.x,corner.z)))
+	var depth_foundation := clampf(margin+.26,.33,2.4)
+	box(t*Vector3(0,-depth_foundation*.48,0),Vector3(w+.19,depth_foundation,d+.15),tone.darkened(.24),false,yaw)
+	var lobby := 3.65
+	var front := d*.5
+	var anchor := front
+	match family:
+		BuildingFamily.ARCADE:
+			lobby=4.25
+			h=maxf(h+.9,7.30)
+			anchor=front-1.10
+			base_volume(t,w,d,lobby,1.10,tone)
+			bulk(t,Vector3(0,lobby,0),Vector3(w,h-lobby,d),0,2,district,tone)
+			arcade_front(t,w,front,lobby,tone,accent,maxi(3,roundi(w/4.15)))
+			box(t*Vector3(0,h+.24,0),Vector3(w+.22,.47,d+.25),tone.lightened(.18),false,yaw)
+		BuildingFamily.DECO:
+			h=maxf(h+1.25,8.35)
+			base_volume(t,w,d,lobby,.0,tone)
+			var pedestal := minf(7.5,h-lobby-1.45)
+			bulk(t,Vector3(0,lobby,0),Vector3(w*.97,pedestal,d*.97),1,0,district,tone)
+			bulk(t,Vector3(-w*.03,lobby+pedestal,-.18),Vector3(w*.71,h-lobby-pedestal,d*.72),1,3,district,tone)
+			for offset in [-.33,-.18,.18,.33]:
+				box(t*Vector3(offset*w,lobby+pedestal*.48,front*.97),Vector3(.32,pedestal+.20,.47),tone.lightened(.25),false,yaw)
+			box(t*Vector3(0,lobby+pedestal+.08,0),Vector3(w*.99,.28,d*.99),tone.lightened(.21),false,yaw)
+			box(t*Vector3(-w*.03,h+.73,-.18),Vector3(w*.38,1.40,d*.52),tone.darkened(.08),false,yaw)
+			box(t*Vector3(-w*.03,h+1.44,-.18),Vector3(w*.42,.13,d*.55),METRO_LIGHT,false,yaw)
+		BuildingFamily.OFFICE:
+			h=maxf(h+1.55,9.5)
+			anchor=front-.64
+			base_volume(t,w,d,lobby,.64,tone.darkened(.19))
+			var lower := (h-lobby)*.63
+			bulk(t,Vector3(0,lobby,-.08),Vector3(w*.97,lower,d*.94),0,4,District.FINANCIAL,tone)
+			bulk(t,Vector3(w*.08,lobby+lower,-d*.13),Vector3(w*.70,h-lobby-lower,d*.66),1,1,District.FINANCIAL,tone)
+			var ledge:=lobby+lower+.06
+			box(t*Vector3(0,ledge,0),Vector3(w*.99,.25,d*.96),tone.lightened(.24),false,yaw)
+			box(t*Vector3(-w*.15,ledge+.29,front*.74),Vector3(w*.44,.39,.78),METRO_LEAF,false,yaw)
+			lobby_dressing(t,w,anchor,style,tone)
+		BuildingFamily.ROW:
+			var n:=3 if w>=17.0 else 2
+			var module:=w/float(n)
+			base_volume(t,w,d,lobby,0.0,tone)
+			for bay in n:
+				var seed_value:=posmod(style*17+bay*71,37)
+				var x: float=(bay+.5)*module-w*.5
+				var breadth:=module-.11
+				var dz:=d*(.92+.024*float(seed_value%3))
+				var z:=front-dz*.5
+				var house_h:=maxf(3.65,h+float(seed_value%4-2)*1.13)
+				var trim: Color=choices[(bay+style)%choices.size()]
+				box(t*Vector3(x,lobby*.50,front+.037),Vector3(breadth,lobby,.075),trim,false,yaw)
+				if house_h>lobby+.20:
+					bulk(t,Vector3(x,lobby,z),Vector3(breadth,house_h-lobby,dz),0,seed_value%5,
+						[District.MARKET,District.CIVIC,District.CANAL][seed_value%3],trim)
+				var roof_frame:=t.translated_local(Vector3(x,0,z))
+				gabled_roof(roof_frame,house_h,breadth,dz,clampf(breadth*.16,1.0,2.05),trim.darkened(.30),seed_value%2==0)
+				if seed_value%2==0:
+					box(roof_frame*Vector3(-breadth*.29,house_h+1.0,-dz*.16),Vector3(.62,2.0,.68),trim.darkened(.36),false,yaw)
+		BuildingFamily.TERRACE:
+			h=maxf(h,7.10)
+			base_volume(t,w,d,lobby,.05,tone)
+			var upper_depth:=d*.83
+			var c_z:=-d*.06
+			var levels:=maxi(1,floori((h-lobby)/3.13))
+			var rise:=(h-lobby)/levels
+			for floor_index in levels:
+				var shift:=float(floor_index)/maxi(1,levels-1)
+				var tw:=w*(.96-shift*.19)
+				var td:=upper_depth*(1.-shift*.19)
+				var z:=c_z-shift*d*.055
+				var y:=lobby+rise*floor_index
+				bulk(t,Vector3(w*.035*shift,y,z),Vector3(tw,rise,td),0,(style+1)%5,district,tone)
+				if floor_index<2 or not lean_rendering:
+					terrace_guard(t,Vector3(w*.035*shift,y+.10,z+td*.5),tw*.85,float(floor_index),tone)
+			box(t*Vector3(0,h+.32,-d*.13),Vector3(w*.42,.45,d*.31),tone.lightened(.22),false,yaw)
+		BuildingFamily.HARBOR:
+			h=maxf(h*.82,7.0)
+			base_volume(t,w,d,lobby,.0,tone)
+			bulk(t,Vector3(0,lobby,0),Vector3(w,h-lobby,d),0,0,District.CANAL,tone)
+			gabled_roof(t,h,w,d,clampf(d*.15,1.46,2.95),tone.darkened(.35),false)
+			for side in [-1,1]:
+				box(t*Vector3(w*.477*side,h*.5,front+.044),Vector3(.26,h,.22),tone.darkened(.17),false,yaw)
+			var loft_y:=h-.93
+			box(t*Vector3(0,loft_y,front+.069),Vector3(w*.245,.95,.20),tone.darkened(.32),false,yaw)
+			box(t*Vector3(0,loft_y,front+.185),Vector3(w*.204,.72,.071),METRO_GLASS.darkened(.31),false,yaw)
+		BuildingFamily.DEPOT:
+			h=clampf(h*.77,4.82,7.75)
+			base_volume(t,w,d,h,.0,tone)
+			var count:=3 if w>20.0 else 2
+			for index in count:
+				var bay_w:=w/count
+				var x:=(index+.5)*bay_w-w*.5
+				sawtooth_roof(t.translated_local(Vector3(x,0,0)),h,bay_w,d,1.37+fmod(style,4.)*.23,tone)
+			service_front(t,w,front,h,style,tone,accent)
+		BuildingFamily.PORCH:
+			h=clampf(h*.89,3.55,8.25)
+			base_volume(t,w,d,h,.0,tone)
+			gabled_roof(t,h,w,d,clampf(d*.17,1.6,2.9),tone.darkened(.37),style%3==0)
+			if h>4.8:
+				for x in [-.29, .29]:
+					architect_window(t,Vector3(x*w,h-1.11,front),w*.22,1.19,tone)
+			porch_front(t,w,front,style,tone)
+	var retail := shops>0 and family not in [BuildingFamily.OFFICE,BuildingFamily.DEPOT,BuildingFamily.PORCH] and (family!=BuildingFamily.TERRACE or style%4==0)
+	if retail:
+		shop_row(t,w,anchor,shops,district,style,family!=BuildingFamily.ARCADE)
+	elif family==BuildingFamily.TERRACE:
+		shoreline_entry(t,w,anchor,style,tone)
+	elif family not in [BuildingFamily.OFFICE,BuildingFamily.DEPOT,BuildingFamily.PORCH]:
+		residential_front(t,w,anchor,style,tone)
+	return_facades(t,Vector2(w,d),tone,style,retail)
+	attached_rear(t,w,d,h,style,tone,family)
+	architecture_sites.append({"position":p,"district":district,"family":family,"yaw":yaw,
+		"front":front,"width":w,"height":h,"retail":retail,"style":style})
+	record(FAMILY_NAMES[family],&"edificio",p)
+	record("Ingressi e retro di " + FAMILY_NAMES[family],&"dettaglio",p)
+
+func base_volume(t: Transform3D,w: float,d: float,h: float,recess: float,tone: Color) -> void:
+	box(t*Vector3(0,h*.5,-recess*.5),Vector3(w,h,d-recess),tone,true,t.basis.get_euler().y)
+
+func bulk(t: Transform3D,local: Vector3,dims: Vector3,shape: int,style: int,district: int,finish_wall := Color.TRANSPARENT) -> void:
+	if dims.y<.14:
+		return
+	var yaw:=t.basis.get_euler().y
+	building_volume(t*local,dims,yaw,shape,style,district,finish_wall)
+	var inset := .88 if shape!=0 else 1.0
+	box_collision(t*(local+Vector3.UP*dims.y*.5),Vector3(dims.x*inset,dims.y,dims.z*inset),t.basis)
+
+func gable_volume(saw: bool) -> ArrayMesh:
+	if roof_cache.has(saw):
+		return roof_cache[saw]
+	var peak:=.5 if saw else .0
+	var left:=Vector3(-.5,0,.5)
+	var ridge:=Vector3(peak,1,.5)
+	var right:=Vector3(.5,0,.5)
+	var back:=Vector3(0,0,-1.)
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for p in [left,ridge,right,left+back,right+back,ridge+back,left,left+back,ridge+back,left,ridge+back,ridge,
+			right,ridge,ridge+back,right,ridge+back,right+back,left,right+back,left+back,left,right,right+back]:
+		st.add_vertex(p)
+	st.generate_normals()
+	var mesh:=st.commit()
+	roof_cache[saw]=mesh
+	return mesh
+
+func gabled_roof(t: Transform3D,h: float,w: float,d: float,rise: float,tone: Color,crosswise: bool) -> void:
+	var roof:=t*Transform3D(Basis(Vector3.UP,PI*.5 if crosswise else 0.),Vector3.UP*h)
+	var width:=d if crosswise else w
+	var depth:=w if crosswise else d
+	piece(gable_volume(false),roof.origin,Vector3(width+.16,rise,depth+.20),tone,roof.basis)
+	for side in [-1,1]:
+		var inner:=roof*Vector3(0,rise+.047,0)
+		var lower:=roof*Vector3(float(side)*(width*.5+.15),.009,0)
+		var along:=inner.direction_to(lower)
+		var norm:=roof.basis.z.cross(along)
+		if norm.y<0:
+			along=-along
+			norm=-norm
+		piece(cube,(inner+lower)*.5,Vector3(inner.distance_to(lower),.104,depth+.39),tone.darkened(.13),
+			Basis(along,norm,roof.basis.z))
+		beam(lower-roof.basis.z*depth*.52,lower+roof.basis.z*depth*.52,.085,tone.darkened(.23))
+
+func sawtooth_roof(t: Transform3D,h: float,w: float,d: float,rise: float,tone: Color) -> void:
+	var yaw:=t.basis.get_euler().y
+	piece(gable_volume(true),t*Vector3(0,h,0),Vector3(w-.04,rise,d),tone.darkened(.31),t.basis)
+	var from:=t*Vector3(-w*.5,h+.032,0)
+	var to:=t*Vector3(w*.5,h+rise+.032,0)
+	var axis:=from.direction_to(to)
+	piece(cube,(from+to)*.5,Vector3(from.distance_to(to),.12,d+.28),tone.darkened(.39),
+		Basis(axis,t.basis.z.cross(axis),t.basis.z))
+	box(t*Vector3(w*.5-.057,h+rise*.58,0),Vector3(.083,rise*.55,d*.89),METRO_GLASS.darkened(.12),false,yaw)
+
+func architect_window(t: Transform3D,center: Vector3,w: float,h: float,color: Color) -> void:
+	var yaw:=t.basis.get_euler().y
+	box(t*center,Vector3(w+.12,h+.12,.20),color.darkened(.32),false,yaw)
+	box(t*(center+Vector3.BACK*.13),Vector3(w,h,.086),METRO_GLASS,false,yaw)
+	box(t*(center+Vector3(0,-h*.5,.18)),Vector3(w+.26,.15,.41),color.lightened(.23),false,yaw)
+
+func arcade_front(t: Transform3D,w: float,front: float,h: float,tone: Color,accent: Color,bays: int) -> void:
+	var yaw:=t.basis.get_euler().y
+	var span:=w/bays
+	box(t*Vector3(0,h-.23,front-.43),Vector3(w+.16,.39,1.70),tone.lightened(.19),false,yaw)
+	box(t*Vector3(0,.046,front-.45),Vector3(w,.094,1.13),tone.darkened(.04),false,yaw)
+	for n in bays+1:
+		var x := clampf(-w*.5+n*span,-w*.5+.22,w*.5-.22)
+		box(t*Vector3(x,1.52,front-.04),Vector3(.42,3.04,.59),tone.lightened(.115),false,yaw)
+		box(t*Vector3(x,.23,front-.04),Vector3(.56,.46,.74),tone.darkened(.15),false,yaw)
+		for side in [-1,1]:
+			if (n==0 and side==-1) or (n==bays and side==1):
+				continue
+			var root:=t*Vector3(x,2.68,front-.04)
+			var half:=span*.5
+			var diag:=t*Vector3(x+half*.45*side,3.41,front-.04)
+			var middle:=t*Vector3(x+half*side,3.73,front-.04)
+			beam(root,diag,.32,tone.lightened(.13),.44)
+			beam(diag,middle,.32,tone.lightened(.13),.44)
+		if n%2==1:
+			box(t*Vector3(x,2.45,front+.27),Vector3(.18,.34,.202),accent.lightened(.36),false,yaw)
+
+func terrace_guard(t: Transform3D,at_wall: Vector3,w: float,storey: float,tone: Color) -> void:
+	var yaw:=t.basis.get_euler().y
+	var protrusion:=1.00 if storey>0 else 1.21
+	box(t*(at_wall+Vector3(0,0,protrusion*.34)),Vector3(w,.22,protrusion+.39),tone.lightened(.33),false,yaw)
+	var rail:=Color("#748d8b")
+	box(t*(at_wall+Vector3(0,.58,protrusion*.78)),Vector3(w-.08,.76,.10),rail,false,yaw)
+	for side in [-1,1]:
+		var x:=float(side)*(w*.5-.065)
+		box(t*(at_wall+Vector3(x,.58,protrusion*.38)),Vector3(.09,.76,protrusion*.82),rail,false,yaw)
+		beam(t*(at_wall+Vector3(x,-.45,.055)),t*(at_wall+Vector3(x,-.10,protrusion*.65)),.095,tone.darkened(.16))
+
+func residential_front(t: Transform3D,w: float,front: float,style: int,tone: Color) -> void:
+	var yaw:=t.basis.get_euler().y
+	var door:=w*(.10 if style%3==0 else -.10)
+	box(t*Vector3(door,1.12,front+.102),Vector3(1.45,2.22,.20),tone.darkened(.36),false,yaw)
+	box(t*Vector3(door+.48,1.10,front+.23),Vector3(.085,.20,.08),METRO_BRONZE,false,yaw)
+	box(t*Vector3(door,.078,front+.29),Vector3(1.74,.16,.59),tone.lightened(.14),false,yaw)
+	for x in [-.31,.31]:
+		architect_window(t,Vector3(w*x,1.66,front),minf(w*.23,2.85),1.57,tone)
+	if style%2==0:
+		box(t*Vector3(door,2.58,front+.29),Vector3(2.06,.14,.67),tone.lightened(.18),false,yaw)
+		box(t*Vector3(door-.56,2.28,front+.152),Vector3(.16,.18,.065),Color("#c1a06c"),false,yaw)
+
+func shoreline_entry(t: Transform3D,w: float,front: float,style: int,tone: Color) -> void:
+	var yaw:=t.basis.get_euler().y
+	var bright:=tone.lightened(.20)
+	var entry:=w*(.075 if style%3==0 else -.075)
+	var wood:=Color("#748980").lerp(tone,.32)
+	box(t*Vector3(0,.29,front+.075),Vector3(w*.98,.54,.18),tone.darkened(.13),false,yaw)
+	box(t*Vector3(entry,1.29,front+.10),Vector3(2.05,2.52,.23),Color("#334e52"),false,yaw)
+	box(t*Vector3(entry,1.30,front+.247),Vector3(1.59,2.25,.071),METRO_GLASS.darkened(.20),false,yaw)
+	box(t*Vector3(entry,1.20,front+.309),Vector3(.044,2.03,.04),wood,false,yaw)
+	box(t*Vector3(entry-.19,1.16,front+.329),Vector3(.22,.047,.095),METRO_BRONZE,false,yaw)
+	box(t*Vector3(entry,.085,front+.32),Vector3(2.23,.17,.65),bright,false,yaw)
+	box(t*Vector3(entry,2.71,front+.38),Vector3(2.44,.14,.95),bright,false,yaw)
+	for side in [-1,1]:
+		var x := float(side)*w*.31
+		architect_window(t,Vector3(x,1.74,front),w*.235,1.67,tone)
+		# Tilted shutter banks return to the sill and give the waterfront its
+		# own ground-floor rhythm even from the opposite pavement.
+		for shutter_side in [-1,1]:
+			var wing: float = x+shutter_side*w*.141
+			box(t*Vector3(wing,1.74,front+.20),Vector3(w*.033,1.67,.142),wood,false,yaw)
+			for i in (3 if lean_rendering else 6):
+				box(t*Vector3(wing,1.20+i*(.51 if lean_rendering else .22),front+.278),
+					Vector3(w*.03,.042,.034),bright,false,yaw)
+		box(t*Vector3(x,.69,front+.19),Vector3(w*.20,.17,.32),bright,false,yaw)
+	box(t*Vector3(entry,2.45,front+.283),Vector3(.49,.112,.049),METRO_BRONZE,false,yaw)
+
+func lobby_dressing(t: Transform3D,w: float,front: float,style: int,tone: Color) -> void:
+	var yaw:=t.basis.get_euler().y
+	box(t*Vector3(0,1.91,front+.095),Vector3(w*.61,3.20,.17),Color("#293b43"),false,yaw)
+	for m in 5:
+		box(t*Vector3((m-2)*w*.116,1.91,front+.204),Vector3(w*.095,2.89,.063),
+			METRO_GLASS.darkened(.16+float(m%2)*.07),false,yaw)
+	box(t*Vector3(0,3.49,front+.46),Vector3(w*.66,.17,1.10),tone.lightened(.31),false,yaw)
+	for x in [-.27,.27]:
+		box(t*Vector3(w*x,.09,front+.44),Vector3(.48,.18,.34),tone.darkened(.10),false,yaw)
+	lettering(["TORRE MERIDIANA","CENTRO LANTERNA","GALLERIA NORD","EDIFICIO DARSENA"][style%4],
+		t*Vector3(0,3.12,front+.286),.29,METRO_LIGHT,yaw)
+
+func service_front(t: Transform3D,w: float,front: float,h: float,style: int,tone: Color,accent: Color) -> void:
+	var yaw:=t.basis.get_euler().y
+	var size_value:=minf(4.8,w*.36)
+	for x in [-.24,.24]:
+		box(t*Vector3(x*w,1.73,front+.048),Vector3(size_value+.29,3.39,.18),tone.darkened(.37),false,yaw)
+		box(t*Vector3(x*w,1.60,front+.157),Vector3(size_value,2.88,.085),accent.darkened(.31),false,yaw)
+		for n in (4 if lean_rendering else 8):
+			box(t*Vector3(x*w,.45+n*(.67 if lean_rendering else .34),front+.207),Vector3(size_value*.94,.032,.014),
+				tone.darkened(.32),false,yaw)
+		box(t*Vector3(x*w,.14,front+.29),Vector3(size_value+.28,.28,.59),tone.lightened(.12),false,yaw)
+	box(t*Vector3(0,3.70,front+.35),Vector3(w*.67,.21,.76),tone.darkened(.21),false,yaw)
+	architect_window(t,Vector3(0,minf(h-.54,4.49),front),minf(3.7,w*.26),.65,tone)
+	lettering(["REVISIONI","CARICO E SCARICO","RIMESSA","REPARTO ELETTRICO"][style%4],
+		t*Vector3(0,3.31,front+.146),.28,METRO_LIGHT,yaw)
+
+func porch_front(t: Transform3D,w: float,front: float,style: int,tone: Color) -> void:
+	var yaw:=t.basis.get_euler().y
+	residential_front(t,w,front,style,tone)
+	var porch:=w*(.49 if style%2==0 else .63)
+	box(t*Vector3(0,2.72,front+.49),Vector3(porch,.19,1.18),tone.darkened(.24),false,yaw)
+	for side in [-1,1]:
+		var x:=float(side)*(porch*.5-.12)
+		box(t*Vector3(x,1.34,front+.93),Vector3(.128,2.65,.128),tone.lightened(.23),false,yaw)
+		box(t*Vector3(x,.256,front+.85),Vector3(.24,.51,.28),tone.darkened(.22),false,yaw)
+	box(t*Vector3(0,.072,front+.48),Vector3(porch,.144,1.10),tone.lightened(.14),false,yaw)
+
+func attached_rear(t: Transform3D,w: float,d: float,h: float,style: int,tone: Color,family: int) -> void:
+	var yaw:=t.basis.get_euler().y
+	var door:=w*.23
+	var back := -d*.5
+	box(t*Vector3(door,1.08,back-.045),Vector3(1.34,2.16,.19),tone.darkened(.33),false,yaw)
+	box(t*Vector3(door,2.22,back-.16),Vector3(1.67,.14,.47),tone.lightened(.13),false,yaw)
+	var water_pipe_x:=w*(-.354 if style%2==0 else .411)
+	var y:=minf(h-.25,4.29)
+	beam(t*Vector3(water_pipe_x,.12,back-.10),t*Vector3(water_pipe_x,y,back-.10),.083,Color("#776e61"))
+	beam(t*Vector3(water_pipe_x,.12,back-.10),t*Vector3(water_pipe_x,.12,back-.28),.083,Color("#776e61"))
+	if family in [BuildingFamily.DEPOT,BuildingFamily.OFFICE,BuildingFamily.HARBOR]:
+		for i in (1 if lean_rendering else 2):
+			var x: float=-w*.25+float(i)*1.22
+			box(t*Vector3(x,2.52,back-.27),Vector3(.90,.71,.45),tone.darkened(.24),false,yaw)
+			box(t*Vector3(x,2.52,back-.515),Vector3(.72,.49,.055),METRO_DEEP,false,yaw)
 
 func return_facades(t: Transform3D, size: Vector2, stone: Color, style: int, retail: bool) -> void:
 	var yaw := t.basis.get_euler().y
@@ -336,7 +657,7 @@ func roof_wings(t: Transform3D,h: float,w: float,d: float,color: Color) -> void:
 		var roof := t.basis*Basis(Vector3.BACK,side*.14)
 		piece(cube,t*Vector3(side*w*.24,h+.38,0),Vector3(w*.535,.23,d+.82),color.darkened(.32),roof)
 
-func shop_row(t: Transform3D,width: float,front: float,count: int,district: int,style: int) -> void:
+func shop_row(t: Transform3D,width: float,front: float,count: int,district: int,style: int,allow_canopy := true) -> void:
 	var start := -width*.5
 	var yaw := t.basis.get_euler().y
 	var bay_w := width/count
@@ -344,8 +665,10 @@ func shop_row(t: Transform3D,width: float,front: float,count: int,district: int,
 		var x := start+(i+.5)*bay_w
 		var accent: Color = RETAIL_COLORS[(district*4+style+i*5)%RETAIL_COLORS.size()]
 		var threshold := t*Vector3(x,.045,front+.31)
+		var name_value := shop_name(district,style+floori(absf(t.origin.x*.37+t.origin.z*.19))+i*5)
+		var role := storefront_role(name_value)
 		var frame := t.translated_local(Vector3(x,0,front+.03))
-		var type := (style+i*3+district)%6
+		var type: int=[(style+i*3+district)%6,1,4,0,2,5][role]
 		box(frame*Vector3(0,1.68,.04),Vector3(bay_w*.91,3.01,.095),accent.darkened(.32),false,yaw)
 		var door_x := (-.29 if type%2==0 else .29)*bay_w
 		var display_x := (.14 if type%2==0 else -.14)*bay_w
@@ -368,12 +691,11 @@ func shop_row(t: Transform3D,width: float,front: float,count: int,district: int,
 			if not lean_rendering:
 				display_stock(frame,display_x,bay_w,type,accent,yaw)
 		box(frame*Vector3(0,3.18,.153),Vector3(bay_w*.88,.50,.21),accent,false,yaw)
-		var name_value := shop_name(district,style+floori(absf(t.origin.x*.37+t.origin.z*.19))+i*5)
 		var letters := minf(.28,bay_w*.73/maxi(8,name_value.length())*1.6)
 		lettering(name_value,frame*Vector3(0,3.22,.28),letters,WHITE,yaw)
-		if type in [0,1,4]:
+		if allow_canopy and type in [0,1,4]:
 			awning(frame*Vector3(0,2.91,.94),bay_w*.91,yaw,accent,type==1 or district==District.OCEAN)
-		elif type==5:
+		elif allow_canopy and type==5:
 			box(frame*Vector3(0,3.06,1.09),Vector3(bay_w*.94,.22,2.05),accent.lightened(.12),false,yaw)
 			beam(frame*Vector3(-bay_w*.38,3.65,0),frame*Vector3(-bay_w*.38,3.19,1.92),.041,METRO_DEEP)
 			beam(frame*Vector3(bay_w*.38,3.65,0),frame*Vector3(bay_w*.38,3.19,1.92),.041,METRO_DEEP)
@@ -382,8 +704,55 @@ func shop_row(t: Transform3D,width: float,front: float,count: int,district: int,
 			var side := bay_w*.38
 			box(frame*Vector3(side,.32,1.01),Vector3(.34,.62,.34),METRO_PAVERS,false,yaw)
 			shrub(frame*Vector3(side,.66,1.01),.44)
-		shopfronts.append({"name":name_value,"district":district,"position":threshold})
+		storefront_trade(frame,display_x,bay_w,accent,yaw,role)
+		shopfronts.append({"name":name_value,"district":district,"position":threshold,"trade":role})
 		record("Vetrina "+name_value,&"negozio",threshold)
+
+func storefront_role(label: String) -> int:
+	for word in ["CAFFÈ","BISTROT","DINER","RISTORANTE","GELATI","LOUNGE","TAVOLA","CASA DEL TÈ","BAR "]:
+		if word in label:
+			return 1
+	for word in ["MERCATO","FRUTTA","FORNO","PESCA","PANE","PASTIFICIO","SPEZIE","FIORI"]:
+		if word in label:
+			return 2
+	for word in ["LIBR","DISCHI","CARTOLERIA","CORNICE","FOTO ","GALLERIA","OTTICA"]:
+		if word in label:
+			return 3
+	for word in ["OFFICINA","RICAMBI","DEPOSITO","GOMME","VELERIA","RIMESSA","VETRERIA"]:
+		if word in label:
+			return 4
+	for word in ["HOTEL","CICLI","NOLEGGIO","BIGLIETTI","STAZIONE","BANCA","ATELIER"]:
+		if word in label:
+			return 5
+	return 0
+
+func storefront_trade(t: Transform3D,x: float,w: float,accent: Color,yaw: float,trade: int) -> void:
+	# Trade-specific silhouette behind the frontage line. All dressing is
+	# attached or on the shop's own raised threshold, never across the footway.
+	match trade:
+		1:
+			box(t*Vector3(x+w*.16,1.52,.211),Vector3(w*.11,.64,.046),Color("#34352f"),false,yaw)
+			for i in 3:
+				box(t*Vector3(x+w*.16,1.72-i*.16,.238),Vector3(w*.077,.026,.008),METRO_LIGHT,false,yaw)
+			box(t*Vector3(x-w*.09,1.20,.214),Vector3(w*.19,.093,.045),accent.lightened(.20),false,yaw)
+		2:
+			var display:=t*Vector3(x,.96,.234)
+			box(display,Vector3(w*.43,.24,.14),Color("#77604b"),false,yaw)
+			for i in 3:
+				box(t*Vector3(x+(i-1)*w*.121,1.132,.26),Vector3(w*.093,.132,.101),
+					[Color("#bd8246"),Color("#7f9554"),Color("#cca168")][i],false,yaw)
+		3:
+			for i in (3 if lean_rendering else 6):
+				var color: Color=RETAIL_COLORS[(i*3+2)%RETAIL_COLORS.size()]
+				box(t*Vector3(x+(i-2.0)*w*.060,1.17+float(i%2)*.079,.229),
+					Vector3(w*.047,.40+float(i%3)*.07,.049),color,false,yaw)
+		4:
+			box(t*Vector3(x,1.84,.204),Vector3(w*.33,.30,.043),METRO_DEEP,false,yaw)
+			for i in 3:
+				box(t*Vector3(x+(i-1)*w*.102,1.84,.229),Vector3(w*.048,.045,.009),Color("#c1a873"),false,yaw)
+		5:
+			box(t*Vector3(x,2.18,.219),Vector3(w*.29,.18,.074),accent.lightened(.28),false,yaw)
+			box(t*Vector3(x,1.22,.221),Vector3(w*.32,.19,.076),METRO_ROOF,false,yaw)
 
 func display_stock(frame: Transform3D,center: float,width: float,type: int,accent: Color,yaw: float) -> void:
 	for j in 3:

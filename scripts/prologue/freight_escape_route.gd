@@ -158,6 +158,31 @@ func set_roadblocks(enabled: bool) -> void:
 		box(barrier,Vector3(0,.57,0),Vector3(.22,.38,1.4),Color("#bd6c44"))
 		box(barrier,Vector3(.13,.62,0),Vector3(.045,.065,1.36),AMBER,true)
 
+func watch_posts() -> Array:
+	var result: Array=[]
+	for i in gate_points.size():
+		var p := gate_points[i]
+		var line: PackedVector2Array = island.road_segments[0 if i==1 else 5]
+		var index:=closest(line,p)
+		var heading:=line[maxi(0,index-2)].direction_to(line[mini(line.size()-1,index+2)])
+		var arm:=heading.orthogonal()
+		var approaching:=p.direction_to(road[closest(road,p)])
+		if approaching.length_squared()<.1:
+			approaching=-heading
+		for side in [-1,1]:
+			result.append([p+arm*float(side)*3.49+approaching*(3.25+float(side)*.30),
+				arm*float(side),approaching])
+	# Live silhouettes along the actual chase route as well as closed forks.
+	# Stage them outside the lane so the chase is not a forced traffic jam.
+	for point in [Vector2(921,-390),Vector2(940,-295),Vector2(990,-233),Vector2(1011,-249)]:
+		var i:=closest(road,point)
+		var p:=road[i]
+		var forward:=road[maxi(0,i-2)].direction_to(road[mini(road.size()-1,i+2)])
+		var side:=forward.orthogonal()
+		result.append([p-side*4.77,-side,-forward])
+		result.append([p+side*5.40-forward*2.8,side,-forward])
+	return result
+
 func tick_lights(time: float) -> void:
 	for i in lights.size():
 		lights[i].visible = (int(time*4.2)+i)%4<2

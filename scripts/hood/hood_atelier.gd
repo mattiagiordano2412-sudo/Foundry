@@ -20,6 +20,7 @@ func create() -> void:
 	service_blocks()
 	residential_fronts()
 	backs_and_alleys()
+	build_a_distinct_skyline()
 	dress_pavements()
 	authored["Hood"]=5
 
@@ -301,19 +302,114 @@ func backs_and_alleys() -> void:
 		prop("road_hydrant" if i%2 else "recycle_bin",t*Vector3(2.56,.04,-.42),Vector3(.33,.56,.39),-PI*.5)
 	authored["Rear service alley"]=4
 
+func build_a_distinct_skyline() -> void:
+	# Use the actual shells from build_hood.py. Roof masses sit within their
+	# footprints, and outside facade accents don't intrude into the walk.
+	var masonry := Color("#98755f")
+	var slate := Color("#4c565f")
+	var ivory := Color("#cab295")
+	var palette := Color("#643f31")
+	# The bakery was the same flat slab as the laundry. Its pitched loft and
+	# brick chimneys now read at arrival and from across the court.
+	var bakery := Vector3(11.47,8.95,-28.31)
+	pitched_roof("Bakery loft",bakery,6.42,8.10,1.82,palette,ivory,true)
+	for z in [-2.26,1.76]:
+		var stem:=bakery+Vector3(.91,1.76,z)
+		box(stem,Vector3(.75,1.17,.71),masonry)
+		box(stem+Vector3.UP*.58,Vector3(.85,.16,.82),slate)
+		box(stem+Vector3.UP*.665,Vector3(.57,.049,.52),DARK)
+	# The laundry has a stepped mechanical penthouse, daylight strip and
+	# condensation vents, not decorative residential trims.
+	var laundry:=Vector3(11.72,7.43,-43.72)
+	box(laundry+Vector3(1.47,.60,.27),Vector3(4.05,1.19,5.25),Color("#678281"))
+	box(laundry+Vector3(1.47,1.246,.27),Vector3(4.17,.14,5.36),Color("#adaba0"))
+	for z in [-1.22,.93,2.13]:
+		box(laundry+Vector3(-.571,.64,z),Vector3(.069,.43,.65),GLASS,0,false)
+		box(laundry+Vector3(-.610,.386,z),Vector3(.085,.070,.69),STONE,0,false)
+	barrel(laundry+Vector3(2.16,1.99,1.12),Vector3(1.19,1.36,1.18),Color("#607771"))
+	barrel(laundry+Vector3(2.16,2.70,1.12),Vector3(1.31,.10,1.31),DARK)
+	# Coral flats get a recessed extra storey with a masonry stair tower.
+	var flats:=Vector3(11.89,9.92,-53.43)
+	box(flats+Vector3(.13,.96,2.07),Vector3(5.72,1.90,4.52),Color("#b5826a"))
+	box(flats+Vector3(.13,1.96,2.07),Vector3(5.94,.18,4.71),ivory)
+	for x in [-2.12,1.10]:
+		box(flats+Vector3(x,.96,-.214),Vector3(.87,.86,.084),GLASS,0,false)
+		box(flats+Vector3(x,.51,-.265),Vector3(.94,.08,.23),ivory,0,false)
+	box(flats+Vector3(2.87,.91,-2.62),Vector3(1.47,1.82,1.82),masonry)
+	box(flats+Vector3(2.87,1.91,-2.62),Vector3(1.55,.19,1.94),slate)
+	# The social club is recognizable by its shallow raised dance-hall roof,
+	# its high windows, pavilion colors and square marquee.
+	var club:=Vector3(-11.84,7.28,-46.94)
+	pitched_roof("Club raised hall",club+Vector3(.05,.0,1.63),6.88,8.3,1.0,Color("#4d6574"),Color("#bc9a79"),false)
+	for z in [-2.52,-.72,1.04,2.8]:
+		box(club+Vector3(3.55,.37,z+1.63),Vector3(.082,.44,1.19),Color("#69868a"),0,false)
+		box(club+Vector3(3.62,.12,z+1.63),Vector3(.133,.052,1.23),ivory,0,false)
+	# Bike repair at the far end gets a north-light workshop profile.
+	var bikes:=Vector3(11.3,6.61,-77.09)
+	for k in 2:
+		var pole:=bikes+Vector3(float(k)*2.71-1.6,.02,.08)
+		pitched_roof("Cycle shop skylight",pole,2.82,7.05,1.13,Color("#625b4b"),ivory,true)
+		box(pole+Vector3(-1.26,.43,.0),Vector3(.156,.43,5.82),Color("#68868b"),0,false)
+	authored["Hood working rooflines"]=5
+
+func pitched_roof(title: String,o: Vector3,w: float,span: float,rise: float,skin: Color,gable: Color,slate_lines: bool) -> void:
+	var shape := SurfaceTool.new()
+	shape.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var a:=o+Vector3(-w*.5,0,-span*.5)
+	var b:=o+Vector3(w*.5,0,-span*.5)
+	var c:=o+Vector3(-w*.5,0,span*.5)
+	var d:=o+Vector3(w*.5,0,span*.5)
+	var high_left:=o+Vector3(0,rise,-span*.5)
+	var high_right:=o+Vector3(0,rise,span*.5)
+	for part in [[a,c,high_right,skin.lightened(.082)],[a,high_right,high_left,skin.lightened(.082)],
+			[b,high_right,d,skin],[b,high_left,high_right,skin],
+			[a,b,high_left,gable],[c,high_right,d,gable]]:
+		for i in 3:
+			shape.set_color(part[3])
+			shape.add_vertex(part[i])
+	shape.generate_normals()
+	var roof:=MeshInstance3D.new()
+	roof.name=title
+	roof.mesh=shape.commit()
+	var material:=StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo=true
+	material.vertex_color_is_srgb=true
+	material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	material.roughness=.91
+	roof.material_override=material
+	roof.visibility_range_end=156.0 if low_power else 217.0
+	add_child(roof,true)
+	rail(high_left+Vector3.UP*.025,high_right+Vector3.UP*.025,.10,skin.darkened(.21))
+	for line in (5 if slate_lines else 3):
+		var pct := (line+1.0)/(6.0 if slate_lines else 4.0)
+		rail(a.lerp(high_left,pct)+Vector3.UP*.035,c.lerp(high_right,pct)+Vector3.UP*.035,.039,skin.darkened(.18))
+		rail(b.lerp(high_left,pct)+Vector3.UP*.035,d.lerp(high_right,pct)+Vector3.UP*.035,.039,skin.darkened(.22))
+
+# Readable repairs only where a curb physically exists. The old paint loop
+# ran through the real gaps at intersections and floated over the lower road.
+const SIDEWALK_RUNS := [Vector2(8.2,34.3),Vector2(39.2,58.4),Vector2(62.2,68.3),Vector2(73.4,88.6),Vector2(93.8,103.7)]
+
+func hood_has_curb(z: float, margin: float) -> bool:
+	for run in SIDEWALK_RUNS:
+		if -z>=run.x+margin and -z<=run.y-margin:
+			return true
+	return false
+
 func dress_pavements() -> void:
 	var dark_joint := Color("#777970")
 	var pale_joint := Color("#bbb295")
 	for side in [-1,1]:
 		for i in 34:
 			var z := -8.13-float(i)*2.78
-			var x := float(side)*5.75
-			plate("Paving repairs",Vector3(x,.108,z),Vector2(.53,.83),dark_joint.lerp(pale_joint,float(i%5)*.11),0)
-			plate("Brick edging",Vector3(x+.37*float(side),.112,z-.24),Vector2(.09,.71),pale_joint,0)
+			if not hood_has_curb(z,.83):
+				continue
+			var x := float(side)*5.70
+			plate("Paving repairs",Vector3(x,.134,z),Vector2(.53,.83),dark_joint.lerp(pale_joint,float(i%5)*.11),0)
+			plate("Brick edging",Vector3(x+.37*float(side),.138,z-.24),Vector2(.09,.71),pale_joint,0)
 			if i%3==0:
-				plate("Gutters",Vector3(side*4.74,.043,z-.53),Vector2(.22,.74),DARK)
+				plate("Gutters",Vector3(side*4.80,.025,z-.53),Vector2(.22,.74),DARK)
 				for k in 6:
-					plate("Gutters",Vector3(side*4.74,.046,z-.79+.10*k),Vector2(.205,.031),METAL)
+					plate("Gutters",Vector3(side*4.80,.029,z-.79+.10*k),Vector2(.205,.031),METAL)
 	for i in 9:
 		var z := -14.8-float(i)*10.06
 		var modulate_value := .78+float(i%3)*.06
@@ -322,4 +418,7 @@ func dress_pavements() -> void:
 			plate("Cover texture",Vector3(-1.83*cos(float(i)*2.1),.078,z-.20+.10*k),Vector2(.31,.029),METAL,.13)
 	for s in [-1,1]:
 		for i in 3:
-			prop("road_hydrant",Vector3(s*5.79,.11,-12.1-i*31.5),Vector3(.33,.66,.37),.25*i,true)
+			var z := -12.1-i*31.5
+			if hood_has_curb(z,.65):
+				prop("road_hydrant",Vector3(s*5.19,.126,z),Vector3(.33,.66,.37),.25*i,true)
+	authored["Curb repairs skip junctions"]=SIDEWALK_RUNS.size()

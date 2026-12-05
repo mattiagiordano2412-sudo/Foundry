@@ -1,5 +1,6 @@
 extends "res://scripts/sandbox.gd"
 
+const CivicSquareFinish := preload("res://scripts/island/civic_square_finish.gd")
 const SurfaceDressing := preload("res://scripts/island/surface_dressing.gd")
 const ForestSet := preload("res://scripts/prologue/forest_set.gd")
 const FreightStationArt := preload("res://scripts/prologue/freight_set.gd")
@@ -144,6 +145,8 @@ func build_arena() -> void:
 		island.record("SCALO MERCI",&"struttura",island.at(FreightStationRoad.STATION))
 	if get_scene_file_path()!="res://scenes/prologue/prologue.tscn":
 		MetroAtelier.attach(island,mobile_profile or settings.low_power)
+		if unified_world:
+			CivicSquareFinish.attach(island,mobile_profile or settings.low_power)
 	prepare_island()
 
 func prepare_island() -> void:

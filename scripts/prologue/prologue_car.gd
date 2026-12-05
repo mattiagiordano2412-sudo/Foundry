@@ -11,6 +11,7 @@ var crash_delay := 0.0
 var siren: AudioStreamPlayer3D
 var red: OmniLight3D
 var blue: OmniLight3D
+var flashes: Array[MeshInstance3D] = []
 
 
 func configure(patrol: bool, input: SandboxInput, point: Vector3, yaw: float) -> void:
@@ -56,14 +57,24 @@ func mark_patrol() -> void:
 		for i in [-1,0,1]:
 			mark_lens(visual,Vector3(side*.251+i*.127,2.057,-.072),Vector3(.092,.050,.016),tint.lightened(.31))
 	mark_lens(visual,Vector3(0,2.04,-.20),Vector3(.106,.092,.257),Color("#d0d5d9"))
+	for side in [-1,1]:
+		var color:=Color("#ff465d") if side<0 else Color("#459bff")
+		var flash:=mark_lens(visual,Vector3(side*.255,2.052,-.20),Vector3(.32,.120,.248),color)
+		var material: StandardMaterial3D=flash.mesh.material
+		material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.emission_enabled=true
+		material.emission=color
+		material.emission_energy_multiplier=2.2
+		flash.hide()
+		flashes.append(flash)
 	red = beacon(Vector3(-.25,2.12,-.20), Color("#f64656"))
 	blue = beacon(Vector3(.25,2.12,-.20), Color("#5398ff"))
 	red.hide()
 	blue.hide()
 	siren = AudioStreamPlayer3D.new()
 	siren.unit_size = 8.0
-	siren.max_distance = 43.0
-	siren.volume_db = -14
+	siren.max_distance = 72.0
+	siren.volume_db = -9
 	siren.position = Vector3.UP * 1.8
 	add_child(siren)
 
@@ -101,6 +112,9 @@ func alarm(active: bool, time: float, sound: AudioStreamWAV) -> void:
 	var alternate := int(time * 5.0) % 2 == 0
 	red.visible = active and alternate
 	blue.visible = active and not alternate
+	if flashes.size()==2:
+		flashes[0].visible=red.visible
+		flashes[1].visible=blue.visible
 	if active and sound != null and not siren.playing:
 		siren.stream = sound
 		siren.play()

@@ -64,7 +64,7 @@ func test_window(world: Node,pop: Population,ward: Dictionary,hour: float) -> Di
 	pop.set_local_hour(hour)
 	await frames(55)
 	expect(pop.active.size()<=pop.maximum,"population exceeded active budget")
-	expect(pop.baked.has(ward.key),"target corridor plans not built")
+	expect(pop.baked.has(ward.key) if not pop.local_walks else not pop.local_walks.checked.is_empty(),"target corridor or spatial plans not built")
 	var main := {}
 	var seen := {}
 	var nvis := 0
