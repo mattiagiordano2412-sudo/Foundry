@@ -61,7 +61,7 @@ func cross_with_controls(world: Node,layer: Atelier,prefix: String) -> void:
 		world.hero.reset_at(a+Vector3.UP*.13)
 		await frames(9)
 		var arrived := false
-		for i in 420:
+		for i in maxi(420,ceili(a.distance_to(b) * 60.0 / 1.65)+90):
 			var delta: Vector3 = b-world.hero.global_position
 			delta.y = 0.0
 			if delta.length_squared()<.22:
@@ -78,7 +78,12 @@ func cross_with_controls(world: Node,layer: Atelier,prefix: String) -> void:
 func verify_continuous_marina(region: Node3D,layer: Atelier) -> void:
 	var paths: Array = layer.get_meta("marina_links",[])
 	var measured := 0.0
-	for track: PackedVector2Array in paths:
+	var all_paths := paths.duplicate()
+	var garden: PackedVector2Array = layer.get_meta("tide_garden_link",PackedVector2Array())
+	expect(garden.size()>=12,"garden has to open onto the existing waterfront path")
+	if not garden.is_empty():
+		all_paths.append(garden)
+	for track: PackedVector2Array in all_paths:
 		for i in range(1,track.size()):
 			var p := track[i-1]
 			var q := track[i]
@@ -93,8 +98,8 @@ func verify_continuous_marina(region: Node3D,layer: Atelier) -> void:
 				probe.hit_from_inside = true
 				var block := region.get_world_3d().direct_space_state.intersect_ray(probe)
 				expect(block.is_empty(),"Marina link blocked at "+str(from))
-	expect(paths.size()==3 and measured>40.0,"expected three continuous promenade connectors")
-	print("ATELIER_CONTINUOUS_MARINA paths=",paths.size()," total_metres=",snappedf(measured,.01))
+	expect(all_paths.size()==4 and measured>65.0,"expected three terrace walks and a continuous garden connection")
+	print("ATELIER_CONTINUOUS_MARINA paths=",all_paths.size()," total_metres=",snappedf(measured,.01))
 
 func run() -> void:
 	change_scene_to_file("res://scenes/hood/pine_creek_hood.tscn")
@@ -119,6 +124,7 @@ func run() -> void:
 	var named := 0
 	for k in ["CAFFE DEL MOLO","MARINA CLUB","NOLEGGIO TAVOLE"]:
 		named += int(landmarks.has(k))
+	expect(landmarks.has("Giardini della Marea"),"missing coastal dry garden")
 	expect(named>=2,"two new open terraces fit actual city parcels")
 	expect(int(landmarks.get("Commercial Marina",0))>=2,"two different new commercial facades fit")
 	expect(all_sources.size()>=26,"not enough distinct imported types used on the actual map")

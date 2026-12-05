@@ -24,7 +24,7 @@ var local_venues: Array[Dictionary] = []
 const SHORT_NAME := {
 	"MARINA CLUB":"MARINA CLUB","CAFFE DEL MOLO":"CAFFE DEL MOLO",
 	"NOLEGGIO TAVOLE":"NOLEGGIO TAVOLE","Piazza Canal Union":"CANAL UNION",
-	"Ingresso studi della Valle":"VALLE / STUDI",
+	"Ingresso studi della Valle":"VALLE / STUDI", "GIARDINI DELLA MAREA":"GIARDINI MAREA",
 }
 
 func setup(world: Node3D, actor: Node3D, game_hud: Control) -> void:

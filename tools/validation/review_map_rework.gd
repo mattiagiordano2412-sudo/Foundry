@@ -15,6 +15,7 @@ const SHOTS := [
 	[HOOD,"11-hood-piazzetta",Vector3(-150.71,3.25,-51.83),Vector3(-154.70,1.35,-46.83),65.0,12.0],
 	[METRO,"08-metro-marina",Vector3(1256,5.0,1108),Vector3(1210,3.90,1096),58.0,15.0],
 	[METRO,"12-metro-collegamento",Vector3(1295,6.1,1140),Vector3(1302,2.4,1149),65.0,12.0],
+	[METRO,"15-metro-giardini",Vector3(1322,6.1,1140),Vector3(1311,2.4,1136),63.0,12.0],
 	[METRO,"14-metro-valle",Vector3(-345.40,6.42,759.74),Vector3(-361.72,2.40,751.30),67.0,15.0],
 	[METRO,"09-metro-mercato",Vector3(-1400.3,3.42,-251.85),Vector3(-1406.17,2.65,-270.12),66.0,11.5],
 	[METRO,"10-metro-marina-notte",Vector3(1256,5.0,1108),Vector3(1210,3.90,1096),58.0,21.5],
@@ -75,6 +76,15 @@ func run() -> void:
 					var turn := a.direction_to(b).orthogonal()
 					eye = Vector3(a.x+turn.x*2.6,4.85,a.y+turn.y*2.6)
 					focus = Vector3(b.x,2.55,b.y)
+			if shot[1]=="15-metro-giardini":
+				var layer: Node = scene.island.get_node("Metropoli_District_Atelier")
+				var garden: PackedVector2Array = layer.get_meta("tide_garden_link",PackedVector2Array())
+				if garden.size()>7:
+					var b := garden[0]
+					var a := garden[mini(garden.size()-1,11)]
+					var turn := a.direction_to(b).orthogonal()
+					eye = Vector3(a.x+turn.x*2.7,5.75,a.y+turn.y*2.7)
+					focus = Vector3(b.x,2.46,b.y)
 			cameras[shot[1]] = [eye.x,eye.y,eye.z,focus.x,focus.y,focus.z]
 		var q := Vector2(focus.x,focus.z)
 		var terrain: Node3D = scene.civilians.terrain

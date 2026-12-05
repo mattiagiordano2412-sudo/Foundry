@@ -13,7 +13,9 @@ la guida.
   rocce, acqua mossa dalla luce del ciclo e appoggi. L'ingresso al parco e il percorso di pesca restano aperti.
 - **Metropoli:** ampliamento della passeggiata con panchine, terrazze aperte,
   padiglioni collegati alla passeggiata e negozi a volumetrie diverse: facciate, finestre e insegne sono modellate anche sui lati. Mercato Coperto e Piazza delle
-  Maree hanno rivestimenti e piantumazioni diversi dal lungomare. Nella Valle, Canal Union ha un piazzale e due pensiline, e gli studi hanno un ingresso riconoscibile.
+  Maree hanno rivestimenti e piantumazioni diversi dal lungomare. Nella Valle, Canal Union ha un piazzale e due pensiline, e gli studi hanno un ingresso riconoscibile. I Giardini della Marea
+  creano una sosta con una bussola a rilievo, aiuole asciutte, sedute e luci,
+  unita ai sentieri esistenti senza occupare la carreggiata.
 - I quattro ritrovi principali hanno percorsi e gesti locali per i civili,
   conservando gli ID, le reazioni e il budget. La minimappa indica il
   luogo nuovo più vicino senza coprire i comandi.

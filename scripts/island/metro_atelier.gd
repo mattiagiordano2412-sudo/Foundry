@@ -20,6 +20,7 @@ static func attach(to: Node3D,small: bool) -> void:
 	if work.has_lots:
 		work.corridor_zones = Catalog.zones(&"metro",true)
 		work.promenade()
+		work.tide_garden()
 		work.covered_market()
 		work.civic_landmarks()
 		work.valley_transit()
@@ -249,6 +250,79 @@ func promenade() -> void:
 		for k in range(3 if low_power else 5):
 			var a := TAU*float(k)/5.0
 			prop(["shore_leaf","ground_body","shore_bloom","rounded_rock","flat_rock"][k],p+Vector3(cos(a)*1.04,-.015,sin(a)*.95),Vector3(.51,.42,.71),a,false,85)
+
+func tide_garden() -> void:
+	# A landscaped pocket at a real branch off the waterfront, not scattered
+	# props over the travel lane. Use the same mobile/desktop parcel check.
+	for route_index in [1,2,0]:
+		if route_index>=public_links.size():
+			continue
+		var track := public_links[route_index]
+		var midpoint := track[track.size()/2]
+		var edge := track[0].direction_to(track[-1]).orthogonal()
+		for direction_sign in [-1,1]:
+			for distance in [12.0,17.0,23.0,29.0,36.0]:
+				for back in [0,-5,5,-11,11]:
+					var center := midpoint+edge*float(direction_sign)*float(distance)+edge.orthogonal()*float(back)
+					var axis := center.direction_to(midpoint)
+					var yaw := Vector2.DOWN.angle()-axis.angle()
+					if not safe_walk_polyline(PackedVector2Array([center,midpoint])):
+						continue
+					if not region.city_lot(center,14.0,12.0,yaw):
+						continue
+					tide_garden_strip(center,midpoint,yaw)
+					return
+
+func tide_garden_strip(center: Vector2,connection: Vector2,yaw: float) -> void:
+	var axis := center.direction_to(connection)
+	var walk: PackedVector2Array = []
+	for n in range(ceili(center.distance_to(connection)/.81)+1):
+		var blend := minf(1.0,float(n)*.81/center.distance_to(connection))
+		var p := center.lerp(connection,blend)
+		walk.append(p)
+		plate("Marina garden walk",p3(p,.076),Vector2(.86,2.52),LINEN.lerp(SEA,.045*float(n%4)), -axis.angle())
+		for side in [-1,1]:
+			plate("Marina garden side edge",p3(p+axis.orthogonal()*float(side)*1.23,.081),Vector2(.83,.095),SEA,-axis.angle())
+	region.walking_routes.append(walk)
+	new_traversable.append([p3(walk[0],.22),p3(walk[-1],.22)])
+	set_meta("tide_garden_link",walk)
+	var frame := Transform3D(Basis(Vector3.UP,yaw),p3(center,.05))
+	for x in [-1,1]:
+		var sign_value := float(x)
+		for index in 9:
+			var z := -5.15+1.23*float(index)
+			var lateral := 3.32+sin(float(index)*.67)*.51
+			var tile := frame*Vector3(sign_value*lateral,.0,z)
+			var at := p3(Vector2(tile.x,tile.z),.067)
+			var bank := Color("#a49d83").lerp(LINEN,.31+.13*float(index%3))
+			plate("Tide garden dry bank",at,Vector2(2.17,1.31),bank,yaw)
+			if index in [1,3,4,7,8]:
+				var key: String = ["hedge_broad","shore_bloom","flat_rock","flowering_low","shore_leaf","flowers_gold"][(index+x+7)%6]
+				prop(key,at+Vector3.UP*.033,Vector3(1.05,.48+.12*float(index%3),.79),yaw+index*.91,false,92)
+			if index in [0,6]:
+				prop("palmetto_02" if x<0 else "palmetto_04",at+Vector3.UP*.044,
+					Vector3(3.21,4.14+index*.23,3.34),yaw+.38*index,true,142)
+			if index in [2,5]:
+				prop("street_seat",frame*Vector3(sign_value*2.15,.077,z),Vector3(1.65,.85,.58),
+					yaw+sign_value*PI*.5,true,112)
+		var post := frame*Vector3(sign_value*2.02,.08,4.45)
+		box(post+Vector3.UP*.59,Vector3(.128,1.17,.16),DARK,yaw)
+		box(post+Vector3.UP*1.21,Vector3(.25,.22,.24),LINEN,yaw)
+		region.day_night_lamp_points.append(post+Vector3.UP*1.27)
+	# Nautical wayfinding compass made of shallow relief, clear at foot height.
+	for i in 12:
+		var a := TAU*float(i)/12.0
+		var b := TAU*float(i+1)/12.0
+		rail(frame*Vector3(cos(a)*1.18,.065,sin(a)*1.18),
+			frame*Vector3(cos(b)*1.18,.065,sin(b)*1.18),.055,SEA)
+	plate("Tide garden compass horizontal",frame*Vector3(0,.067,0),Vector2(1.74,.083),SEA,yaw)
+	plate("Tide garden compass heading",frame*Vector3(0,.067,0),Vector2(.083,1.76),CORAL,yaw)
+	var marker := frame*Vector3(-3.90,1.69,4.20)
+	box(marker-Vector3.UP*.66,Vector3(.18,1.95,.16),DARK,yaw)
+	box(marker,Vector3(2.86,.39,.14),SEA,yaw)
+	label("GIARDINI DELLA MAREA",marker+frame.basis*Vector3(0,0,.083),.161,yaw,WHITE)
+	region.record("GIARDINI DELLA MAREA",&"giardino",p3(center))
+	authored["Giardini della Marea"]=1
 
 func promenade_stop(point: Vector3,yaw: float,title: String,subheading: String,color: Color) -> void:
 	var frame := Transform3D(Basis(Vector3.UP,yaw),point)
