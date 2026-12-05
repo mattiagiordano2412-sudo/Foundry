@@ -60,6 +60,19 @@ func dress_lake_spots() -> void:
 		var center: Vector2=lake.center
 		var altitude: float=lake.altitude
 		var span := Vector2(90,64) if altitude>10.0 else Vector2(124,92)
+		for i in 14:
+			# Break the nonwalkable spill shoulder into scree patches; leave
+			# the traversable forester paths, bridge and level banks untouched.
+			var off := Vector2((i-6.5)*7.0,span.y*(1.12+.30*sin(i*.618)))
+			var shelf := at(center+off)
+			if shelf.y<2 or lake_inundates(planar(shelf),.1) or forestry_path(planar(shelf)) or is_road_lane(planar(shelf),2.1):
+				continue
+			for j in 3:
+				var patch := at(planar(shelf)+Vector2.from_angle(i*.29+j*2.399)*(1.3+1.23*j))
+				if lake_inundates(planar(patch),.08) or forestry_path(planar(patch)):
+					continue
+				var breadth := 1.65+j*.70
+				crag(patch+Vector3.UP*(.33+j*.14),Vector3(breadth,1.05+j*.29,breadth*.73),RIDGE_ROCK.lightened(j*.018),i*.37+j*.97)
 		var accepted := 0
 		for i in 21:
 			var ray := Vector2.from_angle(i*TAU/21.0)

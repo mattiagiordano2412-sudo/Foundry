@@ -517,8 +517,9 @@ func lido() -> void:
 		var p := at(Vector2(-420+j*65,-894))
 		if j%2==0:
 			deco(p,j%4)
-		bench(p+Vector3(0,.07,-16),PI)
-		palm(p+Vector3(18,0,-8),1.35)
+		var bench_spot := Vector2(p.x+(6.4 if j%2==0 else .0),p.z-16.0)
+		bench(at(bench_spot)+Vector3.UP*.075,PI)
+		palm(at(Vector2(p.x+18,p.z-8)),1.35)
 	var beacon := at(Vector2(268,-1199))
 	for i in 5:
 		var radius := 3.2-i*.23

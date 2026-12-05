@@ -535,6 +535,14 @@ func add_woodlands() -> void:
 			var p := Vector3(point.x,height,point.y)
 			var strength := zone_rng.randf_range(.66,1.34)
 			var color: Color = CANOPY[(i/8+int(wetness*2))%CANOPY.size()]
+			if lake_inundates(point,.18):
+				# Consume the original random choices without spawning in water;
+				# keep surrounding forest, quest and connector placements stable.
+				if wetness<.4 or i%4!=0:
+					zone_rng.randf()
+				if i%47==0:
+					zone_rng.randf()
+				continue
 			if wetness<.4:
 				var yaw := zone_rng.randf()*TAU
 				if not has_meta(&"dawn_canopy_slot") or not Rect2(989,-346,29,25).has_point(point):
@@ -553,7 +561,8 @@ func add_woodlands() -> void:
 				shrub(at(point+Vector2(.9,2))+Vector3.UP*.05,1.25)
 				for k in range(2 if lean_rendering else 4):
 					var footprint := point+Vector2.from_angle(k*2.38+i)*(.75+k*.46)
-					grass_patch(at(footprint),.64+k*.16,k*2.04+i)
+					if not lake_inundates(footprint,.08):
+						grass_patch(at(footprint),.64+k*.16,k*2.04+i)
 				record("Boschetto integrato nel paesaggio",&"paesaggio",p)
 			if i%47==0:
 				crag(p+Vector3(-4,.65,0),Vector3(5,2.3,4.6),RIDGE_ROCK,zone_rng.randf())
@@ -567,7 +576,7 @@ func woodland_floor(point: Vector2,seed_value: int,wetness: float) -> void:
 	for k in range(3 if lean_rendering else 5):
 		var q := point+Vector2.from_angle(seed_value*1.341+k*2.399)*(.72+k*.57)
 		var h := ground(q)
-		if h<1.6 or is_road_lane(q,.65) or forestry_path(q):
+		if h<1.6 or lake_inundates(q,.16) or is_road_lane(q,.65) or forestry_path(q):
 			continue
 		var steep := absf(ground(q+Vector2(1.0,.0))-h)+absf(ground(q+Vector2(.0,1.0))-h)
 		if steep>.48 or absf(h-ground(point))>1.8:

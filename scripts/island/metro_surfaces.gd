@@ -393,6 +393,8 @@ func connecting_fronts() -> void:
 # Keep each pull-off and its approach clear of the vegetation already emitted
 # by the underlying districts. This doesn't remove or reroll surrounding scenery.
 func pine(p: Vector3, scale_value: float, shade: float, blocks := false) -> void:
+	if lake_inundates(planar(p),.23):
+		return
 	# Leave the near camera ellipsis for the authored trees in the prologue.
 	if not blocks and has_meta(&"dawn_canopy_slot") and Rect2(989,-346,29,25).has_point(planar(p)):
 		return
@@ -401,16 +403,22 @@ func pine(p: Vector3, scale_value: float, shade: float, blocks := false) -> void
 	super.pine(p,scale_value,shade,blocks)
 
 func palm(p: Vector3, factor: float) -> void:
+	if lake_inundates(planar(p),.23):
+		return
 	if collect_greenery:
 		preexisting_greenery.append(Vector3(p.x,p.z,.8*factor))
 	super.palm(p,factor)
 
 func shrub(p: Vector3, factor: float) -> void:
+	if lake_inundates(planar(p),.23):
+		return
 	if collect_greenery:
 		preexisting_greenery.append(Vector3(p.x,p.z,1.07*factor))
 	super.shrub(p,factor)
 
 func broadleaf(p: Vector3, scale_value: float) -> void:
+	if lake_inundates(planar(p),.23):
+		return
 	if collect_greenery:
 		preexisting_greenery.append(Vector3(p.x,p.z,1.95*scale_value))
 	super.broadleaf(p,scale_value)

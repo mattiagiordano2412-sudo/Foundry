@@ -415,6 +415,13 @@ func region_water() -> void:
 	for lake in LAKE_PROFILES:
 		lake_surface(lake[0],lake[1],lake[2])
 
+func lake_inundates(point: Vector2,above := .0) -> bool:
+	for lake in LAKE_PROFILES:
+		var relative: Vector2 = (point-lake[0])/lake[1]
+		if relative.length_squared()<1.21 and ground(point)<float(lake[2])+above:
+			return true
+	return false
+
 func lake_vertex(p: Vector3,altitude: float,mesh: SurfaceTool) -> void:
 	mesh.set_uv(Vector2(p.x,p.z)*.035)
 	mesh.set_uv2(Vector2(maxf(altitude-p.y,0.0),0.0))
