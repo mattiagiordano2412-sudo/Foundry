@@ -1,5 +1,6 @@
 extends "res://scripts/sandbox.gd"
 
+const MetroAtelier := preload("res://scripts/island/metro_atelier.gd")
 const Region := preload("res://scripts/island/region.gd")
 const DetailedRegion := preload("res://scripts/island/metro_surfaces.gd")
 const Districts := preload("res://scripts/island/districts.gd")
@@ -97,6 +98,8 @@ func build_arena() -> void:
 	island.detailed = not "--island-blockout" in OS.get_cmdline_user_args()
 	main_light = island.build_world()
 	island.assemble()
+	if get_scene_file_path()!="res://scenes/prologue/prologue.tscn":
+		MetroAtelier.attach(island,mobile_profile or settings.low_power)
 	prepare_island()
 
 func prepare_island() -> void:

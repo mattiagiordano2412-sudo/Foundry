@@ -1,0 +1,215 @@
+extends "res://scripts/graphics/district_atelier.gd"
+
+const Catalog := preload("res://scripts/civilians/catalog.gd")
+const BOARDWALK := [Vector2(1088,1097),Vector2(1165,1098),Vector2(1241,1091),Vector2(1358,1045),Vector2(1429,1022)]
+const INDIGO := Color("#50627c")
+const LINEN := Color("#ddc5a1")
+const CORAL := Color("#b97761")
+var region: Node3D
+var has_lots := false
+var heights := {}
+var corridor_zones: Array[Dictionary]
+
+static func attach(to: Node3D,small: bool) -> void:
+	var work := new()
+	to.add_child(work)
+	work.region = to
+	work.has_lots = to.has_method("city_lot")
+	work.begin("Metropoli_District_Atelier",small)
+	if work.has_lots:
+		work.corridor_zones = Catalog.zones(&"metro",true)
+		work.promenade()
+		work.covered_market()
+		work.civic_landmarks()
+	else:
+		work.harbor_legacy()
+	work.finish()
+
+func height(p: Vector2) -> float:
+	var id := Vector2i(roundi(p.x*5),roundi(p.y*5))
+	if not heights.has(id):
+		heights[id] = region.ground(p) if region.has_method("ground") else .05
+	return float(heights[id])
+
+func p3(p: Vector2,offset := .0) -> Vector3:
+	return Vector3(p.x,height(p)+offset,p.y)
+
+func road(p: Vector2,space := .0) -> bool:
+	return bool(region.is_road_lane(p,space)) if region.has_method("is_road_lane") else false
+
+func reserve_near(start: Vector2,dimensions: Vector2,yaw: float) -> Vector2:
+	# Leave the NPC corridors and road safety buffers intact; city_lot also
+	# rejects all existing registered parcels and parking.
+	for distance in [0.0,12.0,22.0,36.0,51.0,66.0]:
+		for i in (1 if distance==0.0 else 8):
+			var p := start+Vector2.from_angle(float(i)*TAU/8.0+.56)*float(distance)
+			var near_pedestrians := false
+			for zone in corridor_zones:
+				var endpoints: PackedVector2Array = zone.route
+				var distance_to_zone := Geometry2D.get_closest_point_to_segment(p,endpoints[0],endpoints[1]).distance_to(p)
+				if distance_to_zone < float(zone.width)+maxf(dimensions.x,dimensions.y)*.65+2.6:
+					near_pedestrians = true
+					break
+			if not near_pedestrians and region.city_lot(p,dimensions.x,dimensions.y,yaw):
+				return p
+	return Vector2.INF
+
+func promenade() -> void:
+	var colors := [Color("#73908d"),Color("#c0a888"),Color("#6f8796"),Color("#b77c6d")]
+	for segment in range(1,BOARDWALK.size()):
+		var start: Vector2 = BOARDWALK[segment-1]
+		var finish_at: Vector2 = BOARDWALK[segment]
+		var forward := start.direction_to(finish_at)
+		var side := forward.orthogonal()
+		var yaw := -forward.angle()
+		for j in range(1,ceili(start.distance_to(finish_at)/3.12)):
+			var point := start+forward*3.12*j
+			if road(point,1.0):
+				continue
+			plate("Marina patterned border",p3(point,.179),Vector2(2.89,.32),colors[(segment+j)%4],yaw)
+			if not road(point+side*2.52,1.2):
+				plate("Marina edge slate",p3(point+side*2.52,.184),Vector2(2.83,.16),CREAM,yaw)
+			if j%4==0:
+				for side_sign in [-1,1]:
+					var anchor := point+side*float(side_sign)*3.11
+					if not road(anchor,1.0):
+						plate("Marina inlay",p3(anchor,.182),Vector2(.58,.65),colors[(j+side_sign)%4],yaw)
+			if j%7==2:
+				var patch := point+side*4.76
+				if road(patch,1.25):
+					continue
+				var here := p3(patch,.168)
+				box(here+Vector3.UP*.15,Vector3(2.57,.30,1.19),LINEN,yaw)
+				box(here+Vector3.UP*.31,Vector3(2.41,.045,1.01),DARK,yaw)
+				for k in 3:
+					var v := here+Vector3(forward.x,0,forward.y)*(-.70+float(k)*.71)+Vector3.UP*.32
+					prop(["shore_leaf","flowers_pink","flowering_low"][(k+j)%3],v,Vector3(.60,.54+.12*float(k),.61),.38*k)
+			if j%13==3 and segment%2==0:
+				var view := point-side*5.21
+				if not road(view,1.3):
+					var low := p3(view,.171)
+					prop("street_seat",low,Vector3(1.86,.94,.58),yaw+PI*.5,true)
+					prop("recycle_bin",low+Vector3(forward.x,0,forward.y)*1.58,Vector3(.52,.77,.53),yaw)
+	var sites := [
+		[Vector2(1157,1150),Vector2(19,15),.62,"CAFFE DEL MOLO","VISTA  /  TERRAZZA",CORAL],
+		[Vector2(1246,1114),Vector2(17,15),.48,"MARINA CLUB","IMBARCO  /  INFORMAZIONI",SEA],
+		[Vector2(1353,1077),Vector2(19,14),.25,"NOLEGGIO TAVOLE","PASSEGGIATA  /  MARINA",INDIGO],
+	]
+	for site: Array in sites:
+		var result := reserve_near(site[0],site[1],site[2])
+		if not result.is_finite():
+			continue
+		promenade_stop(p3(result,.06),float(site[2]),site[3],site[4],site[5])
+		region.record(site[3],&"struttura",p3(result))
+		authored[site[3]]=1
+	# Three complementary, smaller commercial blocks in vacant parcels farther
+	# from the protected public route. The packed models give roof shapes that
+	# don't repeat the existing high-rise tower architecture.
+	var addresses := [
+		[Vector2(1138,1185),"block_c",Vector3(13.8,14.4,11.8),.29],
+		[Vector2(1227,1193),"block_e",Vector3(13.5,17.1,13.8),.46],
+		[Vector2(1361,1133),"block_g",Vector3(14.5,22.2,12.2),.62],
+		[Vector2(1406,1066),"block_a",Vector3(13.0,15.2,11.2),.20],
+	]
+	for address: Array in addresses:
+		var dims: Vector3 = address[2]
+		var q := reserve_near(address[0],Vector2(dims.x+2.8,dims.z+2.8),address[3])
+		if q.is_finite():
+			var base := p3(q,.06)
+			prop(address[1],base,dims,address[3],true,212.0)
+			solid(base+Vector3.UP*dims.y*.48,Vector3(dims.x*.85,dims.y*.96,dims.z*.85),address[3])
+			box(base+Vector3(0,.01,0),Vector3(dims.x+.8,.20,dims.z+.6),LINEN,address[3])
+			authored["Commercial Marina"] = int(authored.get("Commercial Marina",0))+1
+	# Let the beach have more than evenly-spaced palms.
+	for j in 17:
+		var point := Vector2(1085+float(j)*18.7,1122-float(j)*4.3)
+		var skirt := Vector2(0,7.4+float(j%3)*1.65)
+		if road(point+skirt,3.8) or height(point+skirt)<1:
+			continue
+		var p := p3(point+skirt,.04)
+		prop(["palmetto_01","palmetto_02","palmetto_04"][j%3],p,Vector3(3.43,4.7+float(j%4)*.64,3.47),float(j)*.81,true,150)
+		for k in range(3 if low_power else 5):
+			var a := TAU*float(k)/5.0
+			prop(["shore_leaf","ground_body","shore_bloom","rounded_rock","flat_rock"][k],p+Vector3(cos(a)*1.04,-.015,sin(a)*.95),Vector3(.51,.42,.71),a,false,85)
+
+func promenade_stop(point: Vector3,yaw: float,title: String,subheading: String,color: Color) -> void:
+	var frame := Transform3D(Basis(Vector3.UP,yaw),point)
+	for i in 12:
+		var x := -6.83+1.23*i
+		plate("Marina terrace surfacing",frame*Vector3(x,.073,0),Vector2(1.16,9.42),LINEN.lerp(color,.11*float(i%3)),yaw)
+		plate("Marina terrace trim",frame*Vector3(x,.076,4.42),Vector2(1.05,.17),color,yaw)
+	for x in [-5.0,5.0]:
+		for z in [-2.7,2.7]:
+			box(frame*Vector3(x,1.78,z),Vector3(.25,3.54,.25),DARK,yaw)
+			box(frame*Vector3(x,.19,z),Vector3(.45,.31,.45),LINEN,yaw)
+			solid(frame*Vector3(x,1.70,z),Vector3(.24,3.40,.24),yaw)
+	for i in 14:
+		var x := -5.31+float(i)*.823
+		box(frame*Vector3(x,3.6,.02),Vector3(.81,.106,6.17),color if i%3==0 else LINEN,yaw)
+	for z in [-2.83,2.83]:
+		box(frame*Vector3(0,3.49,z),Vector3(11.02,.16,.34),DARK,yaw)
+		box(frame*Vector3(0,3.65,z),Vector3(11.14,.073,.45),LINEN,yaw)
+	box(frame*Vector3(0,3.34,2.93),Vector3(5.42,.51,.22),color,yaw)
+	label(title,frame*Vector3(0,3.35,3.062),.313,yaw,WHITE)
+	label(subheading,frame*Vector3(0,3.09,3.068),.125,yaw,WHITE)
+	for x in [-3.34,3.33]:
+		var desk := frame*Vector3(x,.065,.30)
+		barrel(desk+Vector3.UP*.38,Vector3(.16,.76,.16),DARK)
+		barrel(desk+Vector3.UP*.80,Vector3(1.20,.12,1.20),LINEN)
+		prop("street_seat",frame*Vector3(x,.06,-1.47),Vector3(1.67,.88,.57),yaw)
+		prop("parcel",frame*Vector3(x,.851,.31),Vector3(.23,.18,.21),yaw)
+		region.day_night_lamp_points.append(frame*Vector3(x,3.40,.02))
+	for x in [-6.0,6.0]:
+		var p := frame*Vector3(x,.08,3.57)
+		box(p+Vector3.UP*.19,Vector3(1.18,.37,1.02),color,yaw)
+		prop("flowering_hedge",p+Vector3.UP*.382,Vector3(1.03,.82,.86),yaw)
+	new_traversable.append([frame*Vector3(0,.20,4.8),frame*Vector3(0,.20,-4.8)])
+
+func covered_market() -> void:
+	var place := Vector3(-1403,1.54,-260)
+	var frame := Transform3D(Basis(Vector3.UP,-.29),place)
+	for j in 13:
+		var z := -15.24+float(j)*2.46
+		for side in [-1,1]:
+			var x := float(side)*7.97
+			plate("Market paved accent",frame*Vector3(x,.019,z),Vector2(.34,2.15),RUST.darkened(.16),-.29)
+			plate("Market paving stones",frame*Vector3(x+.48*side,.021,z),Vector2(.39,.66),CREAM,-.29)
+	for side in [-1,1]:
+		var x := float(side)*8.22
+		for j in 3:
+			var z := -11.48+float(j)*10.92
+			var planter := frame*Vector3(x,.045,z)
+			box(planter+Vector3.UP*.20,Vector3(1.12,.40,1.05),RUST,-.29)
+			prop("flowering_hedge",planter+Vector3.UP*.40,Vector3(.98,.75,.93),z)
+		for z in [-9.2,9.2]:
+			var p := frame*Vector3(float(side)*5.45,3.19,z)
+			box(p,Vector3(1.64,.52,.11),SEA,-.29)
+			label("ORTO" if z<0 else "BOTTEGHE",p+frame.basis*Vector3(0,0,.065),.22,-.29,WHITE)
+	authored["Market halls/paved aisle"]=1
+
+func civic_landmarks() -> void:
+	var origins := [Vector2(-1189,-327),Vector2(-1204,-332),Vector2(-1160,-326),Vector2(-1168,-351)]
+	for i in origins.size():
+		var here: Vector2 = origins[i]
+		var off := Vector2(0,3.31)
+		if road(here,2.3):
+			continue
+		var p := p3(here,.143)
+		var tint: Color = [INDIGO,SEA,CORAL,STONE][i]
+		for k in 7:
+			plate("Civic fan paving",p+Vector3(cos(float(k)*TAU/7)*1.85,.004,sin(float(k)*TAU/7)*1.53),Vector2(.59,.87),tint,float(k)*TAU/7)
+		box(p+Vector3.UP*.16,Vector3(2.56,.31,.77),tint)
+		box(p+Vector3.UP*.331,Vector3(2.43,.040,.66),DARK)
+		for k in 5:
+			prop(["flowering_low","flowers_gold","flowers_pink","ground_body","shore_leaf"][k],p+Vector3(-.86+.44*k,.355,0),Vector3(.41,.44,.55),.83*k)
+		if not road(here+off,1.0):
+			prop("street_seat",p3(here+off,.11),Vector3(1.77,.91,.58),PI)
+	authored["Civic planters"]=origins.size()
+
+func harbor_legacy() -> void:
+	for i in 7:
+		var p := Vector3(-120.+float(i)*8.31,.10,-62.4)
+		plate("Compact town plaza trim",p,Vector2(1.48,.21),LINEN)
+		if i<4:
+			prop(["palmetto_01","evergreen_hedge","flowering_hedge","recycle_bin"][i],p+Vector3(0,0,-1.15),Vector3(.7,.82,.71),.37*i)
+	authored["Compact plaza edge"]=1

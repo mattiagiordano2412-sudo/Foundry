@@ -1,0 +1,38 @@
+# Alpha Sandbox · Strade riconoscibili
+Primo passaggio sostanziale per itinerari giocabili, sopra la build 26 e il
+passaggio di dettaglio locale. Non rimpiazza tutta la mappa, il prologo o
+la guida.
+
+- **Hood:** cinque fronti con funzione e aspetto diversi, insegne a bandiera,
+  espositori, bordi del campo, nuovo arredo del Giardino del Pioppo, retro
+  officine e strade con cuciture, tombini e cordoli visivi. I lampioni già
+  presenti sono collegati all'orologio notturno. Lo spazio di gioco del
+  campetto e le porte rimangono liberi.
+- **Pine Creek:** distributore con nuova zona di sosta, tre giardini delle
+  baite, portale del sentiero e costa del lago con più strati di vegetazione,
+  rocce e appoggi. L'ingresso al parco e il percorso di pesca restano aperti.
+- **Metropoli:** ampliamento della passeggiata con panchine, terrazze aperte,
+  padiglioni e negozi a volumetrie diverse. Mercato Coperto e Piazza delle
+  Maree hanno rivestimenti e piantumazioni diversi dal lungomare.
+- La nuova geometria è suddivisa in celle e i modelli ripetuti sono
+  istanziati per limitarne il costo. Le geometrie decorative non hanno
+  collisioni in mezzo ai percorsi. Collisori piccoli sostengono i nuovi
+  ingressi e edifici ove servono. Ritocchi visivi non modificano i 400 ID
+  dei residenti né il modello di guida.
+
+## Fonti e preparazione
+- **KayKit City Builder Bits**, Kay Lousberg, CC0:
+  [archivio ufficiale e licenza](https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0).
+  Selezione di edifici senza basamento, panchine, cestini e oggetti stradali.
+- **Ultimate Stylized Nature**, Quaternius, CC0:
+  [pagina del pacchetto ufficiale](https://quaternius.com/packs/ultimatestylizednature.html).
+  Vegetazione, rocce e fiori. Le texture sono ridotte a 512 px e le foglie
+  usano un ritaglio, non trasparenza stratificata. I modelli mantengono le
+  UV del pacchetto, ricentrate per l'uso in Godot.
+- Vecchi dettagli Poly Pizza e skybox Poly Haven restano accreditati in
+  FOUNDRY-DISTRICT-PROPS.md e FOUNDRY-DAY-NIGHT.md.
+- Il Downtown City MegaKit è stato valutato, ma non inserito: i due set usati
+  davvero sono quelli qui sopra. Non è stato importato un pacchetto intero
+  né è stato alterato lo stile di tutta la città.
+- Blender: `tools/blender/pack_district_atlas.py` ricrea gli atlanti
+  selezionando gli oggetti dai pacchetti sorgente.

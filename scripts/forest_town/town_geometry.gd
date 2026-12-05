@@ -4,6 +4,7 @@ const KIT := "res://assets/environment/forest_town/"
 const PROP_CELL := 18.0
 const EastTrail := preload("res://scripts/forest_town/east_trail.gd")
 const MAP_MATERIALS := "res://assets/environment/map_materials/"
+const PineAtelier := preload("res://scripts/forest_town/pine_atelier.gd")
 const DISTRICT := preload("res://scenes/hood/hood.tscn")
 const Finish := preload("res://scripts/graphics/production_finish.gd")
 const SOUTH_LINK := [Vector2(0,-46), Vector2(0,-52), Vector2(-1,-57),
@@ -77,6 +78,7 @@ func build(reduced: bool) -> DirectionalLight3D:
 	if hood_open:
 		connect_hood()
 	build_prop_cells()
+	PineAtelier.attach(self,hood_open,low_power or OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args())
 	return light_set()
 
 func material(html: String, tile := "") -> StandardMaterial3D:
@@ -206,6 +208,10 @@ func connect_hood() -> void:
 	district.position = Vector3(-54,0,-70)
 	district.rotation.y = PI*.5
 	add_child(district)
+	for site in [Vector3(5.40,3.38,-12.6),Vector3(-5.35,3.38,-23.2),Vector3(5.32,3.38,-34.0),
+			Vector3(-5.46,3.38,-41.6),Vector3(5.36,3.38,-52.8),Vector3(-5.36,3.38,-88.2),
+			Vector3(-5.39,3.38,-102.2),Vector3(5.41,3.38,-74.22),Vector3(5.41,3.38,-98.0)]:
+		day_night_lamp_points.append(district.to_global(site))
 
 func service_station() -> void:
 	var forecourt := Vector2(12,-18.5)

@@ -1,5 +1,6 @@
 extends Node3D
 
+const Atelier := preload("res://scripts/hood/hood_atelier.gd")
 const Finish := preload("res://scripts/graphics/production_finish.gd")
 
 func _ready() -> void:
@@ -16,3 +17,4 @@ func _ready() -> void:
 				var finished := Finish.environment_finish(material)
 				if finished!=material:
 					surface.set_surface_override_material(i,finished)
+	Atelier.attach(self,OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args())

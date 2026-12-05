@@ -1,0 +1,77 @@
+extends SceneTree
+const Atelier := preload("res://scripts/graphics/district_atelier.gd")
+var failures := 0
+var profiles := {}
+var all_sources := {}
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func expect(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+func inspect(scene: Node, label_name: String, layer: Atelier, min_props: int, min_nodes: int) -> void:
+	expect(is_instance_valid(layer),"missing layer "+label_name)
+	if not layer:
+		return
+	var actual_props := int(layer.get_meta("atelier_props"))
+	var geometry := int(layer.get_meta("atelier_pieces"))
+	var sources: Array = layer.get_meta("atelier_models")
+	var intended: Dictionary = layer.get_meta("atelier_landmarks")
+	profiles[label_name] = intended
+	expect(actual_props>=min_props and geometry>=min_nodes,"layer has too few meaningful pieces: "+label_name)
+	for s in sources:
+		all_sources[s] = true
+	var physics := layer.get_world_3d().direct_space_state
+	for recorded: Array in layer.get_meta("atelier_clearance"):
+		var a: Vector3 = layer.to_global(recorded[0])
+		var b: Vector3 = layer.to_global(recorded[1])
+		expect(a.distance_to(b)>2.0,"short clearance check")
+		var axis := b-a
+		var orth := axis.cross(Vector3.UP).normalized()
+		for lane in [-.42,0,.42]:
+			for lift in [.47,1.14,1.61]:
+				var side := orth*float(lane)+Vector3.UP*float(lift)
+				var query := PhysicsRayQueryParameters3D.create(a+side,b+side,1)
+				query.hit_from_inside = true
+				var hit := physics.intersect_ray(query)
+				expect(hit.is_empty(),"new sheltered walking clearance blocked: "+label_name+" "+str(a)+" "+str(hit.get("position")))
+	print("ATELIER_SITE ",label_name," props=",actual_props," pieces=",geometry,
+		" added_shapes=",layer.get_meta("atelier_colliders")," source_variety=",sources.size(),
+		" groups=",intended)
+
+func run() -> void:
+	change_scene_to_file("res://scenes/hood/pine_creek_hood.tscn")
+	await scene_changed
+	var world := current_scene
+	world.settings.sound = false
+	await frames(19)
+	inspect(world,"pine",world.town_map.get_node_or_null("PineCreek_District_Atelier"),80,150)
+	inspect(world,"hood",world.town_map.district.get_node_or_null("Hood_District_Atelier"),15,145)
+	expect(world.fleet.cars.size()==15 and world.day_night.installed,"fleet and sky survive Hood rework")
+	unload_current_scene()
+	await frames(5)
+	change_scene_to_file("res://scenes/island/unhinged.tscn")
+	await scene_changed
+	world = current_scene
+	world.settings.sound = false
+	await frames(21)
+	inspect(world,"metropoli",world.island.get_node_or_null("Metropoli_District_Atelier"),32,130)
+	var landmarks: Dictionary = profiles.get("metropoli",{})
+	var named := 0
+	for k in ["CAFFE DEL MOLO","MARINA CLUB","NOLEGGIO TAVOLE"]:
+		named += int(landmarks.has(k))
+	expect(named>=2,"two new open terraces fit actual city parcels")
+	expect(int(landmarks.get("Commercial Marina",0))>=2,"two different new commercial facades fit")
+	expect(all_sources.size()>=26,"not enough distinct imported types used on the actual map")
+	expect(world.fleet.cars.size()==15 and world.day_night.installed,"fleet and sky survive Metro rework")
+	print("ATELIER_SUMMARY unique_models=",all_sources.size()," landmarks=",landmarks," errors=",failures)
+	unload_current_scene()
+	await frames(6)
+	quit(0 if failures==0 else 1)
