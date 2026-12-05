@@ -8,6 +8,12 @@ const PHOTOS: Array[Texture2D] = [
 	preload("res://assets/environment/day_night/dusk.jpg"),
 	preload("res://assets/environment/day_night/night.jpg"),
 ]
+const PAINTED_SKIES: Array[Texture2D] = [
+	preload("res://assets/environment/art_sky/dawn-cartoon.jpg"),
+	preload("res://assets/environment/art_sky/day-cartoon.jpg"),
+	preload("res://assets/environment/art_sky/dusk-cartoon.jpg"),
+	preload("res://assets/environment/art_sky/night-cartoon.jpg"),
+]
 const DAWN := 0
 const DAY := 1
 const DUSK := 2
@@ -36,6 +42,7 @@ var visual_hour := BASE_HOUR
 var hour_without_crowd := BASE_HOUR
 var dawn_to_night := Vector3.ZERO
 var installed := false
+var painted_island := false
 var sun_default := .62
 var ambient_default := .42
 var fill_default := .14
@@ -66,6 +73,7 @@ func install(terrain: Node3D, sun: DirectionalLight3D, hero: Node3D, residents: 
 	environment = world.environment.duplicate()
 	world.environment = environment
 	source = terrain
+	painted_island = terrain.has_meta(&"unified_outskirts")
 	focus = hero
 	key = sun
 	crowd = residents
@@ -77,6 +85,7 @@ func install(terrain: Node3D, sun: DirectionalLight3D, hero: Node3D, residents: 
 	fill_default = fill.light_energy if is_instance_valid(fill) else 0.0
 	fill_tint = fill.light_color if is_instance_valid(fill) else Color.WHITE
 	look.shader = PANORAMA
+	look.set_shader_parameter(&"painted_island",painted_island)
 	var panorama := Sky.new()
 	panorama.radiance_size = Sky.RADIANCE_SIZE_32 if low else Sky.RADIANCE_SIZE_64
 	panorama.process_mode = Sky.PROCESS_MODE_INCREMENTAL
@@ -193,9 +202,10 @@ func refresh_light(value: float) -> void:
 	if a!=last_photo_from or b!=last_photo_to:
 		last_photo_from = a
 		last_photo_to = b
-		look.set_shader_parameter(&"sky_from",PHOTOS[a])
-		look.set_shader_parameter(&"sky_to",PHOTOS[b])
-		look.set_shader_parameter(&"yaw_u",Vector2(.60-.5-float(PHOTO_YAW[a])/360.0,.60-.5-float(PHOTO_YAW[b])/360.0))
+		look.set_shader_parameter(&"sky_from",PAINTED_SKIES[a] if painted_island else PHOTOS[a])
+		look.set_shader_parameter(&"sky_to",PAINTED_SKIES[b] if painted_island else PHOTOS[b])
+		look.set_shader_parameter(&"yaw_u",Vector2(.023,.023) if painted_island else
+			Vector2(.60-.5-float(PHOTO_YAW[a])/360.0,.60-.5-float(PHOTO_YAW[b])/360.0))
 		last_blend = -1.0
 	if not is_equal_approx(last_blend,fade):
 		look.set_shader_parameter(&"blend_value",fade)

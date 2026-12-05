@@ -1,5 +1,7 @@
 extends RefCounted
 
+const TreeArt := preload("res://scripts/forest_town/pine_scene_art.gd")
+
 const LAKE_WATER := preload("res://assets/environment/map_rework/pine_lake.gdshader")
 
 const TRAIL := [Vector2(3.35,-7.4),Vector2(17,-7.0),Vector2(25,-5.7),Vector2(35,-5.1),
@@ -47,7 +49,10 @@ static func build(town: Node3D) -> void:
 			continue
 		town.collision_box("Lake edge",Vector3(mid.x,.58,mid.y),Vector3(heading.length()+.28,1.16,.33),-heading.angle())
 		if index%4==0:
-			town.item("rock",Vector3(mid.x,.018,mid.y),heading.angle(),Vector3(1.38,.49,.79))
+			var stone:=mid
+			if stone.x<55.55 and stone.y>8.34 and stone.y<12.70:
+				stone=Vector2(54.65,7.26)
+			town.item("rock",Vector3(stone.x,.018,stone.y),heading.angle(),Vector3(1.38,.49,.79))
 	var shelter := Vector3(49.55,0,17.2)
 	town.model("picnic_shelter",shelter,0)
 	for x in [-1.84,1.84]:
@@ -83,6 +88,10 @@ static func plant(town: Node3D, trail: PackedVector2Array, lake: PackedVector2Ar
 	for col in 10:
 		for row in 11:
 			var point := Vector2(39.8+col*4.6+random.randf_range(-1.35,1.35),-11.2+row*4.7+random.randf_range(-1.15,1.15))
+			# Retain the same pines but move the ones that would grow
+			# inside the cliff face or across the falling water.
+			if Rect2(44.0,4.0,11.9,10.6).has_point(point):
+				point=Vector2(41.55+(row%3)*1.24,2.1+float(col%3)*.65+row*.74)
 			if Geometry2D.is_point_in_polygon(point,lake) or Rect2(46.3,14,9,10).has_point(point) or Rect2(67.6,9,6.0,10.5).has_point(point):
 				continue
 			var distance := INF
@@ -92,7 +101,11 @@ static func plant(town: Node3D, trail: PackedVector2Array, lake: PackedVector2Ar
 				continue
 			var scale := random.randf_range(.68,1.22)
 			var tree: String = ["pine_a","pine_b","pine_c"][random.randi_range(0,2)]
-			town.batch(tree,Vector3(point.x,0,point.y),random.randf_range(0,TAU),Vector3.ONE*scale)
+			var yaw:=random.randf_range(0,TAU)
+			if point.x<78.0 and point.y>-.75 and point.y<26.0:
+				TreeArt.foliage(town,tree,Vector3(point.x,0,point.y),yaw,Vector3.ONE*scale)
+			else:
+				town.batch(tree,Vector3(point.x,0,point.y),yaw,Vector3.ONE*scale)
 			town.shape(town.terrain_collision,Vector3(point.x,1.04,point.y),Vector3(.44,2.07,.44)*scale)
 			if col%3==0:
 				town.map_tree(point,scale*2.7)
