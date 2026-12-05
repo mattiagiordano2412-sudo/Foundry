@@ -148,6 +148,7 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 	var forward := global_basis.z
 	var right := global_basis.x
 	var longitudinal := velocity.dot(forward)
+	var previous_longitudinal := longitudinal
 	var throttle := -axis.y
 	var floor_hit := is_on_floor()
 	var floor_normal := get_floor_normal() if floor_hit else Vector3.UP
@@ -173,6 +174,9 @@ func step_drive(delta: float, axis: Vector2, brake: bool) -> void:
 	else:
 		var rolling_drag := 1.27 if dirt else (.43 if is_bike else .64)
 		longitudinal = move_toward(longitudinal,0.0,rolling_drag*delta)
+		# Gravity may carry the car to its limit but must not build new overspeed.
+		# Already-existing momentum still bleeds off naturally at surface changes.
+		longitudinal = clampf(longitudinal,minf(-maximum*.28,previous_longitudinal),maxf(maximum,previous_longitudinal))
 	if dirt and handling[Tune.SUSPENSION_TRAVEL]<.105:
 		# The low cars lose speed when the chassis rides close to rough ground.
 		longitudinal = move_toward(longitudinal,0.0,(.105-handling[Tune.SUSPENSION_TRAVEL])*24.0*delta)

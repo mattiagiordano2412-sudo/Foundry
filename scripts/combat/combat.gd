@@ -171,7 +171,7 @@ func next_attack(mode: String, lateral: float) -> StringName:
 		return &""
 	var selection := &""
 	for option in options:
-		if attacks[option].get("intent","light")=="light":
+		if attacks[option].get("intent","light")=="light" and attacks[option].get("style","")!="spin":
 			selection = StringName(option)
 			break
 	var route: Array = routes[mode][route_index]
@@ -181,7 +181,7 @@ func next_attack(mode: String, lateral: float) -> StringName:
 			selection = planned
 	if absf(lateral)>.42 and options.size()>1:
 		for option in options:
-			if StringName(option)!=selection and attacks[option].get("intent","light")=="light":
+			if StringName(option)!=selection and attacks[option].get("intent","light")=="light" and attacks[option].get("style","")!="spin":
 				return StringName(option)
 	return selection
 

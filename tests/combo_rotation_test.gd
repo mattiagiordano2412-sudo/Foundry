@@ -12,6 +12,21 @@ func tap(hud: SandboxHUD, action: StringName) -> void:
 		event.pressed = pressed
 		root.push_input(event,true)
 
+func rejects_unplanned_spin() -> bool:
+	var router := SandboxCombat.new()
+	router.route_index = 0
+	router.route_position = 1
+	router.chain = 2
+	router.active = router.attacks["claw_reverse_slash"]
+	var neutral := router.next_attack("claw",0.0)
+	var lateral := router.next_attack("claw",.80)
+	router.queued_heavy = true
+	var heavy := router.next_attack("claw",.80)
+	router.free()
+	var ok := neutral==&"claw_double_slash" and lateral==&"claw_double_slash" and heavy==&"claw_heavy_03"
+	print(("PASS " if ok else "FAIL "),"Off-route reverse slash: ",neutral,", ",lateral,", ",heavy)
+	return ok
+
 func run() -> void:
 	root.size = Vector2i(1280,720)
 	change_scene_to_file("res://scenes/sandbox/sandbox.tscn")
@@ -53,6 +68,7 @@ func run() -> void:
 			await physics_frame
 		for i in 18:
 			await physics_frame
-	var passed := spin_count==1 and sequences[0]!=sequences[1] and sequences[1]!=sequences[2]
+	var off_route_ok := rejects_unplanned_spin()
+	var passed := off_route_ok and spin_count==1 and sequences[0]!=sequences[1] and sequences[1]!=sequences[2]
 	print(("PASS " if passed else "FAIL "),"Three touch combos use authored alternatives: ",sequences,"; spins: ",spin_count)
 	quit(int(not passed))

@@ -114,7 +114,7 @@ func descent(car: SandboxVehicle, at: Vector3, yaw: float) -> void:
 	var start := car.position
 	touch(brake,2,false)
 	await wait_ticks(55)
-	var coast := car.position.distance_to(start)
+	var coast := (car.position-start).dot(Vector3(sin(yaw),0,cos(yaw)))
 	touch(joy+Vector2(0,-54),1,true)
 	var air := 0
 	for tick in 78:

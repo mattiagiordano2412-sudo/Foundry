@@ -49,7 +49,48 @@ func run() -> void:
 		await physics_frame
 	var passed := before.distance_to(after)>9.0 and before.y-after.y>.50 and airborne<maxi(4,floori(ticks*.10)) and nose_down>.035 and absf(car.speed)<.35
 	print(("PASS " if passed else "FAIL ")+"downhill steering: contact, pitch and brake; distance %.2f drop %.2f air %d / %d pitch %.3f brake speed %.3f" % [before.distance_to(after),before.y-after.y,airborne,ticks,nose_down,car.speed])
-	quit(0 if passed else 1)
+	scene.fleet.leave_to(scene.home)
+	var coast_capped := await verify_coasting_caps(scene,car)
+	quit(0 if passed and coast_capped else 1)
+
+func verify_coasting_caps(scene: Node, car: SandboxVehicle) -> bool:
+	# A fixed asphalt grade isolates the speed cap from bumps and surface changes.
+	var midpoint := Vector3(2500,30,2650)
+	var ramp := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(24,1,160)
+	collider.shape = shape
+	ramp.add_child(collider)
+	scene.add_child(ramp)
+	ramp.global_position = midpoint
+	ramp.rotation.x = .22
+	scene.fleet.surface_map.record_lane(PackedVector2Array([Vector2(2500,2580),Vector2(2500,2720)]),14.0)
+	var result := true
+	for direction: float in [1.0,-1.0]:
+		var yaw := 0.0 if direction>0 else PI
+		car.park_at(midpoint+Vector3.UP*.66,yaw)
+		scene.fleet.enter(car)
+		scene.control.stick = Vector2.ZERO
+		scene.control.vehicle_brake = true
+		for i in 26:
+			await physics_frame
+		var start := car.global_position
+		var maximum := car.handling[SandboxVehicle.Tune.TOP_SPEED]*(1.0 if direction>0 else .28)
+		car.velocity = car.global_basis.z*(maximum-.04)*direction
+		scene.control.vehicle_brake = false
+		var peak := 0.0
+		var off_ground := 0
+		for i in 48:
+			await physics_frame
+			peak = maxf(peak,absf(car.velocity.dot(car.global_basis.z)))
+			off_ground += int(not car.is_on_floor())
+		var valid := not car.dirt and car.global_position.z-start.z>maximum*.60 and off_ground<=2 and peak<=maximum+.12
+		print(("PASS " if valid else "FAIL ")+"paved downhill coast %s: peak %.3f, cap %.3f, air %d" % ["forward" if direction>0 else "reverse",peak,maximum,off_ground])
+		result = result and valid
+		scene.fleet.leave_to(scene.home)
+	ramp.queue_free()
+	return result
 
 func downhill_road(land: Node) -> PackedVector2Array:
 	var best := PackedVector2Array()
