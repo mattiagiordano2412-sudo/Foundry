@@ -30,7 +30,7 @@ const CORNER_STREET := [
 	Vector3(6.01,.025,-36.92),Vector3(6.08,.053,-38.6),Vector3(6.1,.135,-40.2)]
 const BARBER_APPROACH := [
 	Vector3(-6.18,.128,-9.28),Vector3(-6.80,.09,-8.44),Vector3(-7.82,.095,-7.42),
-	Vector3(-8.61,.12,-6.76),Vector3(-9.46,.12,-6.25)]
+	Vector3(-8.61,.12,-6.76),Vector3(-9.46,.10,-6.25),Vector3(-10.49,.12,-6.25)]
 
 static func attach(town:Node3D,mobile:bool) -> void:
 	var work:=new()
@@ -230,7 +230,7 @@ func approach(path:PackedVector3Array,width:float,tone:Color) -> void:
 	node_mesh(apron,"Approach returning to the sidewalk",finish_material(STONE_COURT,Color("#e6d9bf")))
 
 func barber() -> void:
-	var pos:=Vector3(-14.18,.015,-5.80)
+	var pos:=Vector3(-15.15,.015,-5.80)
 	var dim:=Vector2(7.52,8.20)
 	var yaw:=PI*.5
 	var frame:=Transform3D(Basis(Vector3.UP,yaw),pos)
@@ -252,11 +252,11 @@ func barber() -> void:
 		if face==0:
 			pane(wall*Vector3(.5,1.33,.15),Vector2(1.38,2.35),angle)
 			fit_window(wall,-1.47,1.44,Vector2(2.11,1.54),angle,true)
-			box(wall*Vector3(0,2.57,.79),Vector3(6.21,.19,2.07),SHOP_BLUE,angle)
+			box(wall*Vector3(.96,2.57,.66),Vector3(4.01,.19,1.52),SHOP_BLUE,angle)
 			box(wall*Vector3(0,3.06,.22),Vector3(4.25,.39,.19),SHOP_BLUE,angle)
 			label("BARBIERE DEL CAMPO",wall*Vector3(0,3.06,.33),.199,angle)
-			for j in [-2.49,2.62]:
-				var foot:=wall*Vector3(j,.04,1.73)
+			for j in [-.81,2.69]:
+				var foot:=wall*Vector3(j,.04,1.34)
 				box(foot+Vector3.UP*1.24,Vector3(.13,2.49,.14),SHOP_BLUE,angle)
 				solid(foot+Vector3.UP*1.23,Vector3(.13,2.46,.14),angle)
 			var door_span:=PackedVector3Array([wall*Vector3(0,.055,2.11),wall*Vector3(0,.12,.33)])
