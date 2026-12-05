@@ -16,6 +16,7 @@ func create() -> void:
 	shop(-7.02,-46.94,1,"CIRCOLO DEL PONTE","MUSICA  /  VICINATO",Color("#664f67"),Color("#e1c0ac"),4)
 	court_edge()
 	club_garden()
+	public_square()
 	service_blocks()
 	backs_and_alleys()
 	dress_pavements()
@@ -128,6 +129,66 @@ func club_garden() -> void:
 	prop("street_seat",origin+Vector3(4.0,.07,5.30),Vector3(1.89,1.04,.61),PI*.96)
 	prop("sorting_bin",origin+Vector3(3.09,.058,5.81),Vector3(.46,.79,.53),.08)
 	new_traversable.append([Vector3(-16.2,.15,-80.3),Vector3(-11.98,.15,-80.3)])
+
+func public_square() -> void:
+	# A formerly empty side strip becomes a genuinely usable pocket square.
+	# Its entrance shares the unobstructed existing footpath at x=-19.1.
+	var center := Vector3(-23.17,0,-100.67)
+	var steel := Color("#40545b")
+	var salmon := Color("#bd765e")
+	var teal := Color("#577c6e")
+	for row in 11:
+		for col in 6:
+			var u := -2.37+.82*float(col)
+			var v := -4.31+.85*float(row)
+			var hue: Color = [Color("#ac9c83"),Color("#bdac90"),Color("#a2927a"),Color("#c1ab91")][(row*5+col*13)%4]
+			plate("Hood civic tiles",center+Vector3(u,.075,v),Vector2(.796,.826),hue)
+			if col==0:
+				plate("Hood civic border",center+Vector3(u-.451,.085,v),Vector2(.058,.793),teal)
+	for lane in 6:
+		plate("Hood plaza entrance",Vector3(-19.40-.44*lane,.083,-99.28),Vector2(.425,2.38),Color("#8c9a83"))
+		plate("Hood plaza guide",Vector3(-19.40-.44*lane,.091,-100.46),Vector2(.36,.078),CREAM)
+	# Two light roof structures separated by the main walk line.
+	for block in [-1,1]:
+		var z := float(block)*3.25
+		for x in [-1.76,1.58]:
+			for d in [-.84,.85]:
+				var pin := center+Vector3(x,1.451,z+d)
+				box(pin,Vector3(.158,2.83,.16),steel)
+				box(pin-Vector3.UP*1.28,Vector3(.22,.29,.22),salmon)
+				solid(pin,Vector3(.16,2.83,.16))
+		for j in 9:
+			var x := -1.78+float(j)*.42
+			box(center+Vector3(x,2.86,z),Vector3(.405,.11,2.24),salmon if (j+block)%3==0 else CREAM)
+		box(center+Vector3(0,2.79,z+.96),Vector3(3.77,.17,.14),steel)
+		box(center+Vector3(0,2.79,z-.96),Vector3(3.77,.17,.14),steel)
+		for j in 2:
+			var base := center+Vector3(-1.04+j*1.31,0,z)
+			barrel(base+Vector3.UP*.431,Vector3(.14,.81,.15),steel)
+			barrel(base+Vector3.UP*.845,Vector3(.84,.079,.81),CREAM)
+			prop("street_seat",base+Vector3(0,.086,.67),Vector3(1.05,.79,.43),PI)
+		box(center+Vector3(0,2.75,z+.99),Vector3(1.67,.24,.13),teal)
+		label("PIAZZETTA 17" if block==-1 else "BAR DEL PONTE",center+Vector3(0,2.75,z+1.068),.134,0,WHITE)
+	# Facing the alley, a chalkboard and neighborhood poster board announce
+	# the turn from the street. Center passage deliberately left free.
+	for side in [-1,1]:
+		var k := center+Vector3(-.72,.0,1.25*side)
+		box(k+Vector3.UP*1.31,Vector3(.10,2.57,.108),WOOD)
+		box(k+Vector3(0,1.95,0),Vector3(.101,.56,.47),salmon)
+		barrel(k+Vector3(.05,2.25,0),Vector3(.53,.096,.52),CREAM)
+	var notice := center+Vector3(-1.99,0,0)
+	box(notice+Vector3.UP*1.09,Vector3(.115,2.16,.183),DARK)
+	box(notice+Vector3.UP*1.64,Vector3(.121,.92,1.36),teal)
+	box(notice+Vector3.UP*2.15,Vector3(.23,.081,1.47),CREAM)
+	label("PIAZZETTA 17",notice+Vector3(.067,1.80,0),.145,PI*.5,WHITE)
+	label("MERCATO  /  INCONTRI",notice+Vector3(.067,1.46,0),.095,PI*.5,WHITE)
+	for i in 4:
+		var p := center+Vector3(-1.90,.095,-2.14+i*1.45)
+		box(p+Vector3.UP*.16,Vector3(.57,.33,.72),teal)
+		prop(["flowering_hedge","flowers_wild","garden_bush","flowering_low"][i],p+Vector3.UP*.325,Vector3(.51,.43,.59),i*.91)
+	prop("recycle_bin",center+Vector3(1.78,.09,-2.25),Vector3(.54,.65,.51),.31)
+	new_traversable.append([Vector3(-18.78,.22,-99.28),Vector3(-23.85,.22,-99.28)])
+	authored["Piazzetta 17"]=1
 
 func service_blocks() -> void:
 	for i in 4:

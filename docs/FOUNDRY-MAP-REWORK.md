@@ -5,11 +5,11 @@ la guida.
 
 - **Hood:** cinque fronti con funzione e aspetto diversi, insegne a bandiera,
   espositori, bordi del campo, nuovo arredo del Giardino del Pioppo, retro
-  officine e strade con cuciture, tombini e cordoli visivi. I lampioni già
+  officine, una piazzetta laterale attraversabile con due pergole, e strade con cuciture, tombini e cordoli visivi. I lampioni già
   presenti sono collegati all'orologio notturno. Lo spazio di gioco del
   campetto e le porte rimangono liberi.
 - **Pine Creek:** distributore con nuova zona di sosta, tre giardini delle
-  baite, portale del sentiero e costa del lago con più strati di vegetazione,
+  baite, portale del sentiero, camminamento sulla riva e costa del lago con più strati di vegetazione,
   rocce e appoggi. L'ingresso al parco e il percorso di pesca restano aperti.
 - **Metropoli:** ampliamento della passeggiata con panchine, terrazze aperte,
   padiglioni e negozi a volumetrie diverse. Mercato Coperto e Piazza delle
