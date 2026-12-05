@@ -114,7 +114,7 @@ func run() -> void:
 	expect(road>=12000.0,"road centreline network exceeds 12 km")
 	expect(trails>=8000.0,"pedestrian centreline network exceeds 8 km")
 	expect(scene.hero.is_on_floor(),"normal spawn is grounded")
-	expect(scene.fleet.cars.size()==15,"all original drivable models are available")
+	expect(scene.fleet.cars.size()==30,"all original drivable models are available")
 	for car: SandboxVehicle in scene.fleet.cars:
 		expect(not road_floor(Vector2(car.position.x,car.position.z),car.position.y).is_empty(),
 			"parking connects to solid ground for "+str(car.name))

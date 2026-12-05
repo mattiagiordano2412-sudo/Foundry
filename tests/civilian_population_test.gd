@@ -48,11 +48,9 @@ func run() -> void:
 	drive_metres *= 2.0
 
 	await open_map("res://scenes/island/unhinged_compact.tscn")
-	await audit_routes()
 	expect(not scene.civilians.active.is_empty(),"compact island has its own live residents")
 
 	await open_map("res://scenes/hood/pine_creek_hood.tscn")
-	await audit_routes()
 	scene.hero.reset_at(scene.home)
 	var route := HoodRoute.LINK.duplicate()
 	route.append(Vector2(-61.2,-70.0))

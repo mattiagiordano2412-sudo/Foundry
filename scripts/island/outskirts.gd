@@ -1,0 +1,92 @@
+extends Node3D
+## Static geography only. The island retains its hero, vehicle manager, sky and
+## civilian clock, including while the player crosses the new county road.
+const Layout := preload("res://scripts/island/outskirts_layout.gd")
+const Town := preload("res://scripts/forest_town/town_geometry.gd")
+const Roads := preload("res://assets/environment/hood/layout.gd")
+const FleetCatalog := preload("res://scripts/vehicles/fleet_catalog.gd")
+
+var town: Town
+
+func attach_to(island: Node3D, mobile: bool) -> void:
+	name = "PineCreekAndHood"
+	island.add_child(self)
+	town=Town.new()
+	town.name="CountyNeighborhoods"
+	town.hood_open=true
+	town.embedded_in_island=true
+	town.position=Layout.ORIGIN
+	add_child(town)
+	town.build(mobile)
+
+	# Attach after the authored regional streets so older district references
+	# keep their road indexes, but reserve the corridor before city generation.
+	island.add_regional_road(island.smooth_route(Layout.COUNTY_ROAD,false),8.8)
+	for side in [-1.,1.]:
+		var shoulder:=PackedVector2Array()
+		for q: Vector2 in Layout.COUNTY_ROAD:
+			if q.y>335.:
+				break
+			shoulder.append(q+Vector2(7.4*side,0))
+		island.add_walk(shoulder,1.65,Color("#a79d83"))
+	for mark in town.map_features:
+		if mark.kind not in ["roads","paths","paving"]:
+			continue
+		var copy: Dictionary=mark.duplicate()
+		for key in ["outline","points"]:
+			if copy.has(key):
+				var translated := PackedVector2Array()
+				for q: Vector2 in copy[key]:
+					translated.append(q+Layout.OFFSET)
+				copy[key]=translated
+		island.map_features.append(copy)
+		if copy.kind=="roads":
+			island.index_regional_road(copy.points,float(copy.width)*.5)
+			island.road_segments.append(copy.points)
+	for lane in Roads.GEOMETRY.roads:
+		var points:=PackedVector2Array()
+		for pair in lane[1]:
+			var p := town.district.to_global(Vector3(pair[0],0,-pair[1]))
+			points.append(Vector2(p.x,p.z))
+		island.map_features.append({"kind":"roads","points":points,"width":lane[0]})
+		island.index_regional_road(points,float(lane[0])*.5)
+		island.road_segments.append(points)
+	for position in town.day_night_lamp_points:
+		# Keep both regions under a single clock and light pool.
+		island.day_night_lamp_points.append(island.to_local(town.to_global(position)))
+	for site in [
+		["PINE CREEK",Layout.PINE],["HOOD",Layout.HOOD],["PONTE DEL PINO",Layout.BRIDGE],
+		["PIAZZETTA 17",Layout.PIAZZA],["LAGO DI PINE CREEK",Layout.LAKE],["PINE FUEL",Layout.FUEL],
+	]:
+		island.record(site[0],&"quartiere",Vector3(site[1].x,Layout.ORIGIN.y,site[1].y))
+	county_signs(island)
+	island.set_meta(&"outskirts_connected",true)
+
+func parking() -> Array[Vector4]:
+	var positions: Array[Vector4]=[]
+	for index in FleetCatalog.ENTRIES.size():
+		var p := FleetCatalog.world_position(index,town.district)
+		if index<6 or index==14:
+			p=town.to_global(p)
+		positions.append(Vector4(p.x,p.y,p.z,FleetCatalog.ENTRIES[index][4]))
+	return positions
+
+func county_signs(island: Node3D) -> void:
+	var markers := [
+		[Vector2(176.7,257),PI,"METROPOLI","RACCORDO  /  VALLE"],
+		[Vector2(163.3,325),0.0,"PINE CREEK  /  HOOD","PROSEGUI PER LA STRADA DEL PINO"],
+	]
+	for row in markers:
+		var q: Vector2=row[0]
+		var y: float=island.ground(q)
+		var base := Vector3(q.x,y,q.y)
+		var yaw: float=row[1]
+		var transform := Basis(Vector3.UP,yaw)
+		for x in [-1.4,1.4]:
+			island.box(base+transform*Vector3(x,1.60,0),Vector3(.16,3.21,.16),Color("#354a4e"),false,yaw)
+		island.box(base+Vector3.UP*2.88,Vector3(3.82,.76,.16),Color("#315e57"),false,yaw)
+		island.box(base+Vector3.UP*3.23,Vector3(3.87,.071,.19),Color("#c8c0a3"),false,yaw)
+		island.lettering(row[2],base+transform*Vector3(0,3.02,.105),.43,Color("#f3edc8"),yaw)
+		island.lettering(row[3],base+transform*Vector3(0,2.72,.105),.166,Color("#f3edc8"),yaw)
+		island.day_night_lamp_points.append(base+transform*Vector3(0,3.27,.20))
+	island.flush()

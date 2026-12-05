@@ -9,7 +9,8 @@ const TRAIL := [Vector2(3.35,-7.4),Vector2(17,-7.0),Vector2(25,-5.7),Vector2(35,
 
 static func build(town: Node3D) -> void:
 	var trail: PackedVector2Array = town.cornered(TRAIL)
-	town.collision_box("East Preserve floor",Vector3(59.3,-.25,11.3),Vector3(44,.5,45))
+	if not town.embedded_in_island:
+		town.collision_box("East Preserve floor",Vector3(59.3,-.25,11.3),Vector3(44,.5,45))
 	town.pad("East Preserve meadow",Vector2(64,12),Vector2(48,58),-.012,town.palette.grass)
 	town.strip("Pine Lake trail shoulder",trail,3.8,.019,town.palette.shoulder)
 	town.strip("Pine Lake trail",trail,2.95,.024,town.palette.path)

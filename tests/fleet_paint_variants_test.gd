@@ -31,15 +31,23 @@ func run() -> void:
 		var garage: Node = level.fleet
 		var ids := {}
 		var painted := 0
+		var county_coats := {}
+		var count := 30 if path==MAPS[2] else 15
 		for i in garage.cars.size():
 			var car: SandboxVehicle = garage.cars[i]
 			var variant: int = car.get_meta(&"paint_variant",-1)
-			ids[car.vehicle_id] = variant
+			if i>=Catalog.ENTRIES.size():
+				county_coats[car.vehicle_id]=variant
+			else:
+				ids[car.vehicle_id] = variant
 			painted += int(variant>0)
-			expect(car.vehicle_id==Catalog.ENTRIES[i][0] and variant>=0,"unchanged vehicle identity "+car.vehicle_id)
+			expect(car.vehicle_id==Catalog.ENTRIES[i%Catalog.ENTRIES.size()][0] and variant>=0,"unchanged vehicle identity "+car.vehicle_id)
 			expect(car.position.is_equal_approx(car.spawn_pose.origin),"paint keeps the existing parking transform "+car.vehicle_id)
 			expect(check_finishes(car,variant),"approved texture and protected surfaces "+car.vehicle_id)
-		expect(garage.cars.size()==15 and ids.size()==15 and painted>=9,"distinct drivables with local colors "+path)
+		expect(garage.cars.size()==count and ids.size()==15 and painted>=9,"distinct drivables with local colors "+path)
+		if path==MAPS[2]:
+			for example in ["work_pickup","sport_coupe"]:
+				expect(county_coats.get(example)!=ids.get(example),"county and downtown retain distinct livery "+example)
 		seen.append(ids)
 	expect(seen[0].get("work_pickup")!=seen[2].get("work_pickup"),"Pine Creek and city pickups have different coats")
 	expect(seen[0].get("sport_coupe")!=seen[2].get("sport_coupe"),"Hood and city coupes have different coats")

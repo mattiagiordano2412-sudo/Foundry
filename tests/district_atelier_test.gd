@@ -146,7 +146,7 @@ func run() -> void:
 	expect(named>=2,"two new open terraces fit actual city parcels")
 	expect(int(landmarks.get("Commercial Marina",0))>=2,"two different new commercial facades fit")
 	expect(all_sources.size()>=26,"not enough distinct imported types used on the actual map")
-	expect(world.fleet.cars.size()==15 and world.day_night.installed,"fleet and sky survive Metro rework")
+	expect(world.fleet.cars.size()==30 and world.day_night.installed,"fleet and sky survive Metro rework")
 	await cross_with_controls(world,world.island.get_node("Metropoli_District_Atelier"),"metropoli")
 	verify_continuous_marina(world.island,world.island.get_node("Metropoli_District_Atelier"))
 	print("ATELIER_SUMMARY unique_models=",all_sources.size()," landmarks=",landmarks," errors=",failures)

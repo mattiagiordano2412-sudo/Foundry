@@ -1,5 +1,6 @@
 extends Node3D
 
+const CountyLayout := preload("res://scripts/island/outskirts_layout.gd")
 const Paint := preload("res://scripts/vehicles/fleet_paint.gd")
 const Catalog := preload("res://scripts/vehicles/fleet_catalog.gd")
 const Models := preload("res://assets/vehicles/geometry.gd")
@@ -29,7 +30,7 @@ func install(town_map: Node3D, player: SandboxHero, view: OrbitCamera, scope: Sa
 	surface_map.setup(town_map)
 	install_at(placements,player,view,scope,input,true)
 
-func install_at(placements: Array[Vector4], player: SandboxHero, view: OrbitCamera, scope: SandboxHUD, input: SandboxInput, hometown_paint := false) -> void:
+func install_at(placements: Array[Vector4], player: SandboxHero, view: OrbitCamera, scope: SandboxHUD, input: SandboxInput, hometown_paint := false, combined_parking := false) -> void:
 	hero = player
 	camera = view
 	hud = scope
@@ -37,11 +38,18 @@ func install_at(placements: Array[Vector4], player: SandboxHero, view: OrbitCame
 	follow_distance = camera.distance
 	on_foot_height = camera.target_height
 	for index in placements.size():
-		var entry: Array = Catalog.ENTRIES[index]
+		var catalog_index := index%Catalog.ENTRIES.size()
+		var entry: Array = Catalog.ENTRIES[catalog_index]
 		var placement := placements[index]
 		var car := SandboxVehicle.new()
 		car.build(entry,Models.SIZES[entry[0]],surface_map,input)
-		var variant := Paint.variant_for(index,placement,hometown_paint) if placements.size()>1 else 0
+		var local_parking := hometown_paint or (combined_parking and index>=Catalog.ENTRIES.size())
+		var palette_position := placement
+		if combined_parking and local_parking:
+			var county_origin := CountyLayout.ORIGIN
+			palette_position -= Vector4(county_origin.x,county_origin.y,county_origin.z,0)
+		var variant := Paint.variant_for(catalog_index,palette_position,local_parking) if placements.size()>1 else 0
+		car.set_meta(&"county_parking",local_parking)
 		car.set_meta(&"paint_variant",variant)
 		car.set_meta(&"paint_surfaces",Paint.apply(car.visual,car.vehicle_id,variant))
 		car.park_at(Vector3(placement.x,placement.y+.021,placement.z),placement.w)

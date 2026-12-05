@@ -1,5 +1,6 @@
 extends RefCounted
 
+const CountyLayout := preload("res://scripts/island/outskirts_layout.gd")
 const DistrictCast := preload("res://scripts/civilians/district_cast.gd")
 
 # Map, name, two anchors on the public pedestrian route, half width, and roles.
@@ -77,15 +78,37 @@ const PERSONA := ["Prudente","Diretto","Socievole","Premuroso","Osservatore"]
 const IMPULSE := ["misura le distanze","va dritto per la sua strada","cerca compagnia","nota chi ha bisogno","studia quel che succede"]
 const RHYTHM := ["con pause brevi","senza fretta","con passo deciso","con soste frequenti"]
 
+# The seven compact-map groups keep all their existing identities, but now
+# live on appropriate public routes in Metropoli instead of an alternate map.
+const UNIFIED_COMPACT_HOMES := {12:10,13:1,14:4,15:3,16:5,17:8,18:9}
+
 static func zones(map: StringName, include_hood: bool) -> Array[Dictionary]:
 	var selected: Array[Dictionary] = []
 	for i in ZONES.size():
 		var entry: Array = ZONES[i]
-		if entry[0]!=map and not (map==&"pine" and include_hood and entry[0]==&"hood"):
+		var county: bool = entry[0] in [&"pine",&"hood"]
+		var compact: bool = map==&"unified" and UNIFIED_COMPACT_HOMES.has(i)
+		if map!=&"unified" and entry[0]!=map and not (map==&"pine" and include_hood and entry[0]==&"hood"):
 			continue
-		var route := PackedVector2Array([entry[2],entry[3]])
-		selected.append({"key":i,"map":entry[0],"name":entry[1],"route":route,"width":entry[4],
-			"crossing":entry[6],"people":people_at(i)})
+		var bias := CountyLayout.OFFSET if map==&"unified" and county else Vector2.ZERO
+		var route := PackedVector2Array([entry[2]+bias,entry[3]+bias])
+		var width: float = entry[4]
+		var crossing: bool = entry[6]
+		var display_name: String = entry[1]
+		var profiles := people_at(i)
+		if compact:
+			var host: Array=ZONES[UNIFIED_COMPACT_HOMES[i]]
+			var a: Vector2=host[2]
+			var b: Vector2=host[3]
+			# Retain the proven corridor, with its own offset focal points.
+			route=PackedVector2Array([a.lerp(b,.13),a.lerp(b,.95)])
+			width=host[4]
+			crossing=host[6]
+			display_name=String(host[1])+" · secondo giro"
+			for person: Dictionary in profiles:
+				person.zone=display_name
+		selected.append({"key":i,"map":entry[0],"name":display_name,"route":route,"width":width,
+			"crossing":crossing,"people":profiles})
 	return selected
 
 static func people_at(zone: int) -> Array[Dictionary]:

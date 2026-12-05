@@ -26,6 +26,7 @@ var walking_strips: Array[PackedVector2Array] = []
 var rng := RandomNumberGenerator.new()
 var low_power := false
 var hood_open := false
+var embedded_in_island := false
 var day_night_lamp_points := PackedVector3Array()
 var map_features: Array[Dictionary] = []
 var district: Node3D
@@ -50,7 +51,8 @@ func build(reduced: bool) -> DirectionalLight3D:
 	terrain_collision = StaticBody3D.new()
 	terrain_collision.name = "LandAndTrunks"
 	add_child(terrain_collision)
-	shape(terrain_collision,Vector3(0,-.34,0),Vector3(80,.68,94))
+	if not embedded_in_island:
+		shape(terrain_collision,Vector3(0,-.34,0),Vector3(80,.68,94))
 	palette.grass = material("#c1c8b3", "grass")
 	palette.road = material("#e2e8eb", "asphalt")
 	palette.path = material("#c2b9a2", "trail")
@@ -80,7 +82,7 @@ func build(reduced: bool) -> DirectionalLight3D:
 		connect_hood()
 	build_prop_cells()
 	PineAtelier.attach(self,hood_open,low_power or OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args())
-	return light_set()
+	return null if embedded_in_island else light_set()
 
 func material(html: String, tile := "") -> StandardMaterial3D:
 	var result := StandardMaterial3D.new()
@@ -146,7 +148,7 @@ func connect_paths() -> void:
 	add_surface("Broken center stripe",paint_st,palette.paint)
 	strip("Loop soft edge",cornered(LOOP),3.12,.019,palette.shoulder)
 	strip("Woodland loop",cornered(LOOP),2.65,.022,palette.path)
-	for z in ([44.4] if hood_open else [-44.4,44.4]):
+	for z in ([] if embedded_in_island else ([44.4] if hood_open else [-44.4,44.4])):
 		for x in [-3.0,0.0,3.0]:
 			model("fence",Vector3(x,0,z),0,Vector3(1.13,1,1))
 		collision_box("County Road closed",Vector3(0,.66,z),Vector3(9.4,1.32,.37))
@@ -164,7 +166,8 @@ func connect_hood() -> void:
 	var points := PackedVector2Array(SOUTH_LINK)
 	map_features.append({"kind":"land","points":points,"width":31.0})
 	strip("South verge",points,13.4,.001,palette.grass)
-	collision_box("South road foundation",Vector3(-23.3,-.26,-61.1),Vector3(62.1,.5,32.2))
+	if not embedded_in_island:
+		collision_box("South road foundation",Vector3(-23.3,-.26,-61.1),Vector3(62.1,.5,32.2))
 	strip("County shoulder south",points,9.36,.007,palette.shoulder)
 	strip("County Road south",points,7.28,.012,palette.road)
 	var rng_link := RandomNumberGenerator.new()
@@ -209,10 +212,14 @@ func connect_hood() -> void:
 	district.position = Vector3(-54,0,-70)
 	district.rotation.y = PI*.5
 	add_child(district)
+	if embedded_in_island:
+		# Use Metropoli’s continuous collider on this flat parcel. Keeping the
+		# old elevated box exposes a tiny vertical edge to vehicles at the join.
+		district.get_node("Ground").collision_layer = 0
 	for site in [Vector3(5.40,3.38,-12.6),Vector3(-5.35,3.38,-23.2),Vector3(5.32,3.38,-34.0),
 			Vector3(-5.46,3.38,-41.6),Vector3(5.36,3.38,-52.8),Vector3(-5.36,3.38,-88.2),
 			Vector3(-5.39,3.38,-102.2),Vector3(5.41,3.38,-74.22),Vector3(5.41,3.38,-98.0),Vector3(-23.3,2.29,-99.42),Vector3(-23.3,2.29,-101.93)]:
-		day_night_lamp_points.append(district.to_global(site))
+		day_night_lamp_points.append(to_local(district.to_global(site)))
 
 func service_station() -> void:
 	var forecourt := Vector2(12,-18.5)
@@ -341,7 +348,11 @@ func plant_forest() -> void:
 			if hood_open and x>0 and z>-10 and z<32:
 				continue
 			model("fence",Vector3(x-signf(x)*.76,0,z),PI*.5,Vector3(1.5,.88,1))
-	collision_box("Woodland bank",Vector3(0,1.4,46),Vector3(80,2.8,1.5))
+	if embedded_in_island:
+		for side in [-1,1]:
+			collision_box("County entrance verge",Vector3(side*23.35,1.4,46),Vector3(33.3,2.8,1.5))
+	else:
+		collision_box("Woodland bank",Vector3(0,1.4,46),Vector3(80,2.8,1.5))
 	if hood_open:
 		for side in [-1,1]:
 			collision_box("South woodland bank",Vector3(side*23.35,1.4,-46),Vector3(33.3,2.8,1.5))
@@ -352,7 +363,7 @@ func plant_forest() -> void:
 		for side in [-1,1]:
 			var z: float = side*(46.8+rng.randf_range(-.5,2.2))
 			var yaw := rng.randf_range(-.44,.44)
-			if hood_open and side<0 and absi(i)<=1:
+			if hood_open and (side<0 or embedded_in_island) and absi(i)<=1:
 				continue
 			if i==0:
 				# Keep the visual road and the closure flat. The central ridge sits behind it.

@@ -39,6 +39,9 @@ var profiles: Array[Dictionary] = []
 
 func install(map_id: StringName,hood: bool) -> void:
 	profiles = Places.zones(map_id,hood)
+	if map_id==&"unified":
+		# Shared corridors should get a single physical sign, not two.
+		profiles = profiles.filter(func(d: Dictionary)->bool:return d.map!=&"compact")
 
 func build_near(routes: RefCounted,terrain: Node3D,origin: Vector3) -> void:
 	var local := Vector2(origin.x,origin.z)

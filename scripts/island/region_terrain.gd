@@ -1,5 +1,7 @@
 extends "res://scripts/island/districts.gd"
 
+const OutskirtsLayout := preload("res://scripts/island/outskirts_layout.gd")
+
 const REGION_COAST := [
 	Vector2(-1680,-950),Vector2(-1500,-1200),Vector2(-1110,-1370),Vector2(-790,-1300),
 	Vector2(-540,-1080),Vector2(-260,-1005),Vector2(70,-1080),Vector2(310,-1360),
@@ -284,6 +286,8 @@ func road_overlap(p: Vector2,reach: float,allowance: float,include_width: bool) 
 	return false
 
 func away_from_road(p: Vector2,gap: float) -> bool:
+	if has_meta(&"unified_outskirts") and OutskirtsLayout.protect_from_infill(p,gap):
+		return false
 	return not road_overlap(p,gap,0.0,false)
 
 func is_road_lane(p: Vector2,allowance := 0.0) -> bool:

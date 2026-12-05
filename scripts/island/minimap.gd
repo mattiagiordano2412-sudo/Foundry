@@ -1,5 +1,6 @@
 extends Control
 
+const CountyLayout := preload("res://scripts/island/outskirts_layout.gd")
 const Region := preload("res://scripts/island/region.gd")
 const BOUNDS := Rect2(-234,-184,428,355)
 const SECTORS := [
@@ -25,13 +26,19 @@ const SHORT_NAME := {
 	"MARINA CLUB":"MARINA CLUB","CAFFE DEL MOLO":"CAFFE DEL MOLO",
 	"NOLEGGIO TAVOLE":"NOLEGGIO TAVOLE","Piazza Canal Union":"CANAL UNION",
 	"Ingresso studi della Valle":"VALLE / STUDI", "GIARDINI DELLA MAREA":"GIARDINI MAREA",
+	"PINE CREEK":"PINE CREEK","HOOD":"HOOD","PONTE DEL PINO":"PONTE DEL PINO",
+	"PIAZZETTA 17":"PIAZZETTA 17","LAGO DI PINE CREEK":"LAGO","PINE FUEL":"PINE FUEL",
 }
 
 func setup(world: Node3D, actor: Node3D, game_hud: Control) -> void:
 	plan = world
 	if world is Region:
 		bounds = world.REGION_BOUNDS
-		pins = world.REGION_PINS
+		pins = world.REGION_PINS.duplicate()
+		if world.has_meta(&"outskirts_connected"):
+			# A single overview dot keeps labels legible at iPhone width;
+			# the context line identifies all six exact local places.
+			pins.append([CountyLayout.BRIDGE,"Pine / Hood"])
 		for entry: Dictionary in world.inventory:
 			if SHORT_NAME.has(entry.name):
 				local_venues.append({"point":Vector2(entry.position.x,entry.position.z),"label":SHORT_NAME[entry.name]})

@@ -58,7 +58,7 @@ var can_board := false
 var map_heading := "ALPHA 0.5  /  SANDBOX"
 var wave_status := ""
 var development_content: VBoxContainer
-var alternate_map_title := "Vai alla cittadina"
+var alternate_map_title := "Vai alla mappa grande"
 var safe_margin := Vector4(24,22,24,24)
 
 func setup(controls: SandboxInput, privileged: bool, toggle_run: bool, world: EnemyWorld, max_count: int, aim_assist := .45) -> void:
@@ -506,7 +506,8 @@ func build_panels() -> void:
 	subheading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(subheading)
 	row(box,[["Riprendi","pause"]])
-	row(box,[[alternate_map_title,"change_map"]])
+	if not alternate_map_title.is_empty():
+		row(box,[[alternate_map_title,"change_map"]])
 	if not island_switch_title.is_empty():
 		row(box,[[island_switch_title,"switch_island"]])
 	if offer_prologue:

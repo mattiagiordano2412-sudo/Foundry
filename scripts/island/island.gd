@@ -1,5 +1,7 @@
 extends "res://scripts/sandbox.gd"
 
+const Outskirts := preload("res://scripts/island/outskirts.gd")
+const OutskirtsLayout := preload("res://scripts/island/outskirts_layout.gd")
 const MetroAtelier := preload("res://scripts/island/metro_atelier.gd")
 const Region := preload("res://scripts/island/region.gd")
 const DetailedRegion := preload("res://scripts/island/metro_surfaces.gd")
@@ -39,6 +41,8 @@ var fleet: Garage
 var minimap: Control
 var civilians: Population
 var day_night: DayNight
+var outskirts: Outskirts
+var unified_world := false
 var mobile_profile := false
 var previous_fps: int
 var previous_scale: float
@@ -47,6 +51,7 @@ var previous_lod_threshold: float
 
 func _ready() -> void:
 	legacy_layout = wants_legacy_layout()
+	unified_world = not legacy_layout and scene_file_path!="res://scenes/prologue/prologue.tscn"
 	mobile_profile = OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args()
 	previous_fps = Engine.max_fps
 	previous_scale = get_viewport().scaling_3d_scale
@@ -61,20 +66,22 @@ func _ready() -> void:
 	spawn_limit = Rect2(-133,-98,103,114) if legacy_layout else Region.CITY_GRID.grow(10)
 	alternative_scene = "res://scenes/hood/pine_creek_hood.tscn"
 	hud.map_heading = "UNHINGED"
-	hud.alternate_map_title = "Pine Creek e Hood"
-	if get_scene_file_path() != "res://scenes/prologue/prologue.tscn":
-		hud.island_switch_title = "Torna a Metropoli" if legacy_layout else "Vai a UNHINGED compatta"
+	hud.alternate_map_title = "" if unified_world else "Vai a Metropoli"
+	if legacy_layout:
+		alternative_scene = "res://scenes/island/unhinged.tscn"
+	if unified_world:
+		hud.map_heading = "UNHINGED / MONDO APERTO"
 	super._ready()
 	apply_power_mode()
 	fleet = Garage.new()
 	fleet.name = "Fleet"
 	stage.add_child(fleet)
 	fleet.surface_map.record_features(island.map_features)
-	fleet.install_at(fleet_placements(),hero,camera,hud,control)
+	fleet.install_at(fleet_placements(),hero,camera,hud,control,false,unified_world)
 	if get_scene_file_path()!="res://scenes/prologue/prologue.tscn" and "--empty" not in OS.get_cmdline_user_args():
 		civilians = Population.new()
 		stage.add_child(civilians)
-		civilians.install(&"compact" if legacy_layout else &"metro",hero,fleet,island,mobile_profile or settings.low_power)
+		civilians.install(&"unified" if unified_world else (&"compact" if legacy_layout else &"metro"),hero,fleet,island,mobile_profile or settings.low_power)
 		hud.civilian_horn = true
 	if get_scene_file_path()!="res://scenes/prologue/prologue.tscn":
 		day_night = DayNight.new()
@@ -96,8 +103,14 @@ func build_arena() -> void:
 	island.lean_rendering = mobile_profile
 	stage.add_child(island)
 	island.detailed = not "--island-blockout" in OS.get_cmdline_user_args()
+	if unified_world:
+		island.set_meta(&"unified_outskirts",true)
+		island.reserved_lots.append(OutskirtsLayout.PARCEL)
 	main_light = island.build_world()
 	island.assemble()
+	if unified_world:
+		outskirts=Outskirts.new()
+		outskirts.attach_to(island,mobile_profile or settings.low_power)
 	if get_scene_file_path()!="res://scenes/prologue/prologue.tscn":
 		MetroAtelier.attach(island,mobile_profile or settings.low_power)
 	prepare_island()
@@ -109,7 +122,12 @@ func wants_legacy_layout() -> bool:
 	return legacy_layout or "--island-legacy" in OS.get_cmdline_user_args()
 
 func fleet_placements() -> Array[Vector4]:
-	return PARKING if legacy_layout else regional_parking()
+	if legacy_layout:
+		return PARKING
+	var positions := regional_parking()
+	if unified_world and is_instance_valid(outskirts):
+		positions.append_array(outskirts.parking())
+	return positions
 
 func regional_parking() -> Array[Vector4]:
 	var positions := REGION_PARKING.duplicate()
@@ -153,6 +171,8 @@ func reset_player() -> void:
 	super.reset_player()
 
 func handle(cmd: String) -> void:
+	if unified_world and cmd in ["change_map","switch_island"]:
+		return
 	if cmd != "switch_island":
 		super.handle(cmd)
 		return
