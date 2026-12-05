@@ -22,6 +22,7 @@ static func attach(to: Node3D,small: bool) -> void:
 		work.promenade()
 		work.covered_market()
 		work.civic_landmarks()
+		work.valley_transit()
 		work.set_meta("marina_links",work.public_links)
 	else:
 		work.harbor_legacy()
@@ -332,10 +333,78 @@ func civic_landmarks() -> void:
 			prop("street_seat",p3(here+off,.11),Vector3(1.77,.91,.58),PI)
 	authored["Civic planters"]=origins.size()
 
-func harbor_legacy() -> void:
-	for i in 7:
-		var p := Vector3(-120.+float(i)*8.31,.10,-62.4)
-		plate("Compact town plaza trim",p,Vector2(1.48,.21),LINEN)
-		if i<4:
-			prop(["palmetto_01","evergreen_hedge","flowering_hedge","recycle_bin"][i],p+Vector3(0,0,-1.15),Vector3(.7,.82,.71),.37*i)
-	authored["Compact plaza edge"]=1
+func valley_transit() -> void:
+	# Two clear destinations for the south drive, distinct from resort Marina.
+	var union := p3(Vector2(-360,725),.145)
+	var slate := Color("#405767")
+	var blue := Color("#507c8e")
+	var orange := Color("#ad7650")
+	var floor_colors := [Color("#8b9c9b"),Color("#98a5a1"),Color("#a3aeaa"),Color("#78908f")]
+	for row in 11:
+		var z := 15.28+float(row)*2.22
+		for col in 13:
+			var x := -14.9+float(col)*2.49
+			var finish_color: Color = floor_colors[(row*7+col*13)%4]
+			plate("Canal Union plaza",union+Vector3(x,.026,z),Vector2(2.46,2.184),finish_color)
+			if col in [4,8]:
+				plate("Canal tactile guide",union+Vector3(x,.034,z),Vector2(.16,2.18),LINEN)
+		if row%2==0:
+			for dx in [-17.2,17.2]:
+				prop(["flowering_hedge","shore_leaf","flowers_pink"][row%3],
+					union+Vector3(dx,.022,z),Vector3(.92,.56,.81),float(row)*.33)
+	for side in [-1,1]:
+		var station := union+Vector3(11.25*side,0,26.50)
+		for x in [-3.23,3.23]:
+			for z in [-1.25,1.25]:
+				var foot := station+Vector3(x,0,z)
+				box(foot+Vector3.UP*1.63,Vector3(.18,3.27,.20),slate)
+				box(foot+Vector3.UP*.13,Vector3(.27,.26,.29),LINEN)
+				solid(foot+Vector3.UP*1.60,Vector3(.19,3.21,.19))
+		for z in [-1.47,1.47]:
+			box(station+Vector3(0,3.38,z),Vector3(7.10,.23,.17),slate)
+		for x in [-3.17,-2.14,-1.08,0,1.08,2.15,3.19]:
+			box(station+Vector3(x,3.54,0),Vector3(1.034,.137,3.25),blue if absf(x)>1.3 else LINEN)
+		box(station+Vector3(0,1.24,-1.23),Vector3(6.76,1.99,.115),GLASS)
+		for x in [-2.27,0.0,2.24]:
+			box(station+Vector3(x,1.24,-1.18),Vector3(.064,1.95,.105),slate)
+		for x in [-1.71,1.71]:
+			prop("street_seat",station+Vector3(x,.058,-.58),Vector3(1.70,.96,.58),0,true)
+			region.day_night_lamp_points.append(station+Vector3(x,3.20,.12))
+		box(station+Vector3(0,3.22,1.577),Vector3(4.32,.37,.138),orange if side<0 else blue)
+		label("CANAL UNION  /  A" if side<0 else "CANAL UNION  /  B",station+Vector3(0,3.23,1.656),.25,0,WHITE)
+		var pin := station+Vector3(-3.85*float(side),0,1.58)
+		box(pin+Vector3.UP*1.17,Vector3(.11,2.34,.10),slate)
+		box(pin+Vector3.UP*1.80,Vector3(.94,1.11,.105),blue)
+		label("STAZIONE",pin+Vector3(0,2.08,.063),.12,0,WHITE)
+		label("VALLE",pin+Vector3(0,1.83,.064),.17,0,WHITE)
+		label("STUDI / PORTO",pin+Vector3(0,1.51,.063),.10,0,WHITE)
+		prop("sorting_bin",station+Vector3(3.90,.03,-.52),Vector3(.53,.71,.52),0)
+	var clock := union+Vector3(0,0,33.52)
+	box(clock+Vector3.UP*1.61,Vector3(.14,3.22,.13),slate)
+	box(clock+Vector3.UP*3.14,Vector3(1.18,1.17,.23),slate)
+	box(clock+Vector3(0,3.14,.128),Vector3(1.01,1.0,.046),LINEN)
+	rail(clock+Vector3(0,3.144,.157),clock+Vector3(.21,3.143,.158),.039,slate)
+	rail(clock+Vector3(0,3.144,.159),clock+Vector3(0,3.475,.160),.026,slate)
+	for i in 12:
+		var a := TAU*float(i)/12
+		box(clock+Vector3(cos(a)*.37,3.144+sin(a)*.37,.157),Vector3(.028,.034,.027),slate,0,false)
+	authored["Canal Union - piazzale"] = 1
+	region.record("Piazza Canal Union",&"struttura",union+Vector3(0,0,23.5))
+	new_traversable.append([union+Vector3(0,.11,26.8),union+Vector3(0,.11,19.5)])
+	for lateral in [-1,1]:
+		var point := Vector2(96+float(lateral)*5.45,684)
+		if not road(point,2.0):
+			var base := p3(point,.12)
+			box(base+Vector3(0,2,0),Vector3(.21,4.0,.25),slate)
+			box(base+Vector3(0,.40,0),Vector3(.47,.80,.41),LINEN)
+			prop("road_signal_a" if lateral<0 else "road_signal_b",base+Vector3(1.28*lateral,0,-1.20),Vector3(.76,3.12,.66),0,true,145)
+			prop("parcel",base+Vector3(2.3*lateral,0,1.68),Vector3(.72,.58,.67),.39)
+	if not road(Vector2(96,684),1.0):
+		var banner := p3(Vector2(96,684),.13)
+		box(banner+Vector3.UP*4.05,Vector3(11.31,.53,.27),orange)
+		box(banner+Vector3.UP*4.36,Vector3(11.61,.083,.46),LINEN)
+		label("VALLE  /  INGRESSO STUDI",banner+Vector3(0,4.07,.15),.263,0,WHITE)
+		for side in [-1,1]:
+			box(banner+Vector3(3.61*side,3.72,0),Vector3(1.31,.065,.30),slate)
+		authored["Valle - ingresso studi"]=1
+		region.record("Ingresso studi della Valle",&"struttura",banner)

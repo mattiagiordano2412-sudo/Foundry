@@ -13,7 +13,7 @@ la guida.
   rocce, acqua mossa dalla luce del ciclo e appoggi. L'ingresso al parco e il percorso di pesca restano aperti.
 - **Metropoli:** ampliamento della passeggiata con panchine, terrazze aperte,
   padiglioni collegati alla passeggiata e negozi a volumetrie diverse: facciate, finestre e insegne sono modellate anche sui lati. Mercato Coperto e Piazza delle
-  Maree hanno rivestimenti e piantumazioni diversi dal lungomare.
+  Maree hanno rivestimenti e piantumazioni diversi dal lungomare. Nella Valle, Canal Union ha un piazzale e due pensiline, e gli studi hanno un ingresso riconoscibile.
 - La nuova geometria è suddivisa in celle e i modelli ripetuti sono
   istanziati con colori per istanza e materiali condivisi per limitarne il costo. Le geometrie decorative non hanno
   collisioni in mezzo ai percorsi. Collisori piccoli sostengono i nuovi

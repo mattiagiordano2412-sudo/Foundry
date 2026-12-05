@@ -1,0 +1,70 @@
+extends SceneTree
+# Cinematic camera taken live from the actual game. The companion traversal
+# test uses the real hero and touch input; this film uses predetermined lenses.
+const MAP_TOWN := "res://scenes/hood/pine_creek_hood.tscn"
+const MAP_METRO := "res://scenes/island/unhinged.tscn"
+const SHOTS := [
+	[MAP_TOWN,"bridge",Vector3(-19.1,2.38,-69.84),Vector3(-32.8,2.44,-70.13),Vector3(-40.2,2.99,-70.02),12.8],
+	[MAP_TOWN,"plaza",Vector3(-152.62,2.22,-51.09),Vector3(-153.92,2.40,-47.85),Vector3(-155.52,1.56,-46.68),15.2],
+	[MAP_TOWN,"lake",Vector3(76.16,4.41,19.77),Vector3(74.93,4.81,15.77),Vector3(61.30,.53,11.06),15.9],
+	[MAP_METRO,"transit",Vector3(-343.71,4.32,760.10),Vector3(-352.02,4.04,756.81),Vector3(-362.67,2.59,747.82),16.7],
+	[MAP_METRO,"marina",Vector3(1286.22,5.08,1154.17),Vector3(1296.80,4.23,1157.97),Vector3(1301.91,2.5,1149.0),18.9],
+]
+var images := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var folder := OS.get_cmdline_user_args()[0]
+	root.content_scale_size = Vector2i(700,394)
+	root.size = Vector2i(700,394)
+	RenderingServer.render_loop_enabled = false
+	for shot: Array in SHOTS:
+		if not current_scene or current_scene.scene_file_path!=shot[0]:
+			change_scene_to_file(shot[0])
+			await scene_changed
+		var scene := current_scene
+		scene.settings.sound = false
+		scene.hud.hide()
+		scene.hero.hide()
+		scene.civilians.clock_rate = 0.0
+		scene.day_night.set_hour(shot[5])
+		var target: Vector3 = shot[4]
+		var terrain: Node3D = scene.civilians.terrain
+		var ground := 0.0
+		if terrain.has_method("ground"):
+			ground = float(terrain.ground(Vector2(target.x,target.z)))
+		scene.hero.reset_at(Vector3(target.x,ground+.12,target.z))
+		var eye := Camera3D.new()
+		scene.stage.add_child(eye)
+		eye.far = 900
+		eye.fov = 64
+		eye.global_position = shot[2]
+		eye.look_at(target)
+		eye.make_current()
+		var sequence := folder.path_join(shot[1])
+		DirAccess.make_dir_recursive_absolute(sequence)
+		for warmup in 22:
+			await physics_frame
+		RenderingServer.render_loop_enabled = true
+		await RenderingServer.frame_post_draw
+		RenderingServer.render_loop_enabled = false
+		for i in 12:
+			var progress := smoothstep(0.0,1.0,float(i)/11.0)
+			eye.global_position = (shot[2] as Vector3).lerp(shot[3],progress)
+			eye.look_at(target)
+			if shot[1]=="marina":
+				scene.day_night.set_hour(lerpf(18.9,22.0,progress))
+			for j in 3:
+				await physics_frame
+			RenderingServer.render_loop_enabled = true
+			await RenderingServer.frame_post_draw
+			var data := root.get_texture().get_image()
+			RenderingServer.render_loop_enabled = false
+			if data.save_png(sequence.path_join("%02d.png"%i))==OK:
+				images += 1
+		eye.queue_free()
+		await physics_frame
+	print("MAP_SHOWCASE frames=",images)
+	quit(0 if images==60 else 1)

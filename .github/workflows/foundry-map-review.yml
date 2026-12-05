@@ -57,8 +57,8 @@ jobs:
           script=tools/validation/review_map_rework.gd
           cp "after/$script" "before/$script"
           timeout 160 godot --headless --editor --path before --import >"$result/baseline.log" 2>&1
-          timeout 220 xvfb-run -a godot --path after --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script "$script" -- "$result/after" "$result/cameras.json" --island-mobile 2>&1 | tee "$result/after.log"
-          timeout 220 xvfb-run -a godot --path before --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script "$script" -- "$result/before" "$result/cameras.json" --island-mobile --baseline 2>&1 | tee "$result/before.log"
+          timeout 340 xvfb-run -a godot --path after --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script "$script" -- "$result/after" "$result/cameras.json" --island-mobile 2>&1 | tee "$result/after.log"
+          timeout 340 xvfb-run -a godot --path before --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script "$script" -- "$result/before" "$result/cameras.json" --island-mobile --baseline 2>&1 | tee "$result/before.log"
           ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Parse Error' "$result/after.log" "$result/before.log" || exit 1
       - uses: actions/upload-artifact@v4
         if: always()

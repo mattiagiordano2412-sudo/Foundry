@@ -9,6 +9,7 @@ static func attach(to: Node3D,with_lake: bool,small: bool) -> void:
 	work.cabin_yards()
 	if with_lake:
 		work.preserve()
+		work.woodland_bridge(to)
 	work.finish()
 
 func forecourt() -> void:
@@ -168,3 +169,59 @@ func shore_walk() -> void:
 	box(Vector3(61.43,1.67,21.53),Vector3(1.06,.40,.115),GREEN)
 	label("ANELLO LAGO",Vector3(61.43,1.68,21.458),.123,PI,WHITE)
 	authored["Lake bank walk"]=1
+
+func woodland_bridge(map: Node3D) -> void:
+	# Turn the crossing into the visual threshold between forest and Hood.
+	# Everything stays outside the main driving lane, or is a thin overlay
+	# on the existing foundation. Existing movement collisions stay in charge.
+	var center := Vector3(-28.45,0,-70)
+	var bridge_tones := [Color("#8d9189"),Color("#817a6e"),Color("#90928a"),Color("#8a887b")]
+	for i in 12:
+		var x := 4.55-.78*i
+		plate("Bridge deck",center+Vector3(x,.027,0),Vector2(.791,8.52),bridge_tones[i%4])
+		plate("Bridge joints",center+Vector3(x-.386,.031,0),Vector2(.019,8.54),Color("#6b6d64"))
+		if i%2==0:
+			plate("Bridge road stripe",center+Vector3(x,.033,0),Vector2(.75,.078),CREAM)
+		for side in [-1,1]:
+			var sign := float(side)
+			plate("Bridge walking lip",center+Vector3(x,.050,4.39*sign),Vector2(.77,.37),bridge_tones[(i+2)%4])
+			plate("Bridge edge",center+Vector3(x,.054,3.98*sign),Vector2(.74,.084),Color("#baaa88"))
+	for side in [-1,1]:
+		var sign := float(side)
+		var walkway := center+Vector3(0,0,4.51*sign)
+		box(walkway+Vector3(0,-.17,.064*sign),Vector3(9.71,.32,.49),STONE)
+		for i in 9:
+			var p := walkway+Vector3(-4.52+1.13*i,0,0)
+			box(p+Vector3.UP*.542,Vector3(.17,1.083,.165),WOOD)
+			box(p+Vector3.UP*1.097,Vector3(.21,.081,.204),CREAM)
+			if i in [0,8]:
+				box(p+Vector3.UP*.202,Vector3(.32,.40,.335),STONE)
+		for h in [.39,.87]:
+			box(walkway+Vector3(0,h,0),Vector3(9.31,.11,.095),GREEN)
+		for x in [-4.25,4.25]:
+			var foot := center+Vector3(x,0,4.97*sign)
+			box(foot+Vector3.UP*.37,Vector3(.68,.75,.66),STONE)
+			box(foot+Vector3.UP*.82,Vector3(.79,.135,.77),CREAM)
+			box(foot+Vector3.UP*1.75,Vector3(.114,2.52,.113),DARK)
+			box(foot+Vector3(0,2.99,-.48*sign),Vector3(.23,.081,.95),WOOD)
+			box(foot+Vector3(0,2.92,-.90*sign),Vector3(.33,.145,.27),CREAM)
+			map.day_night_lamp_points.append(foot+Vector3(0,2.82,-.90*sign))
+		for i in 6:
+			var p := walkway+Vector3(-3.89+float(i)*1.32,-.15,1.97*sign)
+			prop(["rough_boulder","flat_rock","rounded_rock"][i%3],p,Vector3(.89,.48,.75),i*.66)
+			prop(["shore_bloom","shore_leaf","flowers_gold"][i%3],p+Vector3(.57,.04,.16*sign),Vector3(.53,.43,.46),i*.48)
+	# Keep the approach clear for the two driving lines. This portal is visual
+	# wayfinding, with both supports well beyond the painted shoulder.
+	var sign_at := center+Vector3(-7.23,0,0)
+	for z in [-4.69,4.69]:
+		var footing := sign_at+Vector3(0,0,z)
+		box(footing+Vector3.UP*2.00,Vector3(.22,4.00,.24),WOOD)
+		box(footing+Vector3.UP*.303,Vector3(.42,.60,.39),STONE)
+		rail(footing+Vector3.UP*2.95,sign_at+Vector3(0,4.04,z*.75),.101,WOOD)
+	box(sign_at+Vector3.UP*4.08,Vector3(.24,.56,9.44),GREEN)
+	box(sign_at+Vector3.UP*4.39,Vector3(.36,.09,9.61),CREAM)
+	label("HOOD   /   PONTE DEL PINO",sign_at+Vector3(.139,4.105,0),.237,PI*.5,WHITE)
+	label("PINE CREEK   /   COUNTY ROAD",sign_at+Vector3(-.14,4.10,0),.230,-PI*.5,WHITE)
+	authored["Ponte del Pino"]=1
+	new_traversable.append([Vector3(-23.1,.092,-70),Vector3(-33.7,.092,-70)])
+

@@ -4,6 +4,7 @@ const KIT := "res://assets/environment/forest_town/"
 const PROP_CELL := 18.0
 const EastTrail := preload("res://scripts/forest_town/east_trail.gd")
 const MAP_MATERIALS := "res://assets/environment/map_materials/"
+const TreeAtlas := preload("res://scripts/graphics/district_atelier.gd")
 const PineAtelier := preload("res://scripts/forest_town/pine_atelier.gd")
 const DISTRICT := preload("res://scenes/hood/hood.tscn")
 const Finish := preload("res://scripts/graphics/production_finish.gd")
@@ -378,7 +379,13 @@ func plant_forest() -> void:
 			if hood_open and x>38 and z>-9.4 and z<32.3:
 				keep = false
 			if keep:
-				batch(key,position_3d,yaw,stretch)
+				var available: Array[String] = ["birch_01","birch_04","maple_05","pine_05"]
+				var selector := posmod(row*7+column*13,23)
+				var alternate := (x<-26 and z>-37 and z<37 and selector<4) or (x>19 and x<38 and z>-16 and z<37 and selector<3)
+				if alternate:
+					mixed_tree(key,available[selector],position_3d,yaw,stretch)
+				else:
+					batch(key,position_3d,yaw,stretch)
 				if hood_open and (row+column)%3==0:
 					map_tree(p,2.8*scale_factor)
 				if absf(x)<39 and absf(z)<45:
@@ -469,6 +476,21 @@ func batch(key: String,p: Vector3,yaw: float,stretch: Vector3) -> void:
 		trees[key] = [[],[]]
 	var index := int(absf(p.x)>37 or absf(p.z)>43)
 	trees[key][index].append(Transform3D(Basis.from_scale(stretch).rotated(Vector3.UP,yaw),p))
+
+func mixed_tree(old: String,variant: String,p: Vector3,yaw: float,stretch: Vector3) -> void:
+	TreeAtlas.load_atlas()
+	var source: Mesh = TreeAtlas.atlas.get(variant)
+	if not source:
+		batch(old,p,yaw,stretch)
+		return
+	var before := model_mesh(old).get_aabb()
+	var new := source.get_aabb()
+	var size_value := before.size*stretch
+	var factors := Vector3(size_value.x/maxf(new.size.x,.001),size_value.y/maxf(new.size.y,.001),size_value.z/maxf(new.size.z,.001))
+	var key := "forest_variant_"+variant
+	catalog[key] = source
+	# The CC0 assets have centred horizontal origins and sit on the ground.
+	batch(key,p,yaw,factors)
 
 func model_mesh(key: String) -> Mesh:
 	if not catalog.has(key):
