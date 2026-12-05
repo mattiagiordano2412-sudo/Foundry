@@ -1,5 +1,11 @@
 # Changelog
 
+## Facciate e continuità del progetto · 0.7.6 (34)
+
+- Le finestre sono centrate su ogni parete e non si troncano per effetto della ripetizione. Le terrazze e i balconi seguono le linee dei piani reali.
+- Infissi, toni di facciata, finiture e proporzioni distinguono le famiglie e gli edifici vicini.
+- Memoria di progetto versionata in [docs/project-memory](docs/project-memory/README.md).
+
 ## Fuga e quartieri abitati · 0.7.5 (33)
 
 - La fuga comincia a piedi dopo lo scontro. Le pattuglie rimangono sulla strada e continuano fino allo scalo; gli agenti presidiano i furgoni. Il protagonista si volta verso l’inseguimento mentre si aggrappa al treno.

@@ -1,0 +1,11 @@
+# Feedback aperto
+
+## 5 dicembre: facciate e controllo visivo
+Il giocatore vede nel confronto della build 33 finestre tagliate e palazzi troppo simili per infissi e colore. Correggere il ripetersi della griglia a fine parete, allineare architettura e aperture e alternare infissi/materiali adiacenti. Il confronto della 33 nascondeva anche i pigmenti reali delle pareti nell’anteprima: controllare il renderer indipendentemente dal gioco. Resta da raccogliere un giudizio del giocatore sulla revisione e su quali isolati specifici stonano ancora.
+
+## 5 dicembre: inseguimento e vita di strada
+Il feedback sulla build 32 era che la strada si svuotava dopo il primo combattimento, i furgoni non erano presidiati e il personaggio non guardava indietro sul treno. La 33 ha cambiato questi comportamenti e superato i replay. Resta da provare di persona se la pressione si sente ancora quando si scende allo scalo e se il suono è bilanciato sull’iPhone.
+La 33 ha corretto la distribuzione degli NPC e rielaborato i lotti. Resta da giudicare densità effettiva, varietà percepita di strada in strada e fluidità sul dispositivo.
+
+## In coda, non confondere con cose consegnate
+Continuità degli appoggi/combattimento e fisica della guida in discesa; nuovi pass di mappa e comunità; distruzione e prime rapine; doppiaggio in gibberish con sottotitoli; definizione di missioni, storia e destinazione del treno. Prima perfezionare le funzioni già giocabili; la HUD non deve far saltare questa priorità.

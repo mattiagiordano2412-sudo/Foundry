@@ -14,6 +14,28 @@ const METRO_WALLS := [
 	Color("#c7b7a3"),Color("#82949e"),Color("#bc8d72"),Color("#a69584"),Color("#d2b88b"),
 	Color("#b9c9c7"),Color("#bcac9a"),Color("#b77663"),Color("#d4ba91"),Color("#a5a9a7"),
 ]
+const WINDOW_GLASS := [
+	Color("#596b61"),Color("#62595a"),Color("#356a7d"),Color("#567b68"),
+	Color("#36686d"),Color("#6f7a68"),Color("#4c6471"),Color("#63796c")
+]
+const WINDOW_TRIM := [
+	Color("#807761"),Color("#6d4e43"),Color("#4a5e62"),Color("#496855"),
+	Color("#877865"),Color("#565047"),Color("#53585b"),Color("#7e5d43")
+]
+const WINDOW_CELL_BASE := [
+	Vector2(2.42,3.22),Vector2(2.40,3.30),Vector2(4.44,3.30),Vector2(2.82,3.16),
+	Vector2(3.43,3.24),Vector2(3.07,3.39),Vector2(3.12,2.88),Vector2(2.55,3.19)
+]
+const WINDOW_RESERVE := [
+	Vector2(.28,.29),Vector2(.42,.34),Vector2(.52,.38),Vector2(.33,.31),
+	Vector2(.43,.33),Vector2(.37,.32),Vector2(.38,.47),Vector2(.36,.34)
+]
+const TOWER_WALLS := [
+	Color("#baab8a"),Color("#788b90"),Color("#a9684e"),Color("#96a0a2"),Color("#728075"),
+	Color("#aa957e"),Color("#889b96"),Color("#737c88"),Color("#bf9976"),Color("#98a09f")
+]
+var facade_audit := false
+var facade_records: Array[Dictionary] = []
 const SHOP_GROUPS := [
 	["BANCA DELLE MAREE","LIBRERIA ORIZZONTE","CAFFÈ CENTRALE","TEATRO ASTRA","EMPORIO CIVICO","OTTICA LUNA",
 	 "CASA DEL TÈ","SALA MOSTRE","BOTTEGA CORNICE","FORNO VECCHIO","FOTO MAREA","CARTOLERIA"],
@@ -52,6 +74,7 @@ var scene_sectors := {}
 var architecture_sites: Array[Dictionary] = []
 var roof_cache := {}
 func assemble() -> void:
+	facade_audit = "--facade-audit" in OS.get_cmdline_user_args()
 	super.assemble()
 	complete_blocks()
 	flush()
@@ -147,8 +170,8 @@ func profile(shape: int) -> PackedVector2Array:
 			polygon = PackedVector2Array([Vector2(-.5,-.5),Vector2(.46,-.5),Vector2(.50,.22),Vector2(.12,.22),Vector2(.12,.50),Vector2(-.50,.5)])
 	return polygon
 
-func elevation(shape: int, style: int, palette: int, finish_wall := Color.TRANSPARENT) -> Mesh:
-	var key := [shape,style,palette,finish_wall]
+func elevation(shape: int, style: int, palette: int, finish_wall := Color.TRANSPARENT, opening := 0, structure := 0) -> Mesh:
+	var key := [shape,style,palette,finish_wall,opening,structure]
 	if elevation_meshes.has(key):
 		return elevation_meshes[key]
 	var outline := profile(shape)
@@ -156,12 +179,13 @@ func elevation(shape: int, style: int, palette: int, finish_wall := Color.TRANSP
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://assets/island_building.gdshader")
 	material.set_shader_parameter("wall",wall_color)
-	var ocean := palette in [District.OCEAN,District.MARINA]
-	material.set_shader_parameter("glass", Color("#5bafba") if ocean else Color("#3888b8"))
+	var glass_tint: Color=WINDOW_GLASS[opening].lerp(wall_color.darkened(.46),.12+.043*style)
+	material.set_shader_parameter("glass",glass_tint)
+	material.set_shader_parameter("frame_color",WINDOW_TRIM[opening].lerp(wall_color,.17))
 	material.set_shader_parameter("pattern",style/4.0)
-	material.set_shader_parameter("glazing",[.45,.66,.42,.55,.73][style])
-	material.set_shader_parameter("curtain",palette in [District.FINANCIAL,District.OCEAN] and style in [1,3,4])
-	material.set_shader_parameter("masonry",palette in [District.MARKET,District.CANAL,District.SERVICE])
+	material.set_shader_parameter("opening",opening)
+	material.set_shader_parameter("structure",structure)
+	material.set_shader_parameter("masonry",opening in [0,3,5,7] or palette in [District.CANAL,District.SERVICE])
 	material.set_shader_parameter("finish_detail",SCENERY_DETAIL)
 	material.set_shader_parameter("lite",lean_rendering)
 	var mesh := ArrayMesh.new()
@@ -193,10 +217,13 @@ func elevation(shape: int, style: int, palette: int, finish_wall := Color.TRANSP
 	elevation_meshes[key] = mesh
 	return mesh
 
-func building_volume(p: Vector3,dims: Vector3,yaw: float,shape: int, style: int,district: int,finish_wall := Color.TRANSPARENT) -> void:
-	var mesh := elevation(shape,style,district,finish_wall)
+func building_volume(p: Vector3,dims: Vector3,yaw: float,shape: int, style: int,district: int,finish_wall := Color.TRANSPARENT, opening := 0, structure := 0) -> void:
+	var mesh := elevation(shape,style,district,finish_wall,opening,structure)
 	var pose := Transform3D(Basis(Vector3.UP,yaw).scaled_local(dims),p)
 	batch_scenery(mesh,pose,Color.WHITE,not lean_rendering,false,0.0)
+	if facade_audit:
+		facade_records.append({"position":p,"size":dims,"yaw":yaw,"shape":shape,"opening":opening,"structure":structure,
+			"style":style,"tone":finish_wall,"material":mesh.surface_get_material(0)})
 
 func shop_name(district: int,index: int) -> String:
 	var names: Array = SHOP_GROUPS[district]
@@ -205,12 +232,12 @@ func shop_name(district: int,index: int) -> String:
 enum BuildingFamily { ARCADE, DECO, OFFICE, ROW, TERRACE, HARBOR, DEPOT, PORCH }
 const FAMILY_NAMES := ["Portico civico","Palazzo déco","Uffici a terrazze","Case di bottega","Terrazze sul mare","Case del canale","Officina a falde","Case con veranda"]
 const FAMILY_PALETTES := [
-	[Color("#d0b38b"),Color("#b79c84"),Color("#d0ba9c"),Color("#a69c87")],
-	[Color("#c79d72"),Color("#d9c6a9"),Color("#bca78e"),Color("#b9a2a3")],
-	[Color("#708b92"),Color("#8d9494"),Color("#99a8a4"),Color("#6f8588")],
-	[Color("#a96654"),Color("#c48f69"),Color("#c1ab80"),Color("#84998c")],
-	[Color("#e4d7b6"),Color("#a2bcba"),Color("#e3af91"),Color("#b1c2a8")],
-	[Color("#986b58"),Color("#ae8264"),Color("#97877d"),Color("#748d88")],
+	[Color("#c1a477"),Color("#9a5141"),Color("#aeac87"),Color("#918d7b")],
+	[Color("#bd8958"),Color("#d0b78e"),Color("#a38679"),Color("#a58891")],
+	[Color("#63848e"),Color("#7d8992"),Color("#929874"),Color("#556e7a")],
+	[Color("#a65442"),Color("#b88153"),Color("#c3a45e"),Color("#6f896d")],
+	[Color("#dcc99d"),Color("#75a1a1"),Color("#bd7b62"),Color("#9aaf89")],
+	[Color("#965b47"),Color("#aa734e"),Color("#8a776a"),Color("#60837d")],
 	[Color("#8c8580"),Color("#9a7a5e"),Color("#818787"),Color("#87948b")],
 	[Color("#c49f79"),Color("#96a28b"),Color("#b99586"),Color("#d4ba91")],
 ]
@@ -253,7 +280,13 @@ func site_language(p: Vector3,district: int,style: int) -> int:
 func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: int,style: int,shops: int) -> void:
 	var family := site_language(p,district,style)
 	var choices: Array=FAMILY_PALETTES[family]
-	var tone: Color=choices[posmod(style+floori(p.x*.27+p.z*.1),choices.size())]
+	var pigment := posmod(style+floori(p.x*.27+p.z*.10),choices.size())
+	for i in range(architecture_sites.size()-1,maxi(-1,architecture_sites.size()-25),-1):
+		var last: Dictionary=architecture_sites[i]
+		var point: Vector3=last.position
+		if last.family==family and p.distance_squared_to(point)<37.0*37.0 and last.get("pigment",-1)==pigment:
+			pigment=posmod(pigment+1,choices.size())
+	var tone: Color=choices[pigment]
 	var accent: Color=RETAIL_COLORS[posmod(style+district*3,RETAIL_COLORS.size())]
 	var t := Transform3D(Basis(Vector3.UP,yaw),p)
 	var w := dims.x
@@ -277,17 +310,17 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 			h=maxf(h+.9,7.30)
 			anchor=front-1.10
 			base_volume(t,w,d,lobby,1.10,tone)
-			bulk(t,Vector3(0,lobby,0),Vector3(w,h-lobby,d),0,2,district,tone)
+			bulk(t,Vector3(0,lobby,0),Vector3(w,h-lobby,d),0,2,district,tone,0)
 			arcade_front(t,w,front,lobby,tone,accent,maxi(3,roundi(w/4.15)))
 			box(t*Vector3(0,h+.24,0),Vector3(w+.22,.47,d+.25),tone.lightened(.18),false,yaw)
 		BuildingFamily.DECO:
 			h=maxf(h+1.25,8.35)
 			base_volume(t,w,d,lobby,.0,tone)
 			var pedestal := minf(7.5,h-lobby-1.45)
-			bulk(t,Vector3(0,lobby,0),Vector3(w*.97,pedestal,d*.97),1,0,district,tone)
-			bulk(t,Vector3(-w*.03,lobby+pedestal,-.18),Vector3(w*.71,h-lobby-pedestal,d*.72),1,3,district,tone)
-			for offset in [-.33,-.18,.18,.33]:
-				box(t*Vector3(offset*w,lobby+pedestal*.48,front*.97),Vector3(.32,pedestal+.20,.47),tone.lightened(.25),false,yaw)
+			bulk(t,Vector3(0,lobby,0),Vector3(w*.97,pedestal,d*.97),1,0,district,tone,1,1)
+			bulk(t,Vector3(-w*.03,lobby+pedestal,-.18),Vector3(w*.71,h-lobby-pedestal,d*.72),1,3,district,tone,1)
+			for offset in [-.458,.458]:
+				box(t*Vector3(offset*w,lobby+pedestal*.48,front*.955),Vector3(.27,pedestal+.20,.25),tone.lightened(.25),false,yaw)
 			box(t*Vector3(0,lobby+pedestal+.08,0),Vector3(w*.99,.28,d*.99),tone.lightened(.21),false,yaw)
 			box(t*Vector3(-w*.03,h+.73,-.18),Vector3(w*.38,1.40,d*.52),tone.darkened(.08),false,yaw)
 			box(t*Vector3(-w*.03,h+1.44,-.18),Vector3(w*.42,.13,d*.55),METRO_LIGHT,false,yaw)
@@ -296,8 +329,8 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 			anchor=front-.64
 			base_volume(t,w,d,lobby,.64,tone.darkened(.19))
 			var lower := (h-lobby)*.63
-			bulk(t,Vector3(0,lobby,-.08),Vector3(w*.97,lower,d*.94),0,4,District.FINANCIAL,tone)
-			bulk(t,Vector3(w*.08,lobby+lower,-d*.13),Vector3(w*.70,h-lobby-lower,d*.66),1,1,District.FINANCIAL,tone)
+			bulk(t,Vector3(0,lobby,-.08),Vector3(w*.97,lower,d*.94),0,4,District.FINANCIAL,tone,2,2)
+			bulk(t,Vector3(w*.08,lobby+lower,-d*.13),Vector3(w*.70,h-lobby-lower,d*.66),1,1,District.FINANCIAL,tone,2)
 			var ledge:=lobby+lower+.06
 			box(t*Vector3(0,ledge,0),Vector3(w*.99,.25,d*.96),tone.lightened(.24),false,yaw)
 			box(t*Vector3(-w*.15,ledge+.29,front*.74),Vector3(w*.44,.39,.78),METRO_LEAF,false,yaw)
@@ -317,7 +350,7 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 				box(t*Vector3(x,lobby*.50,front+.037),Vector3(breadth,lobby,.075),trim,false,yaw)
 				if house_h>lobby+.20:
 					bulk(t,Vector3(x,lobby,z),Vector3(breadth,house_h-lobby,dz),0,seed_value%5,
-						[District.MARKET,District.CIVIC,District.CANAL][seed_value%3],trim)
+						[District.MARKET,District.CIVIC,District.CANAL][seed_value%3],trim,[3,7,5][seed_value%3])
 				var roof_frame:=t.translated_local(Vector3(x,0,z))
 				gabled_roof(roof_frame,house_h,breadth,dz,clampf(breadth*.16,1.0,2.05),trim.darkened(.30),seed_value%2==0)
 				if seed_value%2==0:
@@ -335,20 +368,20 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 				var td:=upper_depth*(1.-shift*.19)
 				var z:=c_z-shift*d*.055
 				var y:=lobby+rise*floor_index
-				bulk(t,Vector3(w*.035*shift,y,z),Vector3(tw,rise,td),0,(style+1)%5,district,tone)
+				bulk(t,Vector3(w*.035*shift,y,z),Vector3(tw,rise,td),0,(style+1)%5,district,tone,4,2)
 				if floor_index<2 or not lean_rendering:
 					terrace_guard(t,Vector3(w*.035*shift,y+.10,z+td*.5),tw*.85,float(floor_index),tone)
 			box(t*Vector3(0,h+.32,-d*.13),Vector3(w*.42,.45,d*.31),tone.lightened(.22),false,yaw)
 		BuildingFamily.HARBOR:
 			h=maxf(h*.82,7.0)
 			base_volume(t,w,d,lobby,.0,tone)
-			bulk(t,Vector3(0,lobby,0),Vector3(w,h-lobby,d),0,0,District.CANAL,tone)
+			bulk(t,Vector3(0,lobby,0),Vector3(w,h-lobby,d),0,0,District.CANAL,tone,5)
 			gabled_roof(t,h,w,d,clampf(d*.15,1.46,2.95),tone.darkened(.35),false)
 			for side in [-1,1]:
 				box(t*Vector3(w*.477*side,h*.5,front+.044),Vector3(.26,h,.22),tone.darkened(.17),false,yaw)
-			var loft_y:=h-.93
-			box(t*Vector3(0,loft_y,front+.069),Vector3(w*.245,.95,.20),tone.darkened(.32),false,yaw)
-			box(t*Vector3(0,loft_y,front+.185),Vector3(w*.204,.72,.071),METRO_GLASS.darkened(.31),false,yaw)
+			var loft_y:=h+.67
+			box(t*Vector3(0,loft_y,front+.105),Vector3(w*.245,.95,.20),tone.darkened(.32),false,yaw)
+			box(t*Vector3(0,loft_y,front+.214),Vector3(w*.204,.72,.071),METRO_GLASS.darkened(.31),false,yaw)
 		BuildingFamily.DEPOT:
 			h=clampf(h*.77,4.82,7.75)
 			base_volume(t,w,d,h,.0,tone)
@@ -376,18 +409,18 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 	return_facades(t,Vector2(w,d),tone,style,retail)
 	attached_rear(t,w,d,h,style,tone,family)
 	architecture_sites.append({"position":p,"district":district,"family":family,"yaw":yaw,
-		"front":front,"width":w,"height":h,"retail":retail,"style":style})
+		"front":front,"width":w,"height":h,"retail":retail,"style":style,"pigment":pigment})
 	record(FAMILY_NAMES[family],&"edificio",p)
 	record("Ingressi e retro di " + FAMILY_NAMES[family],&"dettaglio",p)
 
 func base_volume(t: Transform3D,w: float,d: float,h: float,recess: float,tone: Color) -> void:
 	box(t*Vector3(0,h*.5,-recess*.5),Vector3(w,h,d-recess),tone,true,t.basis.get_euler().y)
 
-func bulk(t: Transform3D,local: Vector3,dims: Vector3,shape: int,style: int,district: int,finish_wall := Color.TRANSPARENT) -> void:
+func bulk(t: Transform3D,local: Vector3,dims: Vector3,shape: int,style: int,district: int,finish_wall := Color.TRANSPARENT,opening := 0,structure := 0) -> void:
 	if dims.y<.14:
 		return
 	var yaw:=t.basis.get_euler().y
-	building_volume(t*local,dims,yaw,shape,style,district,finish_wall)
+	building_volume(t*local,dims,yaw,shape,style,district,finish_wall,opening,structure)
 	var inset := .88 if shape!=0 else 1.0
 	box_collision(t*(local+Vector3.UP*dims.y*.5),Vector3(dims.x*inset,dims.y,dims.z*inset),t.basis)
 
@@ -481,7 +514,17 @@ func residential_front(t: Transform3D,w: float,front: float,style: int,tone: Col
 	box(t*Vector3(door+.48,1.10,front+.23),Vector3(.085,.20,.08),METRO_BRONZE,false,yaw)
 	box(t*Vector3(door,.078,front+.29),Vector3(1.74,.16,.59),tone.lightened(.14),false,yaw)
 	for x in [-.31,.31]:
-		architect_window(t,Vector3(w*x,1.66,front),minf(w*.23,2.85),1.57,tone)
+		var ww:=minf(w*(.17+.025*float(style%3)),2.65)
+		var upper:=1.36+.14*float(style%3)
+		var center:=Vector3(w*x,1.68,front)
+		architect_window(t,center,ww,upper,tone)
+		if style%3!=1:
+			box(t*(center+Vector3(0,0,.183)),Vector3(.069,upper-.07,.031),tone.darkened(.41),false,yaw)
+		if style%3==0:
+			box(t*(center+Vector3(0,upper*.13,.182)),Vector3(ww-.05,.054,.032),tone.darkened(.41),false,yaw)
+		elif style%3==2:
+			for side in [-1,1]:
+				box(t*(center+Vector3(float(side)*(ww*.55+.08),0,.136)),Vector3(.24,upper,.065),tone.darkened(.27),false,yaw)
 	if style%2==0:
 		box(t*Vector3(door,2.58,front+.29),Vector3(2.06,.14,.67),tone.lightened(.18),false,yaw)
 		box(t*Vector3(door-.56,2.28,front+.152),Vector3(.16,.18,.065),Color("#c1a06c"),false,yaw)
@@ -796,9 +839,11 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 	var d := dims.y
 	var h := total_height
 	var t := Transform3D(Basis(Vector3.UP,yaw),p)
-	var color: Color = METRO_WALLS[district]
+	var tower_key := posmod(style*3+floori(p.x*.19+p.z*.173),TOWER_WALLS.size())
+	var color: Color=TOWER_WALLS[tower_key].lerp(METRO_WALLS[district],.19)
 	var plinth_h := 7.7 if h>65 else 5.1
 	var coastal := district in [District.OCEAN,District.MARINA]
+	var window_type: int=4 if coastal else [2,1,4,2,5,0][style%6]
 	box(t*Vector3(0,plinth_h*.5-.17,0),Vector3(w,plinth_h+.34,d),color,true,yaw)
 	shop_row(t,w,d*.5,maxi(3,roundi(w/6.1)),district,style)
 	return_facades(t,Vector2(w,d),color,style,true)
@@ -815,26 +860,23 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 	if not coastal and style%5==2:
 		type_color = District.CIVIC
 	var lower := shaft_h*([1.0,.785,.61,.90,.77,.71][style%6] as float)
-	building_volume(tier_p,Vector3(shaft_w,lower,shaft_d),shaft_yaw,form,style%5,type_color)
+	building_volume(tier_p,Vector3(shaft_w,lower,shaft_d),shaft_yaw,form,style%5,type_color,color,window_type,1)
 	var inset := .86 if form in [1,2,3] else .95
 	box_collision(tier_p+Vector3.UP*(lower*.5),Vector3(shaft_w*inset,lower,shaft_d*inset),Basis(Vector3.UP,shaft_yaw))
 	if lower<shaft_h-.2:
 		var step_position := tier_p+Vector3.UP*lower+t.basis*Vector3(-shaft_w*.09,0,shaft_d*.05)
 		var upper := shaft_h-lower
-		building_volume(step_position,Vector3(shaft_w*.69,upper,shaft_d*.69),shaft_yaw-.055*(style%3), (form+1)%5,(style+1)%5,type_color)
+		building_volume(step_position,Vector3(shaft_w*.69,upper,shaft_d*.69),shaft_yaw-.055*(style%3), (form+1)%5,(style+1)%5,type_color,color.lightened(.095),window_type,1)
 		box_collision(step_position+Vector3.UP*upper*.5,Vector3(shaft_w*.57,upper,shaft_d*.59),Basis(Vector3.UP,shaft_yaw))
 		box(t*Vector3(0,plinth_h+lower+.015,0),Vector3(shaft_w*.91,.15,shaft_d*.83),METRO_LIGHT,false,yaw)
 	if coastal:
-		coastal_balconies(Transform3D(Basis(Vector3.UP,shaft_yaw),tier_p),shaft_w,shaft_d,lower,style,form)
+		coastal_balconies(Transform3D(Basis(Vector3.UP,shaft_yaw),tier_p),shaft_w,shaft_d,lower,style,form,window_type)
 	elif style%3==1:
 		for side in [-1,1]:
-			box(t*Vector3(shaft_w*.35*side,(plinth_h+lower*.5),shaft_d*.411),
+			box(t*Vector3(shaft_w*.481*side,(plinth_h+lower*.5),shaft_d*.397),
 				Vector3(.39,lower+.41,.62),color.lightened(.26),false,yaw)
 		if h>95.0:
 			feature_bracing(t,shaft_w,shaft_d,plinth_h,lower,.31 if h>125.0 else .19)
-	elif style%3==2:
-		for i in range(1, floori(lower/9.84)):
-			box(t*Vector3(0,plinth_h+i*9.84,shaft_d*.482),Vector3(shaft_w*.89,.21,.65),METRO_LIGHT,false,yaw)
 	var roof := t*Vector3(-shaft_w*.08,h+.21,-shaft_d*.10)
 	if style%7==5:
 		column(roof+Vector3.UP*.1,5.25,4.92,1.04,METRO_ROOF,14)
@@ -888,7 +930,23 @@ func coastal_balcony_face(w: float,d: float,form: int) -> PackedVector2Array:
 			best = PackedVector2Array([left,right])
 	return best
 
-func coastal_balconies(shaft: Transform3D,w: float,d: float,h: float,style: int,form: int) -> void:
+func facade_cell_budget(extent: Vector2, opening: int, style: int, structure: int) -> Dictionary:
+	# Same fit as facade_grid in the shader. Placement uses exact floor
+	# seams rather than a second unaligned repeat for balcony slabs.
+	var nominal: Vector2=WINDOW_CELL_BASE[opening]
+	var reserve: Vector2=WINDOW_RESERVE[opening]
+	if opening==0:
+		nominal.x=lerpf(2.42,3.54,style/4.0)
+	if structure==1:
+		reserve.x=maxf(reserve.x,.54)
+	if structure==2:
+		reserve.y=maxf(reserve.y,.46)
+	var free: Vector2=(extent-reserve*2.).max(Vector2(.01,.01))
+	var count: Vector2=(free/nominal+Vector2(.25,.25)).floor().max(Vector2.ONE)
+	var pitch: Vector2=(free/count).min(nominal*1.35)
+	return {"count":Vector2i(count),"pitch":pitch,"pad":(extent-count*pitch)*.5,"reserve":reserve}
+
+func coastal_balconies(shaft: Transform3D,w: float,d: float,h: float,style: int,form: int,opening: int) -> void:
 	var face := coastal_balcony_face(w,d,form)
 	if face.size()!=2:
 		return
@@ -902,10 +960,13 @@ func coastal_balconies(shaft: Transform3D,w: float,d: float,h: float,style: int,
 	var yaw := t.basis.get_euler().y
 	var frontage := edge.length()
 	var width := frontage*.88
-	var spacing := 6.56 if lean_rendering else 3.28
-	var rail := Color("#8da8ae")
-	for i in range(1, floori(h/spacing)):
-		var y := i*spacing
+	var budget:=facade_cell_budget(Vector2(frontage,h),opening,style%5,1)
+	var pitch: Vector2=budget.pitch
+	var pad: Vector2=budget.pad
+	var rows: Vector2i=budget.count
+	var rail := Color("#7d9696")
+	for i in range(1,rows.y,2 if lean_rendering else 1):
+		var y := pad.y+float(i)*pitch.y-.12
 		var sway := sin(i*.44)*minf(.30,frontage*.033) if style%3==0 else .0
 		# The slab spans -.24..+1.53 m from this actual shaft facet. The front
 		# and return guards land on top of it rather than floating off the edge.

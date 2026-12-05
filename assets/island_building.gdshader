@@ -1,23 +1,24 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
-// The mesh stores elevation UVs and the face axis separately, so the
-// storefront and upper-floor textures keep their scale on rotated buildings.
 uniform vec4 wall : source_color = vec4(.53,.47,.42,1.);
 uniform vec4 glass : source_color = vec4(.16,.33,.46,1.);
+uniform vec4 frame_color : source_color = vec4(.3,.25,.19,1.);
 uniform sampler2D finish_detail : repeat_enable, filter_linear_mipmap;
 uniform float pattern = 0.0;
-uniform float glazing = .50;
-uniform bool curtain = false;
+uniform int opening = 0;
+uniform int structure = 0;
 uniform bool masonry = false;
 uniform bool lite = false;
 
 varying vec2 facade;
+varying vec2 extent;
 varying vec3 world;
 
 void vertex() {
 	vec3 axis = UV2.x * MODEL_MATRIX[0].xyz + UV2.y * MODEL_MATRIX[2].xyz;
-	facade = vec2(UV.x * length(axis), UV.y * length(MODEL_MATRIX[1].xyz));
+	extent = vec2(length(axis), length(MODEL_MATRIX[1].xyz));
+	facade = UV * extent;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -26,56 +27,94 @@ float hash(vec2 p) {
 }
 
 float segment(float low, float high, float value, float feather) {
-	return smoothstep(low-feather, low+feather, value) * (1.0-smoothstep(high-feather, high+feather, value));
+	return smoothstep(low-feather, low+feather, value) * (1.-smoothstep(high-feather, high+feather, value));
+}
+
+// Center complete cells on each physical face. Clipped repeats at a corner,
+// over a setback or directly under the roof are never emitted.
+vec4 facade_grid(vec2 position, vec2 dimensions, vec2 nominal, vec2 reserve, float aa) {
+	vec2 free = max(dimensions-reserve*2.,vec2(.01));
+	vec2 count = max(floor(free/nominal+.25),vec2(1.));
+	vec2 pitch = min(free/count,nominal*1.35);
+	vec2 pad = (dimensions-count*pitch)*.5;
+	vec2 relative = (position-pad)/max(pitch,vec2(.05));
+	vec2 region = segment(pad.x,pad.x+pitch.x*count.x,position.x,aa)*vec2(
+		segment(pad.y,pad.y+pitch.y*count.y,position.y,aa),1.);
+	float eligible = step(1.46,dimensions.x)*step(1.82,dimensions.y);
+	return vec4(fract(relative),region.x*eligible,hash(floor(relative)));
 }
 
 void fragment() {
-	vec2 panels = facade / vec2(mix(2.40,3.55,pattern),3.28);
-	vec2 cell = fract(panels);
-	float distance_to_view = length(CAMERA_POSITION_WORLD - world);
-	float close = 1.0-smoothstep(42.0,150.0,distance_to_view);
-	float antialias = clamp(max(fwidth(panels.x),fwidth(panels.y)) * .72, .006, .075);
-	vec2 grain = texture(finish_detail, facade * .64).rg;
-	float unique = hash(floor(panels) + floor((world.xz - facade.x) * .060));
-	float course = segment(.018,.977,cell.y,antialias);
-	float reveal_x = curtain ? .058 : (1.0-glazing)*.47;
-	float window = segment(reveal_x,1.0-reveal_x,cell.x,antialias);
-	window *= segment(curtain ? .055 : .18, curtain ? .929 : .837,cell.y,antialias);
-	float recess = segment(reveal_x+.027,1.0-reveal_x-.027,cell.x,antialias);
-	recess *= segment(curtain ? .092 : .225,curtain ? .891 : .790,cell.y,antialias);
-	float sill = segment(curtain ? .025 : .144,curtain ? .060 : .198,cell.y,antialias);
-	sill *= segment(max(.01,reveal_x-.025),1.0-max(.01,reveal_x-.025),cell.x,antialias);
-	float mullion = segment(.482,.518,cell.x,antialias) * step(.23,pattern);
-	float transom = segment(.657,.682,cell.y,antialias) * step(.45,pattern);
-	float frame = recess * (1.0-max(mullion,transom)*close);
+	vec2 nominal = vec2(mix(2.42,3.54,pattern),3.22);
+	vec2 reserve = vec2(.28,.29);
+	if (opening==1) { nominal=vec2(2.40,3.30); reserve=vec2(.42,.34); }
+	if (opening==2) { nominal=vec2(4.44,3.30); reserve=vec2(.52,.38); }
+	if (opening==3) { nominal=vec2(2.82,3.16); reserve=vec2(.33,.31); }
+	if (opening==4) { nominal=vec2(3.43,3.24); reserve=vec2(.43,.33); }
+	if (opening==5) { nominal=vec2(3.07,3.39); reserve=vec2(.37,.32); }
+	if (opening==6) { nominal=vec2(3.12,2.88); reserve=vec2(.38,.47); }
+	if (opening==7) { nominal=vec2(2.55,3.19); reserve=vec2(.36,.34); }
+	if (structure==1) { reserve.x=max(reserve.x,.54); }
+	if (structure==2) { reserve.y=max(reserve.y,.46); }
 
-	vec3 stone = wall.rgb*(.86 + .15*course + .16*(grain.x-.5) + .11*(unique-.5));
-	if (masonry && close>.015) {
-		vec2 brick = facade / vec2(.418,.216);
-		brick.x += mod(floor(brick.y),2.0)*.5;
-		vec2 edges = min(fract(brick),1.0-fract(brick));
-		float mortar = 1.0-smoothstep(.018,.075,min(edges.x,edges.y));
-		float kiln = hash(floor(brick));
-		stone *= mix(1.0,1.03 + kiln*.18 - mortar*.28,close);
+	float d_to_eye=length(CAMERA_POSITION_WORLD-world);
+	float close=1.-smoothstep(42.,150.,d_to_eye);
+	float aa=clamp(max(length(dFdx(facade)),length(dFdy(facade)))*.48,.008,.09);
+	vec4 g=facade_grid(facade,extent,nominal,reserve,aa);
+	vec2 c=g.xy;
+	float gmask=g.z;
+	float scene_cell=hash(floor((world.xz-facade.x)*.063));
+	float unique=fract(g.w+scene_cell*.7);
+	float l=.18,r=.82,b=.17,t=.83;
+	float arch=0.,vertical=0.,horizontal=0.,double_mull=0.,shutters=0.;
+	if (opening==0) { l=.22;r=.78;b=.21;t=.85; arch=.23;vertical=1.; }
+	if (opening==1) { l=.30;r=.70;b=.17;t=.88;vertical=1.;horizontal=1.; }
+	if (opening==2) { l=.085;r=.915;b=.24;t=.73;double_mull=1.; }
+	if (opening==3) { l=.265;r=.735;b=.24;t=.78;vertical=1.;horizontal=1.;shutters=1.; }
+	if (opening==4) { l=.14;r=.86;b=.29;t=.83;vertical=1.; }
+	if (opening==5) { l=.20;r=.80;b=.37;t=.82;arch=.13;vertical=1.;horizontal=1.;double_mull=1.; }
+	if (opening==6) { l=.095;r=.905;b=.63;t=.83;double_mull=1.; }
+	if (opening==7) { l=.23;r=.77;b=.26;t=.75;vertical=1.;horizontal=1.;shutters=1.; }
+	float half_w=max(.05,(r-l)*.5);
+	float domed=t-arch*pow(clamp(abs(c.x-.5)/half_w,0.,1.),2.);
+	float rect=segment(l,r,c.x,.015)*segment(b,domed,c.y,.019)*gmask;
+	float pane=segment(l+.030,r-.030,c.x,.012)*segment(b+.043,domed-.040,c.y,.016);
+	float uprights=segment(.480,.520,c.x,.012)*vertical;
+	uprights=max(uprights,double_mull*max(segment(.327,.352,c.x,.010),segment(.647,.673,c.x,.010)));
+	float sill=segment(l-.034,r+.034,c.x,.017)*segment(b-.055,b-.008,c.y,.014)*gmask;
+	float crossbar=segment(mix(b,t,.59)-.014,mix(b,t,.59)+.015,c.y,.010)*horizontal;
+	pane*=1.-max(uprights,crossbar)*close;
+	float slats=shutters*segment(b,domed,c.y,.02)*gmask*max(segment(l-.14,l-.031,c.x,.012),segment(r+.031,r+.14,c.x,.012))
+		*(.72+.28*smoothstep(.22,.62,fract(c.y*24.)));
+	float band=segment(.035,.081,c.y,.013)*gmask;
+	vec2 grain=texture(finish_detail,facade*.64).rg;
+	vec3 stone=wall.rgb*(.85+.22*grain.x+.08*(unique-.5));
+	if (masonry) {
+		vec2 brick=facade / (opening==5 ? vec2(.31,.14) : vec2(.48,.235));
+		brick.x+=mod(floor(brick.y),2.)*.5;
+		vec2 edges=min(fract(brick),1.-fract(brick));
+		float mortar=1.-smoothstep(.028,.081,min(edges.x,edges.y));
+		stone*=mix(1.,.92+hash(floor(brick))*.20-mortar*.28,close);
 	}
-
-	vec3 normal = normalize(NORMAL);
-	float grazing = pow(1.0-abs(dot(normal,normalize(VIEW))),2.1);
-	vec3 sky = glass.rgb * (.53 + .34*unique + .35*cell.y);
-	vec3 reflected_sky = glass.rgb*.43+vec3(.11,.25,.36);
-	float horizon = smoothstep(.25,.68,cell.y+.14*sin(world.x*.078+world.z*.062));
-	sky = mix(sky,reflected_sky,.17+.30*grazing+.19*horizon);
+	if (opening==1 || opening==4) {
+		stone=mix(stone,frame_color.rgb*.87,band*.26);
+	}
+	vec3 n=normalize(NORMAL);
+	float grazing=pow(1.-abs(dot(n,normalize(VIEW))),2.1);
+	vec3 sky=glass.rgb*(.67+.40*unique+.28*c.y);
+	vec3 upper=glass.rgb*.42+vec3(.11,.18,.18);
+	float horizon=smoothstep(.25,.68,c.y+.14*sin(world.x*.078+world.z*.062));
+	sky=mix(sky,upper,.14+.26*grazing+.19*horizon);
 	if (!lite) {
-		float blind = segment(.31,.91,cell.y,antialias)*step(.70,unique);
-		float fabric = smoothstep(.18,.48,fract(cell.y*13.0));
-		vec3 blind_color = mix(glass.rgb,wall.rgb,.24)*(.71+fabric*.18);
-		sky = mix(sky,blind_color,.53*blind*close);
-		float lower_reflection = segment(.17,.37,cell.y,antialias)*step(.83,unique);
-		sky *= 1.0-lower_reflection*.23*close;
+		float blind=segment(.39,.90,c.y,.023)*step(.70,unique);
+		vec3 blind_color=mix(glass.rgb,wall.rgb,.29)*(.71+.17*step(.29,fract(c.y*16.)));
+		sky=mix(sky,blind_color,.53*blind*close);
 	}
-	vec3 trim = mix(stone*.52,glass.rgb*.39,curtain ? .45 : .24);
-	ALBEDO = mix(stone+wall.rgb*sill*.16, mix(trim,sky,frame),window);
-	EMISSION = sky * frame * window * (.06 + .10 * horizon);
-	ROUGHNESS = mix(.84,.24+unique*.10,frame*window);
-	SPECULAR = mix(.29,.64,frame*window);
+	vec3 trim=mix(frame_color.rgb,stone,.27);
+	vec3 surface=mix(stone,trim,slats*.82);
+	surface=mix(surface,mix(stone,frame_color.rgb,.37),sill);
+	ALBEDO=mix(surface,mix(trim,sky,pane),rect);
+	EMISSION=sky*pane*rect*(.045+.085*horizon);
+	ROUGHNESS=mix(.85,.28+unique*.10,pane*rect);
+	SPECULAR=mix(.26,.58,pane*rect);
 }

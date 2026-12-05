@@ -60,10 +60,12 @@ def main():
                            "--script", f"tests/{test}", "--", "--empty"], timeout=120)
         # These tests deliberately use the live population and full world.
         for test in ("city_architecture_test.gd", "hood_street_identity_test.gd",
-                     "population_spatial_test.gd", "surface_dressing_test.gd", "landscape_swap_test.gd"):
+                     "population_spatial_test.gd", "surface_dressing_test.gd", "landscape_swap_test.gd",
+                     "facade_fit_test.gd"):
             shutil.copy2(ROOT / "tests" / test, source / "tests" / test)
+            options = ["--facade-audit"] if test == "facade_fit_test.gd" else []
             checked_godot(["godot", "--headless", "--path", work, "--fixed-fps", "60",
-                           "--script", f"tests/{test}", "--", "--island-mobile"], timeout=180)
+                           "--script", f"tests/{test}", "--", "--island-mobile", *options], timeout=180)
         subprocess.run(["godot", "--headless", "--path", work, "--export-debug", "iOS",
                         str(destination / "AlphaSandbox.ipa")], check=True)
     # Export templates have historically set a single orientation for each
