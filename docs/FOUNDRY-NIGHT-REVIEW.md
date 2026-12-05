@@ -50,3 +50,5 @@ Metodo: analisi del problema, modifica minima, verifica giocabile o riproducibil
 
 - **Inseguimento:** i pattugliatori condividono il punto su strada associato alla stessa ultima posizione. Un indice a blocchi salta i tratti che non possono contenere il punto più vicino, senza cambiare la scelta in caso di due punti equidistanti. Il test locale riproduce 1.800 ricerche identiche alla scansione completa: 52.091 confronti fra punti invece di 1.384.200. È una misura del lavoro di ricerca, non degli FPS iPhone.
 - **Prologo giocato:** l'acquisizione nasce dalla prova touch già esistente e conserva cinque fotogrammi: risveglio, ritratto, campo largo nel bosco, inizio combattimento e fuga. Controllare che la scena sia leggibile nelle catture effettive.
+
+- **Caduta prima del primo checkpoint:** il ritorno sulla terraferma non azzera il prologo. La prova simula la caduta in mare con il joystick ancora premuto, mantiene la foto da raccogliere e prosegue con un nuovo tocco fino alla fuga.

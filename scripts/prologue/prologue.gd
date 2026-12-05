@@ -190,6 +190,9 @@ func _physics_process(delta: float) -> void:
 	if paused:
 		return
 	phase_time += delta
+	if phase in [Phase.LOOK,Phase.PHOTO] and hero.global_position.y<island.SEA_LEVEL-.05:
+		recover_opening_exploration()
+		return
 	if phase in [Phase.FIGHT,Phase.GET_CAR]:
 		if hero.health<=0.0:
 			defeat_time += delta
@@ -238,6 +241,16 @@ func _physics_process(delta: float) -> void:
 			tick_get_car()
 		Phase.CHASE:
 			tick_chase(delta)
+
+func recover_opening_exploration() -> void:
+	# Exploring before the first checkpoint should never strand the player
+	# below the island. Keep the current lesson and the uncollected photo.
+	hero.reset_at(home)
+	hero.rotation.y = home_yaw
+	use_gameplay_camera(home_yaw,-.24)
+	look_origin = Vector2(camera.yaw,camera.pitch)
+	release_checkpoint_input()
+	display.set_mode(PrologueHUD.Mode.EXPLORE,false)
 
 func set_phase(next: Phase) -> void:
 	phase = next

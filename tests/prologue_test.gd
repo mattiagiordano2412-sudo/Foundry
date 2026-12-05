@@ -186,6 +186,16 @@ func run() -> void:
 	drag(1,look_zone,Vector2(-79,-35))
 	touch(1,look_zone,false)
 	await frames(5)
+	touch(9,home,true)
+	drive_stick(Vector2.UP)
+	await frames(2)
+	scene.hero.global_position.y = scene.island.SEA_LEVEL-.6
+	await frames(7)
+	expect(scene.phase==scene.Phase.PHOTO and scene.photo_on_ground.visible and scene.camera.camera.current,
+		"Falling before the first checkpoint keeps the photo lesson and gameplay camera")
+	expect(scene.hero.global_position.distance_to(scene.home)<.30 and scene.display.joy_id==-1 and scene.control.stick.is_zero_approx(),
+		"Early sea fall restores dry ground and clears old touch")
+	touch(9,home,false)
 	touch(0,home,true)
 	drive_stick(Vector2.UP)
 	for i in 260:
