@@ -422,7 +422,7 @@ func walk(delta: float) -> void:
 		else:
 			direction = -direction
 			next = clampi(next+direction,0,way.size()-1)
-			waiting = (3.4+float(identity.id%5)*1.25) if reached else 1.3
+			waiting = float(identity.get("routine_pause",3.4+float(identity.id%5)*1.25)) if reached else 1.3
 
 func set_reaction(state: StringName) -> void:
 	reaction = state
@@ -468,3 +468,4 @@ func clear_notice() -> void:
 
 static func flat(value: Vector3) -> Vector3:
 	return Vector3(value.x,0,value.z)
+

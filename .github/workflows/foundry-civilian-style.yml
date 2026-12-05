@@ -1,0 +1,60 @@
+name: Foundry civilian style review
+on:
+  push:
+    branches: [codex/foundry-civilian-style]
+    paths:
+      - 'scripts/civilians/**'
+      - 'tests/civilian_district_cast_test.gd'
+      - 'tools/validation/review_district_cast.gd'
+      - '.github/workflows/foundry-civilian-style.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c6a193765a86e34a26d71021fd5fd64b890184b5
+          path: before
+          persist-credentials: false
+      - name: Install Godot 4.7.2
+        run: |
+          set -euo pipefail
+          curl -fLS --retry 2 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+      - name: Validate profiles and render in Godot
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          test_script='tests/civilian_district_cast_test.gd'
+          render_script='tools/validation/review_district_cast.gd'
+          cp "after/$render_script" "before/$render_script"
+          mkdir -p "$RUNNER_TEMP/cast"
+          timeout 160 godot --headless --editor --path after --import >"$RUNNER_TEMP/cast/import.log" 2>&1
+          timeout 100 godot --headless --path after --script "$test_script" | tee "$RUNNER_TEMP/cast/test.log"
+          timeout 160 godot --headless --editor --path before --import >"$RUNNER_TEMP/cast/baseline.log" 2>&1
+          for rev in after before; do
+            timeout 90 xvfb-run -a godot --path "$rev" --rendering-method gl_compatibility --audio-driver Dummy --script "$render_script" -- "$RUNNER_TEMP/cast/$rev" 2>&1 | tee "$RUNNER_TEMP/cast/render-$rev.log"
+            test "$(find "$RUNNER_TEMP/cast/$rev" -name 'cast-*.png' | wc -l)" -eq 4
+            ! grep -Eq 'SHADER ERROR|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/cast/render-$rev.log" || exit 1
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Foundry-civilian-style-review
+          path: ${{ runner.temp }}/cast
+          if-no-files-found: error
+          retention-days: 10

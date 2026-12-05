@@ -169,8 +169,10 @@ static func refit(source: ArrayMesh, profile: Dictionary) -> ArrayMesh:
 		var coat := smoothstep(.60,.74,vertex.y)*(1.0-smoothstep(1.11,1.22,vertex.y))
 		var toe := 1.0-smoothstep(.082,.195 if work_boot else .14,vertex.y)
 		var drape := 0.0
-		if style in [0,4,9]:
+		if style in [0,4,9,10,14]:
 			drape = smoothstep(.585,.675,vertex.y)*(1.0-smoothstep(.74,.87,vertex.y))
+		if style in [15,16,17,18,19]:
+			coat *= 1.4 if style == 17 else 1.15
 		vertex += normal*(coat*(.008+.003*float(profile.cut))+drape*.021+toe*(.022 if work_boot else .009))
 		positions[i] = Vector3(vertex.x*stretch.x,vertex.y,vertex.z*stretch.y)
 		normals[i] = (normal/Vector3(stretch.x,1.0,stretch.y)).normalized()
@@ -201,8 +203,8 @@ static func make_clothing(profile: Dictionary) -> ShaderMaterial:
 	var tone: Color = profile.fabric
 	var style: int = profile.wardrobe
 	material.set_shader_parameter("jacket",tone)
-	material.set_shader_parameter("trousers",tone.lerp(Color("#343a42"),.69 if style in [0,6,7,9] else .46))
-	material.set_shader_parameter("trim",Color("#cfac61") if style==6 else tone.lightened(.31))
+	material.set_shader_parameter("trousers",profile.get("trouser_tone",tone.lerp(Color("#343a42"),.69 if style in [0,6,7,9] else .46)))
+	material.set_shader_parameter("trim",profile.get("accent",Color("#cfac61") if style==6 else tone.lightened(.31)))
 	material.set_shader_parameter("skin",Finish.PORCELAIN)
 	material.set_shader_parameter("head_width",proportions(profile,Vector3.UP*1.454).x)
 	material.set_shader_parameter("outfit",style)
@@ -231,7 +233,53 @@ static func make_gear(profile: Dictionary) -> ArrayMesh:
 	var dark := tone.darkened(.37)
 	var style: int = profile.wardrobe
 	var key: int = profile.prop
-	if style in [2,5]:
+	var accent: Color = profile.get("accent",tone.lightened(.31))
+	if key >= 11:
+		match key:
+			11: # portfolio and strap
+				art.add_shape(cube,Vector3(.229,-.191,.12),Vector3(.205,.246,.096),dark,.11)
+				art.add_shape(cube,Vector3(.233,-.141,.177),Vector3(.176,.017,.013),accent,.11)
+				art.add_shape(cube,Vector3(.01,-.010,.136),Vector3(.020,.45,.026),dark,.77)
+			12: # metal brooch
+				art.add_shape(sphere,Vector3(-.157,.041,.131),Vector3(.062,.061,.041),accent)
+			13: # sweater tied across shoulders
+				art.add_shape(sphere,Vector3(0,.084,-.174),Vector3(.442,.172,.143),accent)
+				for side in [-1,1]:
+					art.add_shape(sphere,Vector3(side*.081,-.024,.119),Vector3(.07,.22,.07),accent,side*.44)
+			14: # structured leather tote
+				art.add_shape(cube,Vector3(-.243,-.177,.105),Vector3(.214,.216,.118),dark,-.09)
+				art.add_shape(cube,Vector3(-.247,-.155,.172),Vector3(.174,.019,.016),accent,-.09)
+				art.add_shape(cube,Vector3(-.202,.013,.105),Vector3(.023,.247,.025),dark,-.16)
+			15: # pocket square
+				art.add_shape(cube,Vector3(-.134,-.029,.138),Vector3(.087,.043,.015),accent,.13)
+			16: # canvas marina satchel
+				art.add_shape(sphere,Vector3(.228,-.17,.102),Vector3(.225,.227,.162),accent)
+				art.add_shape(cube,Vector3(.026,.013,.133),Vector3(.029,.427,.026),dark,.88)
+			17: # worn everyday daypack
+				art.add_shape(sphere,Vector3(0,-.038,-.181),Vector3(.385,.41,.237),dark)
+				art.add_shape(sphere,Vector3(0,-.088,-.281),Vector3(.245,.199,.085),accent.darkened(.28))
+				for side in [-1,1]:
+					art.add_shape(cube,Vector3(side*.148,-.032,.105),Vector3(.039,.286,.034),dark,side*.05)
+			18: # cross-body waist bag
+				art.add_shape(sphere,Vector3(-.06,-.113,.143),Vector3(.261,.147,.147),dark,-.30)
+				art.add_shape(cube,Vector3(-.061,-.108,.211),Vector3(.147,.017,.016),accent,-.30)
+				art.add_shape(cube,Vector3(.059,.035,.123),Vector3(.029,.282,.024),dark,.65)
+			19: # workshop tool pouch
+				art.add_shape(cube,Vector3(.22,-.207,.083),Vector3(.175,.151,.117),dark)
+				art.add_shape(cube,Vector3(.216,-.162,.151),Vector3(.143,.036,.018),accent)
+				art.add_shape(cube,Vector3(.128,-.189,.093),Vector3(.18,.024,.021),dark)
+			20: # cloth patches on jacket breast
+				art.add_shape(cube,Vector3(-.132,-.016,.134),Vector3(.072,.059,.016),accent,.12)
+				art.add_shape(cube,Vector3(.142,-.068,.134),Vector3(.044,.033,.016),accent.darkened(.36),-.11)
+			21: # soft basketball gym pack
+				art.add_shape(sphere,Vector3(0,-.087,-.18),Vector3(.353,.382,.285),dark)
+				art.add_shape(sphere,Vector3(0,-.122,-.278),Vector3(.225,.208,.113),accent)
+				for side in [-1,1]:
+					art.add_shape(cube,Vector3(side*.125,-.023,.112),Vector3(.031,.305,.031),dark)
+			22: # clipped bottle
+				art.add_shape(cylinder,Vector3(.212,-.158,.104),Vector3(.093,.188,.09),accent,.18)
+				art.add_shape(cylinder,Vector3(.193,-.065,.104),Vector3(.055,.027,.055),dark,.18)
+	elif style in [2,5]:
 		art.add_shape(sphere,Vector3(0,-.022,-.186),Vector3(.378,.44,.28),dark)
 		art.add_shape(sphere,Vector3(0,-.062,-.288),Vector3(.264,.21,.122),tone.darkened(.18))
 		for side in [-1,1]:
@@ -402,3 +450,4 @@ func shadows(enabled: bool) -> void:
 	body.cast_shadow = mode
 	head_follow.cast_shadow = mode
 	chest_follow.cast_shadow = mode
+

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DistrictCast := preload("res://scripts/civilians/district_cast.gd")
+
 # Map, name, two anchors on the public pedestrian route, half width, and roles.
 # A broader concourse can support several parallel routes around the anchors.
 const ZONES := [
@@ -93,4 +95,6 @@ static func people_at(zone: int) -> Array[Dictionary]:
 			"hair_color":Color(HAIR[(id*7+zone)%HAIR.size()]),
 			"stride":.37+((id*9)%10)*.018,"lag":.14+((id*29)%13)*.045,
 		})
+		DistrictCast.apply(result[-1])
 	return result
+
