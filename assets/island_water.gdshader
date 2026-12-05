@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_schlick_ggx;
 
 global uniform vec4 foundry_weather_surface;
 global uniform vec4 foundry_weather_wind;
+global uniform vec2 foundry_architecture_night;
 
 uniform vec4 teal : source_color = vec4(0.06, 0.61, 0.70, 1.0);
 uniform vec4 deep : source_color = vec4(0.02, 0.30, 0.53, 1.0);
@@ -57,6 +58,16 @@ void fragment() {
 	ALBEDO *= 1.0 + drift * mix(.115,.065,depth) + (surface_detail.g-.5)*mix(.19,.035,depth);
 	ALBEDO = mix(ALBEDO, vec3(0.48, 0.72, 0.85), horizon * 0.28);
 	ALBEDO = mix(ALBEDO, vec3(0.65, 0.93, 0.98), glints);
+	// A shallow warm shelf and long slim bands read from the harbor,
+	// without screen-space reflection passes on mobile.
+	float harbor=1.0-smoothstep(.35,1.04,length((world.xz-vec2(1510.,1162.))/vec2(198.,229.)));
+	float light_edge=smoothstep(.40,.93,sin(world.x*.21+world.z*.45-TIME*.9+sin(world.z*.31)*.72));
+	float gaps=smoothstep(.18,.86,sin(world.x*.10-world.z*.44+TIME*.23));
+	float sunlit=1.0-foundry_architecture_night.x;
+	vec3 bay=mix(vec3(.065,.55,.64),vec3(.11,.77,.71),1.-depth);
+	ALBEDO=mix(ALBEDO,bay,harbor*.26*(.43+.57*sunlit));
+	vec3 shine=mix(vec3(.40,.68,.78),vec3(.63,.91,.92),sunlit);
+	ALBEDO=mix(ALBEDO,shine,harbor*light_edge*gaps*(.07+.21*horizon));
 	ALBEDO = mix(ALBEDO, vec3(0.90, 0.97, 0.98), foam * 0.91);
 	float rain=foundry_weather_surface.z;
 	float gust=foundry_weather_wind.z;

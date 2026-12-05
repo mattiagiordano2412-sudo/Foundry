@@ -8,6 +8,7 @@ const EastTrail := preload("res://scripts/forest_town/east_trail.gd")
 const MAP_MATERIALS := "res://assets/environment/map_materials/"
 const TreeAtlas := preload("res://scripts/graphics/district_atelier.gd")
 const PineAtelier := preload("res://scripts/forest_town/pine_atelier.gd")
+const PineSceneArt := preload("res://scripts/forest_town/pine_scene_art.gd")
 const DISTRICT := preload("res://scenes/hood/hood.tscn")
 const Finish := preload("res://scripts/graphics/production_finish.gd")
 const SOUTH_LINK := [Vector2(0,-46), Vector2(0,-52), Vector2(-1,-57),
@@ -68,10 +69,10 @@ func build(reduced: bool) -> DirectionalLight3D:
 	palette.rock = material("#696a58")
 	palette.rubber = material("#343e38")
 	if hood_open:
-		palette.road = revised_material("asphalt",Color("#d0d5da"),7.9)
+		palette.road = art_surface(preload("res://assets/environment/art_pine/pine-asphalt.jpg"),Color("#e9e9ee"),3.65)
 		palette.service = revised_material("asphalt_patch",Color("#eeeeee"),5.7)
 		palette.concrete = revised_material("paving",Color("#e9dfd4"),3.8)
-		palette.grass = revised_material("forest_ground",Color("#c0d0a6"),4.4)
+		palette.grass = art_surface(preload("res://assets/environment/art_pine/pine-moss.jpg"),Color("#c8d6a5"),5.90)
 		palette.path = revised_material("gravel",Color("#e1d7b6"),3.2)
 		palette.gravel = palette.path
 	pad("Forest floor",Vector2.ZERO,Vector2(120,130),0.0,palette.grass)
@@ -86,6 +87,8 @@ func build(reduced: bool) -> DirectionalLight3D:
 	build_prop_cells()
 	var mobile := low_power or OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args()
 	PineAtelier.attach(self,hood_open,mobile)
+	if hood_open:
+		PineSceneArt.install(self,mobile)
 	if embedded_in_island and hood_open:
 		CountyPlaces.pine(self,mobile)
 		CountyPlaces.hood(self,mobile)
@@ -100,6 +103,15 @@ func material(html: String, tile := "") -> StandardMaterial3D:
 		result.uv1_scale = Vector3(.37,.37,1) if tile=="grass" else Vector3(.72,.72,1)
 		Finish.roughen(result,BaseMaterial3D.TEXTURE_CHANNEL_ALPHA,.96)
 	return result
+
+func art_surface(texture:Texture2D,tint:Color,metres:float) -> StandardMaterial3D:
+	var finish:=StandardMaterial3D.new()
+	finish.albedo_texture=texture
+	finish.albedo_color=tint
+	finish.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	finish.uv1_scale=Vector3(1./metres,1./metres,1.)
+	finish.roughness=.91
+	return finish
 
 func revised_material(texture: String, tint: Color, scale: float) -> StandardMaterial3D:
 	var result := StandardMaterial3D.new()
@@ -404,6 +416,8 @@ func plant_forest() -> void:
 				var alternate := (x<-26 and z>-37 and z<37 and selector<4) or (x>19 and x<38 and z>-16 and z<37 and selector<3)
 				if alternate:
 					mixed_tree(key,available[selector],position_3d,yaw,stretch)
+				elif hood_open and absf(x)<32 and absf(z)<34:
+					PineSceneArt.foliage(self,key,position_3d,yaw,stretch)
 				else:
 					batch(key,position_3d,yaw,stretch)
 				if hood_open and (row+column)%3==0:
@@ -530,7 +544,7 @@ func model_mesh(key: String) -> Mesh:
 			if surface and surface.albedo_texture==null and surface.resource_name in ["Cedar","Cedar light","Walnut","Bark"]:
 				if not wood_surfaces.has(surface.resource_name):
 					var timber := surface.duplicate() as StandardMaterial3D
-					timber.albedo_texture = load(MAP_MATERIALS+"cedar.png") if hood_open else preload("res://assets/environment/forest_town/wood.png")
+					timber.albedo_texture = preload("res://assets/environment/art_pine/pine-cedar.jpg") if hood_open and surface.resource_name!="Bark" else preload("res://assets/environment/forest_town/wood.png")
 					timber.albedo_color = timber.albedo_color.lerp(Color.WHITE,.40) if hood_open else timber.albedo_color
 					wood_surfaces[surface.resource_name] = timber
 				mesh.surface_set_material(index,wood_surfaces[surface.resource_name])

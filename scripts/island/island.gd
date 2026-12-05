@@ -4,6 +4,7 @@ const CivicSquareFinish := preload("res://scripts/island/civic_square_finish.gd"
 const Workfronts := preload("res://scripts/island/workfronts.gd")
 const LidoDistrict := preload("res://scripts/island/lido_district.gd")
 const MarinaLinks := preload("res://scripts/island/marina_links.gd")
+const MarinaArtEdge := preload("res://scripts/island/marina_art_edge.gd")
 const ValleySequence := preload("res://scripts/island/valley_sequence.gd")
 const WeatherSystem := preload("res://scripts/graphics/weather/weather.gd")
 const SurfaceDressing := preload("res://scripts/island/surface_dressing.gd")
@@ -163,6 +164,7 @@ func build_arena() -> void:
 			island.lido_cityfront()
 			LidoDistrict.install(island,mobile_profile or settings.low_power)
 			MarinaLinks.install(island,mobile_profile or settings.low_power)
+			MarinaArtEdge.install(island,mobile_profile or settings.low_power)
 			ValleySequence.install(island,mobile_profile or settings.low_power)
 	prepare_island()
 

@@ -2,20 +2,24 @@ shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 
 // Small stylized lake: no screen grab, refraction buffer or transparent pass.
-uniform vec4 shallows : source_color = vec4(.40,.65,.60,1.0);
-uniform vec4 depths : source_color = vec4(.13,.35,.40,1.0);
-uniform vec4 sky_tint : source_color = vec4(.69,.78,.85,1.0);
+uniform vec4 shallows : source_color = vec4(.24,.71,.64,1.0);
+uniform vec4 depths : source_color = vec4(.046,.37,.53,1.0);
+uniform vec4 sky_tint : source_color = vec4(.41,.70,.90,1.0);
 uniform vec4 ripple_tint : source_color = vec4(.79,.88,.84,1.0);
 uniform vec2 lake_center = vec2(62.1,11.75);
 uniform vec2 lake_radii = vec2(8.15,5.75);
 varying vec3 world;
+varying vec2 lake_local;
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	lake_local = VERTEX.xz;
 }
 
 void fragment() {
-	vec2 p = world.xz - lake_center;
+	// The outline and center are authored in the town's local metres;
+	// using world XZ made the embedded lake entirely "shore".
+	vec2 p = lake_local - lake_center;
 	vec2 unit_edge = p / lake_radii;
 	float angle = atan(unit_edge.y, unit_edge.x);
 	float profile = 1.0 + .064*sin(angle*3.0) + .038*cos(angle*5.0);
@@ -32,7 +36,9 @@ void fragment() {
 	float highlight = smoothstep(.70,.97,sin(wave_a)*cos(wave_b));
 	vec3 water = mix(shallows.rgb,depths.rgb,deep_band);
 	water = mix(water,sky_tint.rgb,fresnel*.29);
-	water = mix(water,ripple_tint.rgb,highlight*.13*fading+wet_edge*.19);
+	float broken_rows=sin(p.x*3.3+sin(p.y*1.35-TIME*.48)*1.12)+sin(p.x*7.9-p.y*.31);
+	float painted_glint=smoothstep(.71,.95,sin(wave_a*.74))*smoothstep(.38,1.43,broken_rows);
+	water = mix(water,ripple_tint.rgb,highlight*.17*fading+wet_edge*.22+painted_glint*.20*fading);
 	ALBEDO = water;
 	ROUGHNESS = mix(.22,.38,wet_edge);
 	SPECULAR = .54;
