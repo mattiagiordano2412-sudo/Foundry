@@ -48,6 +48,11 @@ func _physics_process(delta: float) -> void:
 	if transfer:
 		controls.take(&"vehicle")
 		discard_foot_actions()
+		if transfer.into_car and (hero.health<=0.0 or not clear_entry(transfer.car,transfer.standing,transfer.side)):
+			var blocked := transfer
+			transfer = null
+			restore_blocked_entry(blocked)
+			return
 		if transfer.advance(delta):
 			var completed := transfer
 			transfer = null
@@ -73,7 +78,10 @@ func _physics_process(delta: float) -> void:
 
 func finish_transfer(completed: SeatTransfer) -> void:
 	if completed.into_car:
-		enter(completed.car)
+		if hero.health>0.0 and clear_entry(completed.car,completed.standing,completed.side):
+			enter(completed.car)
+		else:
+			restore_blocked_entry(completed)
 		return
 	# Do not finish at a different door than the visible exit animation.
 	var landing := safe_exit(completed.standing)
@@ -83,6 +91,20 @@ func finish_transfer(completed: SeatTransfer) -> void:
 	active = null
 	enter(completed.car)
 	warn("Non c’è spazio per scendere")
+
+func restore_blocked_entry(completed: SeatTransfer) -> void:
+	# Restore the same standing position, never route through the other door.
+	hero.global_position = completed.standing
+	hero.rotation.y = completed.stand_heading
+	hero.graph.pose.restore_base()
+	hero.collision_layer = 2
+	hero.collision_mask = 1 | 2
+	hero.set_physics_process(true)
+	hero.set_camera_visibility(true)
+	camera.collision.exclude.clear()
+	nearby = null
+	warn("Passaggio per la portiera bloccato")
+	refresh_hud()
 
 func discard_foot_actions() -> void:
 	for action in [&"jump",&"claws",&"attack",&"heavy"]:
@@ -117,7 +139,10 @@ func cancel_transfer() -> void:
 	camera.collision.exclude.clear()
 	refresh_hud()
 
+
 func nearest_car() -> SandboxVehicle:
+	if hero.health<=0.0:
+		return null
 	var choice: SandboxVehicle
 	var closest := 1.65
 	for car in cars:
@@ -128,12 +153,23 @@ func nearest_car() -> SandboxVehicle:
 			var distance := hero.global_position.distance_to(door)
 			if distance>=closest:
 				continue
-			var signal_ray := PhysicsRayQueryParameters3D.create(hero.global_position+Vector3.UP*.85,
-				door+Vector3.UP*.85,1,[hero.get_rid(),car.get_rid()])
-			if get_world_3d().direct_space_state.intersect_ray(signal_ray).is_empty():
+			if clear_entry(car,hero.global_position,float(side)):
 				choice = car
 				closest = distance
 	return choice
+
+func clear_entry(car: SandboxVehicle,standing: Vector3,side: float) -> bool:
+	var door := car.to_global(Vector3(side*(car.span.x*.5+.16),0,.22))
+	var space := get_world_3d().direct_space_state
+	# The chest ray alone misses a waist-high rail or sill. A normal curb
+	# is still low enough to step over without blocking the door prompt.
+	for height in [.38,.85]:
+		var lift := Vector3.UP*float(height)
+		var ray := PhysicsRayQueryParameters3D.create(standing+lift,door+lift,1,[hero.get_rid(),car.get_rid()])
+		ray.hit_from_inside = true
+		if not space.intersect_ray(ray).is_empty():
+			return false
+	return true
 
 func enter(car: SandboxVehicle) -> void:
 	if active or not cars.has(car):

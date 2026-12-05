@@ -155,6 +155,7 @@ func run() -> void:
 			fleet.leave_to(position)
 		car.transform = car.spawn_pose
 	await blocked_exit_keeps_driver()
+	await blocked_entry_keeps_pedestrian()
 	await frames(5)
 	print("RESULT failures=%d" % failures)
 	unload_current_scene()
@@ -198,4 +199,37 @@ func blocked_exit_keeps_driver() -> void:
 	check(fleet.active==car and not town.hero.visible,"late blockage returns to the seat instead of teleporting to a new exit")
 	blocker.queue_free()
 	fleet.leave_to(town.home)
+	platform.queue_free()
+
+func blocked_entry_keeps_pedestrian() -> void:
+	var fleet: Node = town.fleet
+	var car: SandboxVehicle = fleet.cars[0]
+	var center: Vector3 = town.home+Vector3.UP*8.0
+	var platform := transfer_test_box(center,Vector3(10,.3,10))
+	car.park_at(center+Vector3.UP*.18,0.0)
+	var stand := center+Vector3(car.span.x*.5+1.22,.18,.22)
+	var gap := center+Vector3(car.span.x*.5+.64,0,.22)
+	town.hero.reset_at(stand)
+	await frames(9)
+	check(fleet.nearest_car()==car,"a genuinely clear boarding side is offered")
+	var low_gate := transfer_test_box(gap+Vector3.UP*.44,Vector3(.32,.58,.82))
+	await frames(3)
+	check(fleet.nearest_car()==null,"boarding cannot walk through a low solid gate")
+	low_gate.queue_free()
+	var ordinary_curb := transfer_test_box(gap+Vector3.UP*.22,Vector3(.32,.14,.82))
+	await frames(4)
+	check(fleet.nearest_car()==car,"an ordinary curb does not block the car door")
+	town.control.push(&"vehicle")
+	await frames(8)
+	var started: bool = fleet.transfer!=null
+	check(started,"boarding starts through a clear approach")
+	ordinary_curb.queue_free()
+	if started:
+		var low_late := transfer_test_box(gap+Vector3.UP*.44,Vector3(.32,.58,.82))
+		await frames(48)
+		check(fleet.active==null and town.hero.visible and town.hero.global_position.distance_to(stand)<.25,
+			"a late blocked entrance returns to the original side")
+		low_late.queue_free()
+	fleet.leave_to(town.home)
+	town.hero.reset_at(town.home)
 	platform.queue_free()
