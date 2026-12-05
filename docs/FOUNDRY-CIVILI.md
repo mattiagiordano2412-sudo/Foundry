@@ -1,6 +1,6 @@
 # Foundry · Zone, ruoli e routine
 
-200 residenti con ID stabile, distribuiti in 25 zone delle scene di esplorazione. Ogni zona ha 8 identità di catalogo. Il gioco attiva i residenti vicini entro il budget del profilo.
+400 residenti con ID stabile, distribuiti in 25 zone delle scene di esplorazione. Ogni zona ha 16 combinazioni di abiti, capelli e accessori sulla base del protagonista, con la stessa pelle porcellana. Al ritorno in una zona il gioco può attivare altri residenti, entro il budget del profilo.
 
 | Zona | Ruoli e abitudini |
 | --- | --- |
@@ -36,7 +36,7 @@ Il clacson è **H** su desktop e ha un pulsante nella visuale di guida su touch.
 ## Verifica su Godot
 
 - Profilo mobile eseguito su desktop, con fisica a 60 Hz. Metropoli, Isola compatta, Pine Creek e Hood hanno caricato i civili nelle scene di esplorazione.
-- 200 percorsi assegnati verificati contro il terreno e le collisioni delle 25 zone. Nei due tragitti di andata e ritorno sono stati rilevati 24 ID distinti entro 29 m dal personaggio e un picco di 16 civili attivi.
+- 400 percorsi assegnati verificati contro il terreno e le collisioni delle 25 zone. Nei due tragitti di andata e ritorno sono stati rilevati 27 ID distinti entro 29 m dal personaggio e un picco di 16 civili attivi.
 - 346,2 m a piedi fra Pine Creek e il campetto dell’Hood, 934,4 m in auto sul collegamento occidentale di Metropoli. Lo spostamento orizzontale massimo fra due campioni di fisica per lo stesso residente attivo è stato 0,226 m.
 - Provati il passaggio a piedi senza reazione, l’urto, il clacson touch, l’incidente e il ritorno alla routine. Nella verifica del clacson la parete ha impedito al residente dietro di distinguere l’origine del rumore.
 - Il video è una ripresa guidata nella scena giocabile di Pine Creek. Mostra il passaggio a piedi, la precedenza e due risposte diverse allo stesso clacson.
@@ -53,3 +53,8 @@ Il clacson è **H** su desktop e ha un pulsante nella visuale di guida su touch.
 - Dopo un’aggressione alcuni civili alzano la guardia, riducono il danno dei pugni frontali e contrattaccano a mani nude. Altri avvertono il giocatore prima di reagire a una seconda aggressione, si coprono o chiedono aiuto e scappano.
 - Il colpo di risposta segue il movimento della mano e può andare a vuoto. Il civile si allontana se perde il contatto visivo, è ferito o vede gli artigli.
 - Una richiesta di aiuto fa voltare i presenti. Chi è dietro un ostacolo può reagire al rumore senza vedere la scena.
+
+## Varietà dei movimenti
+
+- Uno scatto vicino può far arretrare o spostare di lato. Dopo un atterraggio pesante alcuni si abbassano e altri si voltano. Un colpo contro una superficie può far coprire le orecchie o arretrare. Rage è percepito da chi ha visuale. Durante una sosta tranquilla alcuni residenti salutano.
+- Le reazioni condivise alternano pose distinte, comprese tre fughe con postura e sguardo diversi, due scarti, più forme di guardia, saluto e protesta. I colpi subiti hanno uno sbandamento direzionale. L’autodifesa alterna diretto sinistro, diretto destro e gancio.

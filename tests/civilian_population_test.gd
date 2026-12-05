@@ -25,7 +25,9 @@ func run() -> void:
 			shapes[signature] = true
 			names[person.name] = true
 			habits += int(not person.habit.is_empty())
-	expect(shapes.size()==200 and names.size()==200 and habits==200,"200 names, habits and distinct geometric combinations")
+	var population_size := Catalog.ZONES.size()*Catalog.PEOPLE_PER_ZONE
+	expect(shapes.size()==population_size and names.size()==population_size and habits==population_size,
+		"all catalog names, habits and geometry combinations are distinct where expected")
 	physics_frame.connect(telemetry)
 
 	await open_map("res://scenes/island/unhinged.tscn")
@@ -64,7 +66,7 @@ func run() -> void:
 	route_telemetry = false
 	await reactions()
 
-	expect(checked_routes==200,"all 25 zones validate all 200 assigned journeys")
+	expect(checked_routes==population_size,"all zones validate every assigned journey")
 	expect(peak<=scene.civilians.maximum,"active population stayed inside the preset budget")
 	expect(max_instant_step<.30,"no large horizontal jumps between physics samples")
 	print("CIVILIAN_METRICS routes=%d encountered=%d peak=%d walk_m=%.1f drive_m=%.1f max_step_m=%.3f" %
@@ -91,7 +93,7 @@ func audit_routes() -> void:
 	for zone: Dictionary in pop.wards:
 		var plans := pop.routes.build(zone)
 		checked_routes += plans.size()
-		expect(plans.size()==8,"eight verified routes at "+zone.name)
+		expect(plans.size()==Catalog.PEOPLE_PER_ZONE,"%d verified routes at %s" % [plans.size(),zone.name])
 
 func walk_with(route: Array) -> bool:
 	for target: Vector2 in route:

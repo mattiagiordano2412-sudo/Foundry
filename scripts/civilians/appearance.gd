@@ -5,7 +5,8 @@ extends Node3D
 const BASE := preload("res://assets/characters/player.glb")
 const CLOTH := preload("res://scripts/civilians/clothing.gdshader")
 const FABRIC := preload("res://assets/environment/detail/materials.png")
-const SKINS := ["#e6d9cd","#c9a999","#a47d6d","#725346","#ddd4cc","#9f8c88","#d2bcb0"]
+const Finish := preload("res://scripts/graphics/production_finish.gd")
+const Gesture := preload("res://scripts/civilians/reaction_motion.gd").Gesture
 const JOINTS := [&"Head",&"Chest",&"UpperArm_R",&"UpperArm_L",&"Forearm_R",&"Forearm_L"]
 static var sphere := SphereMesh.new()
 static var cube := BoxMesh.new()
@@ -18,6 +19,9 @@ var model: Node3D
 var body: MeshInstance3D
 var skeleton: Skeleton3D
 var motion: AnimationTree
+var action_track := AnimationNodeAnimation.new()
+var fall_track := AnimationNodeAnimation.new()
+var bend := Vector3.ZERO
 var joints := PackedInt32Array()
 var axes: Array[Basis] = []
 var head_follow: MeshInstance3D
@@ -104,28 +108,31 @@ func fit(identity: Dictionary) -> void:
 func _ready() -> void:
 	var player: AnimationPlayer = model.get_node("AnimationPlayer")
 	var mixer := AnimationNodeBlendTree.new()
-	for clip: StringName in [&"idle_neutral",&"walk_cycle",&"run_cycle",&"fall_front",&"unarmed_jab_left"]:
+	for clip: StringName in [&"idle_neutral",&"walk_cycle",&"run_cycle"]:
 		var track := AnimationNodeAnimation.new()
 		track.animation = clip
-		if clip in [&"idle_neutral",&"walk_cycle",&"run_cycle"]:
-			player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 		mixer.add_node(clip,track)
 	mixer.add_node(&"Cadence",AnimationNodeTimeScale.new())
 	mixer.add_node(&"Stride",AnimationNodeBlend2.new())
 	mixer.add_node(&"Gait",AnimationNodeBlend2.new())
-	mixer.add_node(&"Punch",AnimationNodeBlend2.new())
-	mixer.add_node(&"PunchTime",AnimationNodeTimeSeek.new())
+	action_track.animation = &"unarmed_jab_left"
+	fall_track.animation = &"fall_front"
+	mixer.add_node(&"ActionClip",action_track)
+	mixer.add_node(&"FallClip",fall_track)
+	mixer.add_node(&"Reaction",AnimationNodeBlend2.new())
+	mixer.add_node(&"ReactionTime",AnimationNodeTimeSeek.new())
 	mixer.add_node(&"Collapse",AnimationNodeBlend2.new())
 	mixer.connect_node(&"Stride",0,&"walk_cycle")
 	mixer.connect_node(&"Stride",1,&"run_cycle")
 	mixer.connect_node(&"Cadence",0,&"Stride")
 	mixer.connect_node(&"Gait",0,&"idle_neutral")
 	mixer.connect_node(&"Gait",1,&"Cadence")
-	mixer.connect_node(&"PunchTime",0,&"unarmed_jab_left")
-	mixer.connect_node(&"Punch",0,&"Gait")
-	mixer.connect_node(&"Punch",1,&"PunchTime")
-	mixer.connect_node(&"Collapse",0,&"Punch")
-	mixer.connect_node(&"Collapse",1,&"fall_front")
+	mixer.connect_node(&"ReactionTime",0,&"ActionClip")
+	mixer.connect_node(&"Reaction",0,&"Gait")
+	mixer.connect_node(&"Reaction",1,&"ReactionTime")
+	mixer.connect_node(&"Collapse",0,&"Reaction")
+	mixer.connect_node(&"Collapse",1,&"FallClip")
 	mixer.connect_node(&"output",0,&"Collapse")
 	motion = AnimationTree.new()
 	motion.tree_root = mixer
@@ -217,8 +224,7 @@ static func make_clothing(profile: Dictionary) -> ShaderMaterial:
 	material.set_shader_parameter("jacket",tone)
 	material.set_shader_parameter("trousers",tone.lerp(Color("#343a42"),.69 if style in [0,6,7,9] else .46))
 	material.set_shader_parameter("trim",Color("#cfac61") if style==6 else tone.lightened(.31))
-	var id: int = profile.id
-	material.set_shader_parameter("skin",Color(SKINS[(id*3+id/8)%SKINS.size()]))
+	material.set_shader_parameter("skin",Finish.PORCELAIN)
 	material.set_shader_parameter("outfit",style)
 	material.set_shader_parameter("cut",int(profile.cut))
 	return material
@@ -289,43 +295,100 @@ static func style_hair(head: Part, key: int, tone: Color, width: float) -> void:
 		9:
 			head.add_shape(sphere,Vector3(-.168,-.142,-.134),Vector3(.147,.399,.197),tone,.29)
 
-func pose(delta: float, pace: float, gesture: int, look: float, signed_side: float, strike_phase := -1.0) -> void:
+func pose(delta: float, pace: float, gesture: int, look: float, signed_side: float,
+		reaction_age := 0.0, clip: StringName = &"", phase := -1.0) -> void:
 	if not is_instance_valid(motion):
 		return
 	var moving := smoothstep(.05,.81,pace)
 	motion.set("parameters/Gait/blend_amount",moving)
 	motion.set("parameters/Stride/blend_amount",smoothstep(1.05,2.52,pace))
-	motion.set("parameters/Cadence/scale",clampf(.62+pace*.34,.68,1.32)*(.435/float(person.stride)))
-	var punching := strike_phase>=0.0
-	var punch_weight := smoothstep(0.0,.15,strike_phase)*(1.0-smoothstep(.72,1.0,strike_phase))
-	motion.set("parameters/Punch/blend_amount",punch_weight)
-	if punching:
+	var urgency := 1.09 if gesture==Gesture.RUN_HUNCHED else (.92 if gesture==Gesture.RUN_LOOK_BACK else 1.0)
+	motion.set("parameters/Cadence/scale",clampf(.62+pace*.34,.68,1.32)*(.435/float(person.stride))*urgency)
+	var authored := smoothstep(0.0,.13,phase)*(1.0-smoothstep(.70,1.0,phase))
+	motion.set("parameters/Reaction/blend_amount",authored)
+	if clip!=&"":
+		action_track.animation = clip
 		var player: AnimationPlayer = model.get_node("AnimationPlayer")
-		motion.set("parameters/PunchTime/seek_request",player.get_animation(&"unarmed_jab_left").length*strike_phase)
+		motion.set("parameters/ReactionTime/seek_request",player.get_animation(clip).length*phase)
 	motion.advance(delta)
+
 	gait += delta*(2.5+pace*3.0)
 	var blend := 1.0-exp(-8.0*delta)
-	gaze = gaze.lerp(Vector2(look,signed_side),blend)
 	var arms := Vector2.ZERO
+	# Pitch, roll and vertical compression, applied to the same continuous rig.
+	var posture := Vector3.ZERO
+	var glance := 0.0
+	var side := -1.0 if int(person.id)%2 else 1.0
+	var accent := sin(reaction_age*7.0)
 	match gesture:
-		1,3,4,5: arms.x = .55
-		2: arms.y = .73
-		6: arms = Vector2(.66,.62)
-		7: arms = Vector2(.53,1.24+sin(gait*1.55)*.17)
-		8: arms.y = .32
-		9: arms = Vector2(.53,.43)
-		10: arms = Vector2(1.14,1.10)
-		11: arms = Vector2(.76,.38)
-		12: arms = Vector2(.14,.14)
-		13: arms = Vector2(1.13,.99)
-		14: arms = Vector2(.23,1.21+sin(gait*1.6)*.18)
-		15: arms = Vector2(1.32,1.19)
-		16: arms = Vector2(.65,1.07)
+		Gesture.CHECK_TIME,Gesture.BAG,Gesture.PAUSE,Gesture.POINT: arms.x = .55
+		Gesture.NOTE: arms.y = .73
+		Gesture.STRETCH: arms = Vector2(.66,.62)
+		Gesture.PROTEST: arms = Vector2(.53,1.24+sin(gait*1.55)*.17)
+		Gesture.LISTEN: arms.y = .32
+		Gesture.BACK_OFF: arms = Vector2(.53,.43)
+		Gesture.FLINCH:
+			arms = Vector2(1.14,1.10)*(1.0-.33*smoothstep(.2,.8,reaction_age))
+			posture.x = -.20
+		Gesture.DIVE:
+			arms = Vector2(.76,.38)
+			posture = Vector3(.38,side*.33,.11)
+		Gesture.RUN: arms = Vector2(.14,.14)
+		Gesture.GUARD: arms = Vector2(1.13,.99)
+		Gesture.CALL: arms = Vector2(.23,1.21+sin(gait*1.6)*.18)
+		Gesture.SHIELD:
+			arms = Vector2(1.38,1.27)
+			posture = Vector3(.24,side*.12,.07)
+		Gesture.WARN: arms = Vector2(.65,1.07)
+		Gesture.DOUBLE_TAKE:
+			glance = side*.37*accent
+			posture.y = side*.09
+		Gesture.TURN_HEAD:
+			glance = side*.13
+			posture = Vector3(-.06,side*.08,0)
+		Gesture.COVER_EARS:
+			arms = Vector2(1.59,1.55)
+			posture = Vector3(.20,side*.05,.10)
+		Gesture.DUCK:
+			arms = Vector2(.98,1.16)
+			posture = Vector3(.48,side*.14,.16)
+		Gesture.SIDE_STEP:
+			arms = Vector2(.27,.58)
+			posture = Vector3(.06,side*.24,.06)
+		Gesture.BRACE:
+			arms = Vector2(1.02,.52)
+			posture = Vector3(-.18,side*.19,.07)
+		Gesture.RUN_LOOK_BACK:
+			arms = Vector2(.10,.19)
+			glance = side*(.41+.24*sin(reaction_age*4.8))
+			posture.y = side*.12
+		Gesture.RUN_HUNCHED:
+			posture = Vector3(.31,side*.06,.07)
+		Gesture.PALMS_OUT:
+			arms = Vector2(1.03,1.02)
+			posture = Vector3(-.16,side*.06,.035)
+		Gesture.SHARP_WAVE:
+			arms = Vector2(.32,1.48+accent*.31)
+			posture.y = side*.14
+		Gesture.TIGHT_GUARD:
+			arms = Vector2(1.38,.83)
+			posture = Vector3(.19,side*.14,.055)
+		Gesture.QUICK_DIVE:
+			arms = Vector2(.30,1.01)
+			posture = Vector3(.24,-side*.39,.07)
+		Gesture.NOD:
+			posture.x = .07*sin(reaction_age*8.0)
+		Gesture.GREET:
+			arms = Vector2(.12,1.18+accent*.16)
+	var nod := .22*sin(reaction_age*8.0) if gesture==Gesture.NOD else 0.0
+	gaze = gaze.lerp(Vector2(look+glance,signed_side),blend)
 	gesture_weight = gesture_weight.lerp(arms,blend)
-	tilt(0,Vector3(.10 if gesture in [1,2,3] else -.015,-gaze.x*.76,0))
-	var flinch := -.14 if gesture==10 else (.24 if gesture==11 else (.10 if gesture==12 else 0.0))
-	tilt(1,Vector3(.055*gesture_weight.length()+flinch,-gaze.y*.27,signed_side*.045))
-	var free_arms := 1.0-punch_weight
+	bend = bend.lerp(posture,blend)*(1.0-authored*.85)
+	tilt(0,Vector3(nod+(.10 if gesture in [Gesture.CHECK_TIME,Gesture.NOTE,Gesture.BAG] else -.015),-gaze.x*.76,0))
+	tilt(1,Vector3(.055*gesture_weight.length()+bend.x,-gaze.y*.27,signed_side*.045+bend.y))
+	var pelvis := skeleton.find_bone(&"Pelvis")
+	skeleton.set_bone_pose_position(pelvis,skeleton.get_bone_pose_position(pelvis)-Vector3.UP*bend.z)
+	var free_arms := 1.0-authored
 	tilt(2,Vector3(-gesture_weight.x*.76,0,-gesture_weight.x*.15)*free_arms)
 	tilt(3,Vector3(-gesture_weight.y*.76,0,gesture_weight.y*.15)*free_arms)
 	tilt(4,Vector3(-gesture_weight.x*.77,0,0)*free_arms)
@@ -333,7 +396,8 @@ func pose(delta: float, pace: float, gesture: int, look: float, signed_side: flo
 	follow(head_follow,0,Vector3(0,1.47,0))
 	follow(chest_follow,1,Vector3(0,1.01,0))
 
-func collapse(delta: float) -> void:
+func collapse(delta: float, backwards := false) -> void:
+	fall_track.animation = &"fall_back" if backwards else &"fall_front"
 	motion.set("parameters/Collapse/blend_amount",1.0)
 	motion.advance(delta)
 	follow(head_follow,0,Vector3(0,1.47,0))

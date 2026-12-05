@@ -52,6 +52,8 @@ const JOBS := [
 	["Meccanico",7,1,"sistema i guanti","si ferma fuori dall’officina",1.14],
 	["Giocatore al campetto",3,6,"fa due movimenti di riscaldamento","aspetta a bordo campo",1.55],
 ]
+const PEOPLE_PER_ZONE := 16
+const ALTERNATE_WARDROBE := [4,7,5,9,4,0,9,3,6,9,8,2,7,4,7,2,6,4,6,8]
 const FIRST := ["Ari","Nina","Leo","Iris","Bruno","Lina","Milo","Sofia","Noa","Marta","Teo","Ada",
 	"Rita","Luca","Eva","Yuri","Zoe","Enzo","Dalia","Nico","Vera","Omar","Mina","Ivo","Lio"]
 const LAST := ["Costa","Moretti","Riva","Pini","Solano","Sanna","Faro","Valli","Lago","Marin",
@@ -73,18 +75,20 @@ static func zones(map: StringName, include_hood: bool) -> Array[Dictionary]:
 
 static func people_at(zone: int) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for number in 8:
-		var id := zone*8+number
+	for number in PEOPLE_PER_ZONE:
+		# Keep the original residents and their identifiers when expanding the roster.
+		var new_resident := number>=8
+		var id := zone*8+number%8+(ZONES.size()*8 if new_resident else 0)
 		var entry: Array = ZONES[zone]
 		var role: int = entry[5][number%4]
 		var job: Array = JOBS[role]
 		result.append({
-			"id":id,"name":FIRST[(zone+number*7)%FIRST.size()]+" "+LAST[number],
-			"zone":entry[1],"role":job[0],"habit":job[3+number/4],"gesture":job[2],
+			"id":id,"slot":number,"ward":zone,"name":FIRST[(zone+number*7)%FIRST.size()]+" "+LAST[number],
+			"zone":entry[1],"role":job[0],"habit":job[3+(number%8)/4],"gesture":job[2],
 			"speed":float(job[5])+((id*11)%7-3)*.035,"temper":(number*3+zone)%5,
 			"frame":(number+zone*4+zone/6)%9,"height":1.40+((id*23+zone)%17)*.032,
-			"face":(number*7+zone*3+zone/5)%10,"hair":(number*5+zone*3+zone/3+number/4)%14,
-			"wardrobe":job[1],"cut":(zone+number+zone/3)%4,"prop":(role+number*2+zone)%11,
+			"face":(number*7+zone*3+zone/5)%10,"hair":(number*5+zone*3+zone/3+number/4+(5+zone%5 if new_resident else 0))%14,
+			"wardrobe":ALTERNATE_WARDROBE[role] if new_resident else job[1],"cut":(zone+number+zone/3)%4,"prop":(role+number*2+zone)%11,
 			"fabric":Color(COLORS[(id*13+zone)%COLORS.size()]),
 			"hair_color":Color(HAIR[(id*7+zone)%HAIR.size()]),
 			"stride":.37+((id*9)%10)*.018,"lag":.14+((id*29)%13)*.045,

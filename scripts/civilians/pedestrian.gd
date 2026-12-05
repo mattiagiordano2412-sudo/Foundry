@@ -1,10 +1,12 @@
 extends CharacterBody3D
 
 const Appearance := preload("res://scripts/civilians/appearance.gd")
+const ReactionMotion := preload("res://scripts/civilians/reaction_motion.gd")
 const Counter := preload("res://scripts/civilians/counter.gd")
 const LAYER := 32
 const PRIORITY := {&"following":1,&"blocking":2,&"bump":3,&"horn":3,&"near_car":4,&"crash":4,
-	&"pursued":5,&"claws":5,&"swing":6,&"assault":7,&"fatal":8,&"collision":8,&"struck":9,&"incoming_car":10,&"alarm":5,&"warn":9,&"retreat":9}
+	&"pursued":5,&"claws":5,&"swing":6,&"assault":7,&"fatal":8,&"collision":8,&"struck":9,&"incoming_car":10,&"alarm":5,&"warn":9,&"retreat":9,
+	&"rush":3,&"hard_landing":4,&"prop_impact":7,&"rage":7,&"friendly":1}
 const MOVING := [&"yield",&"back_off",&"flee",&"dive"]
 
 signal reacted(id: int, kind: StringName, response: StringName, direct: bool)
@@ -29,10 +31,13 @@ var notice_label: Label3D
 var last_strike := -1
 var vehicle_lock := 0.0
 var follow_time := 0.0
+var friendly_time := 0.0
 var escape_trail := PackedVector3Array()
 var returning := false
 var replan := 0.0
 var hurt_time := 0.0
+var hurt_clip := &""
+var fall_back := false
 var fall_time := 0.0
 var hop := false
 var down_heading := Vector3.ZERO
@@ -45,6 +50,9 @@ var hold := 0.0
 var thinking := 0.0
 var cooldown := 0.0
 var reaction := &""
+var reaction_started := 0.0
+var reaction_motion := 0
+var reaction_count := 0
 var pending := &""
 var stimulus := &""
 var visible_source := false
@@ -103,7 +111,7 @@ func remember() -> Dictionary:
 
 func can_notice(kind: StringName) -> bool:
 	if reaction==&"confront":
-		return kind in [&"incoming_car",&"fatal",&"collision"]
+		return kind in [&"incoming_car",&"fatal",&"collision",&"rage"]
 	return health>0.0 and (maxf(cooldown,maxf(thinking,hold))<=0.0 or int(PRIORITY.get(kind,0))>int(PRIORITY.get(stimulus,0)))
 
 func notify(kind: StringName, point: Vector3, direct: bool, path_away := Vector3.ZERO) -> void:
@@ -131,6 +139,11 @@ func notify(kind: StringName, point: Vector3, direct: bool, path_away := Vector3
 		&"pursued",&"retreat": response = &"flee"
 		&"warn": response = &"warn"
 		&"alarm": response = &"watch" if direct else &"listen"
+		&"rush": response = &"back_off" if temper in [0,4] else &"yield"
+		&"hard_landing": response = (&"duck" if temper in [0,4] else &"watch") if direct else &"listen"
+		&"prop_impact": response = (&"cover_ears" if temper in [0,2,4] else &"back_off") if direct else &"listen"
+		&"rage": response = &"flee" if temper in [0,1,2] else (&"shield" if temper==4 else &"back_off")
+		&"friendly": response = &"greet"
 		&"incoming_car": response = &"dive"
 	if response==&"":
 		return
@@ -157,6 +170,13 @@ func receive_hit(damage: float, impulse: Vector3, _contact: Vector3, strike: int
 	health = maxf(0.0,health-damage*(.48 if guarded else 1.0))
 	down_heading = flat(impulse).normalized()
 	hurt_time = .17 if guarded else .37
+	var sideways := global_basis.x.dot(down_heading)
+	# Choose the visible stagger by the direction of contact.
+	if absf(sideways)>.46:
+		hurt_clip = &"hit_react_right" if sideways>0.0 else &"hit_react_left"
+	else:
+		hurt_clip = &"hit_react_front" if facing>.08 else &"hit_react_back"
+	fall_back = facing>.12
 	cancel_counter()
 	if health<=0.0:
 		clear_notice()
@@ -205,7 +225,7 @@ func begin_defense(attacker: SandboxHero) -> void:
 	hold = 0.0
 	focus = attacker.global_position
 	stimulus = &"struck"
-	reaction = &"confront"
+	set_reaction(&"confront")
 	reacted.emit(identity.id,&"struck",reaction,true)
 
 func defending() -> bool:
@@ -250,8 +270,8 @@ func defense_step(delta: float) -> void:
 	elif aggressor_visible and counter_wait<=0.0 and hurt_time<=0.0 and toward.length_squared()<1.03:
 		if is_instance_valid(world) and world.enabled and world.attacks_enabled and not world.navigation_only \
 				and world.coordinator.acquire(self,aggressor,false):
+			counter.start(appearance.skeleton,int(identity.id)+counter_attempts)
 			counter_attempts += 1
-			counter.start(appearance.skeleton)
 			reacted.emit(identity.id,&"struck",&"counter",true)
 
 func cancel_counter() -> void:
@@ -275,7 +295,7 @@ func update_fear(delta: float) -> void:
 	if thinking>0.0:
 		thinking -= delta
 		if thinking<=0.0:
-			reaction = pending
+			set_reaction(pending)
 			pending = &""
 			clear_notice()
 			match reaction:
@@ -289,6 +309,8 @@ func update_fear(delta: float) -> void:
 					hold = 2.05
 					show_notice("Stai indietro!")
 				&"shield": hold = .88
+				&"cover_ears",&"duck": hold = .95
+				&"greet": hold = 1.24
 				&"call_help":
 					hold = 1.25
 					help_announced = false
@@ -318,8 +340,8 @@ func _physics_process(delta: float) -> void:
 		if fall_time<1.6:
 			fall_time += delta
 			if not down_heading.is_zero_approx():
-				rotation.y = lerp_angle(rotation.y,atan2(down_heading.x,down_heading.z),minf(delta*14.0,1.0))
-			appearance.collapse(delta)
+				rotation.y = lerp_angle(rotation.y,atan2(down_heading.x,down_heading.z)+(PI if fall_back else 0.0),minf(delta*14.0,1.0))
+			appearance.collapse(delta,fall_back)
 		return
 	hurt_time = maxf(0.0,hurt_time-delta)
 	update_fear(delta)
@@ -402,37 +424,30 @@ func walk(delta: float) -> void:
 			next = clampi(next+direction,0,way.size()-1)
 			waiting = (3.4+float(identity.id%5)*1.25) if reached else 1.3
 
+func set_reaction(state: StringName) -> void:
+	reaction = state
+	reaction_started = age
+	reaction_motion = ReactionMotion.select(state,int(identity.id),reaction_count)
+	reaction_count += 1
+
 func render_pose(delta: float) -> void:
-	var gesture := int(identity.gesture) if waiting>0.0 else 0
-	var source_angle := 0.0
+	var resting := int(identity.gesture) if waiting>0.0 else ReactionMotion.Gesture.NONE
+	var gesture := reaction_motion if reaction!=&"" else resting
+	var source_angle := sin(age*.71+float(identity.id)*1.1)*(.35 if waiting>0.0 else .09)
 	if reaction!=&"":
 		var toward := flat(focus-global_position)
 		if toward.length_squared()>.01:
 			source_angle = clampf(angle_difference(rotation.y,atan2(toward.x,toward.z)),-1.02,1.02)
-		if reaction==&"protest":
-			gesture = 7
-		elif reaction in [&"listen",&"watch",&"glance"]:
-			gesture = 8
-		elif reaction==&"back_off":
-			gesture = 9
-		elif reaction==&"freeze" or hurt_time>0.0:
-			gesture = 10
-		elif reaction==&"dive":
-			gesture = 11
-		elif reaction==&"flee":
-			gesture = 12
-		elif reaction==&"confront":
-			gesture = 13
-		elif reaction==&"call_help":
-			gesture = 14
-		elif reaction==&"shield":
-			gesture = 15
-		elif reaction==&"warn":
-			gesture = 16
-	else:
-		source_angle = sin(age*.71+float(identity.id)*1.1)*(.35 if waiting>0.0 else .09)
 	look_angle = lerpf(look_angle,source_angle,minf(delta*5.4,1.0))
-	appearance.pose(delta,pace,gesture,look_angle,look_angle*.75 if reaction!=&"" else 0.0,counter.phase())
+	var clip := &""
+	var phase := -1.0
+	if counter.active():
+		clip = counter.clip
+		phase = counter.phase()
+	elif hurt_time>.0 and hurt_clip!=&"":
+		clip = hurt_clip
+		phase = clampf(1.0-hurt_time/.37,0,1)
+	appearance.pose(delta,pace,gesture,look_angle,look_angle*.75 if reaction!=&"" else 0.0,age-reaction_started,clip,phase)
 
 func show_notice(message: String) -> void:
 	if not notice_label:

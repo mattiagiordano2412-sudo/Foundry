@@ -45,22 +45,24 @@ func render() -> void:
 	camera.look_at(Vector3(0,.94,0))
 	camera.make_current()
 	for i in Catalog.ZONES.size():
-		var lineup := Node3D.new()
-		studio.add_child(lineup)
 		var neighbors := Catalog.people_at(i)
-		for j in neighbors.size():
-			var person := Appearance.new()
-			person.fit(neighbors[j])
-			person.position.x = (float(j)-3.5)*1.31
-			person.rotation.y = (-.27+.11*(j%4))
-			lineup.add_child(person)
-			person.pose(.08,0.0,0,0.0,0.0)
-		await process_frame
-		await RenderingServer.frame_post_draw
-		var art := root.get_texture().get_image()
-		if art.save_png(output.path_join("zone-%02d.png"%i))!=OK:
-			quit(1)
-			return
-		lineup.free()
-	print("Rendered all ",Catalog.ZONES.size()*8," in-game designs")
+		for offset in range(0,neighbors.size(),8):
+			var lineup := Node3D.new()
+			studio.add_child(lineup)
+			var row := neighbors.slice(offset,offset+8)
+			for j in row.size():
+				var person := Appearance.new()
+				person.fit(row[j])
+				person.position.x = (float(j)-3.5)*1.31
+				person.rotation.y = (-.27+.11*(j%4))
+				lineup.add_child(person)
+				person.pose(.08,0.0,0,0.0,0.0)
+			await process_frame
+			await RenderingServer.frame_post_draw
+			var art := root.get_texture().get_image()
+			if art.save_png(output.path_join("zone-%02d-%d.png"%[i,offset/8]))!=OK:
+				quit(1)
+				return
+			lineup.free()
+	print("Rendered all ",Catalog.ZONES.size()*Catalog.PEOPLE_PER_ZONE," in-game designs")
 	quit()

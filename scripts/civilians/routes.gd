@@ -103,7 +103,7 @@ func build(zone: Dictionary) -> Dictionary:
 		var best := PackedVector3Array()
 		var best_score := -INF
 		if node_ids.size()>2:
-			var index: int = person.id%8
+			var index: int = person.slot
 			for attempt in 45:
 				var a: int = node_ids[(index*7+attempt*13)%node_ids.size()]
 				var b: int = node_ids[(index*11+attempt*19+attempt/7+node_ids.size()/2)%node_ids.size()]
@@ -120,7 +120,7 @@ func build(zone: Dictionary) -> Dictionary:
 					crossing = crossing or walking[point]
 				if crossing and not zone.crossing:
 					continue
-				var score := 30.0-absf(stretch-(13.0+index*2.7))-proposal.size()*.14
+				var score := 30.0-absf(stretch-(13.0+(index%8)*2.7))-proposal.size()*.14
 				if crossing and index%3==0:
 					score += 5.0
 				if score>best_score:

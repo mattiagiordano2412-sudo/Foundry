@@ -8,6 +8,8 @@ const Pedestrian := preload("res://scripts/civilians/pedestrian.gd")
 signal observed(id: int, kind: StringName, response: StringName, direct: bool)
 
 static var memory := {}
+static var ward_visits := {}
+var local_ward_offsets := {}
 var active := {}
 var baked := {}
 var posted: Array[Dictionary] = []
@@ -15,6 +17,8 @@ var hero: SandboxHero
 var fleet: Node
 var terrain: Node3D
 var world: EnemyWorld
+var abilities: Node
+var was_raging := false
 var wards: Array[Dictionary]
 var routes := Routes.new()
 var maximum := 18
@@ -31,6 +35,7 @@ func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: No
 	fleet = vehicles
 	terrain = ground
 	world = get_parent().get_parent().intelligence
+	abilities = get_parent().get_parent().abilities
 	low_power = mobile
 	maximum = 16 if mobile else 24
 	wards = Catalog.zones(map_id,hood)
@@ -38,6 +43,12 @@ func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: No
 	hero.combat.sweep.query.collision_mask |= HitSweep.CIVILIAN_HURTBOX
 	hero.combat.swing.connect(func(sharp: bool, heavy: bool):
 		queue_notice(&"swing",hero.global_position,null,1.0 if sharp or heavy else .45))
+	hero.touched_down.connect(func(point: Vector3, speed: float):
+		if speed>=5.85:
+			queue_notice(&"hard_landing",point,null,clampf(speed/10.0,0.0,1.0)))
+	hero.combat.wall_contact.connect(func(point: Vector3, sharp: bool):
+		var toward_player := Pedestrian.flat(hero.global_position-point).normalized()
+		queue_notice(&"prop_impact",point+toward_player*.32-Vector3.UP*.65,null,1.0 if sharp else .58))
 	hero.combat.hit_confirmed.connect(func(point: Vector3, _impulse: Vector3, intensity: float, _sharp: bool, defeated: bool, _guarded: bool):
 		queue_notice(&"fatal" if defeated else &"assault",point-Vector3.UP*.5,null,intensity))
 	if fleet:
@@ -77,6 +88,10 @@ func _physics_process(delta: float) -> void:
 	sample_elapsed = minf(.24,sample_elapsed+delta)
 	var car: SandboxVehicle = fleet.active if fleet else null
 	var subject: Node3D = car if car else hero
+	var raging: bool = abilities.rage_active
+	if raging and not was_raging and not car:
+		queue_notice(&"rage",hero.global_position,null,1.0)
+	was_raging = raging
 	var camera := get_viewport().get_camera_3d()
 	if scan_time<=0.0:
 		scan_time = .36 if low_power else .26
@@ -97,6 +112,7 @@ func _physics_process(delta: float) -> void:
 func stream(origin: Vector3, camera: Camera3D) -> void:
 	var range_in := 103.0 if low_power else 125.0
 	var range_out := range_in+36.0
+	var local_counts := {}
 	for id in active.keys():
 		var ped: Pedestrian = active[id]
 		var distance := ped.global_position.distance_to(origin)
@@ -107,17 +123,26 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 			memory[id] = ped.remember()
 			active.erase(id)
 			ped.queue_free()
+		else:
+			var group: int = ped.identity.ward
+			local_counts[group] = int(local_counts.get(group,0))+1
 	var nearby: Array[Dictionary] = []
+	var inside := {}
 	for ward in wards:
 		var corridor: PackedVector2Array = ward.route
 		var point := Vector2(origin.x,origin.z)
 		var distance := Geometry2D.get_closest_point_to_segment(point,corridor[0],corridor[1]).distance_to(point)
 		if distance<range_in:
 			nearby.append({"ward":ward,"distance":distance})
+			inside[ward.key] = true
+	for group in local_ward_offsets.keys():
+		if not inside.has(group) and not local_counts.has(group):
+			local_ward_offsets.erase(group)
 	nearby.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return a.distance<b.distance)
 	var baked_this_scan := false
 	var allowed := maximum-active.size()
 	var budget := allowed if warm else mini(allowed,3)
+	var local_limit := (11 if low_power else 14) if nearby.size()==1 else (8 if low_power else 11)
 	for entry in nearby:
 		if budget<=0:
 			break
@@ -130,8 +155,15 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 			baked_this_scan = true
 		var plans: Dictionary = baked[group]
 		var people: Array = ward.people
+		if not local_ward_offsets.has(group):
+			var visit: int = ward_visits.get(group,0)
+			local_ward_offsets[group] = (group*3+visit*7)%people.size()
+			ward_visits[group] = visit+1
+		var count: int = local_counts.get(group,0)
 		for i in people.size():
-			var person: Dictionary = people[(i+group*3)%people.size()]
+			if count>=local_limit or budget<=0:
+				break
+			var person: Dictionary = people[(i+int(local_ward_offsets[group]))%people.size()]
 			var id: int = person.id
 			if active.has(id) or not plans.has(id) or memory.get(id,{}).get("defeated",false):
 				continue
@@ -147,9 +179,8 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 			ped.reacted.connect(func(who,kind,answer,direct): observed.emit(who,kind,answer,direct))
 			add_child(ped)
 			active[id] = ped
+			count += 1
 			budget -= 1
-			if budget<=0:
-				break
 
 func staging(person: Dictionary, way: PackedVector3Array, record: Dictionary, camera: Camera3D, origin: Vector3) -> Dictionary:
 	for attempt in range(-1,way.size()-1):
@@ -242,6 +273,16 @@ func foot_traffic(ped: Pedestrian, target: Vector3, offset: Vector3, speed: floa
 	var distance := offset.length()
 	var facing := ped.global_basis.z.dot(-offset.normalized())
 	var visible := distance<9.0 and sees(ped,target,null)
+	var near_dash := distance>.75 and distance<3.6 and speed>4.5 and offset.dot(aim)>distance*.81
+	if near_dash and visible and ped.can_notice(&"rush"):
+		ped.notify(&"rush",target,true,safe_retreat(ped,target,1.65,aim))
+	var at_ease := visible and distance>1.5 and distance<3.2 and speed<.24 and ped.waiting>.0 \
+			and facing>.2 and hero.global_basis.z.dot(offset.normalized())>.26 and hero.claws.fraction<.23
+	var temperament: int = ped.identity.temper
+	ped.friendly_time = ped.friendly_time+elapsed if at_ease else 0.0
+	if ped.friendly_time>=.9+float(ped.identity.lag) and temperament in [0,2] and ped.can_notice(&"friendly"):
+		ped.friendly_time = 0.0
+		ped.notify(&"friendly",target,true)
 	var on_tail := visible and distance>1.3 and distance<6.2 and facing<-.27 and speed>.43 and offset.dot(aim)>distance*.58
 	ped.follow_time = minf(6.0,ped.follow_time+elapsed) if on_tail else maxf(0.0,ped.follow_time-1.6*elapsed)
 	if visible and ((facing>-.55 and distance<6.6) or distance<2.1) and hero.claws.fraction>.23:
@@ -297,6 +338,15 @@ func witness(ped: Pedestrian,event: Dictionary) -> void:
 		&"alarm":
 			audible = 14.0
 			occluded_range = 6.5
+		&"hard_landing":
+			audible = 5.2+float(event.strength)*2.8
+			occluded_range = 2.8
+		&"prop_impact":
+			audible = 7.0+float(event.strength)*3.0
+			occluded_range = 5.6
+		&"rage":
+			audible = 9.0
+			occluded_range = 0.0
 		&"swing":
 			audible = lerpf(2.4,4.5,float(event.strength))
 			occluded_range = .8
