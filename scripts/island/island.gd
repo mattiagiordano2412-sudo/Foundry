@@ -6,6 +6,7 @@ const Districts := preload("res://scripts/island/districts.gd")
 const Streetscape := preload("res://scripts/island/streetscape.gd")
 const Garage := preload("res://scripts/vehicles/fleet.gd")
 const IslandMap := preload("res://scripts/island/minimap.gd")
+const DayNight := preload("res://scripts/graphics/day_night.gd")
 const Population := preload("res://scripts/civilians/population.gd")
 
 # Positions are metres. The final coordinate is the parked heading in radians.
@@ -36,6 +37,7 @@ var island: Districts
 var fleet: Garage
 var minimap: Control
 var civilians: Population
+var day_night: DayNight
 var mobile_profile := false
 var previous_fps: int
 var previous_scale: float
@@ -73,6 +75,10 @@ func _ready() -> void:
 		stage.add_child(civilians)
 		civilians.install(&"compact" if legacy_layout else &"metro",hero,fleet,island,mobile_profile or settings.low_power)
 		hud.civilian_horn = true
+	if get_scene_file_path()!="res://scenes/prologue/prologue.tscn":
+		day_night = DayNight.new()
+		stage.add_child(day_night)
+		day_night.install(island,main_light,hero,civilians,mobile_profile or settings.low_power)
 	minimap = IslandMap.new()
 	hud.add_child(minimap)
 	minimap.setup(island,hero,hud)
@@ -152,3 +158,4 @@ func handle(cmd: String) -> void:
 		Engine.time_scale = 1.0
 		var path := "res://scenes/island/unhinged.tscn" if legacy_layout else "res://scenes/island/unhinged_compact.tscn"
 		get_tree().call_deferred(&"change_scene_to_file",path)
+

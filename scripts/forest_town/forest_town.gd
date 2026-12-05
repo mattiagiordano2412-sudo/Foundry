@@ -4,12 +4,14 @@ const Map := preload("res://scripts/forest_town/town_geometry.gd")
 const Minimap := preload("res://scripts/hood/minimap.gd")
 const Garage := preload("res://scripts/vehicles/fleet.gd")
 const Waves := preload("res://scripts/forest_town/waves.gd")
+const DayNight := preload("res://scripts/graphics/day_night.gd")
 const Population := preload("res://scripts/civilians/population.gd")
 @export var hood_open := false
 var waves := Waves.new()
 var town_map: Node3D
 var fleet: Garage
 var civilians: Population
+var day_night: DayNight
 
 func _ready() -> void:
 	home = Vector3(1.0,.035,32) if hood_open else Vector3(1.0,.035,-36)
@@ -38,6 +40,10 @@ func _ready() -> void:
 		civilians.install(&"pine",hero,fleet,town_map,settings.low_power or OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args(),hood_open)
 		hud.civilian_horn = fleet!=null
 		commands.append("town_occupants")
+
+	day_night = DayNight.new()
+	stage.add_child(day_night)
+	day_night.install(town_map,main_light,hero,civilians,settings.low_power or OS.has_feature("mobile") or "--island-mobile" in OS.get_cmdline_user_args())
 
 func build_arena() -> void:
 	stage.name = "ForestTownStage"
@@ -99,3 +105,4 @@ func _exit_tree() -> void:
 	get_viewport().msaa_3d = int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")) as Viewport.MSAA
 	get_viewport().scaling_3d_scale = 1.0
 	Engine.max_fps = 0
+

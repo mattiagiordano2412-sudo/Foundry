@@ -304,9 +304,12 @@ func broadleaf(p: Vector3, scale_value: float) -> void:
 		var offset := Vector3(cos(angle),0,sin(angle))*scale_value*.7
 		blob(p+offset+Vector3.UP*(2.5+.22*i)*scale_value,Vector3(2.4,2.6,2.3)*scale_value,Color("#6b9937").lightened(.05*i),angle)
 
+var day_night_lamp_points := PackedVector3Array()
+
 func lamp(p: Vector3, yaw := 0.0) -> void:
 	var mount := Basis(Vector3.UP,yaw)
 	var dome := p+mount*Vector3(1.13,3.98,0)
+	day_night_lamp_points.append(dome-Vector3.UP*.17)
 	column(p+Vector3.UP*.22,.25,.19,.44,Color("#28776c"),8)
 	column(p+Vector3.UP*1.96,.073,.064,3.50,METAL,12)
 	var last := p+Vector3.UP*3.68
@@ -335,3 +338,4 @@ func signboard(p: Vector3, text: String, yaw := 0.0) -> void:
 	column(p+Vector3.UP, .07, .07, 2.0, METAL, 8)
 	box(p+Vector3.UP*1.92,Vector3(width,.58,.12),Color("#183f44"),false,yaw)
 	lettering(text,p+Vector3(0,1.92,.075).rotated(Vector3.UP,yaw),.31,WHITE,yaw)
+

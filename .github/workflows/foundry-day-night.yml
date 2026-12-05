@@ -1,0 +1,51 @@
+name: Foundry day-night review
+on:
+  push:
+    branches: [codex/foundry-day-night]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Godot 4.7.2
+        run: |
+          set -euo pipefail
+          curl -fLS --retry 2 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+      - name: Verify the clock and gameplay regression
+        run: |
+          set -euo pipefail
+          result="$RUNNER_TEMP/sky-review"
+          mkdir -p "$result"
+          timeout 160 godot --headless --editor --import >"$result/import.log" 2>&1
+          ! grep -Eq 'SCRIPT ERROR|Parse Error' "$result/import.log" || { tail -100 "$result/import.log"; exit 1; }
+          for check in day_night civilian_district_world prologue; do
+            timeout 140 godot --headless --fixed-fps 60 --script "tests/${check}_test.gd" -- --island-mobile 2>&1 | tee "$result/$check.log"
+            ! grep -Eq 'SCRIPT ERROR|Parse Error' "$result/$check.log" || exit 1
+          done
+      - name: Render dawn, daylight, sunset and night from the same cameras
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          result="$RUNNER_TEMP/sky-review"
+          timeout 155 xvfb-run -a godot --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script tools/validation/review_day_night.gd -- "$result/views" --island-mobile 2>&1 | tee "$result/visual.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Parse Error' "$result/visual.log" || exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Foundry-day-night-review
+          path: ${{ runner.temp }}/sky-review
+          if-no-files-found: error
+          retention-days: 10

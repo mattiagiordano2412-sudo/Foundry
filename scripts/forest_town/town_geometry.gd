@@ -24,6 +24,7 @@ var walking_strips: Array[PackedVector2Array] = []
 var rng := RandomNumberGenerator.new()
 var low_power := false
 var hood_open := false
+var day_night_lamp_points := PackedVector3Array()
 var map_features: Array[Dictionary] = []
 var district: Node3D
 
@@ -199,6 +200,8 @@ func service_station() -> void:
 	var fascia := market_pos+Vector3(-2.955,2.78,0)
 	text_sign("PINE CREEK  MART",fascia,rotation_y,.018,Color("#194138"))
 	var canopy_pos := Vector3(10,0,-19.4)
+	day_night_lamp_points.append(canopy_pos+Vector3(0,3.36,-1.80))
+	day_night_lamp_points.append(canopy_pos+Vector3(0,3.36,1.80))
 	model("canopy",canopy_pos,rotation_y)
 	for x in [-3.75,3.75]:
 		for z in [-1.88,1.88]:
@@ -497,6 +500,8 @@ func build_prop_cells() -> void:
 	prop_cells.clear()
 
 func item(key: String,p: Vector3,yaw: float,dimensions: Vector3) -> void:
+	if key=="lamp":
+		day_night_lamp_points.append(p+Vector3(0,3.55,0))
 	model(key,p,yaw)
 	if hood_open and (key.begins_with("cabin") or key=="market"):
 		map_footprint(p,dimensions,yaw)
@@ -630,3 +635,4 @@ func light_set() -> DirectionalLight3D:
 	fill.light_color = Color("#c2e0fc")
 	add_child(fill)
 	return sun
+
