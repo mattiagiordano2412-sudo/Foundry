@@ -293,7 +293,16 @@ func run() -> void:
 	if scene.patrols.is_empty():
 		quit(1)
 		return
+	# The old chase view can be close to a wall with a live impact pulse.
+	scene.camera.shake = .07
+	scene.camera.impact_fov = 1.4
+	scene.camera.actual_distance = .16
+	scene.camera.camera.fov = scene.camera.base_fov+7.0
 	scene.restart_after_defeat()
+	var anchor: Vector3 = scene.hero.global_position+Vector3.UP*scene.camera.target_height
+	expect(scene.camera.global_position.distance_to(anchor)<.025 and scene.camera.shake==0.0 and
+		scene.camera.impact_fov==0.0 and is_equal_approx(scene.camera.camera.fov,scene.camera.base_fov),
+		"Escape restart cuts to the respawn instead of carrying the chase arm or shake")
 	await frames(8)
 	expect(scene.phase==scene.Phase.GET_CAR and scene.spawner.enemies.is_empty(),"Escape restart returns to before boarding")
 	await board()

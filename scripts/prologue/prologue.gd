@@ -280,10 +280,7 @@ func tick_rise(delta: float) -> void:
 		set_phase(Phase.LOOK)
 
 func use_gameplay_camera(heading: float, tilt: float) -> void:
-	camera.yaw = heading
-	camera.pitch = tilt
-	camera.look_ahead = Vector3.ZERO
-	camera.global_position = hero.global_position+Vector3.UP*camera.target_height
+	camera.reset_shot(hero.global_position+Vector3.UP*camera.target_height,heading,tilt)
 	hero.camera_yaw = heading
 	hero.set_camera_visibility(true)
 	camera.set_physics_process(true)
@@ -661,7 +658,7 @@ func begin_escape(retry: bool) -> void:
 		hero.reset_at(island.at(ESCAPE_RESUME)+Vector3.UP*.045)
 		hero.set_physics_process(true)
 		hero.set_camera_visibility(true)
-		camera.yaw = PI
+		use_gameplay_camera(PI,-.23)
 		getaway.stop()
 		getaway.park_at(Vector3(car_spawn.x,car_spawn.y,car_spawn.z),car_spawn.w)
 	fleet.set_physics_process(true)

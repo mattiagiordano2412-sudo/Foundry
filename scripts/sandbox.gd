@@ -398,10 +398,7 @@ func reset_player() -> void:
 	hud.release_all()
 	control.discard_transient()
 	control.touch_running = false
-	camera.yaw = home_yaw
-	camera.pitch = -0.21
-	camera.global_position = home + Vector3.UP*1.13
-	camera.look_ahead = Vector3.ZERO
+	camera.reset_shot(home+Vector3.UP*camera.target_height,home_yaw,-.21)
 
 func build_arena() -> void:
 	var world := WorldEnvironment.new()

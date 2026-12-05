@@ -40,6 +40,18 @@ func setup(subject: Node3D, controls: SandboxInput, tuning: SandboxTuning) -> vo
 	collision.collision_mask = 1
 	collision.shape = probe
 
+func reset_shot(anchor: Vector3,heading: float,tilt: float) -> void:
+	global_position = anchor
+	yaw = heading
+	pitch = tilt
+	look_ahead = Vector3.ZERO
+	look_idle = 0.0
+	actual_distance = distance
+	shake = 0.0
+	impact_fov = 0.0
+	phase = 0.0
+	camera.fov = base_fov
+
 func kick(direction: Vector3, amplitude: float, fov_pulse: float) -> void:
 	if amplitude>=shake and amplitude>0.0:
 		var lateral := clampf(direction.dot(camera.global_basis.x),-1.0,1.0)
