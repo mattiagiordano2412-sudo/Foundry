@@ -15,7 +15,7 @@ la guida.
   padiglioni e negozi a volumetrie diverse. Mercato Coperto e Piazza delle
   Maree hanno rivestimenti e piantumazioni diversi dal lungomare.
 - La nuova geometria è suddivisa in celle e i modelli ripetuti sono
-  istanziati per limitarne il costo. Le geometrie decorative non hanno
+  istanziati con colori per istanza e materiali condivisi per limitarne il costo. Le geometrie decorative non hanno
   collisioni in mezzo ai percorsi. Collisori piccoli sostengono i nuovi
   ingressi e edifici ove servono. Ritocchi visivi non modificano i 400 ID
   dei residenti né il modello di guida.

@@ -2,6 +2,8 @@
 import sys
 import bpy
 import re
+import json
+import struct
 from mathutils import Vector
 from pathlib import Path
 src,out=(Path(p).resolve() for p in sys.argv[sys.argv.index('--')+1:][:2])
@@ -100,3 +102,16 @@ for o in old_objects:
     bpy.data.objects.remove(o,do_unlink=True)
 for m in materials: replace_nature(m)
 export(out/'nature_district_atlas.glb',nature)
+# The foliage uses cutout masks, not many layered transparent passes.
+nature_glb=out/'nature_district_atlas.glb'
+data=nature_glb.read_bytes()
+length,kind=struct.unpack_from('<II',data,12)
+manifest=json.loads(data[20:20+length])
+for material in manifest.get('materials',[]):
+    if material.get('alphaMode')=='BLEND':
+        material.update(alphaMode='MASK',alphaCutoff=.49)
+json_chunk=json.dumps(manifest,separators=(',',':')).encode()
+json_chunk+=b' '*(-len(json_chunk)%4)
+tail=data[20+length:]
+nature_glb.write_bytes(struct.pack('<4sII',b'glTF',2,20+len(json_chunk)+len(tail))+
+                       struct.pack('<II',len(json_chunk),kind)+json_chunk+tail)

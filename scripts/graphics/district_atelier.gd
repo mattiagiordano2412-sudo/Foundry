@@ -2,6 +2,8 @@ extends Node3D
 ## Static architectural overlays and small instanced cells. Global gameplay
 ## physics and lights still belong to the owning map.
 const CITY := preload("res://assets/environment/map_rework/city_district_atlas.glb")
+const PAINT_SHADER := preload("res://assets/scenery_finish.gdshader")
+const PAINT_DETAIL := preload("res://assets/environment/detail/materials.png")
 const NATURE := preload("res://assets/environment/map_rework/nature_district_atlas.glb")
 const DARK := Color("#3d4951")
 const CREAM := Color("#e0cba5")
@@ -17,7 +19,7 @@ const STRIPE := Color("#c59b5e")
 const WHITE := Color("#ebdec6")
 
 static var atlas := {}
-static var surfaces := {}
+static var blended_paint: ShaderMaterial
 static var bevel := BoxMesh.new()
 static var ridges := CylinderMesh.new()
 var cells := {}
@@ -53,25 +55,39 @@ func begin(tag: String, mobile: bool) -> void:
 	solids.name = "AtelierSolids"
 	add_child(solids)
 
-static func paint(color: Color) -> StandardMaterial3D:
-	if not surfaces.has(color):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		mat.roughness = .86
-		surfaces[color] = mat
-	return surfaces[color]
+static func paint_batch() -> ShaderMaterial:
+	if not blended_paint:
+		blended_paint = ShaderMaterial.new()
+		blended_paint.shader = PAINT_SHADER
+		blended_paint.set_shader_parameter("finish_detail",PAINT_DETAIL)
+		blended_paint.set_shader_parameter("instanced_finish",true)
+	return blended_paint
 
-func make_cell(id: String, mesh: Mesh, point: Vector3, basis: Basis, tint: Material, shadows: bool, range_value: float) -> void:
+static func finish_index(color: Color) -> float:
+	if color.g>color.r*.99 and color.g>color.b*1.24:
+		return 3.0
+	if color==WOOD:
+		return 2.0
+	if color==CREAM or color==STONE or color==WHITE:
+		return 1.0
+	if color==METAL or color==DARK:
+		return 4.0
+	return 0.0
+
+func make_cell(id: String, mesh: Mesh, point: Vector3, basis: Basis, tint: Material, shadows: bool, range_value: float, color := Color.WHITE) -> void:
 	var size := 44.0 if range_value>100.0 else 21.0
 	var key := "%s@%d/%d" % [id,floori(point.x/size),floori(point.z/size)]
 	if not cells.has(key):
-		cells[key] = {"mesh":mesh,"material":tint,"transforms":[],"shadows":shadows,"distance":range_value}
+		cells[key] = {"mesh":mesh,"material":tint,"transforms":[],"colors":[],"shadows":shadows,"distance":range_value}
 	cells[key].transforms.append(Transform3D(basis,point))
+	if tint:
+		cells[key].colors.append(color)
 	visual_items += 1
 
 func box(point: Vector3, dims: Vector3, tone: Color, yaw := 0.0, shadow := true, reach := 112.0) -> void:
 	var basis := Basis(Vector3.UP,yaw).scaled_local(dims)
-	make_cell("Block-"+tone.to_html()+str(shadow),bevel,point,basis,paint(tone),shadow,reach)
+	var cast_here := shadow and (not low_power or minf(dims.x,minf(dims.y,dims.z))>=.103)
+	make_cell("Block-"+str(cast_here),bevel,point,basis,paint_batch(),cast_here,reach,tone)
 
 func rail(a: Vector3,b: Vector3,width: float,tone: Color) -> void:
 	var direction := b-a
@@ -79,10 +95,12 @@ func rail(a: Vector3,b: Vector3,width: float,tone: Color) -> void:
 		return
 	var reference := Vector3.RIGHT if absf(direction.normalized().dot(Vector3.UP))>.97 else Vector3.UP
 	var basis := Basis.looking_at(direction,reference).scaled_local(Vector3(width,width,direction.length()))
-	make_cell("Brace-"+tone.to_html(),bevel,a.lerp(b,.5),basis,paint(tone),true,117.0)
+	var cast_here := not low_power or width>=.10
+	make_cell("Brace-"+str(cast_here),bevel,a.lerp(b,.5),basis,paint_batch(),cast_here,117.0,tone)
 
 func barrel(point: Vector3, dims: Vector3, tone: Color, shadow := true) -> void:
-	make_cell("Barrel-"+tone.to_html()+str(shadow),ridges,point,Basis.from_scale(dims),paint(tone),shadow,105.0)
+	var cast_here := shadow and (not low_power or minf(dims.x,minf(dims.y,dims.z))>=.103)
+	make_cell("Barrel-"+str(cast_here),ridges,point,Basis.from_scale(dims),paint_batch(),cast_here,105.0,tone)
 
 func prop(key: String, point: Vector3, dims: Vector3, yaw := 0.0, shadows := false, reach := 105.0) -> bool:
 	if not atlas.has(key):
@@ -107,8 +125,8 @@ func solid(point: Vector3, dims: Vector3, yaw := 0.0) -> void:
 	solids.add_child(collider)
 	collision_boxes += 1
 
-func plate(name_value: String, center: Vector3, dims: Vector2, tone: Color, yaw := 0.0, above := .002) -> void:
-	var batch_key := "%s:%d/%d" % [name_value,floori(center.x/28),floori(center.z/28)]
+func plate(_name_value: String, center: Vector3, dims: Vector2, tone: Color, yaw := 0.0, above := .002) -> void:
+	var batch_key := "Paving:%d/%d" % [floori(center.x/28),floori(center.z/28)]
 	if not thin_batches.has(batch_key):
 		var stream := SurfaceTool.new()
 		stream.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -141,9 +159,16 @@ func finish() -> void:
 		var geometry := MultiMesh.new()
 		geometry.transform_format = MultiMesh.TRANSFORM_3D
 		geometry.mesh = record.mesh
+		var paint_instances: bool = not record.colors.is_empty()
+		geometry.use_colors = paint_instances
+		geometry.use_custom_data = paint_instances
 		geometry.instance_count = record.transforms.size()
 		for i in record.transforms.size():
 			geometry.set_instance_transform(i,record.transforms[i])
+			if paint_instances:
+				var tint: Color = record.colors[i]
+				geometry.set_instance_color(i,tint)
+				geometry.set_instance_custom_data(i,Color(finish_index(tint)/5.0,0.0,0.0))
 		var node := MultiMeshInstance3D.new()
 		node.name = key.replace("/","_").replace("@","_")
 		node.multimesh = geometry

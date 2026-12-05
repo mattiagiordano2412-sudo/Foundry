@@ -42,6 +42,12 @@ func inspect(scene: Node, label_name: String, layer: Atelier, min_props: int, mi
 				query.hit_from_inside = true
 				var hit := physics.intersect_ray(query)
 				expect(hit.is_empty(),"new sheltered walking clearance blocked: "+label_name+" "+str(a)+" "+str(hit.get("position")))
+	var batches := 0
+	for child in layer.get_children():
+		batches += int(child is MultiMeshInstance3D or child is MeshInstance3D)
+	if label_name=="hood":
+		expect(batches<=75,"painted Hood volumes should share spatial batches instead of one per color")
+	print("ATELIER_BATCHES ",label_name," nodes=",batches)
 	print("ATELIER_SITE ",label_name," props=",actual_props," pieces=",geometry,
 		" added_shapes=",layer.get_meta("atelier_colliders")," source_variety=",sources.size(),
 		" groups=",intended)
