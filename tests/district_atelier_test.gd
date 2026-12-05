@@ -46,6 +46,29 @@ func inspect(scene: Node, label_name: String, layer: Atelier, min_props: int, mi
 		" added_shapes=",layer.get_meta("atelier_colliders")," source_variety=",sources.size(),
 		" groups=",intended)
 
+func cross_with_controls(world: Node,layer: Atelier,prefix: String) -> void:
+	var checked := 0
+	world.control.desktop = false
+	for endpoints: Array in layer.get_meta("atelier_clearance"):
+		var a: Vector3 = layer.to_global(endpoints[0])
+		var b: Vector3 = layer.to_global(endpoints[1])
+		world.hero.reset_at(a+Vector3.UP*.13)
+		await frames(9)
+		var arrived := false
+		for i in 420:
+			var delta: Vector3 = b-world.hero.global_position
+			delta.y = 0.0
+			if delta.length_squared()<.22:
+				arrived = true
+				break
+			var heading := delta.rotated(Vector3.UP,-float(world.camera.yaw))
+			world.control.stick = -Vector2(heading.x,heading.z).normalized()
+			await physics_frame
+		world.control.stick = Vector2.ZERO
+		expect(arrived,"touch walk obstructed on "+prefix+" "+str(a)+" to "+str(b)+" at "+str(world.hero.global_position))
+		checked += int(arrived)
+	print("ATELIER_WALK ",prefix," paths=",checked)
+
 func run() -> void:
 	change_scene_to_file("res://scenes/hood/pine_creek_hood.tscn")
 	await scene_changed
@@ -55,6 +78,8 @@ func run() -> void:
 	inspect(world,"pine",world.town_map.get_node_or_null("PineCreek_District_Atelier"),80,150)
 	inspect(world,"hood",world.town_map.district.get_node_or_null("Hood_District_Atelier"),15,145)
 	expect(world.fleet.cars.size()==15 and world.day_night.installed,"fleet and sky survive Hood rework")
+	await cross_with_controls(world,world.town_map.get_node("PineCreek_District_Atelier"),"pine")
+	await cross_with_controls(world,world.town_map.district.get_node("Hood_District_Atelier"),"hood")
 	unload_current_scene()
 	await frames(5)
 	change_scene_to_file("res://scenes/island/unhinged.tscn")
@@ -71,6 +96,7 @@ func run() -> void:
 	expect(int(landmarks.get("Commercial Marina",0))>=2,"two different new commercial facades fit")
 	expect(all_sources.size()>=26,"not enough distinct imported types used on the actual map")
 	expect(world.fleet.cars.size()==15 and world.day_night.installed,"fleet and sky survive Metro rework")
+	await cross_with_controls(world,world.island.get_node("Metropoli_District_Atelier"),"metropoli")
 	print("ATELIER_SUMMARY unique_models=",all_sources.size()," landmarks=",landmarks," errors=",failures)
 	unload_current_scene()
 	await frames(6)

@@ -159,6 +159,17 @@ func promenade_stop(point: Vector3,yaw: float,title: String,subheading: String,c
 		prop("street_seat",frame*Vector3(x,.06,-1.47),Vector3(1.67,.88,.57),yaw)
 		prop("parcel",frame*Vector3(x,.851,.31),Vector3(.23,.18,.21),yaw)
 		region.day_night_lamp_points.append(frame*Vector3(x,3.40,.02))
+	# A staffed-looking concession along one side instead of an empty roof.
+	var concession := -3.60
+	box(frame*Vector3(concession,.54,-2.36),Vector3(2.72,1.06,.62),color,yaw)
+	box(frame*Vector3(concession,1.12,-2.36),Vector3(2.80,.112,.73),LINEN,yaw)
+	box(frame*Vector3(concession,1.89,-2.70),Vector3(2.79,1.43,.16),DARK,yaw)
+	box(frame*Vector3(concession,2.67,-2.62),Vector3(2.93,.138,.37),color,yaw)
+	for x in [-4.56,-3.91,-3.26,-2.60]:
+		box(frame*Vector3(x,1.84,-2.60),Vector3(.47,.37,.11),LINEN,yaw,false)
+		box(frame*Vector3(x,1.24,-2.29),Vector3(.25,.16,.20),color.lightened(.20),yaw,false)
+	label("APERTURA  /  08–20",frame*Vector3(concession,2.39,-2.59),.139,yaw,WHITE)
+	prop("recycle_bin",frame*Vector3(-5.84,.086,-2.30),Vector3(.57,.74,.57),yaw)
 	for x in [-6.0,6.0]:
 		var p := frame*Vector3(x,.08,3.57)
 		box(p+Vector3.UP*.19,Vector3(1.18,.37,1.02),color,yaw)

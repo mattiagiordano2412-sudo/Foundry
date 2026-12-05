@@ -17,6 +17,7 @@ func create() -> void:
 	court_edge()
 	club_garden()
 	service_blocks()
+	backs_and_alleys()
 	dress_pavements()
 	authored["Hood"]=5
 
@@ -143,6 +144,38 @@ func service_blocks() -> void:
 		box(Vector3(21.54,.06,-82.18-float(i)*1.91),Vector3(2.10,.034,.051),STRIPE,PI*.5,false)
 	box(Vector3(22.40,2.39,-89.55),Vector3(2.46,.53,.14),RUST)
 	label("CORTILE BICI",Vector3(22.40,2.40,-89.454),.18,0,WHITE)
+
+func backs_and_alleys() -> void:
+	# A second visual route behind the retail street, independent of the front
+	# shop signs: loading bays, repaired paving, roll-up doors, reused shutters.
+	var wall_sets := [
+		[Vector3(21.54,0,-12.8),"FORNO 24  /  CONSEGNE",Color("#98715e")],
+		[Vector3(21.54,0,-29.8),"BOTTEGHE  /  MAGAZZINO",Color("#5e7a70")],
+		[Vector3(21.54,0,-44.9),"LAVANDERIA  /  UFFICIO",Color("#5c7781")],
+		[Vector3(21.54,0,-54.7),"RIPARAZIONI  /  SERVIZI",Color("#846772")],
+	]
+	for i in wall_sets.size():
+		var marker: Vector3 = wall_sets[i][0]
+		var finish_color: Color = wall_sets[i][2]
+		var t := Transform3D(Basis(Vector3.UP,-PI*.5),marker)
+		for j in 9:
+			var u := -2.40+float(j)*.60
+			plate("Alley drainage grid",t*Vector3(u,.048,.12),Vector2(.56,.24),finish_color.darkened(.25),-PI*.5)
+			if j%2==0:
+				plate("Alley paving edge",t*Vector3(u,.051,-.74),Vector2(.48,.044),CREAM,-PI*.5)
+		box(t*Vector3(0,2.52,-.72),Vector3(4.78,.41,.19),finish_color,-PI*.5)
+		box(t*Vector3(0,2.76,-.70),Vector3(5.04,.077,.32),CREAM,-PI*.5)
+		label(wall_sets[i][1],t*Vector3(0,2.515,-.614),.143,-PI*.5,WHITE)
+		for v in [-1,1]:
+			box(t*Vector3(float(v)*1.65,2.89,-.58),Vector3(.09,.105,.63),DARK,-PI*.5)
+			box(t*Vector3(float(v)*1.65,2.99,-.35),Vector3(.13,.12,.152),CREAM,-PI*.5)
+		for j in 5:
+			var l := j*.29+.29
+			box(t*Vector3(0,l,-.78),Vector3(3.21,.19,.076),finish_color.darkened(.24+j*.05),-PI*.5,false)
+		prop("retail_crate",t*Vector3(-1.25,.04,-.04),Vector3(.58,.47,.52),-PI*.5+i*.20)
+		prop("parcel",t*Vector3(-1.32,.08,.51),Vector3(.42,.36,.38),-PI*.5)
+		prop("road_hydrant" if i%2 else "recycle_bin",t*Vector3(2.56,.04,-.42),Vector3(.33,.56,.39),-PI*.5)
+	authored["Rear service alley"]=4
 
 func dress_pavements() -> void:
 	var dark_joint := Color("#777970")

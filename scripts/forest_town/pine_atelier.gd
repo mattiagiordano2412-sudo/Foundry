@@ -88,6 +88,7 @@ func preserve() -> void:
 	label("PINE LAKE  /  PRESERVE",trailhead+Vector3(-.133,3.25,0),.216,-PI*.5,WHITE)
 	label("PINE LAKE",trailhead+Vector3(.139,3.25,0),.218,PI*.5,WHITE)
 	new_traversable.append([Vector3(36,.16,-5.05),Vector3(43,.16,-4.9)])
+	shore_walk()
 	var lake := Vector2(62.1,11.75)
 	var colors := [Color("#8d907d"),Color("#82998b"),Color("#b7ad88")]
 	var random := RandomNumberGenerator.new()
@@ -97,7 +98,7 @@ func preserve() -> void:
 	for i in (38 if low_power else 60):
 		var a := TAU*float(i)/float(38 if low_power else 60)
 		var edge := lake+Vector2(cos(a),sin(a))*Vector2(9.9,7.36)
-		if Rect2(66.3,9.1,7.9,9.88).has_point(edge):
+		if Rect2(66.3,9.1,7.9,9.88).has_point(edge) or Rect2(53.3,18.28,12.4,3.8).has_point(edge):
 			continue # Existing fishing overlook and its walk-up
 		var distance := INF
 		for k in range(1,Trail.TRAIL.size()):
@@ -132,3 +133,38 @@ func preserve() -> void:
 	label("SOSTA DEL LAGO",info+Vector3(0,1.83,.083),.185,0,WHITE)
 	label("BAITE - SENTIERO EST",info+Vector3(0,1.50,.083),.111,0,WHITE)
 	authored["Pine Preserve gateway and shore"]=2
+
+func shore_walk() -> void:
+	# A bank walk connects the picnic area to the overlook from dry land.
+	# Its thin finish sits on the existing walkable terrain rather than
+	# introducing an unseen raised step at either end.
+	var lane := [Vector2(50.04,21.32),Vector2(55.1,20.96),Vector2(60.2,20.22),
+		Vector2(65.0,20.39),Vector2(70.01,18.83)]
+	var colors := [Color("#8e7763"),Color("#a18970"),Color("#9a846b"),Color("#b09a7d")]
+	for segment in range(1,lane.size()):
+		var first: Vector2 = lane[segment-1]
+		var last: Vector2 = lane[segment]
+		var along := first.direction_to(last)
+		var aside := along.orthogonal()
+		var angle := -along.angle()
+		for tick in range(ceili(first.distance_to(last)/.43)):
+			var planar := first+along*(float(tick)*.43+.19)
+			plate("Bank walk slats",Vector3(planar.x,.052,planar.y),Vector2(.405,1.96),colors[(tick+segment)%4],angle)
+			if tick%4==0:
+				var p := planar+aside*.82
+				plate("Bank walk edge",Vector3(p.x,.056,p.y),Vector2(.34,.085),STONE,angle)
+		for f in [.22,.72]:
+			var p := first.lerp(last,float(f))+aside*1.14
+			box(Vector3(p.x,.238,p.y),Vector3(.105,.47,.116),WOOD,angle)
+			box(Vector3(p.x,.458,p.y),Vector3(.146,.051,.157),CREAM,angle)
+		if segment in [2,3]:
+			new_traversable.append([Vector3(first.x,.09,first.y),Vector3(last.x,.09,last.y)])
+	for i in 4:
+		var x := 58.18+.53*i
+		plate("Lookout break seating tiles",Vector3(x,.049,21.7),Vector2(.50,1.08),STONE)
+	prop("street_seat",Vector3(58.98,.058,21.82),Vector3(1.70,.96,.54),PI,true)
+	prop("shore_bloom",Vector3(60.20,.06,21.79),Vector3(.56,.48,.56),.21)
+	box(Vector3(61.43,.95,21.53),Vector3(.125,1.86,.13),WOOD)
+	box(Vector3(61.43,1.67,21.53),Vector3(1.06,.40,.115),GREEN)
+	label("ANELLO LAGO",Vector3(61.43,1.68,21.458),.123,PI,WHITE)
+	authored["Lake bank walk"]=1
