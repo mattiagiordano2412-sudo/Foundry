@@ -59,6 +59,7 @@ func run() -> void:
 	var route:PackedVector3Array=node.get_meta("port_route")
 	var points:PackedVector3Array=node.get_meta("port_cement")
 	var fronts:int=node.get_meta("port_fronts")
+	expect(int(node.get_meta("port_working_fronts",0))==3,"Port work details are mounted at three distinct businesses")
 	var space:PhysicsDirectSpaceState3D=world.stage.get_world_3d().direct_space_state
 	var collars:=0
 	for p in points:
