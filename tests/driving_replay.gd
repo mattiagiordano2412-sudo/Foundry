@@ -5,6 +5,7 @@ const CARS := [5,0,10,14]
 var track: Node
 var camera: Camera3D
 var output := ""
+var samples_only := false
 var failures := 0
 
 func wait_ticks(n: int) -> void:
@@ -23,14 +24,15 @@ func sample(car: SandboxVehicle, phase: String) -> void:
 		return
 	camera.position = car.global_position+Vector3(4.5,2.2,-4.5).rotated(Vector3.UP,car.rotation.y)
 	camera.look_at(car.global_position+Vector3.UP*.65)
-	await process_frame
-	RenderingServer.force_draw()
+	RenderingServer.render_loop_enabled = true
+	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = not samples_only
 	var result := root.get_texture().get_image().save_png(output.path_join(car.vehicle_id+"-"+phase+".png"))
 	if result!=OK:
 		quit(1)
 
 func drive_frame(car: SandboxVehicle,index: int) -> void:
-	if output.is_empty() or car.vehicle_id!="sport_coupe" or index%6!=0:
+	if samples_only or output.is_empty() or car.vehicle_id!="sport_coupe" or index%6!=0:
 		return
 	camera.position = car.global_position+Vector3(4.5,2.2,-4.5).rotated(Vector3.UP,car.rotation.y)
 	camera.look_at(car.global_position+Vector3.UP*.65)
@@ -57,10 +59,13 @@ func ground_box(center: Vector3, size: Vector3, tone: Color) -> void:
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	samples_only = "--samples-only" in args
 	var capture := args.find("--capture")
 	if capture>=0 and capture+1<args.size():
 		output = args[capture+1]
 		DirAccess.make_dir_recursive_absolute(output.path_join("discesa"))
+		if samples_only:
+			RenderingServer.render_loop_enabled = false
 	root.size = Vector2i(640,360) if not output.is_empty() else Vector2i(844,390)
 	root.content_scale_size = Vector2i(1280,720)
 	change_scene_to_file("res://scenes/island/unhinged.tscn")

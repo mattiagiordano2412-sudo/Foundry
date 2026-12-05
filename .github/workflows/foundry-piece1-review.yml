@@ -1,0 +1,70 @@
+name: Foundry piece 1 playable comparison
+
+on:
+  push:
+    branches: [codex/foundry-piece1-dex]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: piece1-foundry-playable
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: e456e2506cd716023ea12917451946a2eff68ab6
+          path: before
+          persist-credentials: false
+      - name: Install Godot and software OpenGL
+        run: |
+          set -euo pipefail
+          curl -fLS --retry 2 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+      - name: Compare the same touch and driving inputs
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/piece1"
+          mkdir -p "$out" before/tools/validation
+          cp after/tools/validation/review_locomotion.gd before/tools/validation/
+          cp after/tests/driving_replay.gd before/tests/
+          for variant in before after; do
+            mkdir -p "$out/$variant"
+            godot --headless --editor --path "$PWD/$variant" --import
+            xvfb-run -a godot --path "$PWD/$variant" --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script tools/validation/review_locomotion.gd -- "$out/$variant/walk" 2>&1 | tee "$out/$variant/walk.log"
+            test "$(find "$out/$variant/walk" -name '*.png' | wc -l)" -eq 12
+            test -s "$out/$variant/walk/movement.txt"
+            if grep -Eq 'SCRIPT ERROR|Parse Error' "$out/$variant/walk.log"; then exit 1; fi
+            set +e
+            xvfb-run -a godot --path "$PWD/$variant" --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script tests/driving_replay.gd -- --empty --capture "$out/$variant/drive" --samples-only 2>&1 | tee "$out/$variant/drive.log"
+            rc=${PIPESTATUS[0]}
+            set -e
+            if grep -Eq 'SCRIPT ERROR|Parse Error' "$out/$variant/drive.log"; then exit 1; fi
+            grep -q 'four-vehicle handling replay; failing sections:' "$out/$variant/drive.log"
+            test "$(find "$out/$variant/drive" -name '*.png' | wc -l)" -eq 8
+            if [ "$variant" = after ] && [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Foundry-piece1-before-after
+          path: ${{ runner.temp }}/piece1
+          if-no-files-found: error
+          retention-days: 10

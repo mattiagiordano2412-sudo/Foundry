@@ -70,8 +70,9 @@ func position_camera(rear: bool) -> void:
 
 func frame(label: String, rear := false) -> void:
 	position_camera(rear)
-	await process_frame
-	RenderingServer.force_draw()
+	RenderingServer.render_loop_enabled = true
+	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = record_sequences
 	var v := actor.get_real_velocity()
 	notes.append("%s | %.2fm/s | %s | four-paw blend %.2f | ground %s" % [label,Vector2(v.x,v.z).length(),actor.graph.current,actor.graph.quad_mix,actor.is_on_floor()])
 	var error := root.get_texture().get_image().save_png(output.path_join(label+".png"))
@@ -115,6 +116,7 @@ func run() -> void:
 		return
 	output = args[0]
 	record_sequences = "--sequence" in args
+	RenderingServer.render_loop_enabled = record_sequences
 	DirAccess.make_dir_recursive_absolute(output)
 	root.size = Vector2i(640,360) if record_sequences else Vector2i(960,540)
 	root.content_scale_size = Vector2i(960,540)
