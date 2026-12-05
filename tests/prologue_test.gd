@@ -145,7 +145,9 @@ func verify_road_escape() -> void:
 func capture(label: String) -> void:
 	if capture_path.is_empty():
 		return
+	RenderingServer.render_loop_enabled = true
 	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = false
 	var frame := root.get_texture().get_image()
 	expect(frame.save_png(capture_path.path_join(label+".png"))==OK,"Render "+label)
 
@@ -154,6 +156,10 @@ func run() -> void:
 		if arg.begins_with("--capture-prologue="):
 			capture_path = arg.trim_prefix("--capture-prologue=")
 			DirAccess.make_dir_recursive_absolute(capture_path)
+	if not capture_path.is_empty():
+		# Software GL must capture selected frames, not render the whole island
+		# through every physics tick of this long touch replay.
+		RenderingServer.render_loop_enabled = false
 	root.size = Vector2i(1260,690)
 	root.content_scale_size = Vector2i(1260,690)
 	scene = load("res://scenes/prologue/prologue.tscn").instantiate()
