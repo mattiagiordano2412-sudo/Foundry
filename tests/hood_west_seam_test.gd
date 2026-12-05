@@ -66,6 +66,16 @@ func run() -> void:
 	for h:Dictionary in houses: types[h.type]=true
 	expect(houses.size()==10 and types.size()==4 and entries.size()==10,
 		"The old street now steps through varied housing, checked door links and landscape")
+	var rings:Array=seam.get_meta("concrete_collars",[])
+	var surfaces:=0
+	for child:Node in seam.get_children():
+		if child.name.begins_with("Concrete apron on all four sides") and child is MeshInstance3D:
+			surfaces+=int(child.mesh.get_surface_count()==1)
+	var edge_points:=0
+	for ring:PackedVector3Array in rings:
+		edge_points+=ring.size()
+	expect(surfaces==10 and edge_points==40,
+		"Ten concrete aprons form closed rings around the four sides of every house")
 	var space:PhysicsDirectSpaceState3D=world.stage.get_world_3d().direct_space_state
 	var clashes:=0
 	var min_y:=INF

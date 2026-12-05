@@ -56,6 +56,7 @@ func build_seam(mobile:bool) -> void:
 	lay_spine()
 	var house_nodes:Array[Dictionary]=[]
 	var approaches:Array[PackedVector3Array]=[]
+	var slab_checks:Array[PackedVector3Array]=[]
 	for i in HOUSES.size():
 		var h:Array=HOUSES[i]
 		var at:=ground_local(h[0],.07)
@@ -78,6 +79,7 @@ func build_seam(mobile:bool) -> void:
 		door=ground_local(Vector2(door.x,door.z),.075)
 		var aim:=nearest_on_spine(door)
 		var entry:=lay_yard_access(aim,door,i)
+		slab_checks.append(concrete_collar(h[0],h[1],h[2],i))
 		yard_front(aim,door,i)
 		approaches.append(entry)
 		house_nodes.append({"center":h[0],"rooms":h[3],"type":h[4],"threshold":door,"distance":aim.distance_to(door)})
@@ -89,6 +91,7 @@ func build_seam(mobile:bool) -> void:
 	set_meta("spine",ribbon)
 	set_meta("houses",house_nodes)
 	set_meta("approaches",approaches)
+	set_meta("concrete_collars",slab_checks)
 	finish()
 
 func remove_west_barrier() -> void:
@@ -197,16 +200,59 @@ func lay_yard_access(a:Vector3,b:Vector3,index:int) -> PackedVector3Array:
 	var former:=a
 	for i in range(1,count+1):
 		var p:=a.lerp(b,float(i)/float(count))
-		var hand:=lateral*lerpf(1.13,1.42,float(i)/float(count))
-		var old:=lateral*lerpf(1.13,1.42,float(i-1)/float(count))
+		var hand:=lateral*lerpf(2.18,2.77,float(i)/float(count))
+		var old:=lateral*lerpf(2.18,2.77,float(i-1)/float(count))
 		for k in 4:
 			var lo:=float(k)/4.*2.-1.
 			var hi:=float(k+1)/4.*2.-1.
 			patch(stone,former+old*lo,p+hand*lo,p+hand*hi,former+old*hi,
-				S_CALM if k in [1,2] else (S_TEA if index%3==0 else S_CLAY))
+				Color("#c7c1b6") if k in [1,2] else Color("#aea9a0"))
 		former=p
-	node_mesh(stone,"Direct threshold link %02d" % index,finish_material(SEAM_PAVER,Color("#e4d7bd")))
+	node_mesh(stone,"Direct threshold link %02d" % index,finish_material(SEAM_PAVER,Color("#f0ece4")))
 	return PackedVector3Array([a,a.lerp(b,.55),b])
+
+func concrete_collar(q:Vector2,dim:Vector2,yaw:float,index:int) -> PackedVector3Array:
+	# The inner ring extends inside the wall line. Both bands share the
+	# same corners, leaving no grass wedges at the side or rear facade.
+	var stone:=batch_stream()
+	var border:=batch_stream()
+	var probes:=PackedVector3Array()
+	var facade:=dim*.5-Vector2(.065,.065)
+	var extent:=facade+Vector2(2.48,2.62)
+	var pi:=[Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]
+	var tint:=Color("#cdc8bf")
+	var lip:=Color("#b7ad9c")
+	for i in 4:
+		var j:=posmod(i+1,4)
+		var a:Vector2=q+(pi[i]*facade).rotated(-yaw)
+		var b:Vector2=q+(pi[j]*facade).rotated(-yaw)
+		var c:Vector2=q+(pi[j]*extent).rotated(-yaw)
+		var d:Vector2=q+(pi[i]*extent).rotated(-yaw)
+		var strips:=ceili(a.distance_to(b)/1.58)
+		for k in strips:
+			var u:=float(k)/float(strips)
+			var v:=float(k+1)/float(strips)
+			var a0:=a.lerp(b,u)
+			var b0:=a.lerp(b,v)
+			var c0:=d.lerp(c,v)
+			var d0:=d.lerp(c,u)
+			var p0:=ground_local(a0,.057+float(index%3)*.0007)
+			var p1:=ground_local(b0,.057+float(index%3)*.0007)
+			var p2:=ground_local(c0,.047+float(index%3)*.0007)
+			var p3:=ground_local(d0,.047+float(index%3)*.0007)
+			var inset0:=p0.lerp(p1,.972)
+			var inset1:=p3.lerp(p2,.972)
+			# Face the top toward the sky. The grout is a second strip in
+			# this same mesh, not a nearly coplanar overlay on the concrete.
+			patch(stone,inset0,p0,p3,inset1,tint.darkened(float(posmod(k*7+i*19+index,5))*.019))
+			patch(stone,p1,inset0,inset1,p2,lip.darkened(.11))
+			patch(border,p3,p2,p2-Vector3.UP*.074,p3-Vector3.UP*.074,lip)
+		var midpoint:=a.lerp(b,.50).lerp(d.lerp(c,.50),.50)
+		probes.append(ground_local(midpoint,.056))
+	node_mesh(stone,"Concrete apron on all four sides of block %02d" % index,
+		finish_material(SEAM_PAVER,Color("#f2eee9")))
+	node_mesh(border,"Downturned edging to planted ground",masonry)
+	return probes
 
 func yard_front(a:Vector3,b:Vector3,index:int) -> void:
 	var direction:=Vector3(b.x-a.x,0,b.z-a.z).normalized()

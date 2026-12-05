@@ -49,3 +49,13 @@ chiudere un passaggio, guardare da dove si arriva, dove si va e cosa
 si vede ai lati. Valutare quote, superfici, soglie, facciate e verde
 come un percorso intero. Il dettaglio può diradarsi verso il terreno
 naturale, usando una transizione, non uno stacco a pochi metri.
+
+## Regola permanente: cemento attorno ai palazzi urbani
+
+Mattia, 5 dicembre: niente terra o prato a contatto coi palazzi nell'abitato.
+Il piano in cemento, pietra o altra pavimentazione urbana deve iniziare
+al piede di tutte le facciate, non soltanto davanti alla porta, e
+raccordarsi al marciapiede e ai livelli della strada. Controllare anche
+lati e retro da vicino e dall'alto. Terra e prato sono intenzionali in
+aiuole delineate, giardini, scarpate e aree naturali oltre il pavimento.
+Non confondere questa regola urbana con le rive o il sottobosco.
