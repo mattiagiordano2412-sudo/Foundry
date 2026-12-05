@@ -17,15 +17,15 @@ func render() -> void:
 	var world := WorldEnvironment.new()
 	var ambience := Environment.new()
 	ambience.background_mode = Environment.BG_COLOR
-	ambience.background_color = Color("#dfe4df")
+	ambience.background_color = Color("#9ca9a8")
 	ambience.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	ambience.ambient_light_color = Color("#e6ebe7")
-	ambience.ambient_light_energy = .66
+	ambience.ambient_light_energy = .48
 	world.environment = ambience
 	studio.add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42,-33,0)
-	sun.light_energy = .80
+	sun.light_energy = .70
 	sun.shadow_enabled = true
 	studio.add_child(sun)
 	var floor_mesh := PlaneMesh.new()
@@ -33,7 +33,7 @@ func render() -> void:
 	var floor_surface := MeshInstance3D.new()
 	floor_surface.mesh = floor_mesh
 	var floor_finish := StandardMaterial3D.new()
-	floor_finish.albedo_color = Color("#d7dfd8")
+	floor_finish.albedo_color = Color("#a6b6ad")
 	floor_finish.roughness = .91
 	floor_surface.material_override = floor_finish
 	studio.add_child(floor_surface)
@@ -53,8 +53,8 @@ func render() -> void:
 			person.fit(neighbors[j])
 			person.position.x = (float(j)-3.5)*1.31
 			person.rotation.y = (-.27+.11*(j%4))
-			person.pose(1.0,0.0,0,0.0,0.0)
 			lineup.add_child(person)
+			person.pose(.08,0.0,0,0.0,0.0)
 		await process_frame
 		await RenderingServer.frame_post_draw
 		var art := root.get_texture().get_image()

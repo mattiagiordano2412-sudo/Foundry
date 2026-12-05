@@ -48,6 +48,7 @@ func install_at(placements: Array[Vector4], player: SandboxHero, view: OrbitCame
 func _physics_process(delta: float) -> void:
 	if transfer:
 		controls.take(&"vehicle")
+		controls.take(&"horn")
 		discard_foot_actions()
 		if transfer.into_car and (hero.health<=0.0 or not clear_entry(transfer.car,transfer.standing,transfer.side)):
 			var blocked := transfer
@@ -63,6 +64,8 @@ func _physics_process(delta: float) -> void:
 		hero.global_position = active.global_position
 		hero.rotation.y = active.rotation.y
 		discard_foot_actions()
+	else:
+		controls.take(&"horn")
 	distance_refresh -= delta
 	message_time -= delta
 	if distance_refresh<=0.0:
@@ -231,7 +234,7 @@ func safe_exit(preferred: Vector3 = Vector3.INF) -> Vector3:
 		check.shape = hull
 		check.transform.origin = landing+Vector3.UP*.86
 		check.exclude = [hero.get_rid()]
-		check.collision_mask = 1 | 2
+		check.collision_mask = walking_collision_mask
 		if world.intersect_shape(check,1).is_empty():
 			return landing
 	return Vector3.INF

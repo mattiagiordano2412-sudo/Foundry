@@ -19,8 +19,6 @@ var wards: Array[Dictionary]
 var routes := Routes.new()
 var maximum := 18
 var low_power := false
-var high_water := 0
-var considered := {}
 var scan_time := 0.0
 var interaction_time := 0.0
 var warm := true
@@ -125,11 +123,9 @@ func stream(origin: Vector3, camera: Camera3D) -> void:
 			ped.reacted.connect(func(who,kind,answer,direct): observed.emit(who,kind,answer,direct))
 			add_child(ped)
 			active[id] = ped
-			considered[id] = true
 			budget -= 1
 			if budget<=0:
 				break
-	high_water = maxi(high_water,active.size())
 
 func staging(person: Dictionary, way: PackedVector3Array, record: Dictionary, camera: Camera3D, origin: Vector3) -> Dictionary:
 	for attempt in range(-1,way.size()-1):

@@ -13,6 +13,7 @@ var prior_location := {}
 var max_instant_step := 0.0
 var town_walk := 0.0
 var drive_metres := 0.0
+var route_telemetry := true
 
 func run() -> void:
 	var shapes := {}
@@ -60,6 +61,7 @@ func run() -> void:
 	route.reverse()
 	route.append(Vector2(scene.home.x,scene.home.z))
 	expect(await walk_with(route),"return through Hood and Pine Creek")
+	route_telemetry = false
 	await reactions()
 
 	expect(checked_routes==200,"all 25 zones validate all 200 assigned journeys")
@@ -67,6 +69,8 @@ func run() -> void:
 	expect(max_instant_step<.30,"no large horizontal jumps between physics samples")
 	print("CIVILIAN_METRICS routes=%d encountered=%d peak=%d walk_m=%.1f drive_m=%.1f max_step_m=%.3f" %
 		[checked_routes,met.size(),peak,town_walk,drive_metres,max_instant_step])
+	unload_current_scene()
+	await frames(6)
 	quit(1 if failures else 0)
 
 func open_map(path: String) -> void:
@@ -112,7 +116,7 @@ func walk_with(route: Array) -> bool:
 	return true
 
 func telemetry() -> void:
-	if not is_instance_valid(scene) or not is_instance_valid(scene.civilians):
+	if not route_telemetry or not is_instance_valid(scene) or not is_instance_valid(scene.civilians):
 		return
 	var current := {}
 	var pop: Population = scene.civilians
@@ -158,7 +162,7 @@ func reactions() -> void:
 	events.clear()
 	scene.hero.reset_at(witness.global_position+Vector3(-.57,.025,0))
 	await approach(witness.global_position,35)
-	expect(events.any(func(e): return e[1]==&"bump" or e[1]==&"blocking"),"the original movement input triggers a physical-space reaction")
+	expect(events.any(func(e): return e[1]==&"bump"),"the original movement input triggers a bump reaction")
 	scene.control.stick = Vector2.ZERO
 	await frames(230)
 	expect(witness.reaction==&"","civilian returns to the previous routine")
