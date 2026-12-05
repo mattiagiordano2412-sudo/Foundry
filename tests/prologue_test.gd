@@ -264,6 +264,7 @@ func run() -> void:
 	scene.abilities.rage_charge = .001
 	await frames(4)
 	expect(not scene.abilities.rage_active,"Rage has already ended before the next wave")
+	await capture("06_hud_depleted")
 	await tap(&"attack")
 	await frames(60)
 	expect(scene.lesson==1,"The light attack lesson recognizes a real swing")

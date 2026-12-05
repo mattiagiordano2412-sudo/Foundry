@@ -8,6 +8,8 @@ const ACCENT := Color("#f7d29a")
 const RAGE_COLOR := Color("#ff655b")
 const FOCUS_COLOR := Color("#91ded9")
 const GLASS := Color(0.055,0.09,0.13,.77)
+const TOUCH_PLATE := Color(.025,.05,.085,.88)
+const CHARGE_TRACK := Color("#52616f")
 
 var input: SandboxInput
 var buttons := {}
@@ -368,19 +370,38 @@ func draw_touch_controls(font: Font, interaction_label := "") -> void:
 		var point: Vector2 = spot[0]
 		var radius: float = spot[1]
 		var on: bool = key in origins.values() or (key == &"run" and running_icon) or (key == &"claws" and state != ClawRig.State.RETRACTED)
-		draw_circle(point,radius,Color(.31,.24,.15,.85) if on else GLASS,true,-1,true)
-		draw_arc(point,radius,0,TAU,64,ACCENT if on else Color(.82,.90,.96,.58),1.8,true)
+		draw_circle(point,radius,Color(.27,.20,.12,.92) if on else TOUCH_PLATE,true,-1,true)
+		draw_arc(point,radius,0,TAU,64,ACCENT if on else Color(.82,.90,.96,.67),1.8,true)
 		if key == &"rage" or key == &"focus_ability":
-			var is_rage: bool = key == &"rage"
-			var charge := ability_charge.x if is_rage else ability_charge.y
-			draw_arc(point,radius-4.0,-PI*0.5,-PI*0.5+TAU*charge,48,RAGE_COLOR if is_rage else FOCUS_COLOR,2.2,true)
-			center_text(font,"RAGE" if is_rage else "FOCUS",point+Vector2(0,4),12,INK)
+			var is_rage := key == &"rage"
+			var charge := clampf(ability_charge.x if is_rage else ability_charge.y,0.0,1.0)
+			var tint := RAGE_COLOR if is_rage else FOCUS_COLOR
+			draw_arc(point,radius-4.0,-PI*.5,PI*1.5,64,CHARGE_TRACK,3.0,true)
+			if charge > 0.0:
+				draw_arc(point,radius-4.0,-PI*.5,-PI*.5+TAU*charge,maxi(3,ceili(64*charge)),tint,3.0,true)
+			draw_ability_icon(point-Vector2(0,9),is_rage,tint)
+			center_text(font,"RAGE" if is_rage else "FOCUS",point+Vector2(0,15),13,INK)
 			continue
-		draw_icon(point-Vector2(0,7),key, on)
+		draw_icon(point-Vector2(0,11 if key == &"heavy" else 8),key,on)
 		var label: String = {&"attack":"ATTACCO",&"heavy":"PESANTE",&"claws":"ARTIGLI",&"jump":"SALTO",&"run":("SPRINT" if quadruped else "CORSA"),
 			&"vehicle":("SCENDI" if is_driving else "SALI") if interaction_label.is_empty() else interaction_label,
 			&"vehicle_brake":"FRENO"}[key]
-		center_text(font,label,point+Vector2(0,24 if key == &"attack" else 21),12 if key == &"attack" else 10,INK)
+		var caption_baseline := 24 if key == &"attack" else (16 if key == &"heavy" else (18 if key == &"run" else 20))
+		var caption_size := 15 if key == &"attack" else (12 if key == &"heavy" else 13)
+		center_text(font,label,point+Vector2(0,caption_baseline),caption_size,INK)
+
+func draw_ability_icon(point: Vector2, is_rage: bool, tint: Color) -> void:
+	if is_rage:
+		var bolt := PackedVector2Array([Vector2(-1,-10),Vector2(-8,1),Vector2(-1,1),
+			Vector2(-3,10),Vector2(8,-2),Vector2(1,-2),Vector2(4,-10)])
+		for i in bolt.size():
+			bolt[i] += point
+		draw_colored_polygon(bolt,tint)
+	else:
+		draw_arc(point,7,0,TAU,32,tint,1.8,true)
+		draw_circle(point,2.3,tint,true,-1,true)
+		for direction: Vector2 in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+			draw_line(point+direction*8.0,point+direction*11.0,tint,1.8,true)
 
 func draw_ability_bar(font: Font, point: Vector2, title: String, charge: float, color: Color) -> void:
 	draw_rect(Rect2(point,Vector2(96,34)),GLASS)

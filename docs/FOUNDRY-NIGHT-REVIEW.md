@@ -56,3 +56,10 @@ Metodo: analisi del problema, modifica minima, verifica giocabile o riproducibil
 - **Guida: asfalto e sterrato.** Le verifiche a ogni aggiornamento ora saltano i tratti lontani, ma usano la stessa distanza reale dal bordo stradale ed esaminano le stesse piazze. Su 1.250 campioni di un tracciato di prova il risultato è identico (anche bordo esatto e lastricato), con 17.018 verifiche di segmento invece di 830.121. Il collaudo di tutti i veicoli e della discesa su asfalto resta attivo. Non è una misura FPS.
 
 - **Cambio d'inquadratura al checkpoint:** tornando dalla fuga, l'inquadratura riparte dal nuovo personaggio senza conservare tremore, zoom o posizione dell'auto. Il rientro testato parte da una camera con braccio corto e scossa attiva; i normali passaggi a bordo restano smussati.
+
+## Ultimo passaggio
+
+- **Indicazioni del prologo:** l’imboscata chiede di resistere, senza indicare un’auto ancora inutilizzabile. «Raggiungi l’auto» e i marcatori arrivano insieme solo dopo l’ultimo scontro. Verificato giocando il percorso touch e ispezionando il fotogramma.
+- **HUD mobile:** ritocco di contrasto, diciture più leggibili, indicatori di Rage e Focus riconoscibili anche a carica finita. Le posizioni dei tasti, le aree touch e la logica non cambiano. Il controllo dei font verifica anche Pesante, Sali/Scendi e Sprint, le diciture più strette.
+- **Prima prova su iPhone:** avvia il prologo, raccogli la foto, muoviti durante un attacco e attiva Focus; poi prova a guidare in discesa, a frenare e a uscire dall’auto vicino a un ostacolo. Riprendi da pausa una volta. Installazione, fluidità e temperatura sul dispositivo sono da misurare fisicamente.
+- **Rifiniture candidate per la prossima passata:** ridurre la ripetizione delle facciate più visibili, rivedere il dettaglio della minimappa ai diversi ingrandimenti e ottimizzare sulla base di misure su iPhone, senza tagliare contenuti alla cieca.
