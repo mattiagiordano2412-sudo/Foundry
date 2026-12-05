@@ -163,6 +163,12 @@ func plans(block: Vector2i, rt: WalkRoutes) -> Array:
 	checked[block]=result
 	return result
 
+func corridor_open(rt: WalkRoutes,a: Vector3,b: Vector3) -> bool:
+	# Several imported facades use one-sided collision triangles. A ray
+	# leaving a wall can succeed while the return ray hits that same wall.
+	# Every generated walking link is traversed in both directions.
+	return rt.usable(a,b,true) and rt.usable(b,a,true)
+
 func route_from(rt: WalkRoutes, aim: Vector3, axis: Vector2, mode: int) -> PackedVector3Array:
 	var center:=rt.floor_at(planar(aim),aim.y)
 	if not safe(rt,center):
@@ -180,7 +186,7 @@ func route_from(rt: WalkRoutes, aim: Vector3, axis: Vector2, mode: int) -> Packe
 			for i in 4:
 				var pos:=planar(center)+direction*float(sign_value)*(i+1)*1.58
 				var next_point:=rt.floor_at(pos,last.y)
-				if not safe(rt,next_point) or rt.landscape.is_road_lane(planar(last.lerp(next_point,.5)),.27) or not rt.usable(last,next_point,true):
+				if not safe(rt,next_point) or rt.landscape.is_road_lane(planar(last.lerp(next_point,.5)),.27) or not corridor_open(rt,last,next_point):
 					break
 				chain.append(next_point)
 				last=next_point
@@ -209,7 +215,7 @@ func crossing_from(rt: WalkRoutes, aim: Vector3, axis: Vector2, junction := fals
 		for i in 12:
 			var p:=planar(center)+axis*float(sign_value)*(i+1)*1.12
 			var foot:=rt.floor_at(p,previous.y)
-			if not foot.is_finite() or not rt.usable(previous,foot,true):
+			if not foot.is_finite() or not corridor_open(rt,previous,foot):
 				break
 			if not rt.landscape.is_road_lane(p,.45):
 				safe_steps+=1
@@ -226,7 +232,7 @@ func crossing_from(rt: WalkRoutes, aim: Vector3, axis: Vector2, junction := fals
 				for j in 6:
 					var v:=planar(previous)+axis.orthogonal()*float(step_dir)*(j+1)*.92
 					var end:=rt.floor_at(v,last.y)
-					if not end.is_finite() or not rt.usable(last,end,true):
+					if not end.is_finite() or not corridor_open(rt,last,end):
 						break
 					landing.append(end)
 					last=end
