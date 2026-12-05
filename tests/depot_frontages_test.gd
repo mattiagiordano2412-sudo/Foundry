@@ -91,6 +91,23 @@ func run() -> void:
 	route.reverse()
 	expect(await walk(route),"Player returns to the west yard on the same route")
 	expect(world.fleet.cars.size()==30,"Vehicle arrivals and parking remain intact")
+	var mensa:PackedVector3Array=node.get_meta("mensa_walk")
+	var around_mensa:PackedVector3Array=node.get_meta("mensa_cement")
+	var covered_mensa:=0
+	var max_lift:=0.
+	for p in around_mensa:
+		var hit:Dictionary=space.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*.60,p-Vector3.UP*.08,1))
+		if not hit.is_empty() and node.is_ancestor_of(hit.collider) and absf(hit.position.y-p.y)<.06:
+			covered_mensa+=1
+		else: print("Canteen apron at ",p," hit ",hit.get("position")," ",hit.get("collider"))
+	for p in mensa:
+		var point:Vector3=world.island.at(Vector2(p.x,p.z))
+		max_lift=maxf(max_lift,p.y-point.y)
+	expect(covered_mensa==4,"Canteen has a continuous concrete perimeter, %d / 4" % covered_mensa)
+	expect(max_lift>=.22,"Terrace is physically raised by a walkable approach")
+	expect(await walk(mensa),"Player can walk from the main sidewalk up to the canteen")
+	mensa.reverse()
+	expect(await walk(mensa),"Player can return to the main sidewalk from the canteen")
 	print("DEPOT_FRONTAGES_RESULT failures=",failures)
 	unload_current_scene()
 	await process_frame

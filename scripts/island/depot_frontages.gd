@@ -75,6 +75,8 @@ func install_depot() -> void:
 		mark(painted,Rect2(x,557.51,.64,2.50),Color("#ddd5bb"),true)
 	landmarks(painted)
 	transfer_yard(skin,painted)
+	turnworkers_court(skin,painted)
+	loading_shed_volume()
 	node_mesh(painted,"Crossing and marked loading areas",skin)
 	var good:=PackedVector3Array()
 	var people:=PackedVector2Array()
@@ -153,6 +155,8 @@ func transfer_yard(material:StandardMaterial3D,painted:SurfaceTool) -> void:
 			if (i<3 and j>13) or (i>37 and j>8):continue
 			var tint:=Color("#939692").lightened(float(posmod(i*3+j*5,7))*.014)
 			if i in [3,20,36]:tint=tint.darkened(.05)
+			if i>29 and j<6:tint=tint.lerp(Color("#bcad99"),.46)
+			if j in [2,8,15]:tint=tint.darkened(.065)
 			add_quad(surface,pave(Vector2(x,z)),pave(Vector2(x+1.0,z)),
 				pave(Vector2(x+1.,z+1.)),pave(Vector2(x,z+1.)),tint)
 	node_mesh(surface,"Returns court with perimeter concrete",material,true)
@@ -160,26 +164,148 @@ func transfer_yard(material:StandardMaterial3D,painted:SurfaceTool) -> void:
 		mark(painted,Rect2(x,565.1,.13,4.41),YELLOW)
 	mark(painted,Rect2(-625.0,569.55,33.13,.14),YELLOW)
 	var rack:=pave(Vector2(-615.05,574.0))
-	# Roof, structure and two work bays are visibly separate from the sidewalk.
-	box(rack+Vector3.UP*2.85,Vector3(10.98,.23,5.08),Color("#6a776c"))
-	for x in [-5.12,0.,5.12]:
-		for z in [-2.32,2.32]:
-			var foot:=pave(Vector2(rack.x+float(x),rack.z+float(z)))
-			piece_box(foot+Vector3.UP*1.41,Vector3(.18,2.83,.21),SLATE)
-	box(rack+Vector3(0,1.3,2.28),Vector3(10.6,2.43,.17),Color("#8e8171"))
-	for x in [-2.58,2.57]:
-		var station:=pave(Vector2(rack.x+float(x),rack.z+.55))
+	# A stepped pair of bays: tools under the taller roof, returns under
+	# a shorter canopy. Leave the whole frontage open to the paved court.
+	var rack_wall:=Color("#828671")
+	var roof_finish:=Color("#607e7a")
+	for spec in [[-2.95,6.20,3.98,.16],[3.00,5.62,3.32,.12]]:
+		var x:float=spec[0]
+		var w:float=spec[1]
+		var h:float=spec[2]
+		var tilt:float=spec[3]
+		roof_panel(rack+Vector3(x,h,-1.43),Vector3(w+.24,.21,2.95),0.,-tilt,roof_finish)
+		roof_panel(rack+Vector3(x,h,1.43),Vector3(w+.24,.21,2.95),0.,tilt,roof_finish.darkened(.13))
+		box(rack+Vector3(x,h+.23,0),Vector3(w+.12,.18,.23),SLATE)
+		piece_box(rack+Vector3(x,h*.46,2.53),Vector3(w,h*.95,.28),rack_wall)
+		var upper:=rack+Vector3(x,h*.75,2.72)
+		box(upper,Vector3(w*.66,.63,.11),Color("#c1bba4"))
+		for j in 3:
+			box(upper+Vector3((float(j)-1.)*w*.19,0,.074),Vector3(w*.163,.42,.072),Color("#527376"))
+		for side in [-1.,1.]:
+			var foot:=pave(Vector2(rack.x+x+float(side)*(w*.5-.16),rack.z-2.61))
+			piece_box(foot+Vector3.UP*(h-.32)*.5,Vector3(.24,h-.27,.27),SLATE)
+			box(foot+Vector3.UP*.43,Vector3(.41,.85,.39),Color("#bbb5a5"))
+		var station:=pave(Vector2(rack.x+x,rack.z+.61))
 		piece_box(station+Vector3.UP*.43,Vector3(3.47,.85,1.12),Color("#766e61"))
-		box(station+Vector3.UP*.88,Vector3(3.60,.16,1.18),Color("#9a866a"))
-	label("RESI E ATTREZZI",rack+Vector3(0,2.72,-2.62),.26,PI,Color("#efdfba"))
+		box(station+Vector3.UP*.88,Vector3(3.60,.16,1.18),Color("#ba9971"))
+		box(station+Vector3(0,1.65,1.02),Vector3(3.4,1.28,.13),Color("#a3a489"))
+		for j in 4:
+			box(station+Vector3((float(j)-1.5)*.69,1.2+(j%2)*.22,.93),Vector3(.11,.47,.12),SLATE)
+		label("UTENSILI" if x<0. else "RESI",rack+Vector3(x,h-.63,-2.74),.265,PI,Color("#efdfba"))
+		land.day_night_lamp_points.append(rack+Vector3(x,h-.45,-.75))
 	var bed:=pave(Vector2(-594.4,574.9))
 	piece_box(bed+Vector3.UP*.24,Vector3(8.7,.48,1.87),TRACK)
 	box(bed+Vector3.UP*.49,Vector3(8.48,.06,1.64),Color("#686e54"))
 	for i in 7:
 		prop("flowering_low" if i%2==0 else "evergreen_hedge",
 			bed+Vector3((float(i)-3.)*1.16,.52,0),Vector3(1.05,.68,1.53),i*.25)
-	land.day_night_lamp_points.append(rack+Vector3.UP*2.69)
+	
 
+
+func relief(q:Vector2) -> Vector3:
+	var d:=minf(smoothstep(-587.,-582.9,q.x),1.-smoothstep(-574.9,-570.1,q.x))
+	var approach:=smoothstep(563.2,567.4,q.y)*(1.-smoothstep(580.4,584.,q.y))
+	return pave(q)+Vector3.UP*(d*approach*.16)
+
+func turnworkers_court(material:StandardMaterial3D,painted:SurfaceTool) -> void:
+	var concrete:=batch_stream()
+	# The edge is shared with the existing yard, then folds from the public
+	# walk to a slightly raised terrace and lowers again into the rear lane.
+	for i in 18:
+		var x:=-587.+float(i)
+		for j in 21:
+			var z:=562.+float(j)
+			if (i>=16 and j>16) or (i<2 and j>19):continue
+			# Shared edge follows the stepped outline of the old returns court.
+			if i==0 and j<9:continue
+			var tint:=Color("#b2a491").lightened(float(posmod(i*13+j*3,11))*.015)
+			if i in [2,3,14,15]:tint=tint.lerp(Color("#777d70"),.51)
+			if z>569.:tint=tint.lerp(Color("#bd9d81"),.29)
+			add_quad(concrete,relief(Vector2(x,z)),relief(Vector2(x+1.,z)),
+				relief(Vector2(x+1.,z+1.)),relief(Vector2(x,z+1.)),tint)
+	node_mesh(concrete,"Mensa terrace and sloping concrete approaches",material,true)
+	var origin:=relief(Vector2(-578.7,574.05))
+	var plaster:=Color("#c1a17f")
+	var base:=Color("#768270")
+	var roof:=Color("#9a6856")
+	# Low canteen with a stepped service wing, under a real gabled roof.
+	piece_box(origin+Vector3.UP*1.57,Vector3(9.02,3.28,6.62),plaster)
+	piece_box(origin+Vector3(4.65,1.28,1.55),Vector3(2.42,2.71,3.83),base)
+	box(origin+Vector3(4.65,2.76,1.58),Vector3(2.69,.22,4.14),roof.darkened(.17))
+	box(origin+Vector3(0,.27,-3.35),Vector3(9.12,.54,.15),base)
+	for side in [-1.,1.]:
+		var f:=float(side)
+		roof_panel(origin+Vector3(0,3.64,f*1.73),Vector3(9.59,.23,3.84),0.,f*.22,roof if f<0 else roof.darkened(.12))
+		for row in 4:
+			var depth:=1.-float(row)/4.
+			box(origin+Vector3(f*4.53,3.19+float(row)*.19,0),Vector3(.18,.21,6.51*depth),plaster)
+	box(origin+Vector3(0,4.02,0),Vector3(9.70,.20,.25),roof.lightened(.13))
+	# Three rational bays: entrance, serving hatch, fixed glass.
+	for x in [-2.85,.05,2.98]:
+		var f:=float(x)
+		var t:=origin+Vector3(f,1.58,-3.36)
+		var size:=Vector3(2.15,1.32,.20) if f>-1. else Vector3(1.40,2.49,.18)
+		if f < -1.:t.y=origin.y+1.24
+		box(t,size,Color("#ddcbac"))
+		box(t-Vector3.BACK*.13,size-Vector3(.23,.24,.08),Color("#4f6966"))
+		box(t+Vector3(0,.12,-.223),Vector3(.075,size.y-.20,.049),Color("#b0a182"))
+		if f > -1.:box(t+Vector3(.0,-.69,-.27),Vector3(size.x+.22,.15,.57),Color("#978779"))
+	label("MENSA DEI TURNISTI",origin+Vector3(0,2.72,-3.496),.255,PI,Color("#f5e1b8"))
+	for side in [-1.,1.]:
+		var t:=origin+Vector3(float(side)*4.57,1.82,.52)
+		box(t,Vector3(.14,1.11,2.30),Color("#dfc5a5"))
+		box(t+Vector3(float(side)*.09,.0,.0),Vector3(.09,.85,2.09),Color("#4f6966"))
+	for x in [-4.18,-.90,4.18]:
+		var foot:=relief(Vector2(origin.x+float(x),568.65))
+		piece_box(foot+Vector3.UP*1.42,Vector3(.16,2.84,.18),SLATE)
+	box(origin+Vector3(0,2.80,-4.47),Vector3(9.21,.17,2.47),Color("#547a70"))
+	for x in [-583.2,-576.1]:
+		var q:=relief(Vector2(float(x),566.45))
+		box(q+Vector3.UP*.75,Vector3(1.69,.16,.76),Color("#a18563"))
+		piece_box(q+Vector3.UP*.35,Vector3(.18,.70,.44),SLATE)
+		for z in [-.67,.67]:
+			var bench:=q+Vector3(0,.50,float(z))
+			piece_box(bench,Vector3(1.67,.27,.25),Color("#a18563"))
+	for z in [565.8,569.7,579.3]:
+		var q:=relief(Vector2(-572.2,float(z)))
+		piece_box(q+Vector3.UP*.22,Vector3(1.66,.47,1.77),TRACK)
+		box(q+Vector3.UP*.47,Vector3(1.49,.045,1.60),Color("#73755b"))
+		prop("flowering_low",q+Vector3.UP*.454,Vector3(1.30,.64,1.53),float(z))
+	var points:=PackedVector3Array()
+	for q:Vector2 in [Vector2(-588.5,558.85),Vector2(-588.5,562.6),Vector2(-585.7,565.0),Vector2(-581.8,565.0),
+			Vector2(-578.6,566.20),Vector2(-577.9,569.15),Vector2(-577.6,570.18)]:
+		points.append(relief(q))
+	set_meta("mensa_walk",points)
+	var checks:=PackedVector3Array()
+	for q:Vector2 in [Vector2(-584.1,574.1),Vector2(-571.3,575.9),Vector2(-579.,568.4),Vector2(-578.7,579.1)]:
+		checks.append(relief(q))
+	set_meta("mensa_cement",checks)
+	land.day_night_lamp_points.append(origin+Vector3(0,2.61,-4.46))
+	land.record("MENSA DEI TURNISTI",&"edificio",origin)
+
+func loading_shed_volume() -> void:
+	# A high daylight monitor breaks the slab silhouette of DEP.15 without
+	# replacing the existing gate or its silhouette-facing brick walls.
+	var roof_base:Vector3=land.at(Vector2(-618.,544.))+Vector3.UP*(.11+6.78)
+	var clay:=Color("#ab806a")
+	var steel:=Color("#537071")
+	box(roof_base+Vector3(0,.65,0),Vector3(13.45,1.36,3.67),clay)
+	roof_panel(roof_base+Vector3(0,1.41,.03),Vector3(13.92,.18,4.06),0.,.11,Color("#586f68"))
+	for side in [-1.,1.]:
+		for j in 6:
+			var p:=roof_base+Vector3((float(j)-2.5)*2.12,.77,float(side)*1.87)
+			box(p,Vector3(1.73,.69,.12),Color("#c7b9a2"))
+			box(p+Vector3(0,0,float(side)*.083),Vector3(1.48,.46,.082),steel)
+			box(p+Vector3(0,0,float(side)*.13),Vector3(.06,.48,.06),Color("#c7b9a2"))
+	var canopy:=pave(Vector2(-618.,555.15))
+	label("15  /  RICEVIMENTO MERCI",canopy+Vector3(0,4.57,1.795),.34,0.,Color("#f4deaa"))
+	for side in [-1.,1.]:
+		var p:=canopy+Vector3(float(side)*5.50,.035,.94)
+		piece_box(p+Vector3.UP*.43,Vector3(.24,.86,.27),Color("#8b795f"))
+
+func roof_panel(p:Vector3,dim:Vector3,yaw:float,pitch:float,tone:Color) -> void:
+	var basis:=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
+	make_cell("MountedRoofPanel",bevel,p,basis.scaled_local(dim),paint_batch(),true,150.,tone)
 
 func piece_box(p:Vector3,d:Vector3,tint:Color) -> void:
 	box(p,d,tint)
