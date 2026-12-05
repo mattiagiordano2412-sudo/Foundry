@@ -1,5 +1,11 @@
 # Changelog
 
+## Lido attraversabile e quartieri differenziati · 0.8.0 (38)
+
+- Passeggiata sul Lido di 281 m, tre raccordi fra arenile e passeggiata alta, padiglione percorribile e lato sport con rimessa.
+- Forme, altezze, usi e finiture diverse tra viali, Marina residenziale, lato di lavoro del molo e terrazze sul mare; nuove soglie e campate su entrambi i lati delle basi costiere.
+- Include anche il cammino Pine Creek–Hood e i sei spazi attraversabili del candidato 37, oltre ai controlli dei pedoni in entrambi i sensi.
+
 ## Quartieri attraversabili · 0.7.9 (37, candidato)
 
 - Mercato e officina nell’Hood oltre la vecchia cinta, casa del parco e cammino continuo al ponte di Pine Creek.
