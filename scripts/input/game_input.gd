@@ -96,12 +96,14 @@ func _input(event: InputEvent) -> void:
 			elif OS.has_feature("web") and event.pressed:
 				focus()
 
+func discard_transient() -> void:
+	stick = Vector2.ZERO
+	vehicle_brake = false
+	looking = Vector2.ZERO
+	pending.clear()
+	cancel_attack()
+
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
 		# iOS may suspend between a touch press and the next physics tick.
-		# Never replay queued interactions or an old camera delta on return.
-		stick = Vector2.ZERO
-		vehicle_brake = false
-		looking = Vector2.ZERO
-		pending.clear()
-		cancel_attack()
+		discard_transient()

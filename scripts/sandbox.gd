@@ -394,7 +394,9 @@ func reset_player() -> void:
 	abilities.reset()
 	hero.reset_at(home)
 	hero.rotation.y = home_yaw
-	control.cancel_attack()
+	# A respawn is a fresh start: ignore movement and actions from fingers still down.
+	hud.release_all()
+	control.discard_transient()
 	control.touch_running = false
 	camera.yaw = home_yaw
 	camera.pitch = -0.21

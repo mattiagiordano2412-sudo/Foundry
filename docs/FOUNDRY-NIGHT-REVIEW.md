@@ -39,3 +39,5 @@ Metodo: analisi del problema, modifica minima, verifica giocabile o riproducibil
 - Sospensione dell'app: la prova riproduceva freno/joystick, rotazione della telecamera ed eventi di salto/entrata in auto rimasti in coda. La pulizia lascia funzionare i tocchi nuovi e conserva la preferenza dello sprint; i test Godot non sostituiscono una prova fisica su iPhone.
 
 - **Impatto tra più rivali:** Godot troncava a 16 le zone rilevate nella stessa spazzata prima ancora di selezionare i contatti. Nella prova riproducibile, la stessa spazzata cattura ora 28 zone raggiungibili su 28, invece di 16. Il controllo addizionale gira solo quando il primo è pieno. L'ostacolo continua a bloccare i colpi dietro il muro, e l'apertura libera lascia colpire alla stessa distanza.
+
+- **Respawn nel sandbox:** il ripristino del personaggio ora svuota gli input temporanei e annulla gli indici dei tocchi precedenti. Il collaudo attraversa una morte con il joystick ancora premuto, scarta gli input in coda e prova un nuovo dito senza aspettare il rilascio del primo.
