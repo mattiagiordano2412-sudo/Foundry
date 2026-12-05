@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
+#include "res://assets/finish_library.gdshaderinc"
+
 uniform vec4 wall : source_color = vec4(.53,.47,.42,1.);
 uniform vec4 glass : source_color = vec4(.16,.33,.46,1.);
 uniform vec4 frame_color : source_color = vec4(.3,.25,.19,1.);
@@ -91,7 +93,11 @@ void fragment() {
 		*(.72+.28*smoothstep(.22,.62,fract(c.y*24.)));
 	float band=segment(.035,.081,c.y,.013)*gmask;
 	vec2 grain=texture(finish_detail,facade*.64).rg;
-	vec3 stone=wall.rgb*(.85+.22*grain.x+.08*(unique-.5));
+	vec2 coat_uv=facade*(masonry ? .46:.60);
+	vec4 finish_coat=foundry_finish(coat_uv,masonry ? 1:0);
+	float detail_fade=1.-smoothstep(24.,85.,d_to_eye);
+	float plinth = 1.-smoothstep(.2,.82,facade.y);
+	vec3 stone=wall.rgb*(.97+(finish_coat.b-.5)*(.31+.13*detail_fade)+.07*(grain.x-.5)+.07*(unique-.5)-plinth*.12);
 	if (masonry) {
 		vec2 brick=facade / (opening==5 ? vec2(.31,.14) : vec2(.48,.235));
 		brick.x+=mod(floor(brick.y),2.)*.5;
@@ -114,7 +120,11 @@ void fragment() {
 		sky=mix(sky,blind_color,.53*blind*close);
 	}
 	vec3 trim=mix(frame_color.rgb,stone,.27);
+	float aperture_edge = max(0., segment(l-.052,r+.052,c.x,.015)*segment(b-.042,domed+.043,c.y,.017)*gmask-rect);
+	float soffit=segment(domed-.067,domed-.009,c.y,.014)*gmask;
 	vec3 surface=mix(stone,trim,slats*.82);
+	surface*=1.-aperture_edge*close*.43;
+	sky*=1.-soffit*.20;
 	surface=mix(surface,mix(stone,frame_color.rgb,.37),sill);
 	ALBEDO=mix(surface,mix(trim,sky,pane),rect);
 	// Lit panes cluster in a few stories and vary by window. The trim
@@ -125,6 +135,7 @@ void fragment() {
 	vec3 lit_pane=mix(vec3(.74,.50,.27),vec3(.94,.78,.49),floor_group);
 	ALBEDO=mix(ALBEDO,lit_pane,powered*.50);
 	EMISSION=sky*pane*rect*(.045+.085*horizon)+lit_pane*powered*.61;
-	ROUGHNESS=mix(.85,.28+unique*.10,pane*rect);
+	ROUGHNESS=mix(finish_coat.a,.25+unique*.12,pane*rect);
+	NORMAL=foundry_relief_normal(n,VERTEX,coat_uv,(finish_coat.rg*2.-1.)*detail_fade*(1.-rect)*.48);
 	SPECULAR=mix(.26,.58,pane*rect);
 }

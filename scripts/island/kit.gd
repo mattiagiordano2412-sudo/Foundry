@@ -12,6 +12,8 @@ const GLASS := Color("#2177ac")
 const ROCK := Color("#88868f")
 const SCENERY_DETAIL := preload("res://assets/environment/detail/scenery.png")
 const GROUND_DETAIL := preload("res://assets/environment/detail/terrain.png")
+const STREET_CHAMFER := preload("res://scripts/graphics/chamfer_batch.gd")
+const FINISH_LIBRARY := preload("res://assets/environment/detail/finish_library57.png")
 const FINISH_SHADER := preload("res://assets/scenery_finish.gdshader")
 
 enum Finish { PAINT, MINERAL, TIMBER, LEAVES, METAL, GLAZING }
@@ -155,6 +157,7 @@ func scenery_finish(finish: Finish, color: Color, instanced := false) -> ShaderM
 		var material := ShaderMaterial.new()
 		material.shader = FINISH_SHADER
 		material.set_shader_parameter("finish_detail",SCENERY_DETAIL)
+		material.set_shader_parameter("finish_library",FINISH_LIBRARY)
 		material.set_shader_parameter("base_color",color)
 		material.set_shader_parameter("finish",finish)
 		material.set_shader_parameter("instanced_finish",instanced)
@@ -190,7 +193,10 @@ func casts_shadow(dimensions: Vector3) -> bool:
 func box(point: Vector3, dimensions: Vector3, color: Color, collision := false, yaw := 0.0) -> void:
 	var frame := Basis(Vector3.UP, yaw)
 	var bevel := detailed and not lean_rendering and dimensions[dimensions.min_axis_index()]>.12 and dimensions[dimensions.max_axis_index()]<dimensions[dimensions.min_axis_index()]*13.0
-	piece(rounded if bevel else cube,point,dimensions,color,frame)
+	var minimum:=dimensions[dimensions.min_axis_index()]
+	var maximum:=dimensions[dimensions.max_axis_index()]
+	var mobile_detail:=lean_rendering and detailed and not collision and minimum>=.105 and maximum<=2.5 and maximum/minimum<=22. and color in [METAL,WOOD,IVORY]
+	piece(rounded if bevel else (STREET_CHAMFER.asset() if mobile_detail else cube),point,dimensions,color,frame)
 	if collision:
 		box_collision(point, dimensions, frame)
 

@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley;
 
+#include "res://assets/finish_library.gdshaderinc"
+
 global uniform vec4 foundry_weather_wind;
 global uniform vec4 foundry_weather_surface;
 global uniform float foundry_weather_snowline;
@@ -48,6 +50,19 @@ void fragment() {
 	ALBEDO = base_color.rgb * pigment * shading * (1.0 + (relief - 0.51) * strength);
 	ROUGHNESS = surface_type == 4 ? mix(0.53, 0.78, relief) : mix(0.74, 0.99, detail.r);
 	SPECULAR = surface_type == 4 ? 0.43 : 0.24;
+	if (surface_type != 3 && surface_type != 5) {
+		int family = surface_type==4 ? 3 : surface_type;
+		float detail_fade=1.-smoothstep(24.,80.,length(CAMERA_POSITION_WORLD-world));
+		vec2 repeat_uv=coordinates*(surface_type==2 ? vec2(.80,.41) : vec2(surface_type==1 ? .40:.60));
+		vec4 shell=foundry_finish(repeat_uv,family);
+		float grain = (shell.b-.50)*(surface_type==2 ? .53 : (surface_type==4 ? .25 : .37));
+		ALBEDO=base_color.rgb*pigment*shading*(1.+grain*(.58+.42*detail_fade)+(relief-.5)*.10);
+		ROUGHNESS=clamp(shell.a+(surface_type==4 ? .05:.015),.30,.98);
+		SPECULAR=surface_type==4 ? .54 : (surface_type==2 ? .35 : .29);
+		METALLIC=surface_type==4 ? .16 : .0;
+		NORMAL=foundry_relief_normal(normalize(NORMAL),VERTEX,repeat_uv,
+			(shell.rg*2.-1.)*detail_fade*(surface_type==4 ? .37 : (surface_type==1 ? .57 : .43)));
+	}
 	if (surface_type==3 || surface_type==1) {
 		float snow=foundry_weather_surface.y*smoothstep(foundry_weather_snowline-8.,foundry_weather_snowline+19.,world.y);
 		float settled=snow*smoothstep(.45,.87,normalize(axes).y)*smoothstep(.15,.80,detail.a);

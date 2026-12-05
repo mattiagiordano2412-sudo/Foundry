@@ -48,6 +48,7 @@ func paving(center: Vector3, dimensions: Vector2, color: Color) -> void:
 	mesh.size = dimensions
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://assets/island_paving.gdshader")
+	material.set_shader_parameter("finish_library",FINISH_LIBRARY)
 	material.set_shader_parameter("finish_detail",SCENERY_DETAIL)
 	material.set_shader_parameter("base_color",color if color!=ASPHALT else ASPHALT.lightened(.025))
 	material.set_shader_parameter("tile_size",Vector2(1.25,1.08) if color!=ASPHALT else Vector2(11.0,8.0))

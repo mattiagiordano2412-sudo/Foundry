@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://assets/finish_library.gdshaderinc"
 
 uniform vec4 base_color : source_color = vec4(0.67, 0.62, 0.53, 1.0);
 uniform sampler2D finish_detail : repeat_enable, filter_linear_mipmap;
@@ -25,8 +26,12 @@ void fragment() {
 	float worn_bevel = smoothstep(.021, .034, joint_edge) * (1.0 - smoothstep(.045,.065,joint_edge));
 	float tile = hash(floor(p));
 	vec4 grain = texture(finish_detail, world_xz * .65);
-	float variation = mix(0.92, 1.10, tile) * mix(0.84, 1.15, grain.r);
+	vec2 mineral_uv=world_xz*.55;
+	vec4 mineral=foundry_finish(mineral_uv,1);
+	float relief_fade=1.-smoothstep(18.,52.,length(CAMERA_POSITION_WORLD.xz-world_xz));
+	float variation = mix(0.92, 1.10, tile) * (.97+(mineral.b-.5)*.42+(grain.r-.5)*.055);
 	float relief = mix(1.0 - joints, 1.0, joint) + worn_bevel * joints * .21;
 	ALBEDO = base_color.rgb * variation * relief;
-	ROUGHNESS = mix(0.70, .95, grain.g);
+	ROUGHNESS = mineral.a;
+	NORMAL=foundry_relief_normal(normalize(NORMAL),VERTEX,mineral_uv,(mineral.rg*2.-1.)*relief_fade*.58);
 }

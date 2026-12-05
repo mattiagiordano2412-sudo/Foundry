@@ -1,5 +1,8 @@
 # Feedback aperto
 
+## Dopo la build 56: qualità degli asset in tutta la mappa
+Il giocatore vede dettagli troppo low poly e di bassa qualità in più zone, non solo alla Piccola Città. Prima lavora su silhouette, gerarchia di dettaglio, incastri e materiali delle famiglie condivise, poi sugli asset più riconoscibili. Non confondere più densità o più poligoni con più qualità. Conservare il linguaggio stilizzato; rivedere in primissimo piano e alla distanza normale di gioco, verificare la resa sul dispositivo e non promuovere un singolo ritocco come soluzione generale.
+
 ## Regola permanente: qualità a livello di strada
 In città i marciapiedi e il cemento arrivano ai muri su tutti i lati, inclusi retro e soglie; terra soltanto in giardini, aiuole con confini credibili o aree naturali. Differenziare le quote **a livello del terreno** con rampe, soglie e corti, non compensare soltanto con tetti e facciate più alti. Il dettaglio non deve fermarsi al bordo di una schermata. Prima di dichiarare verificata una scena, percorrere il blocco da prima a dopo, con camera normale e simulazione dei civili attiva; i test sui soli waypoint interni non bastano.
 

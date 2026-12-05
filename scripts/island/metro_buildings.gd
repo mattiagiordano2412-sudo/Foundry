@@ -180,6 +180,7 @@ func elevation(shape: int, style: int, palette: int, finish_wall := Color.TRANSP
 	var wall_color: Color = METRO_WALLS[palette] if finish_wall.a<.01 else finish_wall
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://assets/island_building.gdshader")
+	material.set_shader_parameter("finish_library",FINISH_LIBRARY)
 	material.set_shader_parameter("wall",wall_color)
 	var glass_tint: Color=WINDOW_GLASS[opening].lerp(wall_color.darkened(.46),.12+.043*style)
 	material.set_shader_parameter("glass",glass_tint)

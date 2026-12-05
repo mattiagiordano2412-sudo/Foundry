@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 
 #include "res://assets/weather/surface.gdshaderinc"
+#include "res://assets/finish_library.gdshaderinc"
 
 uniform vec4 base_color : source_color;
 uniform sampler2D finish_detail : repeat_enable, filter_linear_mipmap;
@@ -27,7 +28,10 @@ void fragment() {
 	float flow = .52+sin(p.x*.101+p.y*.037)*sin(p.y*.091-p.x*.06)*.23;
 	vec3 tint = mix(vec3(1.),vec3(.99,1.055,1.065),coast*.42);
 	tint = mix(tint,vec3(1.02,.985,.91),port*.38+old*.23);
-	float stone = mix(.84,1.095,grain.r);
+	vec2 mineral_uv=p*.55;
+	vec4 mineral=foundry_finish(mineral_uv,1);
+	float relief_fade=1.-smoothstep(18.,52.,length(CAMERA_POSITION_WORLD-world));
+	float stone = trail ? mix(.84,1.095,grain.r) : .98+(mineral.b-.5)*.40;
 	float relief = 1.;
 	if (trail) {
 		relief = mix(.81,1.15,grain.a*.57+grain.b*.43);
@@ -49,7 +53,10 @@ void fragment() {
 		relief *= .92+tile*.16;
 	}
 	ALBEDO = base_color.rgb*tint*stone*relief*(.94+.14*flow);
-	ROUGHNESS = mix(.72,.97,grain.g);
+	ROUGHNESS = trail ? mix(.72,.97,grain.g) : mineral.a;
+	if (!trail) {
+		NORMAL=foundry_relief_normal(normalize(NORMAL),VERTEX,mineral_uv,(mineral.rg*2.-1.)*relief_fade*.57);
+	}
 	SPECULAR = .21;
 	wx_ground(world,1.,.68,abs(dot(normalize(NORMAL),normalize(VIEW))),ALBEDO,ROUGHNESS,SPECULAR);
 }

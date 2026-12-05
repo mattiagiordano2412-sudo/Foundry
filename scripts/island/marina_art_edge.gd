@@ -1,6 +1,7 @@
 extends "res://scripts/graphics/district_atelier.gd"
 ## Harbor art pass. A real land/sea cross section and a single building
 ## language for the basin; the previous lower walk, venues and roads stay.
+const CRAFT_SHADER := preload("res://assets/island_crafted_surface.gdshader")
 const TIMBER := preload("res://assets/environment/art_pine/pine-cedar.jpg")
 const IVORY := preload("res://assets/environment/art_marina/ivory.jpg")
 const CERAMIC := preload("res://assets/environment/art_marina/ceramic.jpg")
@@ -36,6 +37,7 @@ var berth_walk:PackedVector3Array
 var lots:Array[Dictionary]=[]
 var glazing:SurfaceTool
 var surface_batches:Dictionary={}
+var relief_materials:Dictionary={}
 var masonry:StandardMaterial3D
 var tile:StandardMaterial3D
 var terra_mat:StandardMaterial3D
@@ -97,13 +99,28 @@ func node_mesh(stream:SurfaceTool,name_value:String,mat:Material,solid_surface:=
 	var model:=MeshInstance3D.new()
 	model.name=name_value
 	model.mesh=stream.commit()
-	model.material_override=mat
+	model.material_override=crafted_finish(mat)
 	add_child(model)
 	if solid_surface:
 		model.create_trimesh_collision()
 		if name_value.begins_with("Retaining"):
 			for hit:Node in model.find_children("*","CollisionShape3D",true,false):
 				if hit.shape is ConcavePolygonShape3D: hit.shape.backface_collision=true
+
+func crafted_finish(original:Material)->Material:
+	if not original is StandardMaterial3D or not original.albedo_texture or not original.vertex_color_use_as_albedo:
+		return original
+	var key:=original.get_instance_id()
+	if not relief_materials.has(key):
+		var upgraded:=ShaderMaterial.new()
+		upgraded.shader=CRAFT_SHADER
+		upgraded.set_shader_parameter("finish_detail",original.albedo_texture)
+		upgraded.set_shader_parameter("base_color",original.albedo_color)
+		upgraded.set_shader_parameter("finish_library",FINISH_LIBRARY)
+		var filename:String=original.albedo_texture.resource_path.to_lower()
+		upgraded.set_shader_parameter("finish_family",2 if "cedar" in filename or "timber" in filename or "wood" in filename else 1)
+		relief_materials[key]=upgraded
+	return relief_materials[key]
 
 func batch_stream() -> SurfaceTool:
 	var stream:=SurfaceTool.new()

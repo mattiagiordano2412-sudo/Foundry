@@ -2,6 +2,8 @@ extends Node3D
 ## Static architectural overlays and small instanced cells. Global gameplay
 ## physics and lights still belong to the owning map.
 const CITY := preload("res://assets/environment/map_rework/city_district_atlas.glb")
+const CHAMFER := preload("res://scripts/graphics/chamfer_batch.gd")
+const FINISH_LIBRARY := preload("res://assets/environment/detail/finish_library57.png")
 const PAINT_SHADER := preload("res://assets/scenery_finish.gdshader")
 const PAINT_DETAIL := preload("res://assets/environment/detail/materials.png")
 const NATURE := preload("res://assets/environment/map_rework/nature_district_atlas.glb")
@@ -61,17 +63,18 @@ static func paint_batch() -> ShaderMaterial:
 		blended_paint = ShaderMaterial.new()
 		blended_paint.shader = PAINT_SHADER
 		blended_paint.set_shader_parameter("finish_detail",PAINT_DETAIL)
+		blended_paint.set_shader_parameter("finish_library",FINISH_LIBRARY)
 		blended_paint.set_shader_parameter("instanced_finish",true)
 	return blended_paint
 
 static func finish_index(color: Color) -> float:
 	if color.g>color.r*.99 and color.g>color.b*1.24:
 		return 3.0
-	if color==WOOD:
+	if color in [WOOD,Color("#8f634e"),Color("#805949"),Color("#805e45"),Color("#936b52")]:
 		return 2.0
 	if color==CREAM or color==STONE or color==WHITE:
 		return 1.0
-	if color==METAL or color==DARK:
+	if color in [METAL,DARK,Color("#466365"),Color("#424f4e"),Color("#48575b"),Color("#59777f"),Color("#69706c")]:
 		return 4.0
 	return 0.0
 
@@ -88,7 +91,12 @@ func make_cell(id: String, mesh: Mesh, point: Vector3, basis: Basis, tint: Mater
 func box(point: Vector3, dims: Vector3, tone: Color, yaw := 0.0, shadow := true, reach := 112.0) -> void:
 	var basis := Basis(Vector3.UP,yaw).scaled_local(dims)
 	var cast_here := shadow and (not low_power or minf(dims.x,minf(dims.y,dims.z))>=.103)
-	make_cell("Block-"+str(cast_here),bevel,point,basis,paint_batch(),cast_here,reach,tone)
+	var thin:=minf(dims.x,minf(dims.y,dims.z))
+	var broad:=maxf(dims.x,maxf(dims.y,dims.z))
+	var finish_code:=finish_index(tone)
+	var soft:bool=thin>=.18 and broad<=11.80 and broad/thin<14. and reach<=125. and (thin>=.55 or finish_code in [1.0,2.0,4.0])
+	var key:="SoftBlock" if soft else "Block"
+	make_cell(key+"-"+str(cast_here),CHAMFER.asset() if soft else bevel,point,basis,paint_batch(),cast_here,reach,tone)
 
 func rail(a: Vector3,b: Vector3,width: float,tone: Color) -> void:
 	var direction := b-a
