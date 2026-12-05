@@ -373,7 +373,7 @@ func draw_touch_controls(font: Font, interaction_label := "") -> void:
 		draw_circle(point,radius,Color(.27,.20,.12,.92) if on else TOUCH_PLATE,true,-1,true)
 		draw_arc(point,radius,0,TAU,64,ACCENT if on else Color(.82,.90,.96,.67),1.8,true)
 		if key == &"rage" or key == &"focus_ability":
-			var is_rage := key == &"rage"
+			var is_rage: bool = key == &"rage"
 			var charge := clampf(ability_charge.x if is_rage else ability_charge.y,0.0,1.0)
 			var tint := RAGE_COLOR if is_rage else FOCUS_COLOR
 			draw_arc(point,radius-4.0,-PI*.5,PI*1.5,64,CHARGE_TRACK,3.0,true)
