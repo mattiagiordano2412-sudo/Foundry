@@ -68,6 +68,7 @@ func install(player: Node3D, game_hud: Control, town_map: Node3D) -> void:
 	frame.add_child(self)
 	create_atlas()
 	hud.resized.connect(layout_map)
+	hud.safe_area_changed.connect(layout_map)
 	layout_map()
 
 func rectangle(center: Vector2, dimensions: Vector2) -> PackedVector2Array:

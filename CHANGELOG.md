@@ -1,5 +1,10 @@
 # Changelog
 
+## Superfici della mappa unica · 0.7.4 (32)
+
+- Più grana e variazioni sul terreno, sulle strade e sulle pavimentazioni. Lastre, riparazioni, tombini, foglie e vegetazione variano fra città, Hood, Pine Creek e paesaggio.
+- La rotazione orizzontale è abilitata in entrambi i versi su iPhone e iPad; i pulsanti e la minimappa seguono l’area libera intorno alla tacca.
+
 ## Prologo all’alba · 0.7.3 (31)
 
 - Tronchi delle conifere prolungati dietro la chioma, fondi delle chiome chiusi anche a distanza e tronchi delle latifoglie raccordati.

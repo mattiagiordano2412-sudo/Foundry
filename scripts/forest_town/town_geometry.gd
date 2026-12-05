@@ -30,6 +30,7 @@ var embedded_in_island := false
 var day_night_lamp_points := PackedVector3Array()
 var map_features: Array[Dictionary] = []
 var district: Node3D
+var map_detail: Node3D
 
 func landmark(kind: String, outline: PackedVector2Array) -> void:
 	if hood_open:
@@ -595,6 +596,9 @@ func pad(label: String,center: Vector2,dimensions: Vector2,height: float,mat: Ma
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	quad(tool,center-corner,center+Vector2(corner.x,-corner.y),center+corner,
 		center+Vector2(-corner.x,corner.y),height)
+	if mat==palette.concrete and is_instance_valid(map_detail):
+		detail_quad(center-corner,center+Vector2(corner.x,-corner.y),
+			center+Vector2(-corner.x,corner.y),center+corner,height,1)
 	add_surface(label,tool,mat)
 
 func strip(label: String,points: PackedVector2Array,width: float,height: float,mat: Material) -> void:
@@ -616,9 +620,15 @@ func strip(label: String,points: PackedVector2Array,width: float,height: float,m
 		var new_left := points[i]+normal
 		var new_right := points[i]-normal
 		quad(tool,left,right,new_right,new_left,height)
+		if is_instance_valid(map_detail) and mat in [palette.path,palette.road,palette.service]:
+			detail_quad(left,right,new_left,new_right,height,0 if mat==palette.path else 2)
 		left = new_left
 		right = new_right
 	add_surface(label,tool,mat)
+
+func detail_quad(a: Vector2,b: Vector2,c: Vector2,d: Vector2,h: float,mode: int) -> void:
+	map_detail.record_quad(to_global(Vector3(a.x,h,a.y)),to_global(Vector3(b.x,h,b.y)),
+		to_global(Vector3(c.x,h,c.y)),to_global(Vector3(d.x,h,d.y)),mode,9)
 
 func cornered(points: Array) -> PackedVector2Array:
 	var result := PackedVector2Array([points[0]])

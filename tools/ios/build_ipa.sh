@@ -62,6 +62,7 @@ xcodebuild -project "$work/export/AlphaSandbox.xcodeproj" -scheme AlphaSandbox \
 app="$work/products/AlphaSandbox.app"
 info="$app/Info.plist"
 plist=/usr/libexec/PlistBuddy
+python3 tools/ios/landscape_plist.py "$info"
 executable=$("$plist" -c 'Print :CFBundleExecutable' "$info")
 version=$("$plist" -c 'Print :CFBundleShortVersionString' "$info")
 test "$("$plist" -c 'Print :CFBundleIdentifier' "$info")" = "$IOS_BUNDLE_ID"

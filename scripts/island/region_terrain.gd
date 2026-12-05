@@ -2,6 +2,8 @@ extends "res://scripts/island/districts.gd"
 
 const OutskirtsLayout := preload("res://scripts/island/outskirts_layout.gd")
 
+var detail_dressing: Node3D
+
 const REGION_COAST := [
 	Vector2(-1680,-950),Vector2(-1500,-1200),Vector2(-1110,-1370),Vector2(-790,-1300),
 	Vector2(-540,-1080),Vector2(-260,-1005),Vector2(70,-1080),Vector2(310,-1360),
@@ -181,6 +183,7 @@ func build_tiles() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://assets/island_ground.gdshader")
 	material.set_shader_parameter("terrain_detail",GROUND_DETAIL)
+	material.set_shader_parameter("dense_detail",is_instance_valid(detail_dressing))
 	for ty in range(0,SAMPLE_GRID.y-1,TILE):
 		for tx in range(0,SAMPLE_GRID.x-1,TILE):
 			var vertices := PackedVector3Array()
@@ -298,7 +301,9 @@ func regional_strip(points: PackedVector2Array, width: float, lift: float, color
 	draw.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var prior := PackedVector3Array()
 	var previous_center := Vector2.ZERO
+	var distance := 0.0
 	var included := false
+	var trail := color.r>color.g+.095 or width<2.8 and color.r>color.g+.02
 	for i in points.size():
 		var tangent := points[maxi(i-1,0)].direction_to(points[mini(i+1,points.size()-1)])
 		var edge := tangent.orthogonal()*width*.5
@@ -307,13 +312,21 @@ func regional_strip(points: PackedVector2Array, width: float, lift: float, color
 			var height := road_height(p,width) if road else ground(p)
 			sides.append(Vector3(p.x,height+lift,p.y))
 		var center := points[i]
+		var span := previous_center.distance_to(center) if i else 0.0
 		if i and (road or not strip_crosses_road(previous_center,center,width)):
 			included = true
-			for vertex in [prior[0],prior[1],sides[0],sides[0],prior[1],sides[1]]:
+			var vertices := [prior[0],prior[1],sides[0],sides[0],prior[1],sides[1]]
+			var uv := [Vector2(0.,distance),Vector2(width,distance),Vector2(0.,distance+span),
+				Vector2(0.,distance+span),Vector2(width,distance),Vector2(width,distance+span)]
+			for k in vertices.size():
 				draw.set_normal(Vector3.UP)
-				draw.add_vertex(vertex)
+				draw.set_uv(uv[k])
+				draw.add_vertex(vertices[k])
+			if is_instance_valid(detail_dressing):
+				detail_dressing.record_quad(prior[0],prior[1],sides[0],sides[1],2 if road else (0 if trail else 1))
 		prior = sides
 		previous_center = center
+		distance += span
 	if not included:
 		return
 	var material: Material
@@ -323,8 +336,11 @@ func regional_strip(points: PackedVector2Array, width: float, lift: float, color
 			asphalt.shader = preload("res://assets/island_asphalt.gdshader")
 			asphalt.set_shader_parameter("terrain_detail",GROUND_DETAIL)
 			asphalt.set_shader_parameter("base_color",ASPHALT)
+			asphalt.set_shader_parameter("dense_detail",is_instance_valid(detail_dressing))
 			material_cache[&"regional_asphalt"] = asphalt
 		material = material_cache[&"regional_asphalt"]
+	elif not road and is_instance_valid(detail_dressing):
+		material = detail_paving(color,trail)
 	else:
 		var color_material := mat(color)
 		color_material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -334,6 +350,18 @@ func regional_strip(points: PackedVector2Array, width: float, lift: float, color
 	# through intersections even when painted strips at different angles overlap.
 	var dock_deck := road and points[0].x<-1500 and points[-1].x<-1500 and points[0].y<-858 and points[-1].y<-858
 	surface(draw.commit(),material,dock_deck).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func detail_paving(color: Color, trail: bool, apron := false) -> ShaderMaterial:
+	var key: Array = [&"surface_dressing",color,trail,apron]
+	if not material_cache.has(key):
+		var finish := ShaderMaterial.new()
+		finish.shader = preload("res://assets/island_walk_surface.gdshader")
+		finish.set_shader_parameter("finish_detail",GROUND_DETAIL)
+		finish.set_shader_parameter("base_color",color)
+		finish.set_shader_parameter("trail",trail)
+		finish.set_shader_parameter("apron",apron)
+		material_cache[key] = finish
+	return material_cache[key]
 
 func strip_crosses_road(a: Vector2,b: Vector2,width: float) -> bool:
 	var clearance := maxf(width*.5-.4,0.0)

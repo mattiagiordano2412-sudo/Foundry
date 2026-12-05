@@ -2,6 +2,7 @@ class_name SandboxHUD
 extends Control
 
 signal command(item: String)
+signal safe_area_changed
 const INK := Color("#edf5fa")
 const MUTED := Color("#aabecb")
 const ACCENT := Color("#f7d29a")
@@ -60,6 +61,10 @@ var wave_status := ""
 var development_content: VBoxContainer
 var alternate_map_title := "Vai alla mappa grande"
 var safe_margin := Vector4(24,22,24,24)
+var measured_safe := Rect2i()
+var measured_screen := Vector2i.ZERO
+var measured_orientation := -1
+var next_display_sample := 0
 
 func setup(controls: SandboxInput, privileged: bool, toggle_run: bool, world: EnemyWorld, max_count: int, aim_assist := .45) -> void:
 	input = controls
@@ -89,8 +94,8 @@ func _exit_tree() -> void:
 func layout() -> void:
 	if size.x <= 0.0 or menu == null:
 		return
-	var safe := DisplayServer.get_display_safe_area()
-	var screen := Vector2(DisplayServer.screen_get_size())
+	var safe := measured_safe if measured_screen.x>0 else DisplayServer.get_display_safe_area()
+	var screen := Vector2(measured_screen if measured_screen.x>0 else DisplayServer.screen_get_size())
 	if not desktop and screen.x > 0 and screen.y > 0 and safe.size.x > 0:
 		var scale_screen := size/screen
 		safe_margin = Vector4(maxf(24,safe.position.x*scale_screen.x),maxf(22,safe.position.y*scale_screen.y),
@@ -125,6 +130,23 @@ func layout() -> void:
 	pause_menu.position = size*0.5-pause_menu.size*0.5
 	queue_redraw()
 
+func update_display_geometry(safe: Rect2i, screen: Vector2i, new_orientation: int) -> void:
+	# A 180° flip keeps the dimensions, so resized alone misses a moved notch.
+	if desktop or screen.x<=0 or screen.y<=0 or safe.size.x<=0:
+		return
+	if safe==measured_safe and screen==measured_screen and new_orientation==measured_orientation:
+		return
+	var started := measured_screen.x>0
+	measured_safe=safe
+	measured_screen=screen
+	measured_orientation=new_orientation
+	if started:
+		release_all()
+		input.discard_transient()
+		header_mouse = &""
+	layout()
+	safe_area_changed.emit()
+
 func set_vehicle_ui(label: String, driving: bool, available: bool) -> void:
 	if driving!=is_driving or available!=can_board:
 		is_driving = driving
@@ -135,6 +157,9 @@ func set_vehicle_ui(label: String, driving: bool, available: bool) -> void:
 		queue_redraw()
 
 func refresh(count: int, weapon_state: int, draw_fps: bool, anim_view: bool, clip: StringName, speed: float, remaining: float = 100.0, four_legs := false) -> void:
+	if not desktop and OS.has_feature("mobile") and Time.get_ticks_msec()>=next_display_sample:
+		next_display_sample = Time.get_ticks_msec()+150
+		update_display_geometry(DisplayServer.get_display_safe_area(),DisplayServer.screen_get_size(),DisplayServer.screen_get_orientation())
 	var run_icon := input.running()
 	var next_fps := int(Engine.get_frames_per_second()) if draw_fps else 0
 	var changed := count != enemy_count or weapon_state != state or draw_fps != fps or anim_view != animations or run_icon != running_icon

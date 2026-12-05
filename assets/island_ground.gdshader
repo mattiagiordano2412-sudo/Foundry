@@ -3,6 +3,8 @@ render_mode diffuse_burley;
 
 uniform sampler2D terrain_detail : repeat_enable, filter_linear_mipmap;
 
+uniform bool dense_detail = false;
+
 varying vec3 world;
 varying float upness;
 
@@ -24,6 +26,23 @@ void fragment() {
 	vec3 variation = mix(vec3(0.79, 0.79, 0.72), vec3(1.15, 1.18, 1.12), relief);
 	variation = mix(variation, vec3(.91+(relief-.5)*.23), beach_mask);
 	ALBEDO = pigment * variation * (1.0 + macro_shape * (0.03 + plant_mask * 0.10));
+	if (dense_detail) {
+		// Use a second filtered footprint for close material, not more terrain
+		// meshes. Broad variation and the fine pattern use incommensurate axes.
+		vec2 repeat_axis = mat2(vec2(.866,.5),vec2(-.5,.866)) * p;
+		vec4 fine = texture(terrain_detail, repeat_axis * (1.29 + rock_mask * .19));
+		float shaped = smoothstep(.16,.88,material.r * .61 + material.g * .39);
+		float moisture = .5+.5*sin(p.x*.045+cos(p.y*.058))*cos(p.y*.038+p.x*.027);
+		float scrub = plant_mask * (1.-rock_mask) * (1.-beach_mask);
+		float ground_patches = smoothstep(.35,.68,shaped*.68+moisture*.32);
+		vec3 soil = mix(vec3(1.11,.93,.72),vec3(.85,1.08,.83),ground_patches);
+		vec3 crumbled = mix(vec3(.82,.83,.85),vec3(1.22,1.18,1.12),smoothstep(.2,.82,fine.b));
+		float rippled = .5+.5*cos(repeat_axis.y*10.0+2.2*material.a+sin(p.x*.12));
+		vec3 sand = mix(vec3(.85,.82,.77),vec3(1.12,1.09,1.01),.68*fine.a+.32*rippled);
+		ALBEDO *= mix(vec3(.85+fine.r*.33),soil,scrub*.65);
+		ALBEDO *= mix(vec3(1.),crumbled,rock_mask*.67);
+		ALBEDO *= mix(vec3(1.),sand,beach_mask*.76);
+	}
 	ROUGHNESS = 0.87 + material.r * 0.12;
 	SPECULAR = 0.22;
 }

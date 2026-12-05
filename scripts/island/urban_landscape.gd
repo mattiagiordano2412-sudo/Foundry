@@ -491,6 +491,9 @@ func ground_patch(points: PackedVector2Array,lift: float,color: Color) -> void:
 		var draw := SurfaceTool.new()
 		draw.begin(Mesh.PRIMITIVE_TRIANGLES)
 		patch_batches[color] = draw
+	if is_instance_valid(detail_dressing) and points.size()==4 and color==PLAZA_TILES:
+		detail_dressing.record_quad(at(points[0])+Vector3.UP*lift,at(points[1])+Vector3.UP*lift,
+			at(points[3])+Vector3.UP*lift,at(points[2])+Vector3.UP*lift,1)
 	var batch: SurfaceTool = patch_batches[color]
 	for triangle_index in indices:
 		var p := points[triangle_index]
@@ -503,7 +506,7 @@ func flush() -> void:
 		var draw: SurfaceTool = patch_batches[color]
 		var material := mat(color)
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		surface(draw.commit(),material).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		surface(draw.commit(),detail_paving(color,false,true) if color==PLAZA_TILES and is_instance_valid(detail_dressing) else material).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	patch_batches.clear()
 
 func add_woodlands() -> void:

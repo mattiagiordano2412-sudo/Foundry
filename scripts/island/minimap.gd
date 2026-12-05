@@ -52,12 +52,13 @@ func setup(world: Node3D, actor: Node3D, game_hud: Control) -> void:
 	add_child(backdrop)
 	backdrop.draw.connect(draw_backdrop)
 	hud.resized.connect(layout_map)
+	hud.safe_area_changed.connect(reposition)
 	layout_map()
 
 func layout_map() -> void:
 	var width := clampf(hud.size.x*.18,116,232)
 	size = Vector2(width,width*.86)
-	position = Vector2(hud.size.x-width-21,75)
+	reposition()
 	backdrop.size = size
 	shoreline = trace(plan.outline.slice(0,plan.outline.size()-1))
 	roads.clear()
@@ -65,6 +66,9 @@ func layout_map() -> void:
 		roads.append(trace(route))
 	backdrop.queue_redraw()
 	queue_redraw()
+
+func reposition() -> void:
+	position = Vector2(hud.size.x-size.x-maxf(21,hud.safe_margin.z),maxf(75,hud.safe_margin.y+52))
 
 func _process(delta: float) -> void:
 	visible = enabled and not hud.show_admin and not hud.in_pause

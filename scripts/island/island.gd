@@ -1,5 +1,6 @@
 extends "res://scripts/sandbox.gd"
 
+const SurfaceDressing := preload("res://scripts/island/surface_dressing.gd")
 const ForestSet := preload("res://scripts/prologue/forest_set.gd")
 const FreightStationArt := preload("res://scripts/prologue/freight_set.gd")
 const FreightStationRoad := preload("res://scripts/prologue/freight_escape_route.gd")
@@ -41,6 +42,7 @@ const REGION_PARKING: Array[Vector4] = [
 @export var legacy_layout := false
 var island: Districts
 var dawn_set: Node3D
+var surface_detail: Node3D
 var fleet: Garage
 var minimap: Control
 var civilians: Population
@@ -77,6 +79,8 @@ func _ready() -> void:
 		hud.map_heading = "UNHINGED / MONDO APERTO"
 	super._ready()
 	apply_power_mode()
+	if is_instance_valid(surface_detail):
+		surface_detail.mount(island,hero,mobile_profile or settings.low_power)
 	fleet = Garage.new()
 	fleet.name = "Fleet"
 	stage.add_child(fleet)
@@ -110,6 +114,10 @@ func build_arena() -> void:
 	if unified_world:
 		island.set_meta(&"unified_outskirts",true)
 		island.reserved_lots.append(OutskirtsLayout.PARCEL)
+	if unified_world:
+		surface_detail=SurfaceDressing.new()
+		stage.add_child(surface_detail)
+		island.detail_dressing=surface_detail
 	var intro := scene_file_path=="res://scenes/prologue/prologue.tscn"
 	if intro or unified_world:
 		island.set_meta(&"dawn_canopy_slot",true)

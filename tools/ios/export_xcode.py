@@ -1,6 +1,7 @@
 """Configure an isolated Godot export and generate the Xcode project."""
 import argparse
 import os
+import plistlib
 from pathlib import Path
 import re
 import shutil
@@ -8,6 +9,7 @@ import subprocess
 import tempfile
 
 from consolidate_packs import consolidate
+from landscape_plist import configure
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -58,6 +60,24 @@ def main():
                            "--script", f"tests/{test}", "--", "--empty"], timeout=120)
         subprocess.run(["godot", "--headless", "--path", work, "--export-debug", "iOS",
                         str(destination / "AlphaSandbox.ipa")], check=True)
+    # Export templates have historically set a single orientation for each
+    # device class. Normalize this before Xcode signs the application.
+    candidates = sorted(destination.glob("**/*.plist"))
+    candidate = destination / "AlphaSandbox" / "Info.plist"
+    if candidate.is_file():
+        candidates.append(candidate)
+    edited = 0
+    for info in set(candidates):
+        raw = info.read_bytes()
+        metadata = plistlib.loads(raw)
+        if "UISupportedInterfaceOrientations" not in metadata or "CFBundlePackageType" not in metadata:
+            continue
+        configure(metadata)
+        fmt = plistlib.FMT_BINARY if raw.startswith(b"bplist") else plistlib.FMT_XML
+        info.write_bytes(plistlib.dumps(metadata, fmt=fmt, sort_keys=False))
+        edited += 1
+    if not edited:
+        raise SystemExit("No iOS app Info.plist found for landscape verification")
     project = destination / "AlphaSandbox.xcodeproj" / "project.pbxproj"
     pack = destination / "AlphaSandbox.pck"
     if not project.is_file() or not pack.is_file() or pack.stat().st_size == 0:

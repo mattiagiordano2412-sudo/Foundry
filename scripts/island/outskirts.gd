@@ -15,9 +15,12 @@ func attach_to(island: Node3D, mobile: bool) -> void:
 	town.name="CountyNeighborhoods"
 	town.hood_open=true
 	town.embedded_in_island=true
+	town.map_detail=island.detail_dressing
 	town.position=Layout.ORIGIN
 	add_child(town)
 	town.build(mobile)
+	if is_instance_valid(town.map_detail):
+		dress_hood_sidewalks()
 
 	# Attach after the authored regional streets so older district references
 	# keep their road indexes, but reserve the corridor before city generation.
@@ -61,6 +64,25 @@ func attach_to(island: Node3D, mobile: bool) -> void:
 		island.record(site[0],&"quartiere",Vector3(site[1].x,Layout.ORIGIN.y,site[1].y))
 	county_signs(island)
 	island.set_meta(&"outskirts_connected",true)
+
+func dress_hood_sidewalks() -> void:
+	# Measurements match the source Blender curb profiles and actual gaps.
+	# Coordinates go through the district transform to preserve unified placement.
+	var detail: Node3D=town.map_detail
+	var hood:=8 # SurfaceDressing.Theme.HOOD
+	for strip in [Vector2(8.2,34.3),Vector2(39.2,58.4),Vector2(62.2,68.3),Vector2(73.4,88.6),Vector2(93.8,103.7)]:
+		for side in [-1,1]:
+			var a: Vector3=town.district.to_global(Vector3(side*5.15,.135,-strip.x))
+			var b: Vector3=town.district.to_global(Vector3(side*7.0,.135,-strip.x))
+			var c: Vector3=town.district.to_global(Vector3(side*5.15,.135,-strip.y))
+			var d: Vector3=town.district.to_global(Vector3(side*7.0,.135,-strip.y))
+			detail.record_quad(a,b,c,d,1,hood)
+	for spot in [Vector4(-13.1,80.3,5.85,8.52),Vector4(20.99,85.2,2.55,4.35)]:
+		var a: Vector3=town.district.to_global(Vector3(spot.x-spot.z,.038,-spot.y+spot.w))
+		var b: Vector3=town.district.to_global(Vector3(spot.x+spot.z,.038,-spot.y+spot.w))
+		var c: Vector3=town.district.to_global(Vector3(spot.x-spot.z,.038,-spot.y-spot.w))
+		var d: Vector3=town.district.to_global(Vector3(spot.x+spot.z,.038,-spot.y-spot.w))
+		detail.record_quad(a,b,c,d,1,hood)
 
 func parking() -> Array[Vector4]:
 	var positions: Array[Vector4]=[]
