@@ -7,12 +7,14 @@ la guida.
   espositori, bordi del campo, nuovo arredo del Giardino del Pioppo, retro
   officine, una piazzetta laterale attraversabile con due pergole, e strade con cuciture, tombini e cordoli visivi. I lampioni già
   presenti sono collegati all'orologio notturno. Lo spazio di gioco del
-  campetto e le porte rimangono liberi.
+  campetto e le porte rimangono liberi. Quattro ingressi residenziali
+  hanno portali e numeri civici diversi senza restringere il passaggio.
 - **Pine Creek:** distributore con nuova zona di sosta, tre giardini delle
   baite, portale del sentiero, camminamento sulla riva e costa del lago con più strati di vegetazione,
   rocce, acqua mossa dalla luce del ciclo e appoggi. L'ingresso al parco e il percorso di pesca restano aperti.
 - **Metropoli:** ampliamento della passeggiata con panchine, terrazze aperte,
-  padiglioni collegati alla passeggiata e negozi a volumetrie diverse: facciate, finestre e insegne sono modellate anche sui lati. Mercato Coperto e Piazza delle
+  padiglioni collegati alla passeggiata e negozi a volumetrie diverse: facciate, finestre e insegne sono modellate anche sui lati. Le balconate dei mezzanini hanno ora
+  un piano incastrato e parapetti che tornano sino alla facciata. Mercato Coperto e Piazza delle
   Maree hanno rivestimenti e piantumazioni diversi dal lungomare. Nella Valle, Canal Union ha un piazzale e due pensiline, e gli studi hanno un ingresso riconoscibile. I Giardini della Marea
   creano una sosta con una bussola a rilievo, aiuole asciutte, sedute e luci,
   unita ai sentieri esistenti senza occupare la carreggiata.

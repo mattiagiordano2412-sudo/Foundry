@@ -18,6 +18,7 @@ func create() -> void:
 	club_garden()
 	public_square()
 	service_blocks()
+	residential_fronts()
 	backs_and_alleys()
 	dress_pavements()
 	authored["Hood"]=5
@@ -190,6 +191,65 @@ func public_square() -> void:
 	new_traversable.append([Vector3(-18.78,.22,-99.28),Vector3(-23.85,.22,-99.28)])
 	authored["Piazzetta 17"]=1
 	people_route(24,"Piazzetta 17",Vector3(-18.78,0,-99.28),Vector3(-24.6,0,-99.41),1.13,[1,2],[6,17,18,19],3)
+
+func residential_fronts() -> void:
+	# The original blocks and door/collision coordinates stay intact. These
+	# four narrow entry assemblies are built back from the clear sidewalk.
+	var addresses := [
+		[7.18,-53.43,-1,"19",Color("#925d57"),Color("#cba88a")],
+		[-7.205,-56.93,1,"22",Color("#627c67"),Color("#c6be97")],
+		[-7.47,-97.90,1,"31",Color("#6a768b"),Color("#ded0aa")],
+		[7.065,-98.33,-1,"36",Color("#9a6850"),Color("#daba8c")],
+	]
+	for i in addresses.size():
+		var a: Array = addresses[i]
+		var side := int(a[2])
+		var yaw := float(side)*PI*.5
+		var frame := Transform3D(local_basis(side),Vector3(a[0],0.0,a[1]))
+		var base: Color = a[4]
+		var trim: Color = a[5]
+		var threshold := frame*Vector3(0,.134,.31)
+		plate("Hood residential thresholds",threshold,Vector2(1.43,.66),base.lightened(.20),yaw)
+		for tile in 6:
+			var x := -.61+float(tile)*.243
+			plate("Hood threshold mosaic",frame*Vector3(x,.142,.583),Vector2(.192,.091),trim if (i+tile)%2==0 else base,yaw)
+		for x in [-.81,.81]:
+			box(frame*Vector3(x,1.37,.074),Vector3(.14,2.50,.24),trim,yaw)
+			box(frame*Vector3(x,.32,.11),Vector3(.21,.41,.30),base.darkened(.21),yaw)
+			box(frame*Vector3(x,2.46,.18),Vector3(.17,.18,.37),base,yaw)
+		var upper := frame*Vector3(0,2.59,.18)
+		box(upper,Vector3(1.89,.34,.36),base,yaw)
+		box(upper+Vector3.UP*.172,Vector3(1.96,.07,.45),trim,yaw)
+		box(frame*Vector3(.53,2.56,.374),Vector3(.25,.22,.036),DARK,yaw)
+		label(a[3],frame*Vector3(.53,2.56,.402),.125,yaw,WHITE)
+		var fixture := frame*Vector3(-.72,2.25,.285)
+		box(fixture,Vector3(.13,.21,.17),DARK,yaw)
+		box(frame*Vector3(-.72,2.24,.381),Vector3(.082,.116,.087),Color("#e2cd8f"),yaw,false)
+		if i in [0,2]:
+			for j in 6:
+				var x := -.80+.32*float(j)
+				box(frame*Vector3(x,2.88,.315),Vector3(.312,.115,.652),base if j%2==0 else trim,yaw)
+			for ox in [-.80,.80]:
+				rail(frame*Vector3(ox,2.49,.18),frame*Vector3(ox,2.84,.59),.075,DARK)
+		else:
+			var split := .88 if i==1 else 1.07
+			var start := frame*Vector3(-split,2.72,.05)
+			var tip := frame*Vector3(0,2.97,.46)
+			rail(start,tip,.11,trim)
+			rail(tip,frame*Vector3(split,2.72,.05),.11,trim)
+			box(frame*Vector3(0,2.71,.21),Vector3(split*2.15,.095,.46),base,yaw)
+		# Alternate planters and brick mailbox recesses between entrances.
+		for u in [-1,1]:
+			var x := float(u)*(1.31 if i%2==0 else 1.51)
+			if (u+i)%2==0:
+				box(frame*Vector3(x,.258,.225),Vector3(.52,.28,.39),base,yaw)
+				prop("flowering_low",frame*Vector3(x,.407,.226),Vector3(.47,.37,.354),yaw+.18)
+			else:
+				box(frame*Vector3(x,1.28,.116),Vector3(.33,.31,.24),base.darkened(.21),yaw)
+				box(frame*Vector3(x,1.34,.264),Vector3(.205,.042,.034),DARK,yaw,false)
+		var street_offset := .91 if i==3 else 1.22
+		new_traversable.append([frame*Vector3(-2.10,.23,street_offset),frame*Vector3(2.10,.23,street_offset)])
+	authored["Residential entrances"]=addresses.size()
 
 func service_blocks() -> void:
 	for i in 4:

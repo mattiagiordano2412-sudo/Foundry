@@ -46,6 +46,7 @@ func inspect(scene: Node, label_name: String, layer: Atelier, min_props: int, mi
 	for child in layer.get_children():
 		batches += int(child is MultiMeshInstance3D or child is MeshInstance3D)
 	if label_name=="hood":
+		expect(int(intended.get("Residential entrances",0))==4,"each Hood residence needs its own entrance")
 		expect(batches<=75,"painted Hood volumes should share spatial batches instead of one per color")
 	print("ATELIER_BATCHES ",label_name," nodes=",batches)
 	print("ATELIER_SITE ",label_name," props=",actual_props," pieces=",geometry,

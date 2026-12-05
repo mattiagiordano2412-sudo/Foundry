@@ -285,11 +285,25 @@ func street_elevation_trim(t: Transform3D,dims: Vector3,stone: Color,accent: Col
 			for x in [-.79,.79]:
 				box(t*Vector3(side*x,2.0,front+.12),Vector3(.68,4.02,.37),stone.darkened(.19),false,yaw)
 		3:
-			# A run of external balconies, with the upper floors set back.
-			for y in range(6,floori(top),3):
-				var x := -.20 if y%2==0 else .19
-				box(t*Vector3(side*x,y,front+.13),Vector3(dims.x*.66,.17,1.45),METRO_LIGHT,false,yaw)
-				box(t*Vector3(side*x,y+.46,front+.81),Vector3(dims.x*.65,.82,.078),METRO_DEEP.lightened(.19),false,yaw)
+			# Tie every gallery into the actual front plane. Three sides
+			# close the railing against the wall instead of a single plate
+			# floating across several apartments.
+			for y in range(6,floori(top-.74),3):
+				var x := side*(-.20 if y%2==0 else .19)
+				var width := dims.x*(.59 if y%2==0 else .56)
+				var depth := 1.56 if y%2==0 else 1.34
+				var deck_mid := depth*.5-.24
+				var outer := depth-.31
+				var tinted := METRO_GLASS.lerp(stone,.18)
+				box(t*Vector3(x,y,front+deck_mid),Vector3(width,.212,depth),METRO_LIGHT,false,yaw)
+				box(t*Vector3(x,y+.51,front+outer),Vector3(width-.1,.80,.089),tinted,false,yaw)
+				box(t*Vector3(x,y+.908,front+outer),Vector3(width+.012,.075,.113),METRO_DEEP,false,yaw)
+				for wing in [-1,1]:
+					var anchor := x+float(wing)*(width*.5-.074)
+					box(t*Vector3(anchor,y+.515,front+outer*.5),Vector3(.095,.81,outer+.06),tinted,false,yaw)
+					box(t*Vector3(anchor,y+.914,front+outer*.5),Vector3(.112,.077,outer+.11),METRO_DEEP,false,yaw)
+					if not lean_rendering:
+						beam(t*Vector3(anchor,y-.71,front+.04),t*Vector3(anchor,y-.12,front+outer*.82),.12,METRO_LIGHT)
 		4:
 			# Broad contemporary storefront with a wraparound lintel.
 			box(t*Vector3(0,4.12,front+.27),Vector3(dims.x+.39,.51,.73),accent,false,yaw)

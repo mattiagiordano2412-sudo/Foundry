@@ -12,6 +12,7 @@ const SHOTS := [
 	[HOOD,"05-pine-fuel",Vector3(8.15,2.40,-13.55),Vector3(17.2,1.95,-20.3),67.0,8.5],
 	[HOOD,"06-pine-sentiero",Vector3(32.4,2.46,-5.24),Vector3(45.29,1.88,-4.73),64.0,12.0],
 	[HOOD,"07-pine-lago",Vector3(75.31,5.64,20.0),Vector3(61.65,.56,11.95),68.0,16.0],
+	[HOOD,"16-hood-case",Vector3(-99.93,3.52,-71.22),Vector3(-107.75,2.81,-77.12),64.0,12.1],
 	[HOOD,"11-hood-piazzetta",Vector3(-150.71,3.25,-51.83),Vector3(-154.70,1.35,-46.83),65.0,12.0],
 	[METRO,"08-metro-marina",Vector3(1256,5.0,1108),Vector3(1210,3.90,1096),58.0,15.0],
 	[METRO,"12-metro-collegamento",Vector3(1295,6.1,1140),Vector3(1302,2.4,1149),65.0,12.0],
