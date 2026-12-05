@@ -49,7 +49,13 @@ func run() -> void:
 		quit(failures)
 		return
 	var profiles:Array=group.get_meta("inland_profiles")
-	expect(float(group.get_meta("apron_m2",0.))>=115.,"Library has a paved public forecourt")
+	var surface:Dictionary=group.get_meta("court_surface",{})
+	expect(float(surface.get("rise",0.))>=.34 and int(surface.get("triangles",0))>=1000,
+		"Library court contains real lower, middle and upper walking levels")
+	var paved:=0
+	for child:Node in group.get_children():
+		if float(child.get_meta("walkable_front_m",0.))>=8.: paved+=1
+	expect(paved>=6,"All six non-civic urban frontages have a continuous approach")
 	var route:PackedVector3Array=group.get_meta("inland_walk")
 	var floor_space:PhysicsDirectSpaceState3D=world.stage.get_world_3d().direct_space_state
 	var solid_lots:=0
@@ -81,6 +87,11 @@ func run() -> void:
 	expect(await walk(route),"Player walks through library court")
 	route.reverse()
 	expect(await walk(route),"Player can traverse the civic walk in reverse")
+	var colonnade:=PackedVector3Array([Vector3(1428.3,1.81,998.3),
+		Vector3(1428.20,1.64,996.20),Vector3(1428.38,1.64,994.50),Vector3(1428.54,1.64,993.35)])
+	expect(await walk(colonnade),"Player reaches the library door under the open colonnade")
+	colonnade.reverse()
+	expect(await walk(colonnade),"Player returns from the threshold to the square")
 	expect(world.fleet.cars.size()==30,"Vehicle parking inventory remains 30")
 	print("MARINA_INLAND_RESULT failures=",failures)
 	unload_current_scene()

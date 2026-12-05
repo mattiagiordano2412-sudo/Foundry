@@ -15,3 +15,18 @@ Aggiornato il 5 dicembre 2026 dopo il confronto sulle quattro reference. Il Lido
 - **Hood, Pine Creek e foresta:** palette, livello di luce, fronti e vegetazione coerenti con il luogo; nessuna clonazione del quartiere ricco o caricatura del quartiere povero. Gli arredi non sostituiscono il disegno dei cortili, accessi o margini del bosco.
 - **Qualità del passaggio, non del conteggio:** non consegnare sulla base di N prop, N case o N NPC. Confrontare stesso punto panoramico, 3–4 camere lungo un tragitto ordinario e il replay con i comandi veri. Guardare sia giorno sia ora blu dove conta la luce. Mettere in evidenza anche una vista rimasta debole e cosa la renderebbe più credibile.
 - **Mobile:** misurare il costo delle scelte prima di estenderle ovunque; riuso di mesh e materiali, batch, ombre selettive e illuminazione localizzata. Non sostituire né ridurre contenuto esistente per far tornare una misura tecnica. Non dichiarare prestazioni su iPhone senza un test su iPhone.
+
+## Regola permanente: marciapiedi e quote a terra
+
+Mattia, 5 dicembre: **vicino ai palazzi in città ci va sempre il marciapiede**.
+Per ogni fronte urbano il percorso pedonale deve essere continuo dalla
+strada alle soglie, raccordato ai marciapiedi vicini e libero da fioriere,
+pilastri, parcheggio o arredi. Non basta una piastrella sotto la porta.
+
+**Più livelli al suolo, non solo in alto**: dare al terreno una sezione
+leggibile con strada, cordolo, fascia pedonale, soglia o portico; quando
+il sito lo giustifica, piazza a più quote, gradoni, rampe o aiuole rialzate.
+Ogni cambio di quota importante ha un itinerario alternativo percorribile
+e si controlla con il personaggio a piedi (anche in senso inverso), non
+soltanto dal cielo. Il bordo basso non invade la carreggiata. Verificare
+a camera giocatore che le fasce si tocchino e servano un uso reale.
