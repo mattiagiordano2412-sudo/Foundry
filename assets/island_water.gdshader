@@ -4,6 +4,8 @@ render_mode cull_disabled, specular_schlick_ggx;
 global uniform vec4 foundry_weather_surface;
 global uniform vec4 foundry_weather_wind;
 global uniform vec2 foundry_architecture_night;
+global uniform vec4 foundry_airlight_key;
+global uniform vec4 foundry_airlight_color;
 
 uniform vec4 teal : source_color = vec4(0.06, 0.61, 0.70, 1.0);
 uniform vec4 deep : source_color = vec4(0.02, 0.30, 0.53, 1.0);
@@ -68,6 +70,22 @@ void fragment() {
 	ALBEDO=mix(ALBEDO,bay,harbor*.26*(.43+.57*sunlit));
 	vec3 shine=mix(vec3(.40,.68,.78),vec3(.63,.91,.92),sunlit);
 	ALBEDO=mix(ALBEDO,shine,harbor*light_edge*gaps*(.07+.21*horizon));
+	// Analytic reflected key: a broad, chopped path over oriented waves.
+	// Does not need screen-space sampling or a second camera on iPhone.
+	vec3 up_glint = normalize(vec3(sin(p.x*.87+p.y*.55+TIME*.86)*.116,1.,cos(p.y*1.04-p.x*.28-TIME*.72)*.119));
+	vec3 reflected_key=reflect(-normalize(foundry_airlight_key.xyz),up_glint);
+	vec3 to_camera=normalize(CAMERA_POSITION_WORLD-world);
+	float key_facing=max(0.,dot(reflected_key,to_camera));
+	float split_wave=smoothstep(.25,.79,.5+.5*sin(p.y*.82+p.x*.16+surface_detail.g*2.35+TIME*.68));
+	float distance_flicker=1.-smoothstep(80.,290.,length(CAMERA_POSITION_WORLD-world));
+	float key_strength=clamp(foundry_airlight_key.w,0.,1.4);
+	float low_sun=1.-smoothstep(.20,.76,foundry_airlight_key.y);
+	float stream=(smoothstep(.845,.981,key_facing)*.39+smoothstep(.973,.998,key_facing)*.49)*split_wave*(.20+.80*low_sun);
+	stream*=key_strength*(.52+.48*distance_flicker)*(1.-foundry_weather_surface.z*.48)*(1.-foam*.63);
+	vec3 reflect_tone=mix(vec3(.51,.84,.96),foundry_airlight_color.rgb,low_sun*.74);
+	reflect_tone=mix(reflect_tone,vec3(.54,.55,.88),foundry_airlight_color.a*.74);
+	ALBEDO=mix(ALBEDO,reflect_tone,clamp(stream,0.,.70));
+	EMISSION=reflect_tone*stream*.22;
 	ALBEDO = mix(ALBEDO, vec3(0.90, 0.97, 0.98), foam * 0.91);
 	float rain=foundry_weather_surface.z;
 	float gust=foundry_weather_wind.z;

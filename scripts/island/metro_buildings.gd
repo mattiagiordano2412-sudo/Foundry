@@ -112,7 +112,7 @@ func flush_metro_sectors() -> void:
 				display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if key[3]>0.0:
 				display.visibility_range_end = key[3]
-				display.visibility_range_end_margin = 15.0 if key[3]!=pine_lod_distance() else 0.0
+				display.visibility_range_end_margin = 0.0 if key[3]==pine_lod_distance() or key[0]==palm_canopy_near else 15.0
 			if key[4]>0.0:
 				display.visibility_range_begin = key[4]
 			anchor.add_child(display)
@@ -133,10 +133,15 @@ func batch_scenery(mesh: Mesh,pose: Transform3D,color: Color,casts: bool,tinted:
 
 func piece(mesh: Mesh,point: Vector3,dimensions: Vector3,color: Color,basis := Basis.IDENTITY) -> void:
 	var pose := Transform3D(basis.scaled_local(dimensions),point)
-	var finish := material_finish(mesh,color)
+	var finish := Finish.GLAZING if color in WINDOW_GLASS else material_finish(mesh,color)
 	if mesh is ArrayMesh and mesh in crowns:
 		batch_scenery(mesh,pose,color,casts_shadow(dimensions),true,pine_lod_distance(),finish)
 		batch_scenery(distant_crown,pose,color,false,true,0.0,finish,pine_lod_distance())
+		return
+	if mesh==palm_canopy_near:
+		var switch58:=minf(108.,maxf(71.,dimensions.x*84.)) if lean_rendering else 151.
+		batch_scenery(mesh,pose,color,casts_shadow(dimensions),true,switch58,finish)
+		batch_scenery(palm_canopy,pose,color,false,true,0.,finish,switch58)
 		return
 	var largest := dimensions[dimensions.max_axis_index()]
 	if mesh==palm_canopy or mesh==palm_trunk:

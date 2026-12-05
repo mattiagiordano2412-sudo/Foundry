@@ -6,6 +6,7 @@ render_mode diffuse_burley;
 global uniform vec4 foundry_weather_wind;
 global uniform vec4 foundry_weather_surface;
 global uniform float foundry_weather_snowline;
+global uniform vec2 foundry_architecture_night;
 
 uniform sampler2D finish_detail : repeat_enable, filter_linear_mipmap;
 uniform vec4 base_color : source_color = vec4(1.0);
@@ -15,10 +16,12 @@ uniform bool instanced_finish = false;
 varying vec3 world;
 varying vec3 axes;
 varying flat int surface_type;
+varying flat vec3 window_anchor;
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	axes = MODEL_NORMAL_MATRIX * NORMAL;
+	window_anchor=MODEL_MATRIX[3].xyz;
 	surface_type = instanced_finish ? int(round(INSTANCE_CUSTOM.x * 5.0)) : finish;
 	if (surface_type==3 && foundry_weather_wind.z>.20) {
 		// Moving crown tips, not a moving trunk or physics collider.
@@ -72,7 +75,14 @@ void fragment() {
 		float reflection = pow(1.0-abs(dot(normalize(NORMAL),normalize(VIEW))),2.0);
 		vec3 reflected_sky = ALBEDO*.43 + vec3(.08,.18,.27);
 		ALBEDO = mix(ALBEDO,reflected_sky,.15 + reflection*.55);
-		EMISSION = ALBEDO*.09;
+		float house=fract(sin(dot(mod(floor(window_anchor.xz/8.5),127.),vec2(71.1,29.3)))*21873.2);
+		float pane=fract(sin(dot(mod(floor(window_anchor*.78),173.),vec3(19.73,37.16,63.41)))*40912.0);
+		float occupied=smoothstep(.33,.67,house*.61+pane*.39-foundry_architecture_night.y*.16);
+		float window_glow=foundry_architecture_night.x*occupied;
+		float shaded_top=smoothstep(.18,.93,UV.y);
+		vec3 amber=mix(vec3(.91,.53,.27),vec3(1.,.79,.44),house);
+		ALBEDO=mix(ALBEDO,amber,window_glow*.72);
+		EMISSION=ALBEDO*.065+amber*window_glow*(.59+.24*shaded_top);
 		ROUGHNESS = .25;
 		SPECULAR = .56;
 	}

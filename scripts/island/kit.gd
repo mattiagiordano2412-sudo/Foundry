@@ -253,7 +253,7 @@ func lettering(copy: String, point: Vector3, height: float, color := WHITE, yaw 
 	add_child(label)
 
 func pine(p: Vector3, scale_value: float, shade: float, blocks := false) -> void:
-	var green := Color("#91a74a").lerp(Color("#446e43"),shade)
+	var green := Color("#9db54d").lerp(Color("#3a734e"),shade)
 	var form := posmod(floori(p.x*.81)+floori(p.z*1.81),crowns.size())
 	var yaw := fposmod(p.x*.57+p.z*.41,TAU)
 	# Grow the tapered core through the upper canopy, not just up to its skirt.
@@ -281,9 +281,9 @@ func pine_crown(form: int, sides: int, tiers: int) -> ArrayMesh:
 		var shoulder := PackedVector3Array()
 		for i in sides:
 			var angle := TAU*i/sides + tier*.39 + sin(i*3.1+form)*.15
-			var spread := radius*(1.0+sin(i*4.17+tier*2.0+form)*.13)
+			var spread := radius*(1.0+sin(i*4.17+tier*2.0+form)*(.21 if tiers>2 else .11))
 			var leaf := Vector2.from_angle(angle)*spread
-			lower.append(Vector3(leaf.x,bottom+.14*sin(i*2.14+tier),leaf.y))
+			lower.append(Vector3(leaf.x,bottom+.19*sin(i*2.14+tier),leaf.y))
 			shoulder.append(Vector3(leaf.x*.69,bottom+.52+.11*cos(i*2.38+form),leaf.y*.69))
 		for i in sides:
 			var next := (i+1)%sides

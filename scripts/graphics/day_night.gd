@@ -9,11 +9,14 @@ const PHOTOS: Array[Texture2D] = [
 	preload("res://assets/environment/day_night/night.jpg"),
 ]
 const PAINTED_SKIES: Array[Texture2D] = [
-	preload("res://assets/environment/art_sky/dawn-cartoon.jpg"),
-	preload("res://assets/environment/art_sky/day-cartoon.jpg"),
-	preload("res://assets/environment/art_sky/dusk-cartoon.jpg"),
-	preload("res://assets/environment/art_sky/night-cartoon.jpg"),
+	preload("res://assets/environment/art_sky/dawn-cumulus58.jpg"),
+	preload("res://assets/environment/art_sky/day-cumulus58.jpg"),
+	preload("res://assets/environment/art_sky/dusk-cumulus58.jpg"),
+	preload("res://assets/environment/art_sky/night-cumulus58.jpg"),
 ]
+const STORM_PANORAMA := preload("res://assets/environment/art_sky/storm-cumulus58.jpg")
+const SKY_KEY_VECTOR := &"foundry_airlight_key"
+const SKY_KEY_COLOR := &"foundry_airlight_color"
 const DAWN := 0
 const DAY := 1
 const DUSK := 2
@@ -22,10 +25,10 @@ const BASE_HOUR := 8.5
 const HOUR_SECONDS := 45.0
 const LIGHT_RADIUS := 26.0
 const PHOTO_YAW := [57.0,155.0,253.0,296.0]
-const AMBIENT_COLORS := [Color("#d3bacc"),Color("#dceafa"),Color("#cba0a9"),Color("#8baddb")]
-const AMBIENT_RATIO := [.72,1.0,.62,.55]
-const FOG_DAY := [Color("#b09cae"),Color("#a6bdcc"),Color("#a37a81"),Color("#233859")]
-const KEY_COLOR := [Color("#ffc796"),Color("#fff4d9"),Color("#ffb27b"),Color("#9ebdeb")]
+const AMBIENT_COLORS := [Color("#e5c4c6"),Color("#cae2fa"),Color("#ccacd4"),Color("#929fe5")]
+const AMBIENT_RATIO := [.78,1.02,.68,.60]
+const FOG_DAY := [Color("#c398a4"),Color("#a0c9e6"),Color("#917cab"),Color("#34386a")]
+const KEY_COLOR := [Color("#ffc28a"),Color("#fff5d8"),Color("#ffb98a"),Color("#a9b5f4")]
 
 static var shared_hour := BASE_HOUR
 
@@ -86,6 +89,7 @@ func install(terrain: Node3D, sun: DirectionalLight3D, hero: Node3D, residents: 
 	fill_tint = fill.light_color if is_instance_valid(fill) else Color.WHITE
 	look.shader = PANORAMA
 	look.set_shader_parameter(&"painted_island",painted_island)
+	look.set_shader_parameter(&"storm_panorama",STORM_PANORAMA)
 	var panorama := Sky.new()
 	panorama.radiance_size = Sky.RADIANCE_SIZE_32 if low else Sky.RADIANCE_SIZE_64
 	panorama.process_mode = Sky.PROCESS_MODE_INCREMENTAL
@@ -224,6 +228,8 @@ func refresh_light(value: float) -> void:
 	var p:=Vector2.ZERO
 	if is_instance_valid(focus):
 		p=Vector2(focus.global_position.x,focus.global_position.z)
+	if painted_island:
+		key.light_energy*=1.08
 	var bounce:=island_bounce(p,n)
 	look.set_shader_parameter(&"art_horizon",bounce)
 	look.set_shader_parameter(&"art_blue",n)
@@ -238,6 +244,9 @@ func refresh_light(value: float) -> void:
 		fill.light_color = fill_tint.lerp(bounce,.19+.22*n)
 	if is_instance_valid(weather):
 		weather.apply_lighting(environment,key,fill,look,ray)
+	var key_tone:=key.light_color
+	RenderingServer.global_shader_parameter_set(SKY_KEY_VECTOR,Vector4(ray.x,ray.y,ray.z,key.light_energy))
+	RenderingServer.global_shader_parameter_set(SKY_KEY_COLOR,Vector4(key_tone.r,key_tone.g,key_tone.b,n))
 
 func select_lamp_positions() -> void:
 	chosen.clear()
@@ -269,3 +278,4 @@ func update_lamp_strength() -> void:
 func _exit_tree() -> void:
 	if installed:
 		RenderingServer.global_shader_parameter_set(&"foundry_architecture_night",Vector2.ZERO)
+		RenderingServer.global_shader_parameter_set(SKY_KEY_VECTOR,Vector4(0.2,0.8,0.2,0.0))

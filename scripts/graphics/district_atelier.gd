@@ -68,6 +68,8 @@ static func paint_batch() -> ShaderMaterial:
 	return blended_paint
 
 static func finish_index(color: Color) -> float:
+	if color in [GLASS,Color("#4c6c72"),Color("#688e90"),Color("#577880"),Color("#49727d")]:
+		return 5.0
 	if color.g>color.r*.99 and color.g>color.b*1.24:
 		return 3.0
 	if color in [WOOD,Color("#8f634e"),Color("#805949"),Color("#805e45"),Color("#936b52")]:

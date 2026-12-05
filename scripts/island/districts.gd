@@ -6,6 +6,7 @@ const ORANGE := Color("#ec772e")
 const RED := Color("#b9483d")
 const DOCK_BLUE := Color("#436780")
 var palm_canopy: ArrayMesh
+var palm_canopy_near: ArrayMesh
 var palm_trunk: ArrayMesh
 
 func assemble() -> void:
@@ -759,11 +760,13 @@ func palm(p: Vector3, factor: float) -> void:
 	if palm_canopy==null:
 		palm_canopy = build_palm_canopy()
 		palm_trunk = build_palm_trunk()
+		if has_meta(&"unified_outskirts"):
+			palm_canopy_near = build_folded_palm58()
 	var yaw := fposmod(p.x*.62+p.z*.38,TAU)
 	var basis := Basis(Vector3.UP,yaw)
-	var green := Color("#719240").lerp(Color("#9ba34d"),.5+.5*sin(p.z*.41+p.x*.15))
+	var green := Color("#577c3a").lerp(Color("#a2bc55"),.5+.5*sin(p.z*.41+p.x*.15))
 	piece(palm_trunk,p,Vector3.ONE*factor,WOOD,basis)
-	piece(palm_canopy,p+basis*Vector3(.66,4.55,.18)*factor,Vector3.ONE*factor,green,basis)
+	piece(palm_canopy_near if palm_canopy_near else palm_canopy,p+basis*Vector3(.66,4.55,.18)*factor,Vector3.ONE*factor,green,basis)
 
 func build_palm_trunk() -> ArrayMesh:
 	var trunk := SurfaceTool.new()
@@ -816,6 +819,55 @@ func build_palm_canopy() -> ArrayMesh:
 					crown.add_vertex(vertex+Vector3.DOWN*.026)
 	crown.generate_normals()
 	return crown.commit()
+
+func build_folded_palm58() -> ArrayMesh:
+	# Two age layers plus upright shoots. Nine alternating stations per
+	# blade sculpt the folded, serrated silhouette with a raised midrib.
+	var surface58:=SurfaceTool.new()
+	surface58.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for leaf in 10:
+		var outer:=leaf<7
+		var yaw:=TAU*float(leaf)/7.+.138*sin(float(leaf)*5.31) if outer else TAU*float(leaf-7)/3.+.24
+		var reach58:=2.78+.48*sin(float(leaf)*2.71) if outer else 1.72+.12*sin(float(leaf)*3.4)
+		var up:=.71+float(leaf%3)*.10 if outer else 1.02
+		var droop:=.96+.17*float(leaf%3) if outer else .19
+		var band:=Color.WHITE.darkened(.055+float(leaf%3)*.045) if outer else Color("#f8ffe1")
+		var last:=PackedVector3Array()
+		for j in 10:
+			var u:=float(j)/9.
+			var arc:=sin(u*PI)*up-u*u*droop+(0.0 if outer else u*.72)
+			var span:=sin(pow(u,.78)*PI)*(.58 if outer else .295)*(1. if j%2==0 else .69)
+			var offset:=sin(u*1.83)*(.14 if leaf%2==0 else -.15)
+			var mid:=Vector3(u*reach58,arc,offset).rotated(Vector3.UP,yaw)
+			var left:=Vector3(u*reach58+.095*sin(u*PI),arc-span*.68,offset-span).rotated(Vector3.UP,yaw)
+			var right:=Vector3(u*reach58+.131*sin(u*PI),arc-span*.47,offset+span).rotated(Vector3.UP,yaw)
+			var row:=PackedVector3Array([left,mid,right])
+			if j>0:
+				for side in 2:
+					for tri in [[last[side],last[side+1],row[side+1]],[last[side],row[side+1],row[side]]]:
+						var a:Vector3=tri[0]
+						var b:Vector3=tri[1]
+						var c:Vector3=tri[2]
+						if (b-a).cross(c-a).length_squared()<.000001:continue
+						var n0:Vector3=(c-a).cross(b-a).normalized()
+						if n0.y<0.:
+							var swap:=b
+							b=c
+							c=swap
+							n0=-n0
+						for corner in [a,b,c]:
+							surface58.set_color(band.darkened(.08 if side==0 else .02))
+							surface58.set_normal(n0)
+							surface58.add_vertex(corner)
+						for corner in [a,c,b]:
+							surface58.set_color(band.darkened(.245 if outer else .15))
+							surface58.set_normal(-n0)
+							surface58.add_vertex(corner-Vector3.UP*.021)
+			last=row
+	surface58.index()
+	var crown58:=surface58.commit()
+	crown58.resource_name="Foundry close folded palm"
+	return crown58
 
 func frond_point(yaw: float, factor: float, t: float, side: float, lift: float) -> Vector3:
 	var wing := sin(t*PI)*(.30+.24*float(roundi(t*(5 if lean_rendering else 6))%2))

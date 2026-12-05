@@ -1,6 +1,7 @@
 shader_type sky;
 
 uniform sampler2D sky_from : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D storm_panorama : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D sky_to : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec2 yaw_u = vec2(0.0);
 uniform float blend_value : hint_range(0.0, 1.0) = 0.0;
@@ -63,7 +64,15 @@ void sky() {
 		float sun_near=pow(max(0.,dot(d,normalize(weather_sun))),4.5)*(1.-weather_dark);
 		gray+=vec3(.36,.29,.20)*sun_near*(1.-dense*.62);
 		gray=mix(gray,vec3(.053,.073,.115),weather_dark*.87);
-		a=mix(a,gray,opaque*(.68+dense*.31));
+		if (painted_island) {
+			float front_weight=smoothstep(.22,.85,weather_amount)*smoothstep(-.095,.18,d.y);
+			vec3 cells=texture(storm_panorama,vec2(u+.083+weather_advection.x*.074,v)).rgb;
+			cells=mix(cells,cells*vec3(.34,.38,.55),weather_dark*.87);
+			a=mix(a,cells,front_weight*(.56+.42*dense));
+			a=mix(a,gray,opaque*(.15+.34*dense));
+		} else {
+			a=mix(a,gray,opaque*(.68+dense*.31));
+		}
 		vec3 veil=mix(vec3(.64,.72,.75),vec3(.097,.142,.206),weather_dark);
 		a=mix(a,veil,horizon*weather_haze*.68);
 	}

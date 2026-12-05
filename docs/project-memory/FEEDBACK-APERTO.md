@@ -1,5 +1,8 @@
 # Feedback aperto
 
+## Quattro reference: il dettaglio deve cambiare la lettura del mondo
+Usare cumuli con volume, contrasto fra blu freddo e luce calda, acqua che risponde alla stessa luce, vegetazione a strati e forme leggibili davanti al giocatore. La qualità va verificata in più zone, non solo al landmark o con texture ravvicinate. Non interpretare la presenza della ruota panoramica come richiesta di copiarla. Per il prossimo controllo guardare oltre il punto rifatto, di giorno, di sera e in condizioni bagnate, e tenere separata la resa iPhone dal confronto software.
+
 ## Dopo la build 56: qualità degli asset in tutta la mappa
 Il giocatore vede dettagli troppo low poly e di bassa qualità in più zone, non solo alla Piccola Città. Prima lavora su silhouette, gerarchia di dettaglio, incastri e materiali delle famiglie condivise, poi sugli asset più riconoscibili. Non confondere più densità o più poligoni con più qualità. Conservare il linguaggio stilizzato; rivedere in primissimo piano e alla distanza normale di gioco, verificare la resa sul dispositivo e non promuovere un singolo ritocco come soluzione generale.
 

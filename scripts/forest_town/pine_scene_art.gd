@@ -3,13 +3,13 @@ extends Node3D
 ## grounded rock forms, separate planes of foliage, and real water landing
 ## in the same lake. It uses no cutscene or screen-space reference image.
 const Falls := preload("res://assets/environment/art_pine/cascade.gdshader")
-const ROCK_0 := Color("#6b6684")
-const ROCK_1 := Color("#86829a")
-const ROCK_2 := Color("#aaa0a8")
-const ROCK_3 := Color("#c1ab9f")
-const GRASS_0 := Color("#657b37")
-const GRASS_1 := Color("#889e48")
-const GRASS_2 := Color("#afba62")
+const ROCK_0 := Color("#625f79")
+const ROCK_1 := Color("#8b849a")
+const ROCK_2 := Color("#b7a89d")
+const ROCK_3 := Color("#d2bca5")
+const GRASS_0 := Color("#537b39")
+const GRASS_1 := Color("#83a64a")
+const GRASS_2 := Color("#b4c767")
 const WOOD_0 := Color("#573b36")
 const WOOD_1 := Color("#a07556")
 var rock_material:StandardMaterial3D
@@ -74,6 +74,18 @@ func compose(town:Node3D,small:bool) -> void:
 	]
 	for it in faces:
 		rugged_rock(it[0],it[1],it[2],it[3])
+	# Small stone shoulders go in front of the large cliffs instead of
+	# leaving only a hard wall against the lake. Keep the existing path
+	# and the collision footprint clear.
+	for row in [
+		[Vector3(40.9,-.08,5.75),Vector3(1.09,.38,.84),.29],
+		[Vector3(41.8,-.11,6.37),Vector3(1.30,.52,.79),.48],
+		[Vector3(42.08,-.13,15.77),Vector3(.91,.42,.71),.37],
+		[Vector3(40.94,-.10,16.40),Vector3(1.06,.40,.65),.74],
+		[Vector3(43.19,-.10,17.41),Vector3(.99,.50,.53),.14],
+		[Vector3(41.14,-.10,20.72),Vector3(.76,.38,.81),.27],
+	]:
+		rugged_rock(row[0],row[1],row[2],rock_face_count+17)
 	flush_geo(rock_material,"Cut stone, warm faces and cold recesses")
 	geometry=SurfaceTool.new()
 	geometry.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -98,6 +110,16 @@ func compose(town:Node3D,small:bool) -> void:
 	for i in 12:
 		var grow:=Vector3(52.25+float(i%4)*.24,.099,5.7+(i/4)*.66)
 		leaf_bundle(grow,.33+float(i%4)*.058,50+i)
+	for row in [
+		[Vector3(40.3,.019,5.35),1.04],[Vector3(40.0,.019,7.35),1.02],
+		[Vector3(40.85,.019,16.5),1.23],[Vector3(42.70,.019,17.75),1.36],
+		[Vector3(39.35,.025,19.5),1.12],[Vector3(41.2,.019,22.3),1.05],
+	]:
+		var origin:Vector3=row[0]
+		for i in 5:
+			var a:=float(i)*2.399
+			var foot:=origin+Vector3(cos(a)*.58*sqrt(float(i)),0.,sin(a)*.39*sqrt(float(i)))
+			leaf_bundle(foot,float(row[1])*(.26+float(i%3)*.10),i+31)
 	flush_geo(landscape_material,"Layered crowns and ledge planting")
 	make_cascade()
 	# Keep the deck and paths outside this footprint. No new invisible
