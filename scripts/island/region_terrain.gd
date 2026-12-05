@@ -200,7 +200,20 @@ func terrain_color(p: Vector2, height: float, incline: float) -> Color:
 	var stone := maxf(0,height+noise*95.0)
 	var rock := Color("#9997a0").lerp(Color("#6d7785"),.5+noise*.5)
 	color = color.lerp(rock,maxf(smoothstep(.31,.73,incline),smoothstep(140,224,stone)))
-	color = color.lerp(Color("#d8b27f"),maxf(beach_factor(p),1.0-smoothstep(-2.10,-.62,height)))
+	var sand := Color("#d8b27f")
+	var beach := beach_factor(p)
+	if p.x>-370.0 and p.x<265.0 and p.y<-884.0 and p.y>-1120.0:
+		# The Lido gets actual zones of material: dry sand, damp margin and
+		# planted dunes inland. Evoke a beach without turning the whole island beige.
+		var dry_mix := .47+.26*noise+.21*sin(p.x*.031+p.y*.038)*cos(p.y*.058)
+		sand=Color("#d4b283").lerp(Color("#eacb97"),clampf(dry_mix,0.,1.))
+		sand=sand.lerp(Color("#b79271"),(1.0-smoothstep(-2.36,-1.23,height))*.43)
+	color=color.lerp(sand,maxf(beach,1.0-smoothstep(-2.10,-.62,height)))
+	if p.x>-300.0 and p.x<239.0 and height>SEA_LEVEL+.43:
+		var dune_line := -987.0-p.x*.242+noise*5.2
+		var distance := absf(p.y-dune_line)
+		var belt := (1.0-smoothstep(4.0,13.50,distance))*smoothstep(-.7,.55,noise)
+		color=color.lerp(Color("#839062"),belt*.84)
 	return color
 
 func build_tiles() -> void:
@@ -334,7 +347,10 @@ func regional_strip(points: PackedVector2Array, width: float, lift: float, color
 		var sides := PackedVector3Array()
 		for p in [points[i]-edge,points[i]+edge]:
 			var height := road_height(p,width) if road else ground(p)
-			sides.append(Vector3(p.x,height+lift,p.y))
+			var surface_lift := lift
+			if not road and trail and p.x>-239 and p.x<51 and p.y<-951.0 and p.y>-996.0:
+				surface_lift=minf(lift,.037)
+			sides.append(Vector3(p.x,height+surface_lift,p.y))
 		var center := points[i]
 		var span := previous_center.distance_to(center) if i else 0.0
 		if i and (road or not strip_crosses_road(previous_center,center,width)):

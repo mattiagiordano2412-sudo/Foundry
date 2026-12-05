@@ -1,5 +1,11 @@
 # Changelog
 
+## Quartiere sul mare · 0.8.1 (39)
+
+- Il Lido non è solo una passerella: l’arenile ha attività raccolte a gruppi, una fascia di dune alberate, edifici bassi a bordo strada ed edifici più alti alle loro spalle.
+- Nuova strada ad anello da 340 m collegata alla rete esistente, mantenendo i punti di sosta regionali. Continuità dei percorsi a piedi e dei raccordi della build 38 conservata.
+- Materiali di sabbia, riva e dune distinti e accessi lasciati liberi da alberi e attrezzature. Niente asset di GTA.
+
 ## Lido attraversabile e quartieri differenziati · 0.8.0 (38)
 
 - Passeggiata sul Lido di 281 m, tre raccordi fra arenile e passeggiata alta, padiglione percorribile e lato sport con rimessa.

@@ -22,6 +22,19 @@ const SAND_STONE := Color("#c1ab8d")
 const GREEN_WATER := Color("#527f79")
 const IRON := Color("#485b65")
 const RED_SALT := Color("#a96151")
+const GREENBELT := [
+	Vector2(-235,-933),Vector2(-195,-932),Vector2(-154,-941),Vector2(-114,-946),
+	Vector2(-72,-955),Vector2(-31,-960),Vector2(9,-969),Vector2(50,-990),
+	Vector2(91,-997),Vector2(133,-1015),Vector2(172,-1029),Vector2(214,-1042),
+]
+const BEACH_ROOMS := [
+	[Vector2(-196,-971),Vector2(15,9),-.11,0], [Vector2(-142,-980),Vector2(16,11),.19,1],
+	[Vector2(-116,-988),Vector2(15,9),.29,3], [Vector2(-78,-994),Vector2(15,10),-.39,2],
+	[Vector2(-37,-1003),Vector2(14,8),.07,0], [Vector2(2,-1004),Vector2(17,11),-.20,4],
+	[Vector2(51,-1007),Vector2(17,12),.19,3], [Vector2(93,-1018),Vector2(17,10),-.26,1],
+]
+var belt_trees := 0
+var beach_sets := 0
 var planned_links: Array[PackedVector2Array] = []
 var screens: Array[Dictionary] = []
 
@@ -64,7 +77,115 @@ func build_shore(land: Node3D,mobile: bool) -> void:
 	var node := begin_sector(land,Vector2(-180.6,-964.0),"LidoDune_District_Atelier",mobile)
 	node.dune_court()
 	node.finish()
+	build_greenbelt(land,mobile)
+	build_beach_rooms(land,mobile)
 	set_meta("planned_links",planned_links)
+	set_meta("belt_trees",belt_trees)
+	set_meta("beach_sets",beach_sets)
+
+func close_to_walk(land: Node3D,p: Vector2,margin: float) -> bool:
+	var route_list: Array = []
+	route_list.append_array(planned_links)
+	route_list.append_array(land.walking_routes)
+	for route: PackedVector2Array in route_list:
+		if route.size()<2:
+			continue
+		for i in range(1,route.size()):
+			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,route[i-1],route[i]))<margin*margin:
+				return true
+	return false
+
+func plantable(land: Node3D,p: Vector2,clearance: float) -> bool:
+	if land.ground(p)<-2.0 or land.is_road_lane(p,clearance) or close_to_walk(land,p,clearance):
+		return false
+	if p.distance_squared_to(HALL)<220.0 or p.distance_squared_to(COURT)<235.0:
+		return false
+	return true
+
+func build_greenbelt(land: Node3D,mobile: bool) -> void:
+	var hues: Array[Color]=[Color("#879164"),Color("#98a071"),Color("#a5a46f"),Color("#9a976b")]
+	for index in GREENBELT.size():
+		var center: Vector2=GREENBELT[index]
+		var part := begin_sector(land,center,"DunePark_%02d" % index,mobile)
+		for j in 17:
+			var offset:=Vector2.from_angle(j*2.399+index*.93)*sqrt(float(j+2))*Vector2(4.21,1.93)
+			var q:=center+offset
+			if not plantable(land,q,3.8):
+				continue
+			var p:Vector3=part.to_local(land.to_global(land.at(q)))
+			var scale_value:=.84+.16*float(posmod(j*23+index,8))
+			var yaw:=j*1.14+index*.724
+			if j%4==0 or j%5==1:
+				land.palm(land.at(q),1.04+scale_value*.82)
+			else:
+				if j%4==2:
+					land.broadleaf(land.at(q),1.40+scale_value*.59)
+				else:
+					part.prop("palmetto_02" if (j+index)%2==0 else "palmetto_04",p,
+						Vector3(6.6,5.9,6.6)*scale_value,yaw,true,155.0)
+				part.solid(p+Vector3.UP*.68,Vector3(.34,1.36,.34))
+			belt_trees+=1
+			for i in (3 if mobile else 5):
+				var twig:=q+Vector2.from_angle(i*2.4+index*.4+j)*(1.08+i*.39)
+				if not plantable(land,twig,2.77):
+					continue
+				var plant: Vector3=part.to_local(land.to_global(land.at(twig)))
+				var leaves: String=["palmetto_02","palmetto_04","shore_leaf","flowers_gold","ground_body"][(j+i)%5]
+				part.prop(leaves,plant,Vector3(1.43,.68,1.33)*scale_value,yaw+i*.72,false)
+				# Dune-scale patches collect shade at the feet of the groves.
+				if i%2==0:
+					part.plate("Shore sand and native grass",plant+Vector3.UP*.033,Vector2(2.44,1.92),
+						hues[(j+i)%4].lerp(SAND_STONE,.38),yaw)
+		part.finish()
+		land.flush()
+	land.record("Parco delle dune tra la città e il mare",&"paesaggio",land.at(GREENBELT[4]))
+
+func build_beach_rooms(land: Node3D,mobile: bool) -> void:
+	var colors: Array[Color]=[Color("#d0b576"),Color("#a86955"),Color("#649290"),Color("#cba68c"),Color("#6f879c")]
+	for marker in BEACH_ROOMS.size():
+		var row:Array=BEACH_ROOMS[marker]
+		var center:Vector2=row[0]
+		var radii:Vector2=row[1]
+		var orient:float=row[2]
+		var tint:=int(row[3])
+		var part := begin_sector(land,center,"BeachCluster_%02d_District_Atelier" % marker,mobile)
+		for j in (20 if mobile else 26):
+			var angle:=j*2.399+marker*.14
+			var offset:=Vector2.from_angle(angle)*radii*sqrt((j+.48)/(20.0 if mobile else 26.0))
+			var q:=center+offset.rotated(orient)
+			if not plantable(land,q,2.81):
+				continue
+			var point:Vector3=land.at(q)
+			var here:Vector3=part.to_local(land.to_global(point))
+			var color:Color=colors[tint].lerp(Color("#e1ceb0"),float(j%4)*.14)
+			var yaw:=orient+(j%4-1.6)*.17
+			var t:=Transform3D(Basis(Vector3.UP,yaw),here)
+			land.umbrella(point,color,.86+.083*float(j%4))
+			for side in [-1,1]:
+				var seat:float=float(side)
+				var wood:Color=WOOD_DARK.lightened(float(j%3)*.10)
+				block_pair(part,t,seat,wood,color)
+			if j%3==0:
+				part.ground_tile(t,Vector3(.95,.021,.82),Vector2(.59,1.01),colors[(tint+j+2)%5])
+				part.ground_tile(t,Vector3(.95,.023,1.26),Vector2(.59,.080),CREAM)
+			if j%5==1:
+				part.prop("parcel",t*Vector3(-.84,.045,1.06),Vector3(.33,.31,.36),yaw)
+			beach_sets+=1
+		var b:Vector2=center+Vector2(4.4,6.8)
+		var a:Vector2=center+Vector2(-4.4,6.8)
+		var loc0:Vector3=part.to_local(land.to_global(land.at(a)))
+		var loc1:Vector3=part.to_local(land.to_global(land.at(b)))
+		part.people_route(3,"Arenile del Lido %02d" % marker,loc0,loc1,1.46,[0,1,2],[5,7,9,10,14,18],4)
+		part.finish()
+		land.flush()
+	land.record("Gruppi di ombrelloni e sedute sul Lido",&"arredo",land.at(BEACH_ROOMS[4][0]))
+
+func block_pair(part: Node3D,t: Transform3D,side: float,wood: Color,cloth: Color) -> void:
+	var x:=side*.73
+	part.block(t,Vector3(x,.23,.64),Vector3(.42,.244,1.65),wood)
+	part.block(t,Vector3(x,.379,.86),Vector3(.381,.077,1.04),cloth.lightened(.20))
+	part.rail(t*Vector3(x,.27,-.11),t*Vector3(x,.60,.21),.09,wood)
+
 
 func build_link(land: Node3D,route: PackedVector2Array,width: float,mobile: bool,main: bool) -> void:
 	if route.size()<2:
@@ -95,20 +216,20 @@ func build_link(land: Node3D,route: PackedVector2Array,width: float,mobile: bool
 				continue
 			var center: Vector3=part.to_local(land.to_global(land.at(q)))
 			var skin:=WOOD_EDGE.lerp(SAND_STONE,float(posmod(i*17+j*31,19))*.04)
-			part.plate("Cedar traversing deck",center+Vector3.UP*.064,Vector2(width,length/boards+.06),skin,angle)
+			part.plate("Cedar traversing deck",center+Vector3.UP*.086,Vector2(width,length/boards+.06),skin,angle)
 			for k in [-1,1]:
 				var p:Vector2=q+side*float(k)*(width*.50-.083)
 				var edge:Vector3=part.to_local(land.to_global(land.at(p)))
-				part.plate("Sealed footpath edge",edge+Vector3.UP*.073,Vector2(.147,length/boards+.076),WOOD_DARK,angle)
+				part.plate("Sealed footpath edge",edge+Vector3.UP*.095,Vector2(.147,length/boards+.076),WOOD_DARK,angle)
 			if main and i%15==2 and j==0 and q.distance_to(HALL)>18.0:
 				var p2:=q+side*(width*.5+1.50)
 				var marker:Vector3=part.to_local(land.to_global(land.at(p2)))
 				part.beach_lamp(marker,angle)
 		if is_instance_valid(land.detail_dressing):
-			var a:Vector3=land.at(first-side*width*.5)+Vector3.UP*.069
-			var b:Vector3=land.at(first+side*width*.5)+Vector3.UP*.069
-			var c:Vector3=land.at(finish_p-side*width*.5)+Vector3.UP*.069
-			var d:Vector3=land.at(finish_p+side*width*.5)+Vector3.UP*.069
+			var a:Vector3=land.at(first-side*width*.5)+Vector3.UP*.091
+			var b:Vector3=land.at(first+side*width*.5)+Vector3.UP*.091
+			var c:Vector3=land.at(finish_p-side*width*.5)+Vector3.UP*.091
+			var d:Vector3=land.at(finish_p+side*width*.5)+Vector3.UP*.091
 			land.detail_dressing.record_quad(land.to_global(a),land.to_global(b),land.to_global(c),land.to_global(d),0,7)
 		distance+=length
 	if is_instance_valid(part): part.finish()

@@ -157,6 +157,7 @@ func build_arena() -> void:
 		if unified_world:
 			CivicSquareFinish.attach(island,mobile_profile or settings.low_power)
 			Workfronts.connect_workfronts(island,mobile_profile or settings.low_power)
+			island.lido_cityfront()
 			LidoDistrict.install(island,mobile_profile or settings.low_power)
 	prepare_island()
 

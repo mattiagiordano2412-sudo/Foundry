@@ -48,6 +48,37 @@ const BOROUGH_PLAZA := [
 const STUDIO_SQUARE := [
 	Vector2(254,702),Vector2(367,701),Vector2(384,747),Vector2(340,774),Vector2(250,752)
 ]
+const LIDO_BOULEVARD := [
+	Vector2(-305,-780),Vector2(-321,-813),Vector2(-317,-846),Vector2(-293,-871),
+	Vector2(-253,-879),Vector2(-206,-879),Vector2(-160,-875),Vector2(-113,-879),Vector2(-60,-875),
+]
+# A distinct line of hotels behind the dunes. Keep the low shore-facing
+# fronts in front of this, rather than replacing them with tall walls.
+const LIDO_SKYLINE := [
+	[Vector2(-288,-846),Vector2(22,22),33.0,.07,0],
+	[Vector2(-260,-846),Vector2(23,25),48.0,-.18,2],
+	[Vector2(-228,-842),Vector2(26,21),29.0,.21,4],
+	[Vector2(-197,-856),Vector2(20,22),44.0,-.10,1],
+	[Vector2(-169,-850),Vector2(23,24),57.0,.07,5],
+	[Vector2(-137,-846),Vector2(26,20),37.0,.27,3],
+	[Vector2(-109,-852),Vector2(19,22),46.0,-.18,4],
+	[Vector2(-81,-848),Vector2(23,18),31.0,.14,0],
+	[Vector2(-126,-801),Vector2(22,24),39.0,.09,1],
+	[Vector2(35,-831),Vector2(24,22),37.0,.20,3],
+	[Vector2(70,-825),Vector2(24,21),49.0,-.22,5],
+	[Vector2(104,-813),Vector2(21,24),34.0,.25,2],
+	[Vector2(137,-804),Vector2(23,21),44.0,-.12,3],
+	[Vector2(170,-795),Vector2(21,20),30.0,.20,0],
+	[Vector2(210,-785),Vector2(20,21),40.0,.24,1],
+]
+const LIDO_FRONTAGE := [
+	Vector2(-322,-896),Vector2(-259,-908),Vector2(-220,-906),Vector2(-194,-903),
+	Vector2(-137,-898),Vector2(-102,-901),Vector2(-75,-910),Vector2(-41,-903),
+	Vector2(-8,-904),Vector2(24,-913),Vector2(53,-919),Vector2(88,-926),
+	Vector2(121,-934),Vector2(152,-939),Vector2(182,-951),Vector2(219,-960),
+	Vector2(-313,-918),Vector2(-279,-926),Vector2(-211,-918),Vector2(-148,-913),
+	Vector2(-52,-917),Vector2(-16,-928),Vector2(39,-942),Vector2(70,-948),Vector2(108,-954),Vector2(146,-971),
+]
 const PROMENADE_STOPS := [
 	[Vector2(-502,-882),Vector2(-540,-948),-.59],
 	[Vector2(-391,-871),Vector2(-404,-952),-.29],
@@ -59,11 +90,14 @@ const PROMENADE_STOPS := [
 	[Vector2(206,-980),Vector2(222,-1050),-.54],
 ]
 
+var lido_boulevard_path: PackedVector2Array
+
 func layout_district_streets() -> void:
 	super.layout_district_streets()
 	for entry in HILL_STREETS+BOROUGH_STREETS+VALLEY_STREETS:
 		register_city_street(entry[2],entry[1],entry[0])
 		flush()
+
 
 func hillside() -> void:
 	hillside_amenities()
@@ -289,6 +323,94 @@ func lido() -> void:
 			for k in 3:
 				umbrella(p+Vector3((k-1)*3.9,.04,-3.3),PASTELS[(j+k)%4],1.22)
 	flush()
+
+func lido_cityfront() -> void:
+	# Add this neighborhood after the other districts' layouts are fixed.
+	# Inserting a road in their older shared placement order moved fallback
+	# rest stops even outside Lido. Their prior roads and lots are retained.
+	register_city_street(LIDO_BOULEVARD,9.3,District.LIDO)
+	lido_boulevard_path=metro_roads[-1]
+	for record_row: Dictionary in inventory:
+		if record_row.name=="Fronte Art déco" and record_row.position.z<-870.0:
+			var q: Vector2 = planar(record_row.position)
+			reserved_lots.append(Rect2(q-Vector2(13.55,11.10),Vector2(27.1,22.2)))
+	var made := 0
+	var facades := 0
+	var actual: Array[Vector3] = []
+	for row in LIDO_SKYLINE:
+		var probe: Vector2=row[0]
+		var dim: Vector2=row[1]
+		var turn: float=row[3]
+		var slot: int=row[4]
+		var accepted := find_parcel(probe,dim,turn,20.0,made+slot*7)
+		if not accepted.is_finite():
+			continue
+		var point := at(accepted)
+		tower_profile(point,dim,float(row[2]),turn,District.LIDO,slot)
+		actual.append(point)
+		made+=1
+		record("Ospitalità alta dietro il lungomare",&"edificio",point)
+		if made%4==0:
+			flush()
+	for i in LIDO_FRONTAGE.size():
+		var probe: Vector2=LIDO_FRONTAGE[i]
+		var turn:=PI+.12*sin(i*.88)
+		var dim:=Vector2(17.0+(i%4)*1.58,11.8+(i%3)*1.58)
+		var accepted:=find_lido_low_lot(probe,dim,turn,17+i*3)
+		if not accepted.is_finite():
+			continue
+		var point:=at(accepted)
+		street_building(point,dim,2+i%3,turn,District.LIDO,17+i*3,2 if i%3<=1 else 0)
+		facades+=1
+		record("Fronte basso del quartiere balneare",&"edificio",point)
+		if facades%6==0:
+			flush()
+	var road: PackedVector2Array=lido_boulevard_path
+	pavements_for_city(road,9.3,District.LIDO)
+	set_meta("lido_cityfront",{"towers":made,"low_fronts":facades,"homes":actual,"boulevard":road})
+	flush()
+	flush_metro_sectors()
+
+func find_lido_low_lot(probe: Vector2,dim: Vector2,turn: float,seed_value: int) -> Vector2:
+	# Quiet shore-front lots can be below the main island's +0.82m
+	# minimum. Still reject water, traffic, neighbors and walking paths.
+	for i in 16:
+		var step := 0.0 if i==0 else 4.0+float(i/4)*3.2
+		var candidate := probe+Vector2.from_angle(i*2.400+seed_value*.113)*step
+		var bounds := Rect2(candidate,Vector2.ZERO)
+		var center_h := ground(candidate)
+		if center_h<-.18 or (candidate.y>-884 and candidate.x<-169):
+			continue
+		var fits:=true
+		for x in [-.5,0,.5]:
+			for z in [-.5,0,.5]:
+				var q:=candidate+Vector2(dim.x*x,dim.y*z).rotated(-turn)
+				bounds=bounds.expand(q)
+				var h:=ground(q)
+				if h<-.43 or absf(h-center_h)>.85 or is_road_lane(q,3.8):
+					fits=false
+		if not fits:
+			continue
+		for r in reserved_lots:
+			if r.grow(1.40).intersects(bounds):
+				fits=false
+				break
+		if not fits:
+			continue
+		for walk in walking_routes:
+			for n in range(1,walk.size()):
+				for f in [0.0,.33,.67]:
+					if bounds.grow(3.1).has_point(walk[n-1].lerp(walk[n],f)):
+						fits=false
+						break
+				if not fits:
+					break
+			if not fits:
+				break
+		if fits:
+			reserved_lots.append(bounds)
+			return candidate
+	return Vector2.INF
 
 func in_metro(p: Vector2) -> bool:
 	return super.in_metro(p) or ((p-Vector2(-1206,626))/Vector2(315,258)).length_squared()<1.0 or (
