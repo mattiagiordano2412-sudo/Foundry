@@ -1,0 +1,60 @@
+name: Foundry animation runtime proof
+
+on:
+  push:
+    branches: [codex/foundry-animation-audit]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foundry-animation-runtime
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4d34e3c44780fbd2cd31aaa3ebfdfaea61b4c635
+          path: before
+          persist-credentials: false
+      - name: Install Godot and software OpenGL
+        run: |
+          set -euo pipefail
+          curl -fLS --retry 2 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+      - name: Reproduce and verify defeat motion in the real arena
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/animation-runtime"
+          mkdir -p "$out"
+          cp after/tests/defeat_pose_test.gd before/tests/
+          for variant in before after; do
+            godot --headless --editor --path "$PWD/$variant" --import
+            args=()
+            if [ "$variant" = before ]; then args+=(--expect-upright); fi
+            godot --headless --path "$PWD/$variant" --fixed-fps 60 --script tests/defeat_pose_test.gd -- --empty "${args[@]}" 2>&1 | tee "$out/$variant-defeat.log"
+            if grep -Eq 'SCRIPT ERROR|Parse Error' "$out/$variant-defeat.log"; then exit 1; fi
+            test "$(grep -c 'Defeat head height:' "$out/$variant-defeat.log")" -eq 2
+          done
+          godot --headless --path "$PWD/after" --fixed-fps 60 --script tests/defeat_lockout_test.gd -- --empty 2>&1 | tee "$out/defeat-lockout.log"
+          if grep -Eq 'SCRIPT ERROR|Parse Error' "$out/defeat-lockout.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Foundry-animation-runtime-evidence
+          path: ${{ runner.temp }}/animation-runtime
+          retention-days: 10

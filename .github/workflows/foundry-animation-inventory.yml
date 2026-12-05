@@ -3,6 +3,10 @@ name: Foundry full animation inventory
 on:
   push:
     branches: [codex/foundry-animation-audit]
+    paths:
+      - 'assets/characters/**'
+      - 'tools/validation/full_animation_inventory.gd'
+      - '.github/workflows/foundry-animation-inventory.yml'
 
 permissions:
   contents: read

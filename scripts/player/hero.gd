@@ -34,6 +34,7 @@ var support_ankle := -1
 var harm := HurtboxRig.new()
 var health := 100.0
 var defeat_input_cleared := false
+var defeat_clip: StringName = &"fall_back"
 var movement_multiplier := 1.0
 var damage_taken_multiplier := 1.0
 var condition := LocalCondition.new()
@@ -64,6 +65,7 @@ func receive_hit(damage: float, impulse: Vector3, contact: Vector3, strike: int,
 	var local := global_basis.inverse()*impulse
 	graph.pose.impulse(local,(to_local(contact)-Vector3.UP*.94).limit_length(.43))
 	if health<=0.0:
+		defeat_clip = &"fall_front" if local.z>.15 else &"fall_back"
 		set_meta(&"unavailable",true)
 	return true
 
@@ -335,8 +337,8 @@ func tick_defeat(delta: float) -> void:
 	if not defeat_input_cleared:
 		defeat_input_cleared = true
 		combat.release_interrupted_attack()
-		graph.fade_action()
 		graph.four_contact(false,true)
+		graph.play(defeat_clip,.055,.01)
 		quad_active = false
 		takeoff = -1.0
 		hand_planted.fill(false)
@@ -346,9 +348,13 @@ func tick_defeat(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= tuning.gravity*delta
 	move_and_slide()
-	graph.tick(delta,planar.length(),tuning.walk_speed,tuning.run_speed)
-	graph.pose.drive(delta,Vector3.ZERO,Vector3.ZERO)
-	graph.pose.apply(delta)
+	# Retain the last grounded silhouette instead of blending back to idle before respawn.
+	var decay := delta
+	if graph.current==defeat_clip:
+		decay = clampf(graph.duration-.038-graph.action_time,0.0,delta)
+	graph.tick(decay,0.0,tuning.walk_speed,tuning.run_speed)
+	graph.pose.drive(decay,Vector3.ZERO,Vector3.ZERO)
+	graph.pose.apply(decay)
 	claws.sync_pose()
 	harm.sync_pose()
 
@@ -569,6 +575,7 @@ func reset_at(point: Vector3) -> void:
 	hand_planted.fill(false)
 	health = 100.0
 	defeat_input_cleared = false
+	defeat_clip = &"fall_back"
 	last_hit = -1
 	condition.reset()
 	set_meta(&"unavailable",false)
