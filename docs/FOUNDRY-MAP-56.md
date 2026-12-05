@@ -1,0 +1,5 @@
+# 0.9.8 / build 56: riempire l'isolato, non aggiungere soltanto arredo
+
+I due vuoti ai lati del Chiosco del Faro e il passaggio in mezzo alle case vengono trattati come un isolato unico. A ovest ci sono il panificio su due livelli con terrazza, il laboratorio bici a falde e il percorso alle loro soglie. A est la bottega di ceramiche ha un fronte differente, un balconcino, campioni in vetrina e un accesso che sale alla soglia. Sono fronti scenografici, non tre nuovi interni giocabili. Rimangono il chiosco accessibile, il mercato e la corte della build 55.
+
+Il verde non è un'unica distesa tra oggetti: è distribuito in giardini, corti e aiuole con sedute-muretto, con il cemento a contatto dei muri urbani. L'intervento prosegue dall'approccio al mercato fino oltre il precedente margine residenziale a sud. Nel primo test il lato nord cadeva sul terreno di base e la diramazione ovest si fermava contro la quota della corte; due raccordi fisici correggono questi punti. Il test nuovo segue il percorso con camera normale e simulazione dei civili attiva. Le immagini a pari vista vengono dalla geometria di Godot. Installazione e prestazioni su iPhone non verificate.

@@ -1,5 +1,11 @@
 # Feedback aperto
 
+## Regola permanente: qualità a livello di strada
+In città i marciapiedi e il cemento arrivano ai muri su tutti i lati, inclusi retro e soglie; terra soltanto in giardini, aiuole con confini credibili o aree naturali. Differenziare le quote **a livello del terreno** con rampe, soglie e corti, non compensare soltanto con tetti e facciate più alti. Il dettaglio non deve fermarsi al bordo di una schermata. Prima di dichiarare verificata una scena, percorrere il blocco da prima a dopo, con camera normale e simulazione dei civili attiva; i test sui soli waypoint interni non bastano.
+
+## Piccola Città: i vuoti non si correggono con un marciapiede
+Dopo la build 55, il giocatore ha giudicato ancora vuoto lo spazio attorno all'asse mercato–chiosco–case. La 56 interviene sul volume e sull'uso degli spazi, non solo sull'arredo: tre fronti diversi, bordi occupati, corti e giardini delimitati. Non dichiarare rifatto tutto il quartiere; la rete ai margini e la qualità su iPhone restano da valutare.
+
 ## 5 dicembre: le strade ordinarie devono reggere il confronto
 Il giocatore ha segnalato quattro difetti in foto e molti altri visti in cinque minuti. Riferimento: densità, identità e continuità a livello di isolato di Vice City Stories, senza copiarne asset. La build 36 corregge casi diffusi; non considera né la mappa completa né i puntini di arredo da soli una soluzione. Continuare [il diario dei giri e dei punti verificati](../FOUNDRY-STREET-QA.md).
 

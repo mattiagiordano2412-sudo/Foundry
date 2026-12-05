@@ -13,6 +13,7 @@ const DepotFrontages := preload("res://scripts/island/depot_frontages.gd")
 const PortInland := preload("res://scripts/island/port_inland.gd")
 const PineThreshold := preload("res://scripts/island/pine_threshold.gd")
 const BoroughLanes := preload("res://scripts/island/borough_lanes.gd")
+const BoroughBlocks := preload("res://scripts/island/borough_blocks.gd")
 const ValleyEast := preload("res://scripts/island/valley_east.gd")
 const WeatherSystem := preload("res://scripts/graphics/weather/weather.gd")
 const SurfaceDressing := preload("res://scripts/island/surface_dressing.gd")
@@ -182,6 +183,7 @@ func build_arena() -> void:
 			PortInland.attach(island,mobile_profile or settings.low_power)
 			PineThreshold.attach(island,mobile_profile or settings.low_power)
 			BoroughLanes.attach(island,mobile_profile or settings.low_power)
+			BoroughBlocks.attach(island,mobile_profile or settings.low_power)
 	prepare_island()
 
 func prepare_island() -> void:

@@ -49,6 +49,7 @@ func run()->void:
 	if not is_instance_valid(node):
 		quit(failures)
 		return
+	var blocks:Node3D=world.island.get_node_or_null("BoroughMarketBlocks")
 	var route:PackedVector3Array=node.get_meta("borough_lane")
 	var ramp:PackedVector3Array=node.get_meta("borough_ramp")
 	var store:PackedVector3Array=node.get_meta("borough_store")
@@ -65,7 +66,11 @@ func run()->void:
 				var query:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.43,p-Vector3.UP*.26,1)
 				var hit:=space.intersect_ray(query)
 				audited+=1
-				if hit.is_empty() or not node.is_ancestor_of(hit.collider) or absf(hit.position.y-p.y)>.07:
+				var old_pave:bool=not hit.is_empty() and node.is_ancestor_of(hit.collider) and absf(hit.position.y-p.y)<=.07
+				# The new joined edge can intentionally cover the original slab;
+				# allow only these named paving meshes near the old elevation.
+				var joined_pave:bool=not hit.is_empty() and is_instance_valid(blocks) and blocks.is_ancestor_of(hit.collider) and absf(hit.position.y-p.y)<=.17 and (String(hit.collider.name).begins_with("Borough lanes") or String(hit.collider.name).begins_with("Concrete collars"))
+				if not old_pave and not joined_pave:
 					bare+=1
 					if bare<10: print("Uncovered ",p," ",hit)
 				if world.island.is_road_lane(Vector2(p.x,p.z),.39):road+=1
