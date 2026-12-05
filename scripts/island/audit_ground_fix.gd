@@ -1,6 +1,8 @@
 extends "res://scripts/island/marina_art_edge.gd"
 ## Bound runs at the actual junction, not a second set of loose path plates.
 const CONCRETE := preload("res://assets/environment/art_marina/court-stone.jpg")
+const STREET_SWATCHES := preload("res://assets/environment/detail/street_tiles61.png")
+const AUTHOR_TILES := preload("res://assets/island_author_tiles.gdshader")
 const TERRACE := [
 	Vector2(1343.7,1171.8),Vector2(1348.0,1167.65),Vector2(1354.5,1165.25),
 	Vector2(1368.7,1164.2),Vector2(1377.5,1165.8),Vector2(1384.7,1169.9),
@@ -80,5 +82,12 @@ func patch(outline:PackedVector2Array,title:String,tag:String,lift:float,tone:Co
 						st.add_vertex(p)
 				if not indices.is_empty():samples.append(grade(mid,lift))
 	if not samples.is_empty():
-		node_mesh(st,title,finish_material(CONCRETE,Color("#ebe9dd")),true)
+		var slab:=ShaderMaterial.new()
+		slab.shader=AUTHOR_TILES
+		slab.set_shader_parameter("finish_detail",CONCRETE)
+		slab.set_shader_parameter("finish_atlas",STREET_SWATCHES)
+		slab.set_shader_parameter("finish_library",FINISH_LIBRARY)
+		slab.set_shader_parameter("surface_language",0 if tag=="terrace_bridge" else (1 if tag=="valley_apron" else 2))
+		slab.set_shader_parameter("slab_pitch",Vector2(1.13,.77) if tag=="terrace_bridge" else Vector2(.88,.68))
+		node_mesh(st,title,slab,true)
 		set_meta(tag,samples)
