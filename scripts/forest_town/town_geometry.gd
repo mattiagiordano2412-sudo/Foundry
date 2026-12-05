@@ -2,6 +2,7 @@ extends Node3D
 
 const CountyPlaces := preload("res://scripts/island/county_places.gd")
 const HoodStreetScene := preload("res://scripts/island/hood_street_scene.gd")
+const HoodMainStreet := preload("res://scripts/island/hood_main_street.gd")
 const WeatherGround := preload("res://scripts/graphics/weather/local_ground.gd")
 const KIT := "res://assets/environment/forest_town/"
 const PROP_CELL := 18.0
@@ -94,6 +95,7 @@ func build(reduced: bool) -> DirectionalLight3D:
 		CountyPlaces.pine(self,mobile)
 		CountyPlaces.hood(self,mobile)
 		HoodStreetScene.attach(self,mobile)
+		HoodMainStreet.attach(self,mobile)
 	return null if embedded_in_island else light_set()
 
 func material(html: String, tile := "") -> StandardMaterial3D:
