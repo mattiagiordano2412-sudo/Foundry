@@ -179,6 +179,9 @@ func next_attack(mode: String, lateral: float) -> StringName:
 		var planned := StringName(mode+"_"+String(route[route_position+1]))
 		if planned in options:
 			selection = planned
+	elif mode=="claw" and route_index==0 and route_position==3 and chain==4 and active_name==&"claw_reverse_slash" and &"claw_spinning_attack" in options:
+		# Keep the intentionally extended first route's fifth hit; an early reverse slash must not spin.
+		selection = &"claw_spinning_attack"
 	if absf(lateral)>.42 and options.size()>1:
 		for option in options:
 			if StringName(option)!=selection and attacks[option].get("intent","light")=="light" and attacks[option].get("style","")!="spin":

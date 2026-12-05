@@ -22,9 +22,14 @@ func rejects_unplanned_spin() -> bool:
 	var lateral := router.next_attack("claw",.80)
 	router.queued_heavy = true
 	var heavy := router.next_attack("claw",.80)
+	router.queued_heavy = false
+	router.route_position = 3
+	router.chain = 4
+	router.active_name = &"claw_reverse_slash"
+	var long_finisher := router.next_attack("claw",0.0)
 	router.free()
-	var ok := neutral==&"claw_double_slash" and lateral==&"claw_double_slash" and heavy==&"claw_heavy_03"
-	print(("PASS " if ok else "FAIL "),"Off-route reverse slash: ",neutral,", ",lateral,", ",heavy)
+	var ok := neutral==&"claw_double_slash" and lateral==&"claw_double_slash" and heavy==&"claw_heavy_03" and long_finisher==&"claw_spinning_attack"
+	print(("PASS " if ok else "FAIL "),"Off-route reverse slash: ",neutral,", ",lateral,", ",heavy,"; deliberate fifth: ",long_finisher)
 	return ok
 
 func run() -> void:
