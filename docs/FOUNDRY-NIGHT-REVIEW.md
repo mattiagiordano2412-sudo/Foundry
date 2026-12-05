@@ -41,3 +41,5 @@ Metodo: analisi del problema, modifica minima, verifica giocabile o riproducibil
 - **Impatto tra più rivali:** Godot troncava a 16 le zone rilevate nella stessa spazzata prima ancora di selezionare i contatti. Nella prova riproducibile, la stessa spazzata cattura ora 28 zone raggiungibili su 28, invece di 16. Il controllo addizionale gira solo quando il primo è pieno. L'ostacolo continua a bloccare i colpi dietro il muro, e l'apertura libera lascia colpire alla stessa distanza.
 
 - **Respawn nel sandbox:** il ripristino del personaggio ora svuota gli input temporanei e annulla gli indici dei tocchi precedenti. Il collaudo attraversa una morte con il joystick ancora premuto, scarta gli input in coda e prova un nuovo dito senza aspettare il rilascio del primo.
+
+- **Animazioni a confronto:** stessa arena, inquadratura e comandi nella versione di partenza e in quella notturna. Le immagini riguardano il passo lento, la girata, la transizione sulle quattro zampe, il salto e un colpo in movimento. Aggiunto anche uno stato numerico per distinguere una posa di passaggio da un difetto persistente; la cattura non è un test prestazioni iPhone.

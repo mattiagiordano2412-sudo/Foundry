@@ -1,0 +1,66 @@
+name: Foundry night movement samples
+
+on:
+  push:
+    branches: [codex/foundry-night-pass]
+    paths:
+      - 'scripts/player/hero.gd'
+      - 'scripts/animation/motion_graph.gd'
+      - 'tools/validation/review_locomotion.gd'
+      - '.github/workflows/foundry-night-movement.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: movement-foundry-night
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: e8cd21ed7277983aa9b1f4de549b149dc815209b
+          path: before
+          persist-credentials: false
+      - name: Install Godot and software OpenGL
+        run: |
+          set -euo pipefail
+          curl -fLS --retry 2 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          fi
+      - name: Capture the same in-engine movement samples
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          before="$PWD/before"
+          after="$PWD/after"
+          script='tools/validation/review_locomotion.gd'
+          mkdir -p "$before/tools/validation" "$RUNNER_TEMP/movement"
+          cp "$after/$script" "$before/$script"
+          for variant in before after; do
+            godot --headless --editor --path "$PWD/$variant" --import
+            xvfb-run -a godot --path "$PWD/$variant" --fixed-fps 60 --rendering-method gl_compatibility --audio-driver Dummy --script "$script" -- "$RUNNER_TEMP/movement/$variant" 2>&1 | tee "$RUNNER_TEMP/$variant.log"
+            test "$(find "$RUNNER_TEMP/movement/$variant" -name '*.png' | wc -l)" -eq 11
+            test -s "$RUNNER_TEMP/movement/$variant/movement.txt"
+            if grep -Eq 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/$variant.log"; then exit 1; fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Foundry-locomotion-matched-samples
+          path: ${{ runner.temp }}/movement
+          if-no-files-found: error
+          retention-days: 10
