@@ -260,6 +260,18 @@ func refresh_light(value: float) -> void:
 		environment.ambient_light_energy *= lerpf(.94,1.30+.31*present_coast,n)
 		# Keep violet distance atmosphere without burying the coast detail.
 		environment.fog_density *= 1.0-present_coast*n*.29
+		# A coastal sunset should separate the gold-facing plaster from the
+		# cooler shaded streets and keep the skyline's silhouette readable.
+		# Weather is applied afterward so rain, mist and fronts can override it.
+		var marina:=1.-smoothstep(.28,1.12,((p-Vector2(1447,1092))/Vector2(548,426)).length())
+		var coastal_gold:=smoothstep(16.12,18.6,visual_hour)*(1.-smoothstep(19.15,20.05,visual_hour))
+		key.light_color=key.light_color.lerp(Color("#ffd09d"),marina*coastal_gold*.43)
+		environment.ambient_light_color=environment.ambient_light_color.lerp(
+			Color("#c2d7ee").lerp(Color("#b1a2e8"),n),marina*(.18+.16*n))
+		environment.ambient_light_energy*=1.0+marina*lerpf(.035,.075,n)
+		environment.fog_light_color=environment.fog_light_color.lerp(
+			Color("#9bbfdf").lerp(Color("#746497"),n),marina*.19)
+		environment.fog_density*=1.0-marina*(.23+.14*coastal_gold)
 	if is_instance_valid(fill):
 		fill.light_energy = fill_default*lerpf(1.0,.53,n)
 		fill.light_color = fill_tint.lerp(bounce,.19+.22*n)

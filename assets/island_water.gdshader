@@ -161,6 +161,31 @@ void fragment() {
 		EMISSION+=gold*chain*1.46+rose*tower_reflect;
 
 	}
+	// The larger Marina basin reads as one blue body rather than a gray outer
+	// sheet with an abrupt turquoise stripe on the seawall. The shoulders of
+	// the bay use a continuous bathymetric tint; open sea and lakes are unchanged.
+	if (use_bathymetry && !lake_depth_uv) {
+		vec2 chart=(world.xz-vec2(1552.,1270.))/vec2(455.,340.);
+		float gulf=1.-smoothstep(.20,1.05,length(chart));
+		float rain=foundry_weather_surface.z;
+		float blue_hour=mix(0.,1.,smoothstep(.11,.88,night_gain));
+		float sun_ribbon=max(0.,dot(normalize(vec2(to_camera.x+.0001,to_camera.z)),normalize(vec2(-.37,.93))));
+		float swell=sin(world.z*.18+world.x*.13+TIME*.75)*sin(world.x*.21-TIME*.54);
+		float seams=smoothstep(.22,.91,.5+.30*swell+(surface_detail.g-.5)*.24);
+		vec3 shallow=vec3(.075,.73,.77);
+		vec3 offshore=vec3(.043,.39,.66);
+		vec3 colored=mix(shallow,offshore,smoothstep(.07,.96,depth));
+		vec3 lavender=mix(vec3(.122,.094,.36),vec3(.045,.069,.235),depth);
+		vec3 tone=mix(colored,lavender,blue_hour);
+		float change=gulf*(1.-foam*.85)*(1.-rain*.49);
+		ALBEDO=mix(ALBEDO,tone,change*(.38+.13*horizon));
+		EMISSION+=tone*change*(.126+.058*seams)*mix(1.,.52,blue_hour);
+		// Broken highlights are muted in rain and at high sun; do not make
+		// a blanket mirrored surface or let them bleed onto dry pavement.
+		float narrow=pow(max(0.,sun_ribbon),3.0)*seams*(1.-blue_hour)*low_sun;
+		vec3 pearl=mix(vec3(.48,.79,.96),vec3(1.,.69,.39),low_sun*.72);
+		EMISSION+=pearl*narrow*change*.19;
+	}
 	// Low-power reflection traces on the two other occupied shores. Extents
 	// are local to the real moorings and boardwalk and never run into a lake.
 	if (use_bathymetry && night_gain>.02 && harbor<.51) {
