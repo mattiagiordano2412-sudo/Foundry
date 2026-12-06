@@ -46,11 +46,27 @@ void sky() {
 	a=mix(a,lifted,horizon_grade*open_air*(.16+.06*art_blue));
 	a+=vec3(.18,.091,.028)*sun_falloff*near_dusk*open_air*(1.-art_blue*.94);
 	if (painted_island) {
+		// Isolate the lit lobes in the existing painted panoramas from the
+		// background gradient. Grades track the clock and recede in weather.
+		float elevation = smoothstep(-.015,.78,d.y);
+		float low = exp(-pow((d.y-.018)*5.85,2.));
+		float value = dot(a,vec3(.2126,.7152,.0722));
+		float cloud_day = smoothstep(-.35,-.10,a.r-a.b)*smoothstep(.42,.78,value);
+		float cloud_night = smoothstep(.20,.42,value)*smoothstep(-.22,.04,a.r-a.b);
+		float cloud = mix(cloud_day,cloud_night,art_blue);
+		vec3 blue = mix(vec3(.50,.73,.96),vec3(.12,.34,.79),elevation);
+		vec3 violet = mix(vec3(.66,.27,.54),vec3(.105,.065,.30),elevation);
+		vec3 clear_sky = mix(blue,violet,art_blue);
+		vec3 cloud_low = mix(vec3(.64,.62,.83),vec3(.40,.17,.48),art_blue);
+		vec3 cloud_high = mix(vec3(1.,.91,.73),vec3(.88,.47,.77),art_blue);
+		vec3 lobes = mix(cloud_low,cloud_high,smoothstep(.34,.88,value));
+		vec3 painted = mix(clear_sky,lobes,cloud);
+		a = mix(a,painted,open_air*smoothstep(-.115,.025,d.y)*.71);
 		float toward_key=dot(d,normalize(art_solar));
-		float sunlight=(1.-smoothstep(.66,.93,art_blue))*open_air*smoothstep(-.04,.025,art_solar.y);
+		float sunlight=(1.-smoothstep(.67,.96,art_blue))*open_air*smoothstep(-.04,.025,art_solar.y);
 		float face=smoothstep(.99930,.99978,toward_key);
 		float haze=pow(max(0.,toward_key),31.);
-		a+=vec3(.62,.27,.078)*haze*sunlight*.43;
+		a+=vec3(.67,.32,.115)*haze*sunlight*(.28+low*.37);
 		a=mix(a,vec3(1.,.94,.72)*1.44,face*sunlight);
 	}
 	if (coastal_palette>.001) {

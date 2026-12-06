@@ -27,8 +27,8 @@ const LIGHT_RADIUS := 26.0
 const PHOTO_YAW := [57.0,155.0,253.0,296.0]
 const AMBIENT_COLORS := [Color("#e5c4c6"),Color("#cae2fa"),Color("#ccacd4"),Color("#929fe5")]
 const AMBIENT_RATIO := [.78,1.02,.68,.60]
-const FOG_DAY := [Color("#c398a4"),Color("#a0c9e6"),Color("#917cab"),Color("#34386a")]
-const KEY_COLOR := [Color("#ffc28a"),Color("#fff5d8"),Color("#ffb98a"),Color("#a9b5f4")]
+const FOG_DAY := [Color("#a99ec3"),Color("#7faac7"),Color("#a57aa9"),Color("#51477d")]
+const KEY_COLOR := [Color("#ffd19a"),Color("#fff0cf"),Color("#ffb28e"),Color("#b2b5ed")]
 
 static var shared_hour := BASE_HOUR
 
@@ -101,8 +101,8 @@ func install(terrain: Node3D, sun: DirectionalLight3D, hero: Node3D, residents: 
 		var lamp := OmniLight3D.new()
 		lamp.name = "NightPool_%d" % i
 		lamp.light_color = Color("#ffc685")
-		lamp.omni_range = 9.0
-		lamp.omni_attenuation = 1.3
+		lamp.omni_range = 11.6
+		lamp.omni_attenuation = 1.44
 		lamp.shadow_enabled = false
 		lamp.hide()
 		add_child(lamp)
@@ -241,6 +241,11 @@ func refresh_light(value: float) -> void:
 	environment.ambient_light_energy = ambient_default*(lerpf(AMBIENT_RATIO[a],AMBIENT_RATIO[b],fade)+.055+.135*n)
 	environment.fog_light_color = FOG_DAY[a].lerp(FOG_DAY[b],fade).lerp(Color("#b8cbdc").lerp(Color("#7c6596"),n),present_coast*.20 if painted_island else 0.)
 	environment.fog_density = fog_default*lerpf(1.0,1.16,n)
+	if painted_island:
+		# Cool fill leaves purple shadows between separate amber pools.
+		var violet := Color("#a7a5e8").lerp(Color("#7798d2"),sleeping*.59)
+		environment.ambient_light_color = environment.ambient_light_color.lerp(violet,n*.49)
+		environment.ambient_light_energy *= lerpf(.94,1.30,n)
 	if is_instance_valid(fill):
 		fill.light_energy = fill_default*lerpf(1.0,.53,n)
 		fill.light_color = fill_tint.lerp(bounce,.19+.22*n)
@@ -275,7 +280,7 @@ func update_lamp_strength() -> void:
 		if lamp.visible:
 			lamp.global_position = chosen[i]
 			lamp.light_color = lamp_tint(chosen[i])
-			lamp.light_energy = level*1.11
+			lamp.light_energy = level*1.52
 
 func _exit_tree() -> void:
 	if installed:

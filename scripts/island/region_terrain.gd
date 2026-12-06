@@ -97,9 +97,11 @@ func build_world() -> DirectionalLight3D:
 		box_collision(Vector3(-108,1.12,crossing),Vector3(185,.56,12.25))
 	var light := daylight()
 	var world: WorldEnvironment = get_children().filter(func(node): return node is WorldEnvironment)[0]
-	world.environment.fog_density = .00019
-	world.environment.ambient_light_energy = .42
-	light.light_energy = .70
+	world.environment.fog_density = .000086
+	world.environment.ambient_light_energy = .38
+	light.light_energy = .78
+	light.shadow_blur = 1.48
+	light.directional_shadow_max_distance = 90.0 if lean_rendering else 148.0
 	return light
 
 func canal_x(z: float) -> float:
@@ -229,6 +231,7 @@ func build_tiles() -> void:
 	material.shader = preload("res://assets/island_ground.gdshader")
 	material.set_shader_parameter("terrain_detail",GROUND_DETAIL)
 	material.set_shader_parameter("dense_detail",is_instance_valid(detail_dressing))
+	material.set_shader_parameter("underwater_cutoff",SEA_LEVEL-.40)
 	for ty in range(0,SAMPLE_GRID.y-1,TILE):
 		for tx in range(0,SAMPLE_GRID.x-1,TILE):
 			var vertices := PackedVector3Array()

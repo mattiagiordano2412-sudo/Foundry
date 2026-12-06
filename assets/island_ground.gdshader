@@ -6,6 +6,9 @@ render_mode diffuse_burley;
 uniform sampler2D terrain_detail : repeat_enable, filter_linear_mipmap;
 
 uniform bool dense_detail = false;
+// Regional terrain collision retains the entire heightfield. Hide the deep
+// seabed from the opaque sea pass so it cannot z-fight at island-view ranges.
+uniform float underwater_cutoff = -10000.0;
 
 varying vec3 world;
 varying float upness;
@@ -16,6 +19,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (world.y < underwater_cutoff) { discard; }
 	vec2 p = world.xz;
 	vec4 material = texture(terrain_detail, (p + world.y * vec2(0.11, 0.26)) * 0.145);
 	float macro_shape = sin(p.x * 0.17 + sin(p.y * 0.21)) * cos(p.y * 0.28 + p.x * 0.08);

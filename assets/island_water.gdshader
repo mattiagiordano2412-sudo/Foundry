@@ -47,6 +47,7 @@ void fragment() {
 	float drift = sin(p.x * 0.18 + sin(p.y * 0.22)) * sin(p.y * 0.13);
 	float depth = clamp(deep_mix + drift * 0.16, 0.0, 1.0);
 	float foam = 0.0;
+	float water_depth = 8.0;
 	if (lake_depth_uv) {
 		depth = smoothstep(0.06, shelf_depth, UV2.x);
 	} else if (use_bathymetry) {
@@ -55,10 +56,11 @@ void fragment() {
 		if (all(greaterThanEqual(shore_uv, vec2(0.0))) && all(lessThanEqual(shore_uv, vec2(1.0)))) {
 			floor_y = texture(bathymetry, shore_uv).r;
 		}
-		float water_depth = world.y - floor_y;
+		water_depth = world.y - floor_y;
 		depth = smoothstep(0.13, shelf_depth, water_depth);
 		float surf = sin(water_depth * 31.0 - TIME * 1.24 + drift * 4.0 + surface_detail.a * 2.4);
-		float wash = 1.0 - smoothstep(0.18, 0.62, water_depth);
+		float near_eye = 1.0 - smoothstep(620.,1530.,length(CAMERA_POSITION_WORLD-world));
+		float wash = (1.0-smoothstep(.14,.55,water_depth))*near_eye;
 		float lacing = smoothstep(.44,.67,surface_detail.b);
 		foam = max(smoothstep(0.46, 0.94, surf)*wash, wash*lacing*.55);
 	}
@@ -73,6 +75,13 @@ void fragment() {
 	float light_edge=smoothstep(.40,.93,sin(world.x*.21+world.z*.45-TIME*.9+sin(world.z*.31)*.72));
 	float gaps=smoothstep(.18,.86,sin(world.x*.10-world.z*.44+TIME*.23));
 	float sunlit=1.0-foundry_architecture_night.x;
+	float night_gain=foundry_architecture_night.x;
+	if (use_bathymetry) {
+		float blue_edge=mix(.09,.26,horizon);
+		vec3 open_sea=mix(vec3(.035,.38,.54),vec3(.057,.69,.70),1.-depth);
+		vec3 violet_sea=mix(vec3(.075,.083,.27),vec3(.17,.18,.40),blue_edge);
+		ALBEDO=mix(ALBEDO,mix(open_sea,violet_sea,night_gain*.86),.70);
+	}
 	vec3 bay=mix(vec3(.065,.55,.64),vec3(.11,.77,.71),1.-depth);
 	ALBEDO=mix(ALBEDO,bay,harbor*.26*(.43+.57*sunlit));
 	vec3 shine=mix(vec3(.40,.68,.78),vec3(.63,.91,.92),sunlit);
@@ -116,6 +125,21 @@ void fragment() {
 		vec3 gold=mix(vec3(.98,.48,.21),vec3(1.,.80,.44),surface_detail.r);
 		ALBEDO=mix(ALBEDO,gold,chain*.37);
 		EMISSION+=gold*chain*.38;
+	}
+	// Low-power reflection traces on the two other occupied shores. Extents
+	// are local to the real moorings and boardwalk and never run into a lake.
+	if (use_bathymetry && night_gain>.02 && harbor<.51) {
+		vec2 quay = quay_project(world.xz,vec2(-1668.,-938.),vec2(-1668.,-873.),0.);
+		vec2 lido = quay_project(world.xz,vec2(-459.,-1010.),vec2(-160.,-1018.),0.);
+		float port_mask=1.-smoothstep(27.,115.,quay.x);
+		float lido_mask=1.-smoothstep(24.,101.,lido.x);
+		vec2 strand=port_mask>lido_mask ? quay:lido;
+		float pool=max(port_mask,lido_mask);
+		float variation=.57*sin(strand.x*.83+TIME*.78)+.42*cos(strand.x*.44-TIME*.55);
+		float ladder=1.-smoothstep(.044,.109,abs(fract((strand.y+variation)/11.9)-.5));
+		float broken=smoothstep(.30,.81,.5+.5*sin(strand.x*2.35+strand.y*.102+TIME*1.31));
+		float reflected=ladder*broken*pool*night_gain*(1.-foam)*smoothstep(.15,.55,water_depth);
+		EMISSION+=vec3(.91,.53,.27)*reflected*.34;
 	}
 	ALBEDO = mix(ALBEDO, vec3(0.90, 0.97, 0.98), foam * 0.91);
 	float rain=foundry_weather_surface.z;
