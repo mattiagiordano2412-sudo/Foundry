@@ -17,6 +17,7 @@ const BoroughBlocks := preload("res://scripts/island/borough_blocks.gd")
 const MarinaCordai := preload("res://scripts/island/marina_cordai.gd")
 const AuditGroundFix := preload("res://scripts/island/audit_ground_fix.gd")
 const StreetArtNight := preload("res://scripts/island/street_art_night.gd")
+const MarketCourtArt := preload("res://scripts/island/market_court_art.gd")
 const ValleyEast := preload("res://scripts/island/valley_east.gd")
 const WeatherSystem := preload("res://scripts/graphics/weather/weather.gd")
 const SurfaceDressing := preload("res://scripts/island/surface_dressing.gd")
@@ -193,6 +194,7 @@ func build_arena() -> void:
 			AuditGroundFix.attach(island,mobile_profile or settings.low_power)
 			island.finish_tree_review()
 			StreetArtNight.attach(island,mobile_profile or settings.low_power)
+			MarketCourtArt.install(island,mobile_profile or settings.low_power)
 	prepare_island()
 
 func prepare_island() -> void:

@@ -1,0 +1,8 @@
+# Foundry 0.9.14 / iOS build 62: Hood and Galleria del Mercato
+Second overnight art checkpoint, based on the Hood and Centro concepts (page 3 of the ten-view sheet). The concept images are separate from implementation.
+
+- **Raccordo Ovest del Campo:** all ten previously linked houses now have a finish specific to one of four frontage families. Joinery and iron corbels reinforce existing verandas; the service returns carry bent pipes and fasteners, wall cabinets and localized brick repairs. New corner pilasters avoid the window fields. Original doors, verandas, concrete rings, collisions and neighborhood access remain in place.
+- **Galleria del Mercato:** the three existing public-market buildings keep their shop rows. A thicker street wall adds color-coded piers, window bays on the blind return faces, stone bases, cornice and adapted lanterns. Timber detail belongs to the existing shelter rather than a new obstruction. Slabs and two geometric inlays use the four-swatch atlas from build 61 and are fitted within the previous forecourt; edges stop before the actual road. No new gameplay collision or dynamic lights.
+- **Verification:** recheck the player's walk from market threshold to court and back, the Hood seam in both directions and all ten house thresholds. Keep the older connected streets, prologue and world tests. Proof views from the actual Godot meshes using a software renderer are not iPhone footage.
+
+Remaining art direction: Lido promenade and woodland edge, Port/Depot working fronts, then quality reinspection at human-scale cameras. Avoid accidentally cementing woodland or passing through the same finished alleys only for screenshots.

@@ -28,6 +28,7 @@ const S_COAL := Color("#5d6464")
 const S_CLAY := Color("#a87e6b")
 var host:Node3D
 var ribbon:PackedVector3Array
+var facade_landings:=0
 
 static func attach(district:Node3D,region:Node3D,mobile:bool) -> void:
 	var work:=new()
@@ -69,6 +70,7 @@ func build_seam(mobile:bool) -> void:
 		construction.setup_mats()
 		construction.glazing=construction.batch_stream()
 		construction.house_shape(h[1],h[2],h[3],h[4],h[5],i)
+		facade_landings+=construction.facade_landings
 		construction.node_mesh(construction.glazing,"West edge windows and painted doors",construction.glass_mat)
 		for key in construction.surface_batches:
 			var s:Dictionary=construction.surface_batches[key]
@@ -92,6 +94,7 @@ func build_seam(mobile:bool) -> void:
 	set_meta("houses",house_nodes)
 	set_meta("approaches",approaches)
 	set_meta("concrete_collars",slab_checks)
+	set_meta("lived_in_fronts_62",facade_landings)
 	finish()
 
 func remove_west_barrier() -> void:
@@ -341,6 +344,8 @@ func house_shape(dim:Vector2,yaw:float,floors:int,kind:int,tint:Color,index:int)
 				box(f*Vector3(float(s)*1.58,1.29,.879),Vector3(.12,2.57,.14),accent,angle)
 				solid(f*Vector3(float(s)*1.58,1.28,.881),Vector3(.12,2.56,.14),angle)
 			box(f*Vector3(0,.058,.69),Vector3(3.43,.13,1.36),S_CALM,angle)
+		if side in [0,1,3]:
+			repair_front62(f,w,height,side,kind,index,tint)
 		box(f*Vector3(0,height-.15,.106),Vector3(w+.21,.21,.30),S_CALM,angle)
 	if kind in [0,1]:
 		var steps:=.18 if kind==0 else .30
@@ -362,6 +367,62 @@ func house_shape(dim:Vector2,yaw:float,floors:int,kind:int,tint:Color,index:int)
 		var p:=frame*Vector3(0,height+.61,-.94)
 		box(p,Vector3(upper.x*.64,.91,upper.y*.57),tint.darkened(.13),yaw,true,249.)
 		box(p+Vector3.UP*.44,Vector3(upper.x*.66,.17,upper.y*.60),S_CALM,yaw,true,249.)
+
+# Hand-built, flush fittings on full faces, not a random prop scatter.
+# Outward depth stays within the existing collar, and the walk into each
+# house uses the exact previous clearance. No visual louvers cut windows.
+func repair_front62(f:Transform3D,w:float,height:float,side:int,kind:int,index:int,tint:Color)->void:
+	var angle:=f.basis.get_euler().y
+	var darker:=tint.darkened(.22)
+	var accent:Color=[Color("#556e63"),Color("#7b5660"),Color("#376b70"),Color("#7c6350")][kind]
+	var iron:=Color("#4d524f")
+	var clay:=Color("#a36d53")
+	var band_height:=.625+float(kind%2)*.10
+	box(f*Vector3(.0,band_height,.123),Vector3(w*.974,.10,.170),darker,angle,false)
+	if side!=0:
+		# Pipe and junction boxes on the return, not beside every doorway.
+		var sign_value:=1.0 if (side+index)%2==0 else -1.0
+		var p:=w*.474*sign_value
+		var q:=w*.29*sign_value
+		var level:=minf(height-.58,3.04+float(index%3)*.131)
+		rail(f*Vector3(p,.30,.248),f*Vector3(p,level,.248),.105,iron)
+		rail(f*Vector3(p,.30,.248),f*Vector3(p,.10,.40),.095,iron)
+		rail(f*Vector3(p,level,.248),f*Vector3(q,level,.248),.081,iron)
+		for y in [.70,1.66,level-.15]:
+			box(f*Vector3(p,y,.164),Vector3(.21,.068,.236),iron.lightened(.20),angle,false)
+		box(f*Vector3(q,level-.23,.139),Vector3(.42,.60,.24),accent,angle)
+		for i in 4:
+			box(f*Vector3(q,level-.31+float(i)*.089,.271),Vector3(.29,.027,.039),iron,angle,false)
+		var repair:=w*(-.33 if sign_value>0 else .32)
+		for brick_i in range(3+(index%3)):
+			var shift:=float(posmod(brick_i*11+index,5))*.185
+			box(f*Vector3(repair+shift,.26+float(brick_i)*.168,.067),
+				Vector3(.26+float(brick_i%2)*.12,.112,.12),clay.lerp(darker,float(brick_i%3)*.19),angle,false)
+		return
+	# Different lower-front construction languages within the same district.
+	var gap:float=[1.74,2.01,2.18,1.83][kind]
+	for side_sign in [-1,1]:
+		var x:=float(side_sign)*w*.448
+		box(f*Vector3(x,1.19,.114),Vector3(.32,2.39,.216),accent,angle)
+		box(f*Vector3(x,.26,.150),Vector3(.43,.45,.28),darker,angle)
+		box(f*Vector3(x,2.40,.201),Vector3(.445,.18,.39),S_CALM.darkened(.12),angle)
+		var brace:=float(side_sign)*1.58
+		rail(f*Vector3(brace,2.32,.26),f*Vector3(brace,2.59,.70),.08,iron)
+	box(f*Vector3(0,2.84,.151),Vector3(gap*2.+.55,.18,.23),darker,angle)
+	for joist in 7:
+		var x:=(float(joist)-3.)*gap*.44
+		box(f*Vector3(x,2.53,.61),Vector3(.083,.12,1.05),accent.darkened(.27),angle,false)
+		if kind in [0,2]:
+			var shade:=accent.lightened(.22) if joist%2==0 else S_CALM.lightened(.06)
+			box(f*Vector3(x,2.71,1.17),Vector3(gap*.438,.167,.112),shade,angle,false)
+	if kind in [1,3]:
+		var x:=float(-1 if index%2==1 else 1)*(gap+.41)
+		box(f*Vector3(x,2.25,.211),Vector3(.19,.255,.193),iron,angle)
+		box(f*Vector3(x,2.244,.325),Vector3(.112,.155,.029),Color("#d9ad6a"),angle,false)
+		for i in 3:
+			var u:=x+(float(i)-1.)*.053
+			box(f*Vector3(u,2.24,.349),Vector3(.015,.16,.020),iron,angle,false)
+	facade_landings+=1
 
 func lay_landscape(mobile:bool) -> void:
 	# Several staggered green bands break the entire exposed lawn. They
