@@ -3,6 +3,9 @@ extends SceneTree
 const WORLD := "res://scenes/island/unhinged.tscn"
 const PROLOGUE := "res://scenes/prologue/prologue.tscn"
 const FRAMES := [
+	["porto-arrivo-alto","aerial",Vector3(-1743,61,-828),Vector3(-1629,8,-914),58.0],
+	["valle-arrivo-alto","aerial",Vector3(235,50,336),Vector3(190,5,402),58.0],
+	["valle-arrivo-auto","car",Vector3(170.5,1.56,363),Vector3(170.7,1.56,412),62.0],
 	["golfo-ovest-alto","aerial",Vector3(1246,95,1425),Vector3(1090,12,1209),58.0],
 	["golfo-ovest-piede","foot",Vector3(1050,3.52,1252),Vector3(1105,5.5,1215),63.0],
 	["golfo-arrivo-auto","car",Vector3(1010,1.56,1151),Vector3(1048,1.56,1152),62.0],

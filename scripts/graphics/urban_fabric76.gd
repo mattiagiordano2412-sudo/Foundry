@@ -176,6 +176,11 @@ func gather(land:Node3D) -> void:
 	if promenade79:
 		for row:Dictionary in promenade79.get_meta("bay_courts79",[]):
 			plot(land,land.at(row.location),row.size,row.yaw,6,true)
+	for venue in ["ValleExchange80","PortoExchange80"]:
+		var corner80:=land.get_node_or_null(venue)
+		if corner80:
+			for row:Dictionary in corner80.get_meta("arrival80",{}).get("sites",[]):
+				plot(land,land.at(row.location),row.size,row.yaw,7 if venue=="ValleExchange80" else 9,true)
 	var inland:=land.get_node_or_null("MarinaInland")
 	if inland:
 		for row:Dictionary in inland.get_meta("inland_profiles",[]):
