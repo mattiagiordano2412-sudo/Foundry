@@ -1,5 +1,8 @@
 extends "res://scripts/sandbox.gd"
 
+const ShopRobbery := preload("res://scripts/missions/shop_robbery.gd")
+const CountyShops := preload("res://scripts/island/county_places.gd")
+const ShopClaws := preload("res://scripts/combat/claws.gd")
 const HeistRun := preload("res://scripts/missions/heist_run.gd")
 const CivicSquareFinish := preload("res://scripts/island/civic_square_finish.gd")
 const Workfronts := preload("res://scripts/island/workfronts.gd")
@@ -81,6 +84,7 @@ var dawn_set: Node3D
 var surface_detail: Node3D
 var fleet: Garage
 var heist: HeistRun
+var shop_robbery: ShopRobbery
 var minimap: Control
 var civilians: Population
 var day_night: DayNight
@@ -145,6 +149,7 @@ func _ready() -> void:
 	minimap.setup(island,hero,hud)
 	if unified_world:
 		install_port_heist()
+		install_shop_robbery()
 	hud.subheading.text = "Isola in pausa"
 
 func install_port_heist() -> void:
@@ -178,22 +183,53 @@ func install_port_heist() -> void:
 	minimap.objective=heist.objective
 	minimap.objective_label=heist.map_label()
 
+func install_shop_robbery() -> void:
+	if not is_instance_valid(outskirts) or not is_instance_valid(outskirts.town.district):
+		return
+	shop_robbery=ShopRobbery.new()
+	shop_robbery.name="MarketShopRobbery"
+	stage.add_child(shop_robbery)
+	var market:=Transform3D(Basis(Vector3.UP,-PI*.5),CountyShops.HOOD_COURT)
+	var preview: bool="--story-robbery-preview" in OS.get_cmdline_user_args()
+	shop_robbery.install(outskirts.town.district.global_transform*market,preview)
+	if preview:
+		home=shop_robbery.world_point(&"entry")+Vector3.UP*.15
+		home_yaw=PI
+		hero.reset_at(home)
+		camera.reset_shot(home+Vector3.UP*camera.target_height,home_yaw,-.21)
+
+func begin_robbery_after_van_crash() -> bool:
+	return is_instance_valid(shop_robbery) and shop_robbery.begin_after_van_crash()
+
 func update_heist(delta: float) -> void:
 	var requested := control.take(&"mission")
-	if not is_instance_valid(heist) or paused or admin or wave_state!=0:
-		hud.set_mission_brief([])
-		return
-	if hero.health<=0.0:
+	var usable:=not paused and not admin and wave_state==0 and hero.health>0.0
+	if is_instance_valid(shop_robbery):
+		shop_robbery.set_frozen(not usable)
+		if hero.health<=0.0:
+			shop_robbery.cancel()
+	if not usable:
 		hud.set_mission_brief([])
 		return
 	var on_foot := not is_instance_valid(fleet.active)
 	var actor: Node3D = hero if on_foot else fleet.active
-	heist.advance(delta)
-	if requested:
-		heist.press(actor.global_position,on_foot)
-	minimap.objective=null if heist.phase==HeistRun.Phase.COMPLETE else heist.objective
-	minimap.objective_label=heist.map_label()
-	hud.set_mission_brief(heist.brief(actor.global_position,on_foot))
+	var at:=actor.global_position
+	var armed:=hero.claws.state==ShopClaws.State.EXTENDED
+	if is_instance_valid(shop_robbery):
+		shop_robbery.advance(delta,at)
+		var port_busy:=is_instance_valid(heist) and heist.phase in [HeistRun.Phase.PICKUP,HeistRun.Phase.ESCAPE]
+		if not port_busy and shop_robbery.uses_hud(at):
+			if requested: shop_robbery.press(at,on_foot,armed)
+			minimap.objective=shop_robbery.objective if shop_robbery.is_engaged() else null
+			minimap.objective_label=shop_robbery.map_label()
+			hud.set_mission_brief(shop_robbery.brief(at,on_foot,armed))
+			return
+	if is_instance_valid(heist):
+		heist.advance(delta)
+		if requested: heist.press(at,on_foot)
+		minimap.objective=null if heist.phase==HeistRun.Phase.COMPLETE else heist.objective
+		minimap.objective_label=heist.map_label()
+		hud.set_mission_brief(heist.brief(at,on_foot))
 
 func build_arena() -> void:
 	stage.name = "IslandStage"
@@ -335,6 +371,8 @@ func _physics_process(delta: float) -> void:
 		reset_player()
 
 func reset_player() -> void:
+	if is_instance_valid(shop_robbery):
+		shop_robbery.cancel()
 	if is_instance_valid(heist):
 		heist.fail("Incarico interrotto. Torna al Retificio.")
 	if fleet:
