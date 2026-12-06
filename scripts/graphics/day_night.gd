@@ -231,13 +231,15 @@ func refresh_light(value: float) -> void:
 	if painted_island:
 		key.light_energy*=1.08
 	var bounce:=island_bounce(p,n)
+	var present_coast:=1.0-smoothstep(.22,1.03,((p-Vector2(1461,1118))/Vector2(435,380)).length())
+	look.set_shader_parameter(&"coastal_palette",present_coast if painted_island else 0.0)
 	look.set_shader_parameter(&"art_horizon",bounce)
 	look.set_shader_parameter(&"art_blue",n)
 	look.set_shader_parameter(&"art_solar",ray)
 	key.shadow_enabled = shadows_default and n<.70
 	environment.ambient_light_color = AMBIENT_COLORS[a].lerp(AMBIENT_COLORS[b],fade).lerp(bounce,.27+.16*n)
 	environment.ambient_light_energy = ambient_default*(lerpf(AMBIENT_RATIO[a],AMBIENT_RATIO[b],fade)+.055+.135*n)
-	environment.fog_light_color = FOG_DAY[a].lerp(FOG_DAY[b],fade)
+	environment.fog_light_color = FOG_DAY[a].lerp(FOG_DAY[b],fade).lerp(Color("#b8cbdc").lerp(Color("#7c6596"),n),present_coast*.20 if painted_island else 0.)
 	environment.fog_density = fog_default*lerpf(1.0,1.16,n)
 	if is_instance_valid(fill):
 		fill.light_energy = fill_default*lerpf(1.0,.53,n)

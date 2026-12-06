@@ -21,6 +21,13 @@ uniform vec2 terrain_origin = vec2(-220.0, -199.0);
 uniform vec2 terrain_span = vec2(441.6, 400.8);
 varying vec3 world;
 
+// x = distance from the quay face; y = distance along that face.
+vec2 quay_project(vec2 p, vec2 a, vec2 b, float start_m) {
+	vec2 axis=b-a;
+	float u=clamp(dot(p-a,axis)/dot(axis,axis),0.,1.);
+	return vec2(length(p-(a+axis*u)),start_m+u*length(axis));
+}
+
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -86,6 +93,30 @@ void fragment() {
 	reflect_tone=mix(reflect_tone,vec3(.54,.55,.88),foundry_airlight_color.a*.74);
 	ALBEDO=mix(ALBEDO,reflect_tone,clamp(stream,0.,.70));
 	EMISSION=reflect_tone*stream*.22;
+	// The modern quay is a separate water treatment. Three authored segments
+	// approximate the existing curved seawall: no extra camera or SSR on iOS.
+	if (!lake_depth_uv && harbor>.02) {
+		vec2 sun_a=quay_project(world.xz,vec2(1390.0,1179.0),vec2(1442.0,1117.0),0.);
+		vec2 sun_b=quay_project(world.xz,vec2(1442.0,1117.0),vec2(1518.0,1097.0),80.8);
+		vec2 sun_c=quay_project(world.xz,vec2(1518.0,1097.0),vec2(1570.0,1074.0),159.5);
+		vec2 bank_coords=sun_a;
+		if (sun_b.x<bank_coords.x) { bank_coords=sun_b; }
+		if (sun_c.x<bank_coords.x) { bank_coords=sun_c; }
+		float near_bank=(1.-smoothstep(20.,165.,bank_coords.x))*harbor;
+		float empty_sky=foundry_architecture_night.x;
+		vec3 daylight=mix(vec3(.086,.63,.69),vec3(.11,.77,.71),1.-depth);
+		vec3 afterdark=mix(vec3(.045,.065,.22),vec3(.065,.13,.26),1.-depth);
+		ALBEDO=mix(ALBEDO,mix(daylight,afterdark,empty_sky),near_bank*.67);
+		float twist=sin(bank_coords.x*.52+bank_coords.y*.033+TIME*1.14)*(.53+.013*bank_coords.x);
+		float lantern=abs(fract((bank_coords.y+twist)/9.6)-.5);
+		float beam=1.-smoothstep(.043,.082+bank_coords.x*.0009,lantern);
+		float broken=smoothstep(.35,.76,.5+.5*sin(bank_coords.x*2.7+TIME*2.1+surface_detail.g*2.7));
+		float falloff=1.-smoothstep(12.,87.,bank_coords.x);
+		float chain=beam*broken*falloff*near_bank*empty_sky*(1.-foam*.82);
+		vec3 gold=mix(vec3(.98,.48,.21),vec3(1.,.80,.44),surface_detail.r);
+		ALBEDO=mix(ALBEDO,gold,chain*.37);
+		EMISSION+=gold*chain*.38;
+	}
 	ALBEDO = mix(ALBEDO, vec3(0.90, 0.97, 0.98), foam * 0.91);
 	float rain=foundry_weather_surface.z;
 	float gust=foundry_weather_wind.z;

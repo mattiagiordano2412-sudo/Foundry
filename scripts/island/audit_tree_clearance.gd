@@ -25,7 +25,11 @@ func add_to(db:Dictionary,k:Vector2i,row:Variant)->void:
 func hold(p:Vector3,scale_value:float,kind:int,shade:=0.,blocks:=false)->bool:
 	var q:=Vector2(p.x,p.z)
 	var stamp:=Vector2i(roundi(q.x*10.),roundi(q.y*10.))
-	if SEEDS.ROOT_KEYS.has(stamp):
+	# Coral Surf has projecting awnings and rails outside its collision box.
+	# Review the entire nearby palm as a root/canopy pair after buildings exist.
+	var surf_local:Vector2=(q-Vector2(1258.,1127.)).rotated(1.53).abs()
+	var near_surf:bool=kind==1 and surf_local.x<8.95 and surf_local.y<9.3
+	if SEEDS.ROOT_KEYS.has(stamp) or near_surf:
 		queue.append([p,scale_value,kind,shade,blocks,stamp])
 		return true
 	add_to(roots,key(q),[q,scale_value])

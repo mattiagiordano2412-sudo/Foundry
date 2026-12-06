@@ -8,6 +8,8 @@ const CERAMIC := preload("res://assets/environment/art_marina/ceramic.jpg")
 const TERRA := preload("res://assets/environment/art_marina/terracotta.jpg")
 const QUAY := preload("res://assets/environment/art_marina/quay.jpg")
 const GLASS_SHADER := preload("res://assets/environment/art_marina/harbor_glass.gdshader")
+const QUAY_NIGHT := preload("res://assets/environment/art_marina/quay_afterglow.gdshader")
+const LED := preload("res://assets/environment/art_marina/marina_afterhours.gdshader")
 const LACE := preload("res://assets/environment/art_marina/tide_lace.gdshader")
 const QUAY_LEVEL := 1.53
 const HARBOR_EDGE := [
@@ -17,13 +19,13 @@ const HARBOR_EDGE := [
 	Vector2(1563,1022), Vector2(1570,998),
 ]
 const BLOCKS := [
-	[Vector2(1398,1122),Vector2(17,11),.76,2,0,"VELERIA",Color("#cfb184")],
-	[Vector2(1420,1095),Vector2(22,13),.78,3,1,"CASA DELLE MAREE",Color("#d0a394")],
-	[Vector2(1448,1080),Vector2(20,14),.53,3,2,"MERCATO DEL MOLO",Color("#cbbea9")],
-	[Vector2(1474,1072),Vector2(19,12),.44,6,3,"TORRE VELA",Color("#c6d6d3")],
-	[Vector2(1499,1064),Vector2(20,13),.14,3,0,"CORTE DEL PORTO",Color("#d5ad97")],
-	[Vector2(1522,1058),Vector2(18,15),.14,8,4,"FARO URBANO",Color("#d4d8c6")],
-	[Vector2(1541,1041),Vector2(17,13),.33,4,1,"CASA DELLA DARSENA",Color("#b6c5a5")],
+	[Vector2(1398,1122),Vector2(17,11),.76,4,0,"VELERIA",Color("#e8bfad")],
+	[Vector2(1420,1095),Vector2(22,13),.78,7,1,"HOTEL MAREA",Color("#eadbb6")],
+	[Vector2(1448,1080),Vector2(20,14),.53,4,2,"MERCATO DEL MOLO",Color("#65a8a4")],
+	[Vector2(1474,1072),Vector2(19,12),.44,12,3,"TORRE VELA",Color("#83b6c8")],
+	[Vector2(1499,1064),Vector2(20,13),.14,8,0,"CORTE DEL PORTO",Color("#dc9290")],
+	[Vector2(1522,1058),Vector2(18,15),.14,17,4,"FARO URBANO",Color("#bdd6d7")],
+	[Vector2(1541,1041),Vector2(17,13),.33,6,1,"CASA DELLA DARSENA",Color("#aaa3bd")],
 ]
 const STONE_WARM := Color("#d7c3a5")
 const STONE_DARK := Color("#839496")
@@ -67,7 +69,7 @@ func setup_mats() -> void:
 	quay_mat=finish_material(QUAY,Color("#d7ded9"))
 	glass_mat=ShaderMaterial.new()
 	glass_mat.shader=GLASS_SHADER
-	glass_mat.set_shader_parameter("glass",Color("#357585"))
+	glass_mat.set_shader_parameter("glass",Color("#42899c"))
 	glass_mat.set_shader_parameter("warm",Color("#f8b77c"))
 
 func composition(mobile:bool) -> void:
@@ -209,7 +211,11 @@ func build_bank() -> void:
 	railmat.cull_mode=BaseMaterial3D.CULL_DISABLED
 	railmat.albedo_color=Color("#b2b7ab")
 	node_mesh(guard,"Retaining guard bonded to the coping",railmat,true)
-	node_mesh(top,"Stone quay terrace",quay_mat,true)
+	var lit_stone:=ShaderMaterial.new()
+	lit_stone.shader=QUAY_NIGHT
+	lit_stone.set_shader_parameter("finish_detail",QUAY)
+	node_mesh(top,"Stone quay terrace",lit_stone,true)
+	install_quay_lights()
 	node_mesh(ground_join,"Sloping landward join",quay_mat,true)
 	node_mesh(steps,"Lower tide step",quay_mat)
 	node_mesh(face,"Stacked retaining edge",masonry)
@@ -217,6 +223,35 @@ func build_bank() -> void:
 	var lace:=ShaderMaterial.new()
 	lace.shader=LACE
 	node_mesh(water_lace,"Broken waterline highlights",lace)
+
+func install_quay_lights() -> void:
+	var lamps:=new()
+	add_child(lamps)
+	lamps.begin("MarinaPromenadeRhythm",true)
+	var heads:=ShaderMaterial.new()
+	heads.shader=LED
+	var walked:=0.0
+	for i in range(1,trace.size()):
+		var first:=trace[i-1]
+		var last:=trace[i]
+		var distance_value:=first.distance_to(last)
+		var total:=walked+distance_value
+		if floori(walked/12.)<floori(total/12.) and total<267.:
+			var lamppost_at:float=floor(total/12.)*12.
+			var slide:=clampf((lamppost_at-walked)/maxf(.001,distance_value),0.,1.)
+			var q:Vector2=first.lerp(last,slide)+sea_side(i)*10.7
+			var foot:=p3(q,entrance_height(lamppost_at)+.018)
+			var direction:=first.direction_to(last)
+			var yaw:=atan2(direction.x,direction.y)
+			lamps.box(foot+Vector3.UP*1.53,Vector3(.108,3.05,.108),DARK_BLUE,yaw,false,230.)
+			lamps.box(foot+Vector3.UP*3.07,Vector3(.78,.087,.24),DARK_BLUE,yaw,false,230.)
+			lamps.make_cell("QuayLightLens",bevel,foot+Vector3.UP*3.012,
+				Basis(Vector3.UP,yaw).scaled_local(Vector3(.66,.042,.20)),heads,false,235.,Color("#ffd48e"))
+			# One position every 24 m feeds the existing capped light pool.
+			if posmod(roundi(lamppost_at/12.),2)==0:
+				land.day_night_lamp_points.append(foot+Vector3.UP*2.83)
+		walked=total
+	lamps.finish()
 
 func build_join(path:PackedVector3Array,width:float) -> void:
 	var join:=batch_stream()
@@ -310,13 +345,18 @@ func build_block(spec:Array,mobile:bool) -> void:
 	work.global_position=land.to_global(land.at(q))
 	work.begin("MarinaMasonry_%02d" % lots.size(),mobile)
 	work.glazing=work.batch_stream()
+	work.glass_mat.set_shader_parameter("glass",Color("#427c9f").lerp(Color("#87c6c7"),float(int(spec[4]) % 3)*.28))
 	work.facades(dim,yaw,int(spec[3]),int(spec[4]),spec[5],spec[6])
 	work.node_mesh(work.glazing,"Batched harbor glazing",work.glass_mat)
 	for key in work.surface_batches:
 		var entry:Dictionary=work.surface_batches[key]
 		work.node_mesh(entry.stream,entry.label,entry.material)
 	work.finish()
-	lots.append({"position":q,"height":3.92+float(spec[3]-1)*2.87,"shape":spec[4]})
+	var height:float=3.92+float(spec[3]-1)*2.87
+	var ext:=Vector3(0,0,1).rotated(Vector3.UP,yaw)*(dim.y*.5+1.35)
+	# Points feed the same reusable light pool; they are not more light nodes.
+	land.day_night_lamp_points.append(land.to_local(work.global_position)+ext+Vector3.UP*2.7)
+	lots.append({"position":q,"height":height,"shape":spec[4],"floors":int(spec[3]),"visual":work.name})
 	land.record(spec[5],&"edificio",land.at(q))
 
 func skin(center:Vector3,size:Vector2,depth_axis:bool,yaw:float,mat:StandardMaterial3D,tag:String,tint:Color,repeat:Vector2) -> void:
@@ -362,59 +402,100 @@ func arc_trim(t:Transform3D,xx:float,span:float,yy:float,yaw:float) -> void:
 		var two:=t*Vector3(xx+cos(b1)*span,at_y+sin(b1)*span,.21)
 		rail(one,two,.142,STONE_WARM)
 
+# Shared cheap rounded balcony geometry. Per-instance dimensions keep the
+# outlines clean without adding draw calls per balcony.
+static var coast_round: ArrayMesh
+static func build_coast_round() -> ArrayMesh:
+	if coast_round: return coast_round
+	var ring:=PackedVector3Array()
+	for i in 4:
+		var quadrant:=float(i)*PI*.5
+		var pivot:=Vector2(signf(cos(quadrant+PI*.25)),signf(sin(quadrant+PI*.25)))*.32
+		for j in 5:
+			var a:=quadrant+PI*.5*float(j)/4.
+			var p:=pivot+Vector2(cos(a),sin(a))*.18
+			ring.append(Vector3(p.x,0,p.y))
+	var mesh:=SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in ring.size():
+		var a:=ring[i]
+		var b:=ring[(i+1)%ring.size()]
+		var t:=Vector3.UP*.5
+		var n:=Vector3.DOWN*.5
+		for v in [t,a+t,b+t,n,b+n,a+n,a+n,b+n,b+t,a+n,b+t,a+t]:
+			mesh.set_uv(Vector2(v.x+.5,v.z+.5))
+			mesh.add_vertex(v)
+	mesh.generate_normals()
+	coast_round=mesh.commit()
+	return coast_round
+
+func coast_slab(point:Vector3,dims:Vector3,yaw:float,tone:Color) -> void:
+	make_cell("CoastRounded",build_coast_round(),point,Basis(Vector3.UP,yaw).scaled_local(dims),paint_batch(),true,390.,tone)
+
 func facades(dim:Vector2,yaw:float,storeys:int,shape_index:int,copy:String,tone:Color) -> void:
-	var b:=Basis(Vector3.UP,yaw)
-	var t:=Transform3D(b,Vector3.ZERO)
+	var basis:=Basis(Vector3.UP,yaw)
+	var t:=Transform3D(basis,Vector3.ZERO)
+	var tall:=shape_index>=3
 	var base_wall:=3.92
 	var total:=base_wall+float(storeys-1)*2.87
 	var upper_dim:=dim*Vector2(.94,.89)
 	var top_dim:=upper_dim
 	var cut_floor:=storeys
-	var podium:=shape_index in [2,3,4]
+	var bright:=Color("#e9dec6")
+	var edge:=tone.lerp(bright,.53)
+	var dark:=Color("#324853")
+	var blue:=Color("#538ba0") if shape_index==4 else Color("#48898f")
+	var coral:=Color("#da8c74")
+	var bend:=shape_index in [0,1]
 	solid(t*Vector3(0,1.76,0),Vector3(dim.x,4.14,dim.y),yaw)
 	if storeys>1:
-		if podium: upper_dim*=Vector2(.89,.92)
+		if shape_index in [2,3,4]: upper_dim*=Vector2(.89,.92)
 		top_dim=upper_dim
-		if shape_index in [3,4]:
-			cut_floor=storeys-2
-			top_dim*=Vector2(.72,.79) if shape_index==4 else Vector2(.76,.67)
+		if tall:
+			cut_floor=storeys-(5 if shape_index==4 else 3)
+			top_dim*=Vector2(.70,.77) if shape_index==4 else Vector2(.76,.67)
 		var lower_height:=float(cut_floor-1)*2.87
 		solid(t*Vector3(0,base_wall+lower_height*.5-.03,-.35),Vector3(upper_dim.x,lower_height+.10,upper_dim.y),yaw)
 		if cut_floor<storeys:
 			var upper_height:=float(storeys-cut_floor)*2.87
 			solid(t*Vector3(.32,base_wall+lower_height+upper_height*.5,-.83),Vector3(top_dim.x,upper_height+.07,top_dim.y),yaw)
-			box(t*Vector3(0,base_wall+lower_height-.023,-.35),Vector3(upper_dim.x+.20,.20,upper_dim.y+.26),STONE_WARM,yaw,true,235.)
+			box(t*Vector3(0,base_wall+lower_height+.01,-.35),Vector3(upper_dim.x+.25,.32,upper_dim.y+.36),edge,yaw,true,420.)
 
+	if bend:
+		coast_slab(t*Vector3(0,3.83,-.06),Vector3(dim.x+1.23,.25,dim.y+1.30),yaw,edge)
+		for upper in range(1,storeys):
+			if shape_index==0 and upper%2==0: continue
+			var y:=base_wall+float(upper-1)*2.87+.28
+			coast_slab(t*Vector3(0,y,-.35),Vector3(upper_dim.x+1.35,.20,upper_dim.y+1.35),yaw,edge)
 	for face in 4:
 		var angle:=yaw+PI*.5*face
 		var plane:=Basis(Vector3.UP,angle)
 		var w:=dim.x if face%2==0 else dim.y
 		var d:=dim.y if face%2==0 else dim.x
 		var f:=Transform3D(plane,plane*Vector3(0,0,d*.5))
-		skin(f*Vector3(0,1.790,0.),Vector2(w,4.260),false,angle,ceramic_wall(shape_index), "Hand-painted podium face",Color("#e9dfcb"),Vector2(w/4.7,1.0))
-		box(f*Vector3(0,.29,.12),Vector3(w,.55,.21),STONE_DARK,angle,true)
-		box(f*Vector3(0,3.82,.23),Vector3(w+.20,.24,.63),STONE_WARM,angle,true)
+		skin(f*Vector3(0,1.790,0.),Vector2(w,4.260),false,angle,ceramic_wall(shape_index),"Ground floor ceramic and limewash",tone.lerp(bright,.32),Vector2(w/4.7,1.0))
+		box(f*Vector3(0,.27,.12),Vector3(w,.51,.23),dark,angle,true)
+		box(f*Vector3(0,3.83,.26),Vector3(w+.24,.25,.67),edge,angle,true)
 		var bays:=maxi(3,roundi(w/3.82))
 		var pitch:=w/float(bays)
 		for j in bays:
 			var xx:float=(float(j)+.5)*pitch-w*.5
 			var door:=face==0 and j==bays/2
-			var yy:=1.52 if door else 1.72
-			var window_dim:=Vector2(pitch*.72,2.44 if door else 1.96)
-			fit_window(f,xx,yy,window_dim,angle,true)
-			box(f*Vector3(xx,yy,.344),Vector3(.069,window_dim.y,.064),INLAY,angle,false)
-			if shape_index in [0,1,2]:
-				arc_trim(f,xx,window_dim.x*.49,yy+.49,angle)
+			var yy:=1.52 if door else 1.67
+			if face in [0,1] or j%3!=2:
+				var opening:=Vector2(pitch*.84,2.52 if door else 2.34)
+				pane(f*Vector3(xx,yy,.262),opening,angle)
+				for k in [-1,0,1]:
+					box(f*Vector3(xx+float(k)*opening.x*.5,yy,.315),Vector3(.070,opening.y,.13),dark,angle,false)
+				box(f*Vector3(xx,yy-opening.y*.52,.31),Vector3(opening.x+.18,.14,.53),edge,angle,false)
 			else:
-				box(f*Vector3(xx,yy+.41,.330),Vector3(window_dim.x,.061,.071),STONE_WARM,angle,false)
-			var rail_z:=.09 if not door else .38
-			box(f*Vector3(xx,yy-window_dim.y*.51,rail_z),Vector3(window_dim.x+.25,.13,.43),STONE_WARM,angle,false)
+				for k in range(6):
+					box(f*Vector3(xx,.55+float(k)*.35,.105),Vector3(pitch*.59,.075,.13),blue,angle,false)
 		if face==0:
-			box(f*Vector3(0,2.82,.61),Vector3(w*.89,.21,1.31),INLAY if shape_index!=0 else Color("#a06c54"),angle,true)
-			box(f*Vector3(0,3.49,.27),Vector3(w*.79,.35,.19),DARK_BLUE,angle)
-			label(copy,f*Vector3(0,3.49,.374),.275,angle,CREAM)
-			for xx in [-w*.42,w*.42]:
-				box(f*Vector3(xx,1.35,1.09),Vector3(.18,2.70,.22),STONE_WARM,angle)
+			box(f*Vector3(0,2.80,.64),Vector3(w*.90,.17,1.31),dark,angle,true)
+			box(f*Vector3(0,2.85,1.27),Vector3(w*.90,.14,.15),coral if shape_index in [0,2] else blue,angle,false)
+			box(f*Vector3(0,3.41,.27),Vector3(w*.73,.34,.19),dark,angle)
+			label(copy,f*Vector3(0,3.42,.372),.30,angle,CREAM)
 		if storeys<2:continue
 		for floor_index in range(1,storeys):
 			var is_top:=floor_index>=cut_floor
@@ -424,49 +505,44 @@ func facades(dim:Vector2,yaw:float,storeys:int,shape_index:int,copy:String,tone:
 			var back:=t*Vector3(.32 if is_top else 0.,0.,-.83 if is_top else -.35)
 			var u:=Transform3D(plane,back+plane*Vector3(0,0,upper_d*.5))
 			var yy:=base_wall+float(floor_index-1)*2.87+1.50
-			var mat:=masonry if shape_index!=3 or is_top else tile
+			var mat:=tile if tall and not is_top else masonry
 			skin(u*Vector3(0,yy-.065,0.),Vector2(upper_w,2.87),
-				false,angle,mat,"Painted stone and ceramic upper walls",tone.lightened(.33),Vector2(upper_w/5.15,.88))
-			var count:=maxi(3,roundi(upper_w/3.05))
+				false,angle,mat,"Mineral cladding behind glazing",tone.lerp(bright,.20),Vector2(upper_w/5.15,.88))
+			var count:=maxi(3,roundi(upper_w/(2.14 if tall else 3.02)))
 			var interval:=upper_w/float(count)
-			var accented:bool=(floor_index%2==1 and face in [0,1]) or (shape_index in [0,1] and face==0)
-			if accented:
-				box(u*Vector3(0,yy-1.10,.42),Vector3(upper_w*.91,.165,.92),STONE_WARM,angle,true)
-			for j in count:
-				var xx:=interval*((float(j)+.5)-float(count)*.5)
-				var dims:=Vector2(interval*.51,1.72 if accented else 1.46)
-				fit_window(u,xx,yy,dims,angle,false)
-				if shape_index==4:
-					box(u*Vector3(xx-interval*.32,yy,.16),Vector3(.083,2.46,.17),POOL_BLUE,angle,false)
-				if accented:
-					box(u*Vector3(xx,yy-1.04+.48,.892),Vector3(dims.x+.45,.062,.064),INLAY,angle,false)
-					for side in [-1,1]:
-						box(u*Vector3(xx+float(side)*(dims.x*.5+.17),yy-1.04+.27,.89),Vector3(.055,.54,.054),INLAY,angle,false)
-			if floor_index in [2,storeys-1]:
-				box(u*Vector3(0,yy+1.30,.084),Vector3(upper_w+.12,.16,.28),STONE_WARM,angle,true)
-		# Different crown by family changes the massing seen from water.
+			if tall:
+				var pane_w:=interval*.94
+				for j in count:
+					var centre:=interval*((float(j)+.5)-float(count)*.5)
+					pane(u*Vector3(centre,yy,.16),Vector2(pane_w,2.55),angle)
+				if face in [0,1] and (floor_index%3==0 or is_top):
+					box(u*Vector3(0,yy-1.22,.19),Vector3(upper_w+.14,.12,.32),edge,angle,false,310.)
+			else:
+				var terraced:bool=bend and face in [0,1] and (shape_index==1 or floor_index%2==1)
+				if terraced:
+					# One strong horizontal band, with short returns around corners.
+					box(u*Vector3(0,yy-.87,.61),Vector3(upper_w*.94,.08,.096),blue,angle,false,231.)
+					
+				for j in count:
+					var centre:=interval*((float(j)+.5)-float(count)*.5)
+					pane(u*Vector3(centre,yy,.13),Vector2(interval*(.77 if terraced else .62),1.98 if terraced else 1.55),angle)
+					if not terraced:
+						box(u*Vector3(centre,yy-.87,.19),Vector3(interval*.70,.110,.27),edge,angle,false)
+	# The outlines are legible from across the bay. No repeated gabled caps.
 	var edges:=top_dim if storeys>1 else dim
-	box(t*Vector3(.32 if cut_floor<storeys else 0.,total+.11,-.83 if cut_floor<storeys else -.31),Vector3(edges.x+.31,.31,edges.y+.36),STONE_WARM,yaw,true,231.)
-	if shape_index in [0,1]:
-		var crown:=total+.42
-		for side in [-1,1]:
-			var sign_value:=float(side)
-			var frame:=b*Basis(Vector3.RIGHT,sign_value*.17)
-			var p:=t*Vector3(0,crown,-.29+sign_value*edges.y*.25)
-			make_cell("TiledRoof",bevel,p,frame.scaled_local(Vector3(edges.x+.36,.24,edges.y*.526)),terra_mat,true,225,Color.WHITE)
-		box(t*Vector3(0,crown+.50,-.29),Vector3(edges.x+.30,.21,.34),Color("#946849"),yaw,true)
+	var roof_center:=Vector3(.32 if cut_floor<storeys else 0.,total+.12,-.83 if cut_floor<storeys else -.35)
+	if bend:
+		coast_slab(t*roof_center,Vector3(edges.x+.73,.34,edges.y+.84),yaw,edge)
 	else:
-		var tiers:=2 if shape_index>=3 else 1
-		for i in tiers:
-			var s:=1.-.21*float(i)
-			var ww:=edges.x*.62*s
-			var zz:=edges.y*.65*s
-			var h:=.98+.37*float(i)
-			var p:=t*Vector3(-ww*.08,total+.39+float(i)*.78,-.60)
-			box(p,Vector3(ww,h,zz),tone.lightened(.16),yaw,true,240.)
-			box(p+Vector3.UP*(h*.52),Vector3(ww+.19,.20,zz+.19),INLAY if shape_index==3 else STONE_WARM,yaw,true,240.)
+		box(t*roof_center,Vector3(edges.x+.31,.34,edges.y+.36),edge,yaw,true,435.)
+	var top_h:=2.17 if tall else .65
+	var core:=t*(roof_center+Vector3(-edges.x*.10,top_h*.5,-edges.y*.10))
+	box(core,Vector3(edges.x*.54,top_h,edges.y*.47),blue if tall else tone,yaw,true,445.)
 	if shape_index==4:
-		box(t*Vector3(edges.x*.17,total+2.64,-edges.y*.10),Vector3(.22,2.43,.22),INLAY,yaw,true,228.)
+		for i in [0,1]:
+			box(core+t.basis*Vector3(.41*float(i),2.27,-.28),Vector3(.12,2.46,.12),edge,yaw,false,440.)
+	elif shape_index==3:
+		box(core+t.basis*Vector3(0,1.24,0),Vector3(edges.x*.59,.23,edges.y*.54),edge,yaw,true,420.)
 
 func ceramic_wall(shape_index:int) -> StandardMaterial3D:
 	return tile if shape_index in [0,2,3] else masonry

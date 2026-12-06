@@ -12,6 +12,7 @@ uniform float weather_haze = 0.0;
 uniform float weather_flash = 0.0;
 uniform vec2 weather_advection = vec2(0.0);
 uniform vec4 art_horizon : source_color = vec4(.85,.89,1.,1.);
+uniform float coastal_palette : hint_range(0.,1.) = 0.;
 uniform float art_blue = 0.0;
 uniform vec3 art_solar = vec3(.2,.8,.2);
 uniform vec3 weather_sun = vec3(.2,.8,.2);
@@ -51,6 +52,14 @@ void sky() {
 		float haze=pow(max(0.,toward_key),31.);
 		a+=vec3(.62,.27,.078)*haze*sunlight*.43;
 		a=mix(a,vec3(1.,.94,.72)*1.44,face*sunlight);
+	}
+	if (coastal_palette>.001) {
+		float blue_hour=mix(.26,.65,art_blue);
+		float elevation=smoothstep(-.05,.8,d.y);
+		vec3 afternoon=mix(vec3(.69,.45,.32),vec3(.18,.48,.78),elevation);
+		vec3 late=mix(vec3(.39,.20,.43),vec3(.115,.08,.32),elevation);
+		vec3 grade=mix(afternoon,late,art_blue);
+		a=mix(a,a*.72+grade*.37,coastal_palette*blue_hour*open_air);
 	}
 	if (weather_amount>.10 && d.y>-.12) {
 		vec2 p=d.xz/max(.16,d.y+.20)*1.62+weather_advection;
