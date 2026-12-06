@@ -263,7 +263,9 @@ func compose_civic_floor88(mobile:bool)->void:
 			elif (x+z)%8==0 or (x-z)%12==0:
 				floor_tone=floor_tone.lerp(Color("#a5a08c"),.21)
 			var tile:=PackedVector2Array([start,start+Vector2.RIGHT,start+Vector2.ONE,start+Vector2.DOWN])
-			if tile_path(tile,floor_tone,Vector2.INF,.196):
+			# Sit above the older plaza's decorative slab everywhere;
+			# avoid the two visual layers flickering into each other.
+			if tile_path(tile,floor_tone,Vector2.INF,.252):
 				paving88+=1.
 	for i in 6:
 		var candidate:Vector2=[
@@ -291,7 +293,7 @@ func sculpted_island88(desired:Vector2,seed:int,trace:PackedVector3Array,mobile:
 				break
 		if found.is_finite():break
 	if not found.is_finite():return
-	var base:Vector3=land.at(found)+Vector3.UP*.196
+	var base:Vector3=land.at(found)+Vector3.UP*.252
 	var t:=Transform3D(Basis(Vector3.UP,-heading),base)
 	var grout:=Color("#9a795f")
 	var lip:=Color("#e0c6a5")

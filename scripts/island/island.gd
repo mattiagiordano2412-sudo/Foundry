@@ -224,9 +224,10 @@ func build_arena() -> void:
 			island.finish_outer_town73()
 			LidoCitywall81.install_citywall(island,mobile_profile or settings.low_power)
 			MarinaBasin82.install_basin(island,mobile_profile or settings.low_power)
-			CivicCenter86.mount_civic86(island,mobile_profile or settings.low_power)
 			DistrictArrivals80.install_arrivals(island,mobile_profile or settings.low_power)
 			ConnectedBlocks78.attach(island)
+			# Preserve the legacy linked-block graph before placing new civic infill.
+			CivicCenter86.mount_civic86(island,mobile_profile or settings.low_power)
 			UrbanFabric76.mount(island)
 	prepare_island()
 
