@@ -1,5 +1,6 @@
 extends "res://scripts/sandbox.gd"
 
+const HeistRun := preload("res://scripts/missions/heist_run.gd")
 const CivicSquareFinish := preload("res://scripts/island/civic_square_finish.gd")
 const Workfronts := preload("res://scripts/island/workfronts.gd")
 const WharfApproach := preload("res://scripts/island/wharf_approach.gd")
@@ -79,6 +80,7 @@ var island: Districts
 var dawn_set: Node3D
 var surface_detail: Node3D
 var fleet: Garage
+var heist: HeistRun
 var minimap: Control
 var civilians: Population
 var day_night: DayNight
@@ -141,7 +143,57 @@ func _ready() -> void:
 	minimap = IslandMap.new()
 	hud.add_child(minimap)
 	minimap.setup(island,hero,hud)
+	if unified_world:
+		install_port_heist()
 	hud.subheading.text = "Isola in pausa"
+
+func install_port_heist() -> void:
+	var courts := island.get_node_or_null("PortCourts78")
+	if courts==null:
+		return
+	var sites: Array = courts.get_meta("port_courts78",[])
+	var retificio: Dictionary = {}
+	var deposito: Dictionary = {}
+	for site: Dictionary in sites:
+		if site.name=="RETIFICIO DEL GOLFO":
+			retificio=site
+		elif site.name=="DEPOSITO DELLE VELE":
+			deposito=site
+	if retificio.is_empty() or deposito.is_empty():
+		return
+	# Existing port fronts and their connected pedestrian quay; don't move terrain or buildings.
+	var offer := (retificio.walk as Vector2).lerp(retificio.front,.06)
+	var pickup := (deposito.front as Vector2).lerp(deposito.walk,.22)
+	var exit := (retificio.walk as Vector2)+Vector2(-5.0,2.4)
+	var locations := PackedVector3Array()
+	for site: Vector2 in [offer,pickup,exit]:
+		locations.append(island.at(site)+Vector3.UP*.15)
+	heist=HeistRun.new()
+	heist.name="PortHeist"
+	stage.add_child(heist)
+	if not heist.configure("Il carico delle Vele",locations,["Retificio del Golfo","Deposito delle Vele","Varco del Retificio"],75.0):
+		heist.queue_free()
+		heist=null
+		return
+	minimap.objective=heist.objective
+	minimap.objective_label=heist.map_label()
+
+func update_heist(delta: float) -> void:
+	var requested := control.take(&"mission")
+	if not is_instance_valid(heist) or paused or admin or wave_state!=0:
+		hud.set_mission_brief([])
+		return
+	if hero.health<=0.0:
+		hud.set_mission_brief([])
+		return
+	var on_foot := not is_instance_valid(fleet.active)
+	var actor: Node3D = hero if on_foot else fleet.active
+	heist.advance(delta)
+	if requested:
+		heist.press(actor.global_position,on_foot)
+	minimap.objective=null if heist.phase==HeistRun.Phase.COMPLETE else heist.objective
+	minimap.objective_label=heist.map_label()
+	hud.set_mission_brief(heist.brief(actor.global_position,on_foot))
 
 func build_arena() -> void:
 	stage.name = "IslandStage"
@@ -278,15 +330,22 @@ func _exit_tree() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	update_heist(delta)
 	if not paused and fleet and not fleet.active and hero.position.y < island.SEA_LEVEL-.05:
 		reset_player()
 
 func reset_player() -> void:
+	if is_instance_valid(heist):
+		heist.fail("Incarico interrotto. Torna al Retificio.")
 	if fleet:
 		fleet.leave_to(home)
 	super.reset_player()
 
 func handle(cmd: String) -> void:
+	if cmd=="mission":
+		if not paused and not admin:
+			control.push(&"mission")
+		return
 	if is_instance_valid(weather) and settings.enable_admin and cmd in ["weather_preview","weather_auto"]:
 		if cmd=="weather_auto":
 			weather.automatic()

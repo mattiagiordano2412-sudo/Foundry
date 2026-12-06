@@ -58,6 +58,7 @@ var civilian_horn := false
 var can_board := false
 var map_heading := "ALPHA 0.5  /  SANDBOX"
 var wave_status := ""
+var mission_brief := PackedStringArray()
 var development_content: VBoxContainer
 var alternate_map_title := "Vai alla mappa grande"
 var weather_readout: Label
@@ -182,6 +183,19 @@ func refresh(count: int, weapon_state: int, draw_fps: bool, anim_view: bool, cli
 	actual_speed = speed
 	if changed:
 		queue_redraw()
+
+func set_mission_brief(value: PackedStringArray) -> void:
+	if value==mission_brief:
+		return
+	mission_brief=value
+	queue_redraw()
+
+func mission_card() -> Rect2:
+	return Rect2(safe_margin.x+12,safe_margin.y+119,minf(318.0,size.x*.46),59)
+
+func mission_button() -> Rect2:
+	var card := mission_card()
+	return Rect2(card.position+Vector2(0,card.size.y+5),Vector2(minf(card.size.x,192.0),48))
 
 func set_wave_status(value: String) -> void:
 	if wave_status!=value:
@@ -315,6 +329,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func header_at(pos: Vector2) -> StringName:
+	if not desktop and not show_admin and not in_pause and mission_brief.size()==3 and not mission_brief[2].is_empty() and mission_button().has_point(pos):
+		return &"mission"
 	for key in at:
 		if key == &"admin" and not can_admin:
 			continue
@@ -379,6 +395,15 @@ func _draw() -> void:
 				HORIZONTAL_ALIGNMENT_LEFT,-1,15,ACCENT)
 	if show_admin or in_pause:
 		return
+	if mission_brief.size()==3 and not mission_brief[0].is_empty():
+		var card := mission_card()
+		header_idle.draw(get_canvas_item(),card)
+		draw_string(font,card.position+Vector2(12,21),mission_brief[0],HORIZONTAL_ALIGNMENT_LEFT,card.size.x-24,16,ACCENT)
+		draw_string(font,card.position+Vector2(12,45),mission_brief[1],HORIZONTAL_ALIGNMENT_LEFT,card.size.x-24,15,INK)
+		if not mission_brief[2].is_empty():
+			var rect := mission_button()
+			header_active.draw(get_canvas_item(),rect)
+			center_text(font,("[G]  " if desktop else "")+mission_brief[2],rect.get_center()+Vector2(0,5),16,INK)
 	var bars := Vector2(size.x * 0.5 - 102.0, safe_margin.y)
 	draw_ability_bar(font, bars, "RAGE  [R]" if desktop else "RAGE", ability_charge.x, RAGE_COLOR)
 	draw_ability_bar(font, bars + Vector2(108.0,0), "FOCUS  [F]" if desktop else "FOCUS", ability_charge.y, FOCUS_COLOR)
