@@ -2,18 +2,23 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "res://assets/finish_library.gdshaderinc"
 
+#include "res://assets/world_art_lanterns.gdshaderinc"
+#include "res://assets/world_art_coat.gdshaderinc"
+
 uniform vec4 base_color : source_color = vec4(0.67, 0.62, 0.53, 1.0);
 uniform sampler2D finish_detail : repeat_enable, filter_linear_mipmap;
 uniform vec2 tile_size = vec2(1.0);
 uniform float joints = 0.42;
 varying vec2 world_xz;
+varying vec3 world_pos;
 
 float hash(vec2 p) {
 	return fract(sin(dot(mod(p, 127.0), vec2(127.1, 311.7))) * 43758.5453);
 }
 
 void vertex() {
-	world_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_xz = world_pos.xz;
 }
 
 void fragment() {
@@ -32,6 +37,11 @@ void fragment() {
 	float variation = mix(0.92, 1.10, tile) * (.97+(mineral.b-.5)*.42+(grain.r-.5)*.055);
 	float relief = mix(1.0 - joints, 1.0, joint) + worn_bevel * joints * .21;
 	ALBEDO = base_color.rgb * variation * relief;
+	if (relief_fade > .02) {
+		vec3 stone_skin = exterior_grain(world_xz*.48,vec2(1.,0.));
+		ALBEDO *= 1. + (dot(stone_skin,vec3(.2126,.7152,.0722))-.77)*(relief_fade)*.31;
+	}
 	ROUGHNESS = mineral.a;
 	NORMAL=foundry_relief_normal(normalize(NORMAL),VERTEX,mineral_uv,(mineral.rg*2.-1.)*relief_fade*.58);
+	EMISSION += foundry_lantern(world_pos) * (.30) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }

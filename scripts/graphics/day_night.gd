@@ -1,6 +1,7 @@
 extends Node3D
 ## A visual consumer of the civilian clock in free roam. No changes to the prologue.
 
+const LanternSpill := preload("res://scripts/graphics/lantern_spill.gd")
 const PANORAMA := preload("res://assets/environment/day_night/panorama_blend.gdshader")
 const PHOTOS: Array[Texture2D] = [
 	preload("res://assets/environment/day_night/dawn.jpg"),
@@ -45,6 +46,7 @@ var visual_hour := BASE_HOUR
 var hour_without_crowd := BASE_HOUR
 var dawn_to_night := Vector3.ZERO
 var installed := false
+var spill_map: ImageTexture
 var painted_island := false
 var sun_default := .62
 var ambient_default := .42
@@ -77,6 +79,10 @@ func install(terrain: Node3D, sun: DirectionalLight3D, hero: Node3D, residents: 
 	world.environment = environment
 	source = terrain
 	painted_island = terrain.has_meta(&"unified_outskirts")
+	if painted_island:
+		spill_map = LanternSpill.build(terrain)
+		RenderingServer.global_shader_parameter_set(&"foundry_lantern_spill",spill_map)
+		RenderingServer.global_shader_parameter_set(&"foundry_lantern_map_enabled",1.0)
 	focus = hero
 	key = sun
 	crowd = residents
@@ -283,6 +289,8 @@ func update_lamp_strength() -> void:
 			lamp.light_energy = level*1.52
 
 func _exit_tree() -> void:
+	if painted_island:
+		RenderingServer.global_shader_parameter_set(&"foundry_lantern_map_enabled",0.0)
 	if installed:
 		RenderingServer.global_shader_parameter_set(&"foundry_architecture_night",Vector2.ZERO)
 		RenderingServer.global_shader_parameter_set(SKY_KEY_VECTOR,Vector4(0.2,0.8,0.2,0.0))

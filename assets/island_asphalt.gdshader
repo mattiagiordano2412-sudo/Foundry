@@ -3,6 +3,8 @@ render_mode cull_disabled, diffuse_burley;
 
 #include "res://assets/weather/surface.gdshaderinc"
 
+#include "res://assets/world_art_lanterns.gdshaderinc"
+
 uniform vec4 base_color : source_color = vec4(.25,.25,.27,1.);
 uniform sampler2D terrain_detail : repeat_enable, filter_linear_mipmap;
 uniform bool dense_detail = false;
@@ -29,4 +31,5 @@ void fragment() {
 	ROUGHNESS = mix(.83, .98, detail.r);
 	SPECULAR = .22;
 	wx_ground(world,1.,1.,abs(dot(normalize(NORMAL),normalize(VIEW))),ALBEDO,ROUGHNESS,SPECULAR);
+	EMISSION += foundry_lantern(world) * (.205) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }

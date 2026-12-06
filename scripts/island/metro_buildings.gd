@@ -167,7 +167,8 @@ func profile(shape: int) -> PackedVector2Array:
 	var polygon := PackedVector2Array()
 	match shape:
 		0:
-			polygon = PackedVector2Array([Vector2(-.5,-.5),Vector2(.5,-.5),Vector2(.5,.5),Vector2(-.5,.5)])
+			polygon = PackedVector2Array([Vector2(-.462,-.5),Vector2(.462,-.5),Vector2(.5,-.462),Vector2(.5,.462),
+				Vector2(.462,.5),Vector2(-.462,.5),Vector2(-.5,.462),Vector2(-.5,-.462)])
 		1:
 			polygon = PackedVector2Array([Vector2(-.5,-.33),Vector2(-.35,-.5),Vector2(.37,-.5),Vector2(.5,-.36),Vector2(.5,.36),Vector2(.34,.5),Vector2(-.38,.5),Vector2(-.5,.36)])
 		2:
@@ -191,7 +192,10 @@ func elevation(shape: int, style: int, palette: int, finish_wall := Color.TRANSP
 	material.shader = preload("res://assets/island_building.gdshader")
 	material.set_shader_parameter("finish_library",FINISH_LIBRARY)
 	material.set_shader_parameter("wall",wall_color)
+	material.set_shader_parameter("exterior_materials",EXTERIOR_MATERIALS)
 	var glass_tint: Color=WINDOW_GLASS[opening].lerp(wall_color.darkened(.46),.12+.043*style)
+	if palette in [District.FINANCIAL,District.CIVIC,District.MARINA,District.OCEAN]:
+		glass_tint = glass_tint.lerp(Color("#3187aa"),.31 if opening in [1,2,4] else .15)
 	material.set_shader_parameter("glass",glass_tint)
 	material.set_shader_parameter("frame_color",WINDOW_TRIM[opening].lerp(wall_color,.17))
 	material.set_shader_parameter("pattern",style/4.0)
@@ -299,6 +303,26 @@ func site_language(p: Vector3,district: int,style: int) -> int:
 			choices=[BuildingFamily.ROW,BuildingFamily.PORCH,BuildingFamily.ROW,BuildingFamily.TERRACE]
 	return choices[posmod(position_signature+style,choices.size())]
 
+func facade_pigment(tone: Color,district: int,material_style: int) -> Color:
+	var shades: Array[Color]
+	var blend := .26
+	match district:
+		District.MARINA, District.OCEAN:
+			shades = [Color("#f4dfc4"),Color("#e79b8a"),Color("#bfd8d4"),Color("#ead3a5")]
+			blend = .43
+		District.FINANCIAL, District.CIVIC:
+			shades = [Color("#d3ded7"),Color("#e8d8c6"),Color("#c1cbd9"),Color("#f0d7b6")]
+			blend = .36
+		District.MARKET, District.HILLS:
+			shades = [Color("#d9ac87"),Color("#edd3ac"),Color("#cc8d79"),Color("#bac3a1")]
+		District.LIDO:
+			shades = [Color("#ebd8b8"),Color("#d8e2d3"),Color("#e4a998"),Color("#d5c7b1")]
+		District.SERVICE, District.RAIL:
+			shades = [Color("#919b9e"),Color("#ae725a"),Color("#c2b297"),Color("#84919f")]
+		_:
+			shades = [Color("#c8b095"),Color("#dda989"),Color("#a8b7ab"),Color("#c7c1ad")]
+	return tone.lerp(shades[posmod(material_style,shades.size())],blend)
+
 func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: int,style: int,shops: int) -> void:
 	var family := site_language(p,district,style)
 	var choices: Array=FAMILY_PALETTES[family]
@@ -314,6 +338,7 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 	if place!=PlaceLanguage.Place.NORMAL:
 		var tint: Color=PlaceLanguage.COLORS[place]
 		tone=tone.lerp(tint,.21 if place==PlaceLanguage.Place.MARINA_WORKS else .145)
+	tone = facade_pigment(tone,district,style+pigment)
 	floors=PlaceLanguage.stories(place,floors,signature)
 	shops=PlaceLanguage.effective_shops(place,shops,signature)
 	var accent: Color=RETAIL_COLORS[posmod(style+district*3,RETAIL_COLORS.size())]
@@ -502,9 +527,10 @@ func sawtooth_roof(t: Transform3D,h: float,w: float,d: float,rise: float,tone: C
 
 func architect_window(t: Transform3D,center: Vector3,w: float,h: float,color: Color) -> void:
 	var yaw:=t.basis.get_euler().y
-	box(t*center,Vector3(w+.12,h+.12,.20),color.darkened(.32),false,yaw)
-	box(t*(center+Vector3.BACK*.13),Vector3(w,h,.086),METRO_GLASS,false,yaw)
-	box(t*(center+Vector3(0,-h*.5,.18)),Vector3(w+.26,.15,.41),color.lightened(.23),false,yaw)
+	piece(ExteriorKit.mesh_for(&"stone_reveal"),t*center,Vector3(w+.16,h+.11,1.0),
+		color.lightened(.27),t.basis)
+	box(t*(center+Vector3.BACK*.083),Vector3((w+.16)*.80,(h+.11)*.84,.062),METRO_GLASS,false,yaw)
+	box(t*(center+Vector3(0,-h*.5,.161)),Vector3(w+.26,.13,.35),color.lightened(.26),false,yaw)
 
 func arcade_front(t: Transform3D,w: float,front: float,h: float,tone: Color,accent: Color,bays: int) -> void:
 	var yaw:=t.basis.get_euler().y
@@ -929,13 +955,13 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 	var d := dims.y
 	var t := Transform3D(Basis(Vector3.UP,yaw),p)
 	var tower_key := posmod(style*3+floori(p.x*.19+p.z*.173),TOWER_WALLS.size())
-	var color: Color=TOWER_WALLS[tower_key].lerp(METRO_WALLS[district],.19)
+	var color := facade_pigment(TOWER_WALLS[tower_key].lerp(METRO_WALLS[district],.19),district,tower_key)
 	var coastal := district in [District.OCEAN,District.MARINA]
 	var place := PlaceLanguage.kind(district,Vector2(p.x,p.z))
 	var scale_h := .67 if place==PlaceLanguage.Place.TERRACED_SHORE else (.72 if place==PlaceLanguage.Place.MARINA_WORKS else 1.0)
 	var h := total_height*scale_h
 	var plinth_h := 7.7 if h>65 else 5.1
-	var window_type: int=4 if coastal else [2,1,4,2,5,0][style%6]
+	var window_type: int=4 if coastal else [2,1,4,2,6,2][style%6]
 	box(t*Vector3(0,plinth_h*.5-.17,0),Vector3(w,plinth_h+.34,d),color,true,yaw)
 	contact_apron59(t,dims,1.52)
 	shop_row(t,w,d*.5,maxi(3,roundi(w/6.1)),district,style)
@@ -967,7 +993,9 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 		box(t*Vector3(0,plinth_h+lower+.015,0),Vector3(shaft_w*.91,.15,shaft_d*.83),METRO_LIGHT,false,yaw)
 	if coastal:
 		coastal_balconies(Transform3D(Basis(Vector3.UP,shaft_yaw),tier_p),shaft_w,shaft_d,lower,style,form,window_type)
-	elif style%3==1:
+	else:
+		financial_cornices(Transform3D(Basis(Vector3.UP,shaft_yaw),tier_p),Vector3(shaft_w,lower,shaft_d),form,window_type,style,color)
+	if not coastal and style%3==1:
 		for side in [-1,1]:
 			box(t*Vector3(shaft_w*.481*side,(plinth_h+lower*.5),shaft_d*.397),
 				Vector3(.39,lower+.41,.62),color.lightened(.26),false,yaw)
@@ -992,6 +1020,30 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 	tower_inventory.append({"height":h,"profile":form,"district":district,"position":p})
 	record("Torre con podio e coronamento "+str(form),&"edificio",p)
 	record("Facciata, terrazza e piano commerciale",&"dettaglio",p)
+
+func financial_cornices(frame: Transform3D,dimensions: Vector3,form: int,opening: int,style: int,tone: Color) -> void:
+	var shape := profile(form)
+	var color := tone.lerp(Color("#e1d3bb"),.44)
+	for side in shape.size():
+		var a := shape[side]*Vector2(dimensions.x,dimensions.z)
+		var b := shape[(side+1)%shape.size()]*Vector2(dimensions.x,dimensions.z)
+		var length := a.distance_to(b)
+		if length<2.8:
+			continue
+		var grid := facade_cell_budget(Vector2(length,dimensions.y),opening,style%5,1)
+		var pitch: Vector2 = grid.pitch
+		var pad: Vector2 = grid.pad
+		var floor_count: Vector2 = grid.count
+		var cadence := 4 if dimensions.y>50.0 else 3
+		var outer := a.direction_to(b).orthogonal()*-.12
+		for row in range(cadence,int(floor_count.y),cadence):
+			var height := pad.y+pitch.y*row
+			var start := frame*Vector3(a.x+outer.x,height,a.y+outer.y)
+			var finish := frame*Vector3(b.x+outer.x,height,b.y+outer.y)
+			beam(start,finish,.16 if style%3==0 else .22,color,.40)
+		var top := dimensions.y-.13
+		beam(frame*Vector3(a.x+outer.x,top,a.y+outer.y),
+			frame*Vector3(b.x+outer.x,top,b.y+outer.y),.24,color.lightened(.13),.44)
 
 # The doorstep connector does not cover the return walls of most city
 # lots. A narrow continuous, terrain-following plinth does. Keep it
@@ -1072,6 +1124,7 @@ func flush_contact_aprons59()->void:
 	finish.shader=preload("res://assets/island_paving.gdshader")
 	finish.set_shader_parameter("finish_library",FINISH_LIBRARY)
 	finish.set_shader_parameter("finish_detail",SCENERY_DETAIL)
+	finish.set_shader_parameter("exterior_materials",EXTERIOR_MATERIALS)
 	finish.set_shader_parameter("base_color",Color("#afa99b"))
 	finish.set_shader_parameter("tile_size",Vector2(1.28,1.08))
 	finish.set_shader_parameter("joints",.21)

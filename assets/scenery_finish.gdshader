@@ -6,7 +6,9 @@ render_mode diffuse_burley;
 global uniform vec4 foundry_weather_wind;
 global uniform vec4 foundry_weather_surface;
 global uniform float foundry_weather_snowline;
-global uniform vec2 foundry_architecture_night;
+
+#include "res://assets/world_art_lanterns.gdshaderinc"
+#include "res://assets/world_art_coat.gdshaderinc"
 
 uniform sampler2D finish_detail : repeat_enable, filter_linear_mipmap;
 uniform vec4 base_color : source_color = vec4(1.0);
@@ -71,9 +73,17 @@ void fragment() {
 		float settled=snow*smoothstep(.45,.87,normalize(axes).y)*smoothstep(.15,.80,detail.a);
 		ALBEDO=mix(ALBEDO,vec3(.76,.83,.88),settled*.76);
 	}
+	if ((surface_type==0 || surface_type==1) && distance(CAMERA_POSITION_WORLD,world)<70.) {
+		vec3 coat = exterior_grain(coordinates*.67,surface_type==0 ? vec2(0.,0.) : vec2(1.,0.));
+		float glaze = dot(coat,vec3(.2126,.7152,.0722));
+		ALBEDO *= 1.0+(glaze-.76)*.27;
+	}
 	if (surface_type == 5) {
 		float reflection = pow(1.0-abs(dot(normalize(NORMAL),normalize(VIEW))),2.0);
-		vec3 reflected_sky = ALBEDO*.43 + vec3(.08,.18,.27);
+		vec3 reflection_ray=normalize((INV_VIEW_MATRIX*vec4(reflect(-normalize(VIEW),normalize(NORMAL)),0.)).xyz);
+		float cloud_height=smoothstep(-.14,.67,reflection_ray.y);
+		vec3 reflected_sky=ALBEDO*.55+mix(vec3(.04,.12,.17),vec3(.20,.36,.48),cloud_height);
+		reflected_sky=mix(reflected_sky,vec3(.16,.17,.32),foundry_architecture_night.x*.61);
 		ALBEDO = mix(ALBEDO,reflected_sky,.15 + reflection*.55);
 		float house=fract(sin(dot(mod(floor(window_anchor.xz/8.5),127.),vec2(71.1,29.3)))*21873.2);
 		float pane=fract(sin(dot(mod(floor(window_anchor*.78),173.),vec3(19.73,37.16,63.41)))*40912.0);
@@ -86,4 +96,5 @@ void fragment() {
 		ROUGHNESS = .25;
 		SPECULAR = .56;
 	}
+	EMISSION += foundry_lantern(world) * (.21) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }

@@ -14,6 +14,8 @@ const SCENERY_DETAIL := preload("res://assets/environment/detail/scenery.png")
 const GROUND_DETAIL := preload("res://assets/environment/detail/terrain.png")
 const STREET_CHAMFER := preload("res://scripts/graphics/chamfer_batch.gd")
 const FINISH_LIBRARY := preload("res://assets/environment/detail/finish_library57.png")
+const EXTERIOR_MATERIALS := preload("res://assets/environment/world_art/coat-stone.jpg")
+const ExteriorKit := preload("res://scripts/graphics/exterior_kit.gd")
 const FINISH_SHADER := preload("res://assets/scenery_finish.gdshader")
 
 enum Finish { PAINT, MINERAL, TIMBER, LEAVES, METAL, GLAZING }
@@ -157,6 +159,7 @@ func scenery_finish(finish: Finish, color: Color, instanced := false) -> ShaderM
 		var material := ShaderMaterial.new()
 		material.shader = FINISH_SHADER
 		material.set_shader_parameter("finish_detail",SCENERY_DETAIL)
+		material.set_shader_parameter("exterior_materials",EXTERIOR_MATERIALS)
 		material.set_shader_parameter("finish_library",FINISH_LIBRARY)
 		material.set_shader_parameter("base_color",color)
 		material.set_shader_parameter("finish",finish)
@@ -307,10 +310,9 @@ func pine_crown(form: int, sides: int, tiers: int) -> ArrayMesh:
 
 func broadleaf(p: Vector3, scale_value: float) -> void:
 	column(p+Vector3.UP*1.71*scale_value,.23*scale_value,.10*scale_value,3.54*scale_value,WOOD,7)
-	for i in 4:
-		var angle := TAU*i/4.0
-		var offset := Vector3(cos(angle),0,sin(angle))*scale_value*.7
-		blob(p+offset+Vector3.UP*(2.5+.22*i)*scale_value,Vector3(2.4,2.6,2.3)*scale_value,Color("#6b9937").lightened(.05*i),angle)
+	var heading := fposmod(p.x*.317+p.z*.579,TAU)
+	var greens := Color("#6a943a").lerp(Color("#719c40"),.5+.5*sin(p.z*.125+p.x*.238))
+	piece(ExteriorKit.mesh_for(&"street_crown"),p+Vector3.UP*2.83*scale_value,Vector3.ONE*scale_value,greens,Basis(Vector3.UP,heading))
 
 var day_night_lamp_points := PackedVector3Array()
 

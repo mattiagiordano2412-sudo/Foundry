@@ -4,6 +4,8 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://assets/finish_library.gdshaderinc"
 #include "res://assets/weather/surface.gdshaderinc"
 
+#include "res://assets/world_art_lanterns.gdshaderinc"
+
 uniform sampler2D finish_detail : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec4 base_color : source_color = vec4(1.);
 uniform int finish_family = 1;
@@ -29,4 +31,5 @@ void fragment() {
 	if (horizontal>.1) {
 		wx_ground(world,1.,horizontal*.65,abs(dot(n,normalize(VIEW))),ALBEDO,ROUGHNESS,SPECULAR);
 	}
+	EMISSION += foundry_lantern(world) * (.24) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }

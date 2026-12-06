@@ -4,6 +4,8 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://assets/finish_library.gdshaderinc"
 #include "res://assets/weather/surface.gdshaderinc"
 
+#include "res://assets/world_art_lanterns.gdshaderinc"
+
 uniform sampler2D finish_detail : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D finish_atlas : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform int surface_language = 0;
@@ -55,4 +57,5 @@ void fragment() {
 	SPECULAR=.26;
 	NORMAL=foundry_relief_normal(normalize(NORMAL),VERTEX,uv,(mineral.rg*2.-1.)*close*.45);
 	wx_ground(street_pos,1.,.53,abs(dot(normalize(NORMAL),normalize(VIEW))),ALBEDO,ROUGHNESS,SPECULAR);
+	EMISSION += foundry_lantern(street_pos) * (.32) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }

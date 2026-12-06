@@ -59,3 +59,12 @@ foundry_airlight_color={
 "type": "vec4",
 "value": Vector4(1, 0.91, 0.74, 0)
 }
+
+foundry_lantern_spill={
+"type": "sampler2D",
+"value": ""
+}
+foundry_lantern_map_enabled={
+"type": "float",
+"value": 0.0
+}

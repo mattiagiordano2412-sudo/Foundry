@@ -72,6 +72,8 @@ func district_fragment(section: StringName, offset: Vector3) -> void:
 	fragment.outline = fragment.smooth_route(fragment.COAST,true)
 	fragment.call(section)
 	fragment.flush()
+	for lamp in fragment.day_night_lamp_points:
+		day_night_lamp_points.append(lamp+offset)
 	for feature in fragment.map_features:
 		var converted: Dictionary = feature.duplicate()
 		for key in ["outline","points"]:

@@ -4,6 +4,9 @@ render_mode cull_disabled, diffuse_burley;
 #include "res://assets/weather/surface.gdshaderinc"
 #include "res://assets/finish_library.gdshaderinc"
 
+#include "res://assets/world_art_lanterns.gdshaderinc"
+#include "res://assets/world_art_coat.gdshaderinc"
+
 uniform vec4 base_color : source_color;
 uniform sampler2D finish_detail : repeat_enable, filter_linear_mipmap;
 uniform bool trail = false;
@@ -53,10 +56,15 @@ void fragment() {
 		relief *= .92+tile*.16;
 	}
 	ALBEDO = base_color.rgb*tint*stone*relief*(.94+.14*flow);
+	if (relief_fade * (trail ? 0. : 1.) > .02) {
+		vec3 stone_skin = exterior_grain(p*.48,vec2(1.,0.));
+		ALBEDO *= 1. + (dot(stone_skin,vec3(.2126,.7152,.0722))-.77)*(relief_fade * (trail ? 0. : 1.))*.31;
+	}
 	ROUGHNESS = trail ? mix(.72,.97,grain.g) : mineral.a;
 	if (!trail) {
 		NORMAL=foundry_relief_normal(normalize(NORMAL),VERTEX,mineral_uv,(mineral.rg*2.-1.)*relief_fade*.57);
 	}
 	SPECULAR = .21;
 	wx_ground(world,1.,.68,abs(dot(normalize(NORMAL),normalize(VIEW))),ALBEDO,ROUGHNESS,SPECULAR);
+	EMISSION += foundry_lantern(world) * (trail ? .14 : .31) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }

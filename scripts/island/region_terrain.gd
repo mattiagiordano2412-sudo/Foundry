@@ -409,6 +409,7 @@ func detail_paving(color: Color, trail: bool, apron := false) -> ShaderMaterial:
 		finish.shader = preload("res://assets/island_walk_surface.gdshader")
 		finish.set_shader_parameter("finish_library",FINISH_LIBRARY)
 		finish.set_shader_parameter("finish_detail",GROUND_DETAIL)
+		finish.set_shader_parameter("exterior_materials",EXTERIOR_MATERIALS)
 		finish.set_shader_parameter("base_color",color)
 		finish.set_shader_parameter("trail",trail)
 		finish.set_shader_parameter("apron",apron)

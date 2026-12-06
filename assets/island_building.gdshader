@@ -3,6 +3,9 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 #include "res://assets/finish_library.gdshaderinc"
 
+#include "res://assets/world_art_lanterns.gdshaderinc"
+#include "res://assets/world_art_coat.gdshaderinc"
+
 uniform vec4 wall : source_color = vec4(.53,.47,.42,1.);
 uniform vec4 glass : source_color = vec4(.16,.33,.46,1.);
 uniform vec4 frame_color : source_color = vec4(.3,.25,.19,1.);
@@ -14,7 +17,6 @@ uniform bool masonry = false;
 uniform bool lite = false;
 
 // Night visibility and the evening/midnight occupancy ratio.
-global uniform vec2 foundry_architecture_night;
 
 varying vec2 facade;
 varying vec2 extent;
@@ -98,6 +100,12 @@ void fragment() {
 	float detail_fade=1.-smoothstep(24.,85.,d_to_eye);
 	float plinth = 1.-smoothstep(.2,.82,facade.y);
 	vec3 stone=wall.rgb*(.97+(finish_coat.b-.5)*(.31+.13*detail_fade)+.07*(grain.x-.5)+.07*(unique-.5)-plinth*.12);
+	if (detail_fade>.03) {
+		vec2 swatch = masonry ? vec2(0.,1.) : vec2(0.,0.);
+		vec3 painted = exterior_grain(coat_uv*.75,swatch);
+		float mean = dot(painted,vec3(.2126,.7152,.0722));
+		stone *= 1.0+(mean-(masonry ? .68 : .81))*detail_fade*.30;
+	}
 	if (masonry) {
 		vec2 brick=facade / (opening==5 ? vec2(.31,.14) : vec2(.48,.235));
 		brick.x+=mod(floor(brick.y),2.)*.5;
@@ -111,7 +119,10 @@ void fragment() {
 	vec3 n=normalize(NORMAL);
 	float grazing=pow(1.-abs(dot(n,normalize(VIEW))),2.1);
 	vec3 sky=glass.rgb*(.67+.40*unique+.28*c.y);
-	vec3 upper=glass.rgb*.42+vec3(.11,.18,.18);
+	vec3 reflected = normalize((INV_VIEW_MATRIX * vec4(reflect(-normalize(VIEW),n),0.)).xyz);
+	float blue_sky = smoothstep(-.25,.62,reflected.y);
+	vec3 upper=glass.rgb*.55+mix(vec3(.085,.17,.21),vec3(.16,.34,.43),blue_sky);
+	upper = mix(upper,glass.rgb*.66+vec3(.09,.084,.18),foundry_architecture_night.x*.78);
 	float horizon=smoothstep(.25,.68,c.y+.14*sin(world.x*.078+world.z*.062));
 	sky=mix(sky,upper,.14+.26*grazing+.19*horizon);
 	if (!lite) {
@@ -134,8 +145,9 @@ void fragment() {
 	float powered=foundry_architecture_night.x*occupied*pane*rect;
 	vec3 lit_pane=mix(vec3(.74,.50,.27),vec3(.94,.78,.49),floor_group);
 	ALBEDO=mix(ALBEDO,lit_pane,powered*.50);
-	EMISSION=sky*pane*rect*(.045+.085*horizon)+lit_pane*powered*.61;
+	EMISSION=sky*pane*rect*(.045+.085*horizon)+lit_pane*powered*.77;
 	ROUGHNESS=mix(finish_coat.a,.25+unique*.12,pane*rect);
 	NORMAL=foundry_relief_normal(n,VERTEX,coat_uv,(finish_coat.rg*2.-1.)*detail_fade*(1.-rect)*.48);
 	SPECULAR=mix(.26,.58,pane*rect);
+	EMISSION += foundry_lantern(world) * (.34) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }

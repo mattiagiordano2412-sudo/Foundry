@@ -408,15 +408,28 @@ func patio_screen(p: Vector3,w: float,yaw: float) -> void:
 		box(p+orientation*Vector3(x,.41,0),Vector3(.34,.83,.31),CONCRETE,false,yaw)
 
 func frontage_apron(curb: Vector2,bldg: Vector2,heading: Vector2,width: float) -> void:
-	var join := curb.lerp(bldg,.72)
+	var join := curb.lerp(bldg,.76)
 	var lateral := heading*width*.5
-	var points := PackedVector2Array([curb-lateral,curb+lateral,join+lateral,join-lateral])
 	if is_road_lane(curb):
 		return
-	for q in points:
-		if is_road_lane(q,.12):
-			return
-	ground_patch(points,.125,PLAZA_TILES)
+	# Match the segment length to the heightfield rather than projecting a
+	# single long quad over a bank. Keep the existing underlying collision.
+	var sections := clampi(ceili(curb.distance_to(join)/2.2),1,9)
+	for strip in sections:
+		var a := curb.lerp(join,float(strip)/sections)
+		var b := curb.lerp(join,float(strip+1)/sections)
+		# Two edge bays are independently checked at oblique corners.
+		for bay in 2:
+			var start := lateral*float(bay-1)
+			var end := lateral*float(bay)
+			var points := PackedVector2Array([a+start,a+end,b+end,b+start])
+			var clear := true
+			for q in points:
+				if is_road_lane(q,.13) or absf(ground(q)-ground(a))>1.3:
+					clear = false
+					break
+			if clear:
+				ground_patch(points,.125,PLAZA_TILES)
 
 func foundry_unit(p: Vector3,dims: Vector2,yaw: float,index: int) -> void:
 	var length := dims.y

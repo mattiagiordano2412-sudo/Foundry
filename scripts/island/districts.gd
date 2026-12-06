@@ -51,6 +51,7 @@ func paving(center: Vector3, dimensions: Vector2, color: Color) -> void:
 	material.shader = preload("res://assets/island_paving.gdshader")
 	material.set_shader_parameter("finish_library",FINISH_LIBRARY)
 	material.set_shader_parameter("finish_detail",SCENERY_DETAIL)
+	material.set_shader_parameter("exterior_materials",EXTERIOR_MATERIALS)
 	material.set_shader_parameter("base_color",color if color!=ASPHALT else ASPHALT.lightened(.025))
 	material.set_shader_parameter("tile_size",Vector2(1.25,1.08) if color!=ASPHALT else Vector2(11.0,8.0))
 	material.set_shader_parameter("joints",.32 if color!=ASPHALT else .013)
@@ -982,10 +983,9 @@ func crag(p: Vector3, dimensions: Vector3, color: Color, yaw: float) -> void:
 	piece(cliff_mesh,p,dimensions,color,rotation)
 
 func shrub(p: Vector3, factor: float) -> void:
-	for i in 5:
-		var angle := i*2.4
-		var offset := Vector3(cos(angle)*.48,.21+sin(i)*.08,sin(angle)*.54)*factor
-		blob(p+offset,Vector3(.87,.75,.91)*factor,Color("#739b37").lightened(.035*(i%4)),angle)
+	var heading := fposmod(p.x*.392+p.z*.283,TAU)
+	var tone := Color("#6c9b3b").lerp(Color("#8da94b"),.5+.5*cos(p.x*.454-p.z*.128))
+	piece(ExteriorKit.mesh_for(&"garden_shrub"),p,Vector3.ONE*factor,tone,Basis(Vector3.UP,heading))
 
 func cascade(p: Vector3) -> void:
 	var lip := Vector3(0,7.29,1.27)
