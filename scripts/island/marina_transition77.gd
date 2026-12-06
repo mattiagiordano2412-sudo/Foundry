@@ -2,6 +2,7 @@ extends "res://scripts/island/marina_west_quarter.gd"
 ## Riva Ovest perimeter streets. Selects real free parcels and ties each
 ## new frontage to both the courts and the pre-existing pedestrian network.
 const DISTRICT := Rect2(1072,1092,293,151)
+var plan_bounds:=DISTRICT
 const DESIGNS := [
 	[Vector2(1127,1147),Vector2(27,13),.44,4,0,"CASA MARE",Color("#cba8a4")],
 	[Vector2(1151,1186),Vector2(24,16),-.04,6,1,"HOTEL LUCERO",Color("#afd2cb")],
@@ -34,7 +35,7 @@ func mount_transition(mobile:bool) -> void:
 	setup_mats()
 	for route:PackedVector2Array in land.walking_routes:
 		for q:Vector2 in route:
-			if DISTRICT.grow(34).has_point(q):
+			if plan_bounds.grow(34).has_point(q):
 				old_paths.append(route)
 				break
 	collect_solids(land)
@@ -88,7 +89,7 @@ func collect_solids(n:Node) -> void:
 	if n is CollisionShape3D and not n.disabled and n.shape:
 		var p:=land.to_local(n.global_position) as Vector3
 		var pt:=Vector2(p.x,p.z)
-		if DISTRICT.grow(22.).has_point(pt):
+		if plan_bounds.grow(22.).has_point(pt):
 			var sz:=Vector2.ZERO
 			var h:=0.
 			if n.shape is BoxShape3D:
@@ -123,7 +124,7 @@ func find_parcel(design:Array) -> Vector2:
 	for radius:float in [0.,5.,10.,15.,20.,26.,34.,42.,53.,64.]:
 		for i in (1 if radius==0. else 21):
 			var q:=desired+Vector2.from_angle(float(i)*TAU/21.+.17)*radius
-			if not DISTRICT.has_point(q):continue
+			if not plan_bounds.has_point(q):continue
 			var start_y:float=land.ground(q)
 			if start_y<.82:continue
 			var path:=nearest_walk(q)
@@ -184,7 +185,7 @@ func storefront(dims:Vector2,yaw:float,k:int) -> void:
 		box(t*Vector3(x+module*.27,2.12,front+.435),Vector3(.11,.29,.15),Color("#c8a47f"),yaw,false,100.)
 
 func clear_path77(q:Vector2,radius:float) -> bool:
-	if not DISTRICT.grow(4.).has_point(q) or land.ground(q)<.67 or land.is_road_lane(q,radius):return false
+	if not plan_bounds.grow(4.).has_point(q) or land.ground(q)<.67 or land.is_road_lane(q,radius):return false
 	for i in obstacles.size():
 		if not obstacles[i].grow(radius).has_point(q):continue
 		if Geometry2D.is_point_in_polygon(q,solid_quads74[i]):return false
@@ -193,11 +194,11 @@ func clear_path77(q:Vector2,radius:float) -> bool:
 	return true
 
 func configure_paths() -> void:
-	var span:=Vector2i((DISTRICT.size/CELL).floor())
+	var span:=Vector2i((plan_bounds.size/CELL).floor())
 	graph.region=Rect2i(Vector2i.ZERO,span)
 	graph.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	graph.cell_size=Vector2.ONE*CELL
-	graph.offset=DISTRICT.position+Vector2.ONE*CELL*.5
+	graph.offset=plan_bounds.position+Vector2.ONE*CELL*.5
 	graph.update()
 	for z in span.y:
 		for x in span.x:
@@ -206,7 +207,7 @@ func configure_paths() -> void:
 			graph.set_point_solid(c,not clear_path77(q,1.67))
 
 func grid_cell(q:Vector2) -> Vector2i:
-	return Vector2i(((q-DISTRICT.position)/CELL).floor())
+	return Vector2i(((q-plan_bounds.position)/CELL).floor())
 
 func nearby_cell(q:Vector2) -> Vector2i:
 	var c:=grid_cell(q)

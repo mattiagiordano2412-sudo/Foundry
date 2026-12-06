@@ -5,7 +5,7 @@ const RES := 1024
 const BOUNDS := Rect2(-2048.,-1792.,4096.,3584.)
 const URBAN := [
 	Rect2(-1726,-733,1168,895), Rect2(-1820,-1130,422,355),
-	Rect2(789,392,814,858), Rect2(-492,-1050,752,317),
+	Rect2(789,392,814,932), Rect2(-492,-1050,752,317),
 	Rect2(481,-137,492,522), Rect2(-577,321,350,644),
 	Rect2(-1520,307,538,564), Rect2(95,308,194,327),
 ]
@@ -171,6 +171,10 @@ func gather(land:Node3D) -> void:
 	var transition:=land.get_node_or_null("MarinaTransition77")
 	if transition:
 		for row:Dictionary in transition.get_meta("transition_plots77",[]):
+			plot(land,land.at(row.location),row.size,row.yaw,6,true)
+	var promenade79:=land.get_node_or_null("MarinaPromenade79")
+	if promenade79:
+		for row:Dictionary in promenade79.get_meta("bay_courts79",[]):
 			plot(land,land.at(row.location),row.size,row.yaw,6,true)
 	var inland:=land.get_node_or_null("MarinaInland")
 	if inland:
