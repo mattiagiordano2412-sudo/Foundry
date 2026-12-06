@@ -23,6 +23,7 @@ void fragment() {
 	// These pools come from the placed lamps' shared ground mask.
 	// Keep the diffuse outside them cool and keep hotspots below white.
 	vec3 spill=foundry_lantern(site);
-	float lift=.39+.21*smoothstep(.22,.78,max(ALBEDO.r,max(ALBEDO.g,ALBEDO.b)));
-	EMISSION+=spill*lift;
+	float lift=.29+.18*smoothstep(.22,.78,max(ALBEDO.r,max(ALBEDO.g,ALBEDO.b)));
+	float pocket=smoothstep(.17,.64,spill.r);
+	EMISSION+=spill*lift*pocket;
 }
