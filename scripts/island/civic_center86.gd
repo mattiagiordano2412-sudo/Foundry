@@ -3,6 +3,8 @@ extends "res://scripts/island/marina_basin82.gd"
 ## Protect the central fountain, existing market and the public foot link.
 const FRAME86:=Rect2(-1440.,-581.,462.,412.)
 const FOUNTAIN86:=Vector2(-1180.,-326.)
+const STONE88:=preload("res://assets/environment/art_marina/civic_limestone88.gdshader")
+const PRACTICAL88:=preload("res://assets/environment/art_marina/civic_practical88.gdshader")
 const MARKET86:=Vector2(-1180.,-247.)
 const CANDIDATES86:=[
 	[Vector2(-1362,-292),Vector2(39.,19.),.19,10,3,"CORTI DELLA STAMPA",Color("#c1b4a1")],
@@ -89,7 +91,14 @@ func finish_layout86(mobile:bool)->void:
 		build_forecourt(parcels77[i],i)
 	pave_floors86(mobile)
 	stage_square87(mobile)
+	var perimeter:=mesh77
+	mesh77=batch_stream()
 	compose_civic_floor88(mobile)
+	if paving88>0.:
+		var limestone:=ShaderMaterial.new()
+		limestone.shader=STONE88
+		node_mesh(mesh77,"Purpose-cut limestone of the civic plaza",limestone)
+	mesh77=perimeter
 	if paving77>0:
 		var surf:=ShaderMaterial.new()
 		surf.shader=WEST_STONE74
@@ -204,6 +213,7 @@ func build_plaza_room87(foot:Vector2,dim:Vector2,angle:float,caption:String,acce
 		kiosque.box(desk,Vector3(dim.x*.20,.91,1.10),accent,-angle,false,120.)
 		kiosque.box(desk+Vector3.UP*.48,Vector3(dim.x*.22,.12,1.18),stripe,-angle,false,120.)
 	kiosque.finish()
+	arcade_practicals88(t,base,span,deep,i)
 	var t2:=Transform2D(angle,foot)
 	for j in ceili(dim.x/.92):
 		for k in ceili(dim.y/.92):
@@ -242,9 +252,9 @@ func compose_civic_floor88(mobile:bool)->void:
 			var walkway:=axis<2.8 or axial<2.3
 			var ring:=radius>12.2 and radius<14.9
 			var grid:=float(posmod(x*9+z*13,23))/22.
-			var cream:=Color("#e0cba9").lerp(Color("#b8ac94"),grid*.54)
-			var sand:=Color("#d1b895").lerp(Color("#b09377"),grid*.56)
-			var border:=Color("#64817f").lerp(Color("#9c8572"),grid*.46)
+			var cream:=Color("#e9d8bd").lerp(Color("#c8c0ab"),grid*.39)
+			var sand:=Color("#e1c4a4").lerp(Color("#c9a98b"),grid*.38)
+			var border:=Color("#7f9b98").lerp(Color("#b0947f"),grid*.29)
 			var floor_tone:=cream.lerp(sand,smoothstep(3.,16.,axis)*.74)
 			if ring:
 				floor_tone=floor_tone.lerp(border,.72 if radius<13.2 or radius>14.1 else .27)
@@ -309,3 +319,31 @@ func sculpted_island88(desired:Vector2,seed:int,trace:PackedVector3Array,mobile:
 	solid_quads74.append(polygon)
 	obstacles.append(bounds)
 	planters88+=1
+
+
+func arcade_practicals88(t:Transform3D,base:Vector3,span:float,deep:float,index:int)->void:
+	var glazing:=SphereMesh.new()
+	glazing.radius=.057
+	glazing.height=.115
+	glazing.radial_segments=7
+	glazing.rings=3
+	var meter:=ceili((span*2.-.54)/.40)
+	var strip:=MultiMesh.new()
+	strip.transform_format=MultiMesh.TRANSFORM_3D
+	strip.mesh=glazing
+	strip.instance_count=meter*2
+	for row in 2:
+		for i in meter:
+			var x:float=(float(i)/float(maxi(1,meter-1))-.5)*(span*2.-.55)
+			var sag:=.10*(1.-pow(absf(x)/maxf(1.,span),2.))
+			var z:float=deep*(.79 if row==0 else -.72)
+			var p:=t*Vector3(x,2.88-sag,z)
+			strip.set_instance_transform(row*meter+i,Transform3D(Basis.IDENTITY,p))
+	var fixture:=MultiMeshInstance3D.new()
+	fixture.name="Actual lit bulbs along the arcade_%d" % index
+	fixture.multimesh=strip
+	fixture.material_override=ShaderMaterial.new()
+	(fixture.material_override as ShaderMaterial).shader=PRACTICAL88
+	fixture.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fixture)
+	fixture.global_position=land.to_global(base)
