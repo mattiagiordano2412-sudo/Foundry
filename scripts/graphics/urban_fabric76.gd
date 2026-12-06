@@ -168,6 +168,10 @@ func gather(land:Node3D) -> void:
 	if west:
 		for row:Dictionary in west.get_meta("west_plots74",[]):
 			plot(land,land.at(row.location),row.size,row.yaw,6,true)
+	var transition:=land.get_node_or_null("MarinaTransition77")
+	if transition:
+		for row:Dictionary in transition.get_meta("transition_plots77",[]):
+			plot(land,land.at(row.location),row.size,row.yaw,6,true)
 	var inland:=land.get_node_or_null("MarinaInland")
 	if inland:
 		for row:Dictionary in inland.get_meta("inland_profiles",[]):
