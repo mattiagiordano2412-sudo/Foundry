@@ -368,6 +368,7 @@ func lido_cityfront() -> void:
 		record("Ospitalità alta dietro il lungomare",&"edificio",point)
 		if made%4==0:
 			flush()
+	var curated_lido:Array[Dictionary]=[]
 	for i in LIDO_FRONTAGE.size():
 		var probe: Vector2=LIDO_FRONTAGE[i]
 		var turn:=PI+.12*sin(i*.88)
@@ -376,11 +377,15 @@ func lido_cityfront() -> void:
 		if not accepted.is_finite():
 			continue
 		var point:=at(accepted)
-		street_building(point,dim,2+i%3,turn,District.LIDO,17+i*3,2 if i%3<=1 else 0)
+		if has_meta(&"unified_outskirts"):
+			curated_lido.append({"position":point,"size":dim,"yaw":turn,"floors":2+i%3,"seed":i})
+		else:
+			street_building(point,dim,2+i%3,turn,District.LIDO,17+i*3,2 if i%3<=1 else 0)
 		facades+=1
 		record("Fronte basso del quartiere balneare",&"edificio",point)
 		if facades%6==0:
 			flush()
+	set_meta("lido_rebuild_sites81",curated_lido)
 	var road: PackedVector2Array=lido_boulevard_path
 	pavements_for_city(road,9.3,District.LIDO)
 	set_meta("lido_cityfront",{"towers":made,"low_fronts":facades,"homes":actual,"boulevard":road})

@@ -102,6 +102,22 @@ void fragment() {
 	reflect_tone=mix(reflect_tone,vec3(.54,.55,.88),foundry_airlight_color.a*.74);
 	ALBEDO=mix(ALBEDO,reflect_tone,clamp(stream,0.,.70));
 	EMISSION=reflect_tone*stream*.22;
+	// Lido has its own near-shore optical character: turquoise at the sunlit
+	// shelf, blue as it falls away. Leave distant sea and lakes unchanged.
+	float seaside81=0.;
+	if (use_bathymetry && !lake_depth_uv) {
+		seaside81=1.-smoothstep(.30,1.08,length((world.xz-vec2(-132.,-1066.))/vec2(407.,209.)));
+		seaside81*=1.-smoothstep(-965.,-904.,world.z);
+		if (seaside81>.01) {
+			float day_coast=1.-smoothstep(.15,.83,night_gain);
+			vec3 shelf81=mix(vec3(.027,.48,.60),vec3(.11,.76,.72),1.-depth);
+			float gold81=low_sun*(1.-foam*.52);
+			ALBEDO=mix(ALBEDO,shelf81,seaside81*day_coast*(.45+.22*(1.-depth)));
+			float albedo_specks=smoothstep(.70,.94,sin(p.x*.44+p.y*1.35+surface_detail.b*.61+TIME*.68));
+			EMISSION+=shelf81*seaside81*day_coast*(.083+.098*(1.-depth)+albedo_specks*.065*gold81);
+		}
+	}
+
 	// The modern quay is a separate water treatment. Three authored segments
 	// approximate the existing curved seawall: no extra camera or SSR on iOS.
 	if (!lake_depth_uv && harbor>.02) {
@@ -174,6 +190,7 @@ void fragment() {
 		float turbulence=sin(world.x*3.1+foundry_weather_surface.a*5.2)*sin(world.z*5.3-foundry_weather_surface.a*4.4);
 		ALBEDO=mix(ALBEDO,ALBEDO*.72+vec3(.035,.056,.076),rain*.58);
 		ALBEDO+=vec3(.035,.051,.056)*max(0.,turbulence)*rain;
+		EMISSION*=1.-seaside81*rain*.46;
 	}
 	ROUGHNESS = .29+rain*.14;
 	SPECULAR = .58-rain*.08;

@@ -238,6 +238,12 @@ func refresh_light(value: float) -> void:
 		key.light_energy*=1.08
 	var bounce:=island_bounce(p,n)
 	var present_coast:=1.0-smoothstep(.22,1.03,((p-Vector2(1461,1118))/Vector2(435,380)).length())
+	var lido_bounce:=1.0-smoothstep(.27,1.07,((p-Vector2(-133,-922))/Vector2(480,328)).length())
+	present_coast=maxf(present_coast,lido_bounce*.93)
+	if painted_island:
+		var golden:=smoothstep(16.68,18.75,visual_hour)*(1.-smoothstep(18.86,20.18,visual_hour))
+		key.light_color=key.light_color.lerp(Color("#ffbe87"),lido_bounce*golden*.53)
+		bounce=bounce.lerp(Color("#edd3b3").lerp(Color("#9fb5e5"),n),lido_bounce*(.16+.19*golden))
 	look.set_shader_parameter(&"coastal_palette",present_coast if painted_island else 0.0)
 	look.set_shader_parameter(&"art_horizon",bounce)
 	look.set_shader_parameter(&"art_blue",n)

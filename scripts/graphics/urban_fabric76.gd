@@ -181,6 +181,10 @@ func gather(land:Node3D) -> void:
 		if corner80:
 			for row:Dictionary in corner80.get_meta("arrival80",{}).get("sites",[]):
 				plot(land,land.at(row.location),row.size,row.yaw,7 if venue=="ValleExchange80" else 9,true)
+	var lido81:=land.get_node_or_null("LidoCitywall81")
+	if lido81:
+		for row:Dictionary in lido81.get_meta("citywall81",{}).get("plots",[]):
+			plot(land,land.at(row.location),row.size,row.yaw,8,true)
 	var inland:=land.get_node_or_null("MarinaInland")
 	if inland:
 		for row:Dictionary in inland.get_meta("inland_profiles",[]):

@@ -3,6 +3,10 @@ extends SceneTree
 const WORLD := "res://scenes/island/unhinged.tscn"
 const PROLOGUE := "res://scenes/prologue/prologue.tscn"
 const FRAMES := [
+	["lido-lungo-alto","aerial",Vector3(-414,103,-1133),Vector3(-118,17,-872),61.0],
+	["lido-ovest-cammino","foot",Vector3(-402,3.7,-903),Vector3(-347,6.2,-881),62.0],
+	["lido-est-cammino","foot",Vector3(10,3.82,-897),Vector3(66,6.12,-882),61.0],
+	["lido-viale-auto","car",Vector3(-235,1.56,-879.7),Vector3(-160,1.56,-875),64.0],
 	["porto-arrivo-alto","aerial",Vector3(-1743,61,-828),Vector3(-1629,8,-914),58.0],
 	["valle-arrivo-alto","aerial",Vector3(235,50,336),Vector3(190,5,402),58.0],
 	["valle-arrivo-auto","car",Vector3(170.5,1.56,363),Vector3(170.7,1.56,412),62.0],
@@ -39,7 +43,7 @@ const INTRO := [
 	["20-prologo","ground",Vector3(1003,1.72,-333),Vector3(998.5,1.40,-347),63.0],
 	["21-ferrovia","foot",Vector3(1020,3.3,-241),Vector3(1042,3.15,-260),65.0],
 ]
-const PHASES := [["day",17.25],["night",21.25]]
+const PHASES := [["day",17.25],["golden",18.60],["night",21.25]]
 var folder := ""
 var selected := PackedStringArray()
 var camera: Camera3D
