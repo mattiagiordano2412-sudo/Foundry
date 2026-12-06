@@ -19,6 +19,7 @@ const BoroughLanes := preload("res://scripts/island/borough_lanes.gd")
 const BoroughBlocks := preload("res://scripts/island/borough_blocks.gd")
 const MarinaCordai := preload("res://scripts/island/marina_cordai.gd")
 const AuditGroundFix := preload("res://scripts/island/audit_ground_fix.gd")
+const UrbanFabric76 := preload("res://scripts/graphics/urban_fabric76.gd")
 const MarinaWestQuarter := preload("res://scripts/island/marina_west_quarter.gd")
 const StreetArtNight := preload("res://scripts/island/street_art_night.gd")
 const MarketCourtArt := preload("res://scripts/island/market_court_art.gd")
@@ -204,6 +205,7 @@ func build_arena() -> void:
 			MarketCourtArt.install(island,mobile_profile or settings.low_power)
 			CivicMarketLink.attach(island,mobile_profile or settings.low_power)
 			island.finish_outer_town73()
+			UrbanFabric76.mount(island)
 	prepare_island()
 
 func prepare_island() -> void:

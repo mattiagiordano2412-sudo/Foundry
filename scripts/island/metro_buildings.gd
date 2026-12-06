@@ -1106,7 +1106,7 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 		crown75(roof_base,yaw,cap_extent,clampf(h*.17,6.6,13.4),crown_name)
 	tower_podium75(t,dims,plinth_h,yaw,district,family,color)
 	tower_inventory.append({"height":h,"profile":bottom_form,"district":district,"position":p,
-		"skyline_family75":family,"shape_sections75":faces,"asset75":crown_name})
+		"skyline_family75":family,"shape_sections75":faces,"asset75":crown_name,"footprint76":dims,"yaw76":yaw})
 	record(SKYLINE_NAMES75[family],&"edificio",p)
 	record("Facciata, terrazza e piano commerciale",&"dettaglio",p)
 

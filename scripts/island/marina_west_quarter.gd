@@ -18,8 +18,19 @@ const AIM74 := [
 	[Vector2(1241,1130),Vector2(12,9),-.11,5,2,"GALLERIA DELLE VELE",Color("#88b6b9")],
 	[Vector2(1224,1185),Vector2(12,9),2.78,4,1,"CASA DELLE RETI",Color("#e7ad89")],
 ]
+const INFILL76 := [
+	[Vector2(1172,1145),Vector2(23,13),.10,6,2,"MERCATO DEL SALE",Color("#d0a08d")],
+	[Vector2(1197,1159),Vector2(17,14),.65,11,4,"RESIDENZE CORALLO",Color("#d1c2a8")],
+	[Vector2(1210,1175),Vector2(21,11),.18,5,0,"CORTE DEL PORTO",Color("#81b8bb")],
+	[Vector2(1236,1191),Vector2(20,14),.17,8,1,"HOTEL AURORA",Color("#dbab90")],
+	[Vector2(1256,1204),Vector2(25,11),.22,5,2,"GALLERIA PACIFICO",Color("#a3c6b7")],
+	[Vector2(1283,1197),Vector2(16,12),2.88,10,3,"TORRE DEL FARO",Color("#a2bfc9")],
+	[Vector2(1299,1212),Vector2(21,12),2.87,6,0,"CORTE DEL MARE",Color("#e9c9ae")],
+	[Vector2(1317,1199),Vector2(22,12),.04,7,1,"CINEMA MIRAMAR",Color("#bea498")],
+]
 const Terrace74 := preload("res://scripts/island/audit_ground_fix.gd")
-const WEST_BOUNDS74 := Rect2(1178.,1098.,215.,104.)
+const WEST_BOUNDS74 := Rect2(1127.,1098.,266.,133.)
+const LINK_GALLERIES76 := [Vector2(1188.,1151.),Vector2(1227.,1168.),Vector2(1268.,1179.),Vector2(1309.,1186.),Vector2(1331.,1182.)]
 const CourtWalk74 := [[Vector2(1241,1140),Vector2(1270,1140),Vector2(1295,1145),Vector2(1309,1150),Vector2(1324,1158),Vector2(1343,1165),Vector2(1362,1174)],
 	[Vector2(1284,1119),Vector2(1297,1114),Vector2(1310,1117),Vector2(1322,1127)]]
 const GLOBE74 := preload("res://assets/environment/art_marina/quay_globe74.gdshader")
@@ -54,8 +65,9 @@ func mount_west74(mobile:bool) -> void:
 	collect_west_solids74(land)
 	var apron:=batch_stream()
 	routes_surface74=batch_stream()
-	for i in AIM74.size():
-		var design:Array=AIM74[i].duplicate()
+	var catalogue:=AIM74+INFILL76
+	for i in catalogue.size():
+		var design:Array=catalogue[i].duplicate()
 		var accepted:=find_west_lot74(design)
 		if not accepted.is_finite():continue
 		design[0]=accepted
@@ -79,10 +91,11 @@ func mount_west74(mobile:bool) -> void:
 		for q in shape:bounds=bounds.expand(q)
 		land.reserved_lots.append(bounds)
 		land.record(design[5],&"edificio",land.at(accepted))
-		links74.append({"location":accepted,"size":design[1],"yaw":design[2],"floors":design[3]})
+		links74.append({"location":accepted,"size":design[1],"yaw":design[2],"floors":design[3],"infill76":i>=AIM74.size()})
 	for i in links74.size():
 		build_lot_court74(apron,links74[i],i)
 	widen_court_walk74(apron)
+	gallery_links76(apron)
 	var mat:=ShaderMaterial.new()
 	mat.shader=WEST_STONE74
 	mat.set_shader_parameter("finish_detail",QUAY)
@@ -97,6 +110,26 @@ func mount_west74(mobile:bool) -> void:
 	set_meta("west_lamps74",lamps74)
 	set_meta("west_new_front74",public_length74)
 	print("WEST_QUAY74 plots=",links74.size()," routes=",access74.size()," pavement=",pieces74," lamps=",lamps74)
+
+# Paved forecourts between the new frontages. A usable aisle stays
+# ground-following; existing through streets and collision geometry are not overwritten.
+func gallery_links76(stream:SurfaceTool) -> void:
+	var painted:=0.
+	for i in range(1,LINK_GALLERIES76.size()):
+		var first:Vector2=LINK_GALLERIES76[i-1]
+		var last:Vector2=LINK_GALLERIES76[i]
+		var normal:=first.direction_to(last).orthogonal()
+		var subdivisions:=ceili(first.distance_to(last)/1.8)
+		for j in subdivisions:
+			var a:=first.lerp(last,float(j)/subdivisions)
+			var b:=first.lerp(last,float(j+1)/subdivisions)
+			for k in range(-3,4):
+				var u:=normal*(float(k)*1.48-.74)
+				var v:=u+normal*1.48
+				var polygon:=PackedVector2Array([a+u,b+u,b+v,a+v])
+				if ground_panel74(stream,polygon,Vector2.INF,i+j+k):
+					if k==0:painted+=a.distance_to(b)
+	set_meta("west_gallery_m76",painted)
 
 func collect_west_solids74(n:Node) -> void:
 	if n is CollisionShape3D and not n.disabled and n.shape is BoxShape3D:

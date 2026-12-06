@@ -12,6 +12,9 @@ uniform bool dense_detail = false;
 // seabed from the opaque sea pass so it cannot z-fight at island-view ranges.
 uniform float underwater_cutoff = -10000.0;
 
+uniform sampler2D urban_fabric_map : filter_linear, repeat_disable;
+uniform bool urban_fabric_enabled = false;
+
 varying vec3 world;
 varying float upness;
 
@@ -59,7 +62,28 @@ void fragment() {
 		ALBEDO *= mix(vec3(1.),crumbled,rock_mask*.67);
 		ALBEDO *= mix(vec3(1.),sand,beach_mask*.76);
 	}
-	ROUGHNESS = 0.87 + material.r * 0.12;
+	float urban = 0.;
+	if (urban_fabric_enabled && world.y > .56) {
+		vec2 district_uv=(p+vec2(2048.,1792.))/vec2(4096.,3584.);
+		vec3 ground_use=texture(urban_fabric_map,district_uv).rgb;
+		urban=smoothstep(.15,.83,ground_use.r)*smoothstep(.56,.94,world.y);
+		if (urban>.002) {
+			float material_code=ground_use.g;
+			vec2 courses=vec2(p.x*.81,p.y*.82);
+			courses.x+=mod(floor(courses.y),2.0)*.5;
+			vec2 grain_uv=p*.38+material.rg*.072;
+			vec3 stone_sample=texture(terrain_detail,grain_uv).rgb;
+			vec2 joint=abs(fract(courses)-.5);
+			float seam=smoothstep(.465,.495,max(joint.x,joint.y));
+			vec3 north=vec3(.48,.45,.40);
+			vec3 west=vec3(.67,.60,.48);
+			vec3 city_mix=mix(north,west,smoothstep(.29,.80,material_code));
+			city_mix*=.83+.18*stone_sample.r+.08*stone_sample.b;
+			city_mix=mix(city_mix,city_mix*.64,seam*(.48-.24*smoothstep(18.,175.,distance(CAMERA_POSITION_WORLD,world))));
+			ALBEDO=mix(ALBEDO,city_mix,urban);
+		}
+	}
+	ROUGHNESS = mix(0.87 + material.r * 0.12,.77,urban);
 	SPECULAR = 0.22;
 	wx_ground(world,upness,.28,abs(dot(normalize(NORMAL),normalize(VIEW))),ALBEDO,ROUGHNESS,SPECULAR);
 	EMISSION += foundry_lantern(world) * (.122) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
