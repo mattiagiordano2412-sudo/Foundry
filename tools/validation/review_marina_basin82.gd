@@ -17,6 +17,7 @@ const FRAMES := [
 	["passaggio-ovest","foot",Vector3(1258,4.0,1190),Vector3(1219,5.1,1207),59.0],
 	["marina-nodo82","foot",Vector3(1381,3.55,1114),Vector3(1398,6.1,1089),65.0],
 	["marina-piazze82","aerial",Vector3(1443,38,1163),Vector3(1376,7,1045),61.0],
+	["marina-ponent84","aerial",Vector3(1125,45,1230),Vector3(1064,9,1086),62.0],
 	["01-isola","aerial",Vector3(-1990,1900,3350),Vector3(-150,0,-80),49.0],
 	["02-baia","aerial",Vector3(1840,172,1400),Vector3(1264,18,1069),55.0],
 	["02a-riva","aerial",Vector3(1547,83,1202),Vector3(1408,17,1052),57.0],

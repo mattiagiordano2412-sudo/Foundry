@@ -2,7 +2,7 @@ extends "res://scripts/island/lido_citywall81.gd"
 ## Connect active shoreline fronts, monumental mid-rise corners and the
 ## inland skyline in one street district. A shell occupies a real lot; no
 ## scenery-only silhouette and no imaginary car lanes over the water.
-const BASIN82 := Rect2(1115,794,482,412)
+const BASIN82 := Rect2(992,794,605,423)
 const BASIN_ROWS82 := [
 	[Vector2(1192,1092),Vector2(36.,20.),.30,11,0,"CORTE DEL ROSMARINO",Color("#dec2aa")],
 	[Vector2(1252,1077),Vector2(31.,18.),.43,15,2,"TORRE DELLE MAREE",Color("#a4c6c5")],
@@ -42,6 +42,29 @@ const BASIN_ROWS82 := [
 	[Vector2(1148,940),Vector2(22.,14.),.35,8,2,"CASA CONCHIGLIA",Color("#dec2ae")],
 	[Vector2(1534,1096),Vector2(23.,13.),.41,8,1,"CORTI SALMASTRE",Color("#a5c4ba")],
 	[Vector2(1181,1081),Vector2(22.,14.),.41,10,0,"CASA DELLA GINESTRA",Color("#d6bf98")],
+	# West landward gaps identified by roof, street reservation and terrain
+	# survey. Articulated perimeter blocks stay at walking scale next to the
+	# coast; intersections and the park shoulder remain open.
+	[Vector2(1017,1123),Vector2(41.,20.),.30,7,0,"PORTICI DELLA DARSENA",Color("#dec2ab")],
+	[Vector2(1062,952),Vector2(30.,18.),.43,12,2,"TORRE DEL PONENTE",Color("#a6c4ce")],
+	[Vector2(1107,1006),Vector2(39.,20.),.22,10,3,"CORTI DELLE ARANCE",Color("#dbb8a2")],
+	[Vector2(1197,1141),Vector2(31.,16.),.60,6,0,"GALLERIA DEL MERCATO",Color("#cbb7a7")],
+	[Vector2(1233,1024),Vector2(26.,15.),.30,12,1,"HOTEL DEI PINI",Color("#c6d0bb")],
+	[Vector2(1107,934),Vector2(30.,17.),.41,14,2,"TORRE DELLA SCIA",Color("#aabec8")],
+	[Vector2(1071,835),Vector2(36.,19.),.31,9,4,"MERCATO DI PONENTE",Color("#ddc499")],
+	[Vector2(1134,1177),Vector2(26.,17.),.42,5,0,"CAFFÈ DEL PORTICO",Color("#d1a7a5")],
+	[Vector2(1026,1069),Vector2(36.,18.),.20,7,3,"CASE DEL FORNAIO",Color("#b1c1af")],
+	[Vector2(1224,844),Vector2(31.,17.),.42,11,1,"CASA DELLA LANTERNA",Color("#d0b4b1")],
+	[Vector2(1170,862),Vector2(26.,16.),.37,8,2,"GALLERIA DELLE OLIVE",Color("#bfbdc6")],
+	[Vector2(1269,952),Vector2(25.,14.),.30,11,4,"FARO DELLE CORTI",Color("#afc3b9")],
+	[Vector2(1152,1114),Vector2(31.,16.),.21,6,0,"VECCHIA LOCANDA",Color("#dfc3a6")],
+	[Vector2(1269,1132),Vector2(34.,18.),.39,7,1,"HOTEL DEL TRAMONTO",Color("#c7b9a2")],
+	[Vector2(1134,1069),Vector2(24.,14.),.24,10,3,"CORTI DEI GABBIANI",Color("#c4aec2")],
+	[Vector2(1062,1141),Vector2(28.,15.),.30,6,4,"MERCATO DELLE CERAMICHE",Color("#d7ad9c")],
+	[Vector2(1053,1024),Vector2(27.,15.),.58,9,2,"CASA DEL PRETE",Color("#c7c9ad")],
+	[Vector2(1008,997),Vector2(24.,15.),.39,12,0,"TORRE DELLA SIRENA",Color("#b6c4cb")],
+	[Vector2(1224,1096),Vector2(25.,14.),.42,7,3,"LIMONI AL PORTICO",Color("#d8c49c")],
+	[Vector2(1188,1051),Vector2(23.,14.),.18,7,4,"CASA DEL FERRO",Color("#afbeb7")],
 ]
 const PUBLIC82 := [
 	[Vector2(1250.,1083.),Vector2(42.,21.),-.38],[Vector2(1306.,1068.),Vector2(47.,26.),-.41],
@@ -50,6 +73,10 @@ const PUBLIC82 := [
 	[Vector2(1516.,1012.),Vector2(35.,21.),-.22],
 	[Vector2(1339.,1100.),Vector2(40.,23.),-.24],[Vector2(1380.,1124.),Vector2(38.,22.),-.32],
 	[Vector2(1431.,1104.),Vector2(36.,20.),-.39],
+	[Vector2(1009.,1131.),Vector2(44.,24.),-.02],
+	[Vector2(1096.,1016.),Vector2(42.,22.),-.20],
+	[Vector2(1031.,1079.),Vector2(35.,23.),-.21],
+	[Vector2(1206.,1139.),Vector2(35.,22.),-.06],
 ]
 var courtyards82:=0.
 var canopy82:=0

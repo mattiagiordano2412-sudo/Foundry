@@ -142,23 +142,26 @@ void fragment() {
 		float view_shear=clamp(dot(to_camera.xz,normalize(vec2(.86,-.51))),-.55,.55);
 		float twist=sin(bank_coords.x*.52+bank_coords.y*.033+TIME*1.14)*(.53+.013*bank_coords.x);
 		float along=bank_coords.y+twist+view_shear*bank_coords.x*.12;
-		float lantern=abs(fract(along/9.7)-.5);
-		float beam=1.-smoothstep(.043,.144+bank_coords.x*.00035,lantern);
-		float wave_a=.5+.5*sin(bank_coords.x*2.65+TIME*1.72+surface_detail.g*3.90);
-		float wave_b=.5+.5*sin(bank_coords.x*.69+bank_coords.y*.074-TIME*.59);
-		float broken=smoothstep(.22,.74,wave_a*.74+wave_b*.26);
 		float lamp_id=floor(along/9.7);
 		float lamp_tone=fract(sin(lamp_id*17.78+21.4)*34215.17);
-		float falloff=1.-smoothstep(15.,mix(77.,169.,lamp_tone),bank_coords.x);
-		float reflection_burst=smoothstep(.03,.77,.5+.5*sin(bank_coords.x*.113+lamp_id*.84+surface_detail.g*2.9-TIME*.32));
+		float cadence=fract(sin(lamp_id*37.77+74.22)*23715.17);
+		float distance_from_lamp=abs(fract(along/9.7)-mix(.28,.71,cadence));
+		float beam=1.-smoothstep(mix(.033,.077,cadence),mix(.142,.242,lamp_tone)+bank_coords.x*.00057,distance_from_lamp);
+		float wave_a=.5+.5*sin(bank_coords.x*1.51+lamp_id*1.72+TIME*1.19+surface_detail.g*2.83);
+		float wave_b=.5+.5*sin(bank_coords.x*.45+bank_coords.y*.13-TIME*.76+cadence*3.9);
+		float broken=.23+.77*smoothstep(.28,.78,wave_a*.51+wave_b*.32+surface_detail.b*.17);
+		float falloff=1.-smoothstep(mix(8.,23.,cadence),mix(56.,174.,lamp_tone),bank_coords.x);
+		float reflection_burst=smoothstep(.03,.77,.5+.5*sin(bank_coords.x*.115+lamp_id*.84+surface_detail.g*2.9-TIME*.32));
 		float chain=beam*broken*falloff*near_bank*empty_sky*(1.-foam*.82)
-			*(.66+.46*lamp_tone)*(.62+.42*reflection_burst)*smoothstep(.03,.46,water_depth);
-		float city_column=1.-smoothstep(.04,.16,abs(fract((along+7.)/35.)-.5));
-		float tower_reflect=city_column*smoothstep(.42,.82,wave_a)*falloff*near_bank*empty_sky*(1.-foam)*.20;
-		vec3 gold=mix(vec3(.99,.48,.20),vec3(1.,.82,.46),surface_detail.r);
-		vec3 rose=mix(vec3(.48,.23,.49),vec3(.84,.68,.49),lamp_tone);
-		ALBEDO=mix(ALBEDO,gold,chain*.68);
-		EMISSION+=gold*chain*1.46+rose*tower_reflect;
+			*(.38+.69*lamp_tone)*(.57+.43*reflection_burst)*smoothstep(.06,.48,water_depth);
+		float building_id=floor((along+7.)/35.);
+		float shift=sin(building_id*2.7653)*.17;
+		float city_column=1.-smoothstep(.07,.25,abs(fract((along+7.)/35.)-.5+shift));
+		float tower_reflect=city_column*(.29+.71*smoothstep(.33,.86,wave_b))*falloff*near_bank*empty_sky*(1.-foam)*.25;
+		vec3 gold=mix(vec3(.97,.43,.20),vec3(1.,.79,.49),surface_detail.r);
+		vec3 rose=mix(vec3(.36,.43,.76),vec3(.82,.59,.56),lamp_tone);
+		ALBEDO=mix(ALBEDO,gold,chain*.58);
+		EMISSION+=gold*chain*1.12+rose*tower_reflect;
 
 	}
 	// The larger Marina basin reads as one blue body rather than a gray outer
