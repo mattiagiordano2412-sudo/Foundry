@@ -41,6 +41,10 @@ func mount_inland(mobile:bool) -> void:
 		b.glazing=b.batch_stream()
 		if spec[4]==2:
 			b.salt_library(spec[2])
+		elif land.has_meta(&"marina_curated_basin82"):
+			var replacements:Array=get_meta("inland_refit_specs82",[])
+			replacements.append(spec)
+			set_meta("inland_refit_specs82",replacements)
 		else:
 			if spec[4]==0:
 				b.street_building(spec[1],spec[2],spec[3],spec[4],spec[5],spec[6])

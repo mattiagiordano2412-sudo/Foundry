@@ -62,7 +62,7 @@ func run() -> void:
 	var families:Dictionary={}
 	for p:Dictionary in profiles:
 		var q:Vector3=world.island.at(p.center)
-		var hit:=floor_space.intersect_ray(PhysicsRayQueryParameters3D.create(q+Vector3.UP*39.,q+Vector3.UP*.1,1))
+		var hit:=floor_space.intersect_ray(PhysicsRayQueryParameters3D.create(q+Vector3.UP*92.,q+Vector3.UP*.1,1))
 		solid_lots+=int(not hit.is_empty() and group.is_ancestor_of(hit.collider))
 		print("Street front ",p.center," use ",p.family," floors ",p.floors)
 		families[p.family]=true

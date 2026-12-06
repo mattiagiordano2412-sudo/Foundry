@@ -185,6 +185,10 @@ func gather(land:Node3D) -> void:
 	if lido81:
 		for row:Dictionary in lido81.get_meta("citywall81",{}).get("plots",[]):
 			plot(land,land.at(row.location),row.size,row.yaw,8,true)
+	var basin82:=land.get_node_or_null("MarinaBasin82")
+	if basin82:
+		for row:Dictionary in basin82.get_meta("marina_basin82",{}).get("plots",[]):
+			plot(land,land.at(row.location),row.size,row.yaw,6,true)
 	var inland:=land.get_node_or_null("MarinaInland")
 	if inland:
 		for row:Dictionary in inland.get_meta("inland_profiles",[]):

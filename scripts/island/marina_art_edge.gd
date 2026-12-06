@@ -346,6 +346,18 @@ func build_block(spec:Array,mobile:bool) -> void:
 	var q:Vector2=spec[0]
 	var dim:Vector2=spec[1]
 	var yaw:=float(spec[2])
+	if land.has_meta(&"marina_curated_basin82") and int(spec[4])>=3:
+		# The new authored curve occupies this exact surveyed original lot.
+		# Defer its geometry through the island (keeps dependency acyclic).
+		var staged:Array=get_meta("harbor_refit_specs82",[])
+		var copy:Array=spec.duplicate()
+		staged.append(copy)
+		set_meta("harbor_refit_specs82",staged)
+		var unique_label:="MarinaRefit82_%02d" % (staged.size()-1)
+		lots.append({"position":q,"height":3.92+float(spec[3]-1)*2.87,"shape":spec[4],
+			"floors":int(spec[3]),"visual":unique_label,"refit82":true})
+		land.record(spec[5],&"edificio",land.at(q))
+		return
 	var work:=new()
 	add_child(work)
 	work.setup_mats()
