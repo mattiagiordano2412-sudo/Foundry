@@ -14,3 +14,36 @@ Decisioni della chiamata del 6 dicembre. La mappa resta una sola e, per ora, non
 | 8 · Test e uscita 1.0 | Giocata completa, salvataggi, prove di regressione e misure iPhone reali. Consegna della build finale solo dopo queste verifiche. |
 
 Artigli, rapine e Max S devono incontrarsi nella campagna, non diventare tre demo scollegate. Una prima missione sblocca le iterazioni per capirne il ritmo; le altre non dipendono da un rifacimento della mappa.
+
+## Linea narrativa: 17 snodi
+
+I punti proposti non sostituiscono le risposte già date dal proprietario. Il Prologo è giocabile; il nome Joanne compare nelle indicazioni per il prologo ma il gioco non lo rivela nella scena della foto. È confermato il concetto degli incontri Max S, non la loro posizione nella campagna. Le altre proposte dopo il treno sono da verificare o approvare.
+
+### PROLOGO · GIÀ GIOCABILE
+
+1. **Risveglio nella foresta** — Occhi che si aprono in prima persona. Il protagonista, muto e amnesico, si alza e si guarda intorno.
+2. **La foto di Joanne** — Raccoglie la foto e riconosce un legame che non sa spiegare. Il giocatore vede il volto, non riceve la spiegazione.
+3. **L’imboscata** — Un colpo al rallentatore interrompe il momento. La Task Force entra in scena e il controllo torna al giocatore.
+4. **Lo scontro nella radura** — Ondate di agenti. Il giocatore impara a usare gli artigli e le abilità Rage e Focus sotto pressione.
+5. **La corsa allo scalo** — La Task Force lo insegue mentre guida verso la ferrovia. I blocchi stradali danno una direzione alla fuga.
+6. **Il treno merci** — Scende dall’auto, si aggrappa al treno e si gira a guardare chi lo inseguiva. Qui finisce il prologo.
+
+### ATTO I · LA PRIMA PISTA · PROPOSTA
+
+7. **Primo approdo dopo il treno** — Proposta: arrivo ai margini dell’Hood, senza salto a una seconda mappa. La destinazione non è fissata.
+8. **Qualcuno riconosce la foto** — Proposta: una persona al Mercato del Ponte nota il ritratto e indica il Porto. Sa dove cercare, non chi sia veramente Joanne.
+9. **Il carico delle Vele** — Prototipo giocabile: Retificio → Deposito → varco. Proposta: il carico contiene un indizio; non è ancora canonico.
+
+### ATTO II · IL MAX S
+
+10. **Il primo caso in strada** — Confermato: alcuni civili assumono il Max S e mutano. Proposta: mostrarne uno davanti al giocatore, senza arena da boss.
+11. **La città reagisce** — Proposta: la folla si disperde mentre il giocatore ferma il mutante e aiuta un testimone. Il testimone dà una nuova pista.
+12. **Sopra le strade** — Confermato il movimento con gli artigli. Proposta: una missione a Downtown fa scalare facciate e saltare sui tetti per seguire la pista.
+13. **Una seconda rapina, con un altro scopo** — Proposta: al Centro civico recuperi documenti invece di una cassa. Colleghi due luoghi e cambi gioco rispetto alla missione al Porto.
+14. **Una risposta, una contraddizione** — Proposta: le prove chiariscono una cosa sul siero, ma contraddicono ciò che il protagonista credeva di Joanne.
+
+### ATTO III · CONVERGENZA E FINALE · APERTO
+
+15. **La pista torna alla Task Force** — Proposta: Joanne e l’imboscata tornano nella stessa missione. Il ruolo della Task Force nel Max S non è ancora verificato.
+16. **La verità su Joanne** — Da fissare: chi è per il protagonista, perché aveva la sua foto e cosa significa per la memoria che sta recuperando.
+17. **Ultima missione ed epilogo** — Da fissare: cosa fa dopo la rivelazione, come si chiude il conflitto e che cosa cambia nel mondo libero dopo i titoli.
