@@ -32,6 +32,9 @@ var route_memory := -100.0
 var pressure_progress := 0.0
 var siren: AudioStreamWAV
 var visibility_ray := PhysicsRayQueryParameters3D.new()
+const GradePose := preload("res://scripts/prologue/road_grade_pose.gd")
+var grade_pose := GradePose.new()
+var grade_exclusions: Array[RID] = []
 const RoadIndex := preload("res://scripts/prologue/pursuit_road_index.gd")
 var road_index := RoadIndex.new()
 var road_hints := PackedInt32Array()
@@ -107,6 +110,8 @@ func tick(delta: float, target: SandboxVehicle, world: EnemyWorld) -> void:
 		if target_on_map!=target_road_point:
 			target_road_point = target_on_map
 			target_road_index = road_index.closest(target_on_map,target_road_index)
+	grade_exclusions.assign([target.get_rid()])
+	for car in pursuers: grade_exclusions.append(car.get_rid())
 	for i in pursuers.size():
 		drive_pursuer(i,target,delta,progress)
 		pursuers[i].alarm(pursuers[i].integrity>0.0,elapsed+i*.12,siren)
@@ -255,6 +260,7 @@ func drive_pursuer(index: int, target: SandboxVehicle, delta: float, progress: f
 	var fall:Vector2=-tangent*dz-ease*dx
 	var grade:=Vector3(fall.x,1.,fall.y).normalized()
 	car.update_visual(delta,turn*2.7,.78 if speed_request>car.speed else .16,colliding or gain<.25,grade)
+	grade_pose.fit(car,land,grade_exclusions)
 	last_positions[index]=car.global_position
 	if index==0 and next_gap<4.02 and absf(target.speed)<4.0 and elapsed>4.0 and contact_pause<=.0 and pressing:
 		var separation:Vector3=(target.global_position-car.global_position)*Vector3(1.,0.,1.)

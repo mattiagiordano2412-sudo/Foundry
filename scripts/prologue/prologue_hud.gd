@@ -34,6 +34,7 @@ func build_panels() -> void:
 	row(content, [["Riprova dall’ultimo checkpoint", "prologue_retry"]])
 	retry_button = content.get_child(-1).get_child(0) as Button
 	retry_button.disabled = not can_retry
+	row(content, [["Salta il prologo", "skip_prologue"]])
 	eyelids.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	eyelids.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var material := ShaderMaterial.new()
@@ -61,8 +62,6 @@ func layout() -> void:
 			buttons.clear()
 			if photo_near:
 				buttons[&"vehicle"] = [Vector2(right-72,bottom-295),40.0]
-		Mode.DRIVING:
-			buttons.erase(&"vehicle")
 		Mode.PLATFORM:
 			buttons.clear()
 			if near_train:

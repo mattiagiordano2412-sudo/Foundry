@@ -451,6 +451,8 @@ func foundry_unit(p: Vector3,dims: Vector2,yaw: float,index: int) -> void:
 	record("Capannone con corte carrabile",&"edificio",p)
 	record("Portone, dissuasori e finestre alte",&"dettaglio",p)
 
+var roadside_planter_foundations: Array[Dictionary] = []
+
 func street_furniture(p: Vector2,yaw: float,mode: int) -> void:
 	if point_reserved(p,.6) or not away_from_road(p,7.3) or ground(p)<.1:
 		return
@@ -458,11 +460,11 @@ func street_furniture(p: Vector2,yaw: float,mode: int) -> void:
 	lamp(origin,yaw+PI*.5)
 	district_lights += 1
 	if mode in [1,2]:
-		palm(origin+Vector3(1.9,0,1.1),1.11)
+		palm(at(p+Vector2(1.9,1.1))-Vector3.UP*.04,1.11)
 		if district_lights%2==0:
 			bench(origin+Vector3(.9,.06,-1.7),yaw)
 	elif district_lights%3==0:
-		broadleaf(origin+Vector3(1.3,0,.8),.93)
+		broadleaf(at(p+Vector2(1.3,.8))-Vector3.UP*.04,.93)
 	if district_lights%5==1:
 		var frame := Basis(Vector3.UP,yaw)
 		var spot := origin+frame*Vector3(2.94,.06,-1.7)
@@ -471,7 +473,7 @@ func street_furniture(p: Vector2,yaw: float,mode: int) -> void:
 			box(spot-Vector3.UP*.021,Vector3(3.0,.07,6.8),ASPHALT,false,yaw+PI*.5)
 			box(spot+frame*Vector3(1.24,.006,0),Vector3(.080,.019,4.2),PALE,false,yaw+PI*.5)
 			if mode!=0:
-				flower_box(origin+frame*Vector3(-1.9,.05,-.3),Vector2(1.79,1.27),yaw)
+				grounded_roadside_planter(origin+frame*Vector3(-1.9,.05,-.3),Vector2(1.79,1.27),yaw)
 	if not lean_rendering and district_lights%9==2 and mode in [1,2,3]:
 		var frame := Basis(Vector3.UP,yaw)
 		var shade := origin+frame*Vector3(-3.3,0,.2)
@@ -654,7 +656,7 @@ func join_paths() -> void:
 				continue
 			var here := at(spot)
 			signboard(here,entry[1],0)
-			flower_box(here+Vector3(3.1,.035,1),Vector2(2.1,1.28),0)
+			grounded_roadside_planter(here+Vector3(3.1,.035,1),Vector2(2.1,1.28),0)
 			bench(here+Vector3(-2,.08,1.25))
 			break
 	flush()
@@ -712,6 +714,35 @@ func civic_composition() -> void:
 		box(p+Vector3(1.55,1.1,0),Vector3(.48,2.1,1.23),METAL)
 	record("Facciata civica, arredi e stendardi",&"dettaglio",square)
 	flush()
+
+func grounded_roadside_planter(p: Vector3,dims: Vector2,yaw: float) -> Vector3:
+	# Plant boxes are level objects, not a tilted decal. Sample their entire
+	# footprint, set the rim at the high end, and bed a retaining footing
+	# into the low end so there is no daylight under the box on a hill.
+	var q := Vector2(p.x,p.z)
+	var along:=Vector2(cos(yaw),-sin(yaw))
+	var across:=Vector2(sin(yaw),cos(yaw))
+	var corners:=PackedVector2Array()
+	var hi:=ground(q)
+	var lo:=hi
+	for v:Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1),
+			Vector2(-1,0),Vector2(1,0),Vector2(0,-1),Vector2(0,1)]:
+		var corner:=q+along*(v.x*dims.x*.475)+across*(v.y*dims.y*.475)
+		corners.append(corner)
+		var h:=ground(corner)
+		hi=maxf(hi,h)
+		lo=minf(lo,h)
+	# Support under flat boxes is recessed; steep ones read as a single
+	# concrete planter on the uphill side and a retaining structure downhill.
+	var rim:=hi+.020
+	var foot:=lo-.155
+	var thickness:=rim-foot
+	var footing:=Vector3(q.x,foot+thickness*.5,q.y)
+	box(footing,Vector3(dims.x*.965,thickness,dims.y*.965),PLAZA_TILES.darkened(.11),false,yaw)
+	flower_box(Vector3(q.x,rim,q.y),dims,yaw)
+	if hi-lo>.14:
+		roadside_planter_foundations.append({"corners":corners,"bottom":foot,"top":rim,"location":q})
+	return Vector3(q.x,rim+.427,q.y)
 
 func flower_box(p: Vector3,dims: Vector2,yaw: float) -> void:
 	box(p+Vector3.UP*.18,Vector3(dims.x,.36,dims.y),PLAZA_TILES,false,yaw)

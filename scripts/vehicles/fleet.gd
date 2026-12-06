@@ -1,12 +1,23 @@
 extends Node3D
 
+signal parked_vehicle_added(car: SandboxVehicle)
+
+const ParkedSlots := preload("res://scripts/vehicles/parked_slots.gd")
+
 const CountyLayout := preload("res://scripts/island/outskirts_layout.gd")
 const Paint := preload("res://scripts/vehicles/fleet_paint.gd")
 const Catalog := preload("res://scripts/vehicles/fleet_catalog.gd")
 const Models := preload("res://assets/vehicles/geometry.gd")
 const Surfaces := preload("res://scripts/vehicles/road_surface.gd")
 const SeatTransfer := preload("res://scripts/vehicles/seat_transfer.gd")
+# Keep the original story/test roster and its indexes stable. The same
+# manager owns both rosters; nearest/boarding see all live vehicles.
 var cars: Array[SandboxVehicle] = []
+var parking_cars: Array[SandboxVehicle] = []
+var parking_queue: Array[Dictionary] = []
+var parking_fit := ParkedSlots.new()
+var mobile_parking := false
+var parking_paused := 1
 var walking_collision_mask := 1 | 2
 var active: SandboxVehicle
 var nearby: SandboxVehicle
@@ -57,7 +68,47 @@ func install_at(placements: Array[Vector4], player: SandboxHero, view: OrbitCame
 		cars.append(car)
 	process_physics_priority = 2
 
+func register_parked_slots(slots: Array[Dictionary], mobile: bool) -> void:
+	parking_queue=slots
+	mobile_parking=mobile
+	parking_fit.occupied.clear()
+	for car: SandboxVehicle in cars:
+		var point:=car.global_position
+		parking_fit.occupied.append(Vector2(point.x,point.z))
+
+func load_parked_slots() -> void:
+	if parking_queue.is_empty():
+		return
+	if parking_paused>0:
+		parking_paused-=1 # The collision world is committed after the first physics tick.
+		return
+	var space:=get_world_3d().direct_space_state
+	for _slot in 5 if mobile_parking else 9:
+		if parking_queue.is_empty():
+			break
+		var slot: Dictionary=parking_queue.pop_front()
+		var parking:=parking_fit.fit(space,slot)
+		if parking.is_empty():
+			continue
+		var index: int=parking.index
+		var entry: Array=Catalog.ENTRIES[index]
+		var car:=SandboxVehicle.new()
+		car.static_when_parked=true
+		car.build(entry,Models.SIZES[entry[0]],surface_map,controls)
+		car.name="Parked_%s_%02d" % [entry[0],parking_cars.size()+1]
+		car.set_meta(&"parking_lot",parking.lot)
+		car.set_meta(&"paint_variant",parking.variant)
+		car.set_meta(&"paint_surfaces",Paint.apply(car.visual,car.vehicle_id,parking.variant))
+		for part: MeshInstance3D in car.visual.find_children("*","MeshInstance3D",true,false):
+			if part.visibility_range_end<=0.0:
+				part.visibility_range_end=155.0 if mobile_parking else 280.0
+		car.park_at(parking.point,parking.yaw)
+		add_child(car)
+		parking_cars.append(car)
+		parked_vehicle_added.emit(car)
+
 func _physics_process(delta: float) -> void:
+	load_parked_slots()
 	if transfer:
 		controls.take(&"vehicle")
 		controls.take(&"horn")
@@ -161,7 +212,7 @@ func nearest_car() -> SandboxVehicle:
 		return null
 	var choice: SandboxVehicle
 	var closest := 1.65
-	for car in cars:
+	for car in cars+parking_cars:
 		if hero.global_position.distance_squared_to(car.global_position)>16.0:
 			continue
 		for side in [-1,1]:
@@ -188,7 +239,7 @@ func clear_entry(car: SandboxVehicle,standing: Vector3,side: float) -> bool:
 	return true
 
 func enter(car: SandboxVehicle) -> void:
-	if active or not cars.has(car):
+	if active or (not cars.has(car) and not parking_cars.has(car)):
 		return
 	hero.graph.pose.restore_base()
 	active = car

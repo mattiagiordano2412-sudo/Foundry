@@ -44,6 +44,7 @@ var lean := 0.0
 var gas_pitch := 0.0
 var terrain_pose := Vector3.ZERO
 var parked_ground_pending := true
+var static_when_parked := false
 var wheel_phase := 0.0
 var controlled := false
 var controls: SandboxInput
@@ -121,12 +122,14 @@ func build(spec: Array, dimensions: Dictionary, surface_map: Surfaces, player_co
 
 func sit() -> void:
 	controlled = true
+	if static_when_parked: set_physics_process(true)
 	collision_mask |= pedestrian_layer
 	controls.take(&"horn")
 	if rider:
 		rider.show()
 
 func park_at(point: Vector3, yaw: float) -> void:
+	if static_when_parked: set_physics_process(true)
 	position = point
 	rotation.y = yaw
 	spawn_pose = transform
@@ -134,6 +137,7 @@ func park_at(point: Vector3, yaw: float) -> void:
 
 func stop() -> void:
 	controlled = false
+	if static_when_parked: set_physics_process(true)
 	collision_mask &= ~pedestrian_layer
 	velocity = Vector3.ZERO
 	speed = 0.0
@@ -217,6 +221,7 @@ func settle_parked() -> void:
 func _physics_process(delta: float) -> void:
 	if not controlled:
 		if parked_ground_pending: settle_parked()
+		if static_when_parked: set_physics_process(false)
 		return
 	if global_position.y < -2.0:
 		transform = spawn_pose

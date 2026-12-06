@@ -243,7 +243,10 @@ func roadside_service(route: PackedVector2Array,marker: Vector2,side: int,style:
 		var edge := forward*3.0
 		var driveway := PackedVector2Array([approach-edge,approach+edge,entrance+edge,entrance-edge])
 		ground_patch(driveway,.129,Color("#64636a"))
-		ground_patch(oriented_lot(center,dims,yaw),.139,Color("#67656a"))
+		var asphalt:=oriented_lot(center,dims,yaw)
+		ground_patch(asphalt,.139,Color("#67656a"))
+		map_features.append({"kind":"paving","outline":asphalt})
+		map_features.append({"kind":"paving","outline":driveway})
 		var room := at(planar(t*Vector3(0,0,-6.8)))
 		var ward := [District.MARKET,District.LIDO,District.SERVICE][style] as int
 		open_store(room,yaw,ward,[6,9,10][style],11.5,8.4)
@@ -256,6 +259,11 @@ func roadside_service(route: PackedVector2Array,marker: Vector2,side: int,style:
 			var slot := t*Vector3(-10.2,0,3.6+j*2.9)
 			slot.y = ground(planar(slot))+.16
 			box(slot,Vector3(4.10,.018,.09),METRO_LIGHT,false,yaw)
+		for slot in 2:
+			var park := t*Vector3(-10.2,0,5.05+slot*2.9)
+			park.y=ground(planar(park))+.14
+			register_parking(["Arteria · mercato","Arteria · lido","Arteria · servizi"][style],park,
+				yaw+PI*.5,[0,1,3,4,5,6,7,10,12,13],2.90)
 		if style==1:
 			var cover := t*Vector3(7.5,3.5,7.40)
 			box(cover,Vector3(7.1,.38,7.25),Color("#c7755a"),false,yaw)
@@ -323,16 +331,33 @@ func place_neighborhood_court(origin: Vector2,dims: Vector2,yaw: float,kind: int
 func car_park(center: Vector2,dims: Vector2,yaw: float,id: int,district: int) -> void:
 	var p := at(center)
 	var t := Transform3D(Basis(Vector3.UP,yaw),p)
-	ground_patch(oriented_lot(center,dims,yaw),.139,Color("#5f6065"))
+	var asphalt:=oriented_lot(center,dims,yaw)
+	ground_patch(asphalt,.139,Color("#5f6065"))
+	map_features.append({"kind":"paving","outline":asphalt})
 	var front := -dims.y*.5
 	var length := dims.y*.44
-	var count := floori((dims.x-4.8)/2.6)
-	var grid_size := count*2.6
+	var slot_width := 2.85
+	var count := floori((dims.x-4.8)/slot_width)
+	var grid_size := count*slot_width
 	for i in count+1:
 		var row := front+length*.5+1.1
-		var line := t*Vector3(i*2.6-grid_size*.5,0,row)
+		var line := t*Vector3(i*slot_width-grid_size*.5,0,row)
 		line.y = ground(planar(line))+.16
 		box(line,Vector3(.093,.025,length-.11),Color("#c8c0aa"),false,yaw)
+	# Leave alternating spaces vacant for vehicle doors, turning and visual variety.
+	var preferred: Array = [2,3,5,6,7,9,10,13,11,0,1,4,8,12]
+	match district:
+		District.HILLS: preferred=[0,1,2,3,4,5,6,13]
+		District.OCEAN,District.MARINA,District.LIDO: preferred=[3,6,7,9,10,11,12,13]
+		District.SERVICE,District.RAIL: preferred=[0,1,2,3,4,5,6,7,12,13]
+		District.MARKET,District.CANAL: preferred=[2,4,5,6,7,8,9,11,12,13]
+	for i in count:
+		if (i+id)%4==3:
+			continue
+		var place:=t*Vector3((i+.5)*slot_width-grid_size*.5,0,front+length*.5+1.10)
+		place.y=ground(planar(place))+.14
+		register_parking("Sosta %02d · %s" % [id,["Centro","Mercato","Stazione","Lungomare"][id%4]],
+			place,yaw+(PI if (i+id)%3==0 else 0.0),preferred,slot_width)
 	for side in [-1,1]:
 		var place := t*Vector3(side*(dims.x*.5-1.10),0,1.3)
 		place.y = ground(planar(place))+.14
@@ -365,17 +390,17 @@ func connecting_fronts() -> void:
 				var turn := atan2(heading.x,heading.y)
 				var place := at(p)+Vector3.UP*.13
 				if k%3==2:
-					lamp(place,turn+side*PI*.5)
+					lamp(place-Vector3.UP*.15,turn+side*PI*.5)
 				var dims := Vector2(3.55,1.29)
 				if k%5==1:
 					var abutment := place+Vector3(normal.x*side*1.35,0,normal.y*side*1.35)
 					abutment.y = ground(planar(abutment))+.12
 					if not point_reserved(planar(abutment),1.35):
-						flower_box(abutment,dims,turn)
+						var soil:=grounded_roadside_planter(abutment,dims,turn)
 						if scope==1 or scope==2:
-							palm(abutment,1.02)
+							palm(soil,1.02)
 						else:
-							broadleaf(abutment,.94)
+							broadleaf(soil,.94)
 				if k%7==2 and scope!=4:
 					signboard(place,["CENTRO","MARINA","AERODROMO","VIA COSTIERA","PARCO"][i%5],turn)
 	flush()
@@ -539,6 +564,34 @@ func build_connector_sites() -> void:
 	connector_prop_count = NightProps.new().dress(self,connector_sites)
 	print("Connector pull-offs: ",connector_sites.size(),"; external prop instances: ",connector_prop_count,"; candidates rejected for foliage: ",blocked_by_greenery)
 
+# Parallel parking at the outer edge of existing wide grid streets. The
+# central two travel lanes stay free, with generous junction keep-outs.
+func metropolis_curb_parking() -> Array[Dictionary]:
+	var result: Array[Dictionary]=[]
+	var groups := [
+		["Centro · sosta a bordo strada",CITY_GRID,4,4,13.4,[2,3,5,6,7,9,10,11,13]],
+		["Marina · sosta a bordo strada",MARINA_GRID,5,4,12.0,[3,5,6,7,9,10,11,13]],
+	]
+	for rule in groups:
+		var bounds: Rect2=rule[1]
+		var columns: int=rule[2]
+		var rows: int=rule[3]
+		var width: float=rule[4]
+		var street_span:=bounds.size.x/columns
+		for row in range(1,rows):
+			for col in columns:
+				for bay in 2:
+					var shop_side:=1.0 if (row+col)%2==0 else -1.0
+					var end_inset:=maxf(21.0,street_span*.30)
+					var along:=end_inset if bay==0 else street_span-end_inset
+					var q:=bounds.position+Vector2(col*street_span+along,
+						bounds.size.y*row/rows+shop_side*(width*.50-1.10))
+					var p:=Vector3(q.x,road_height(q,width)+.14,q.y)
+					result.append({"lot":rule[0],"position":p,"yaw":shop_side*PI*.50,
+						"models":rule[5],"width":2.35,"curb":true})
+	return result
+
+
 func connector_ground_quad(a: Vector2,b: Vector2,c: Vector2,d: Vector2,lift: float,tint: Color) -> void:
 	var rows := maxi(1,ceili(maxf(a.distance_to(d),b.distance_to(c))/2.6))
 	var cols := maxi(1,ceili(maxf(a.distance_to(b),d.distance_to(c))/2.6))
@@ -574,6 +627,17 @@ func add_connector_site(center: Vector2,yaw: float,title: String,kind: int,dimen
 	else:
 		for x in [-8.0,-5.3,-2.6,.1]:
 			box(connector_prop(frame,x,4.2),Vector3(.095,.023,4.8),METRO_LIGHT,false,yaw)
+	# Reuse the marked left bank; do not obstruct the central connector.
+	match kind:
+		0:
+			for x in [-6.65,-4.0,-1.25]:
+				register_parking(title,connector_prop(frame,x,4.2),yaw+PI,[1,2,3,5,6,7,10,13],2.65)
+		1:
+			for x in [-6.55,-3.78]:
+				register_parking(title,connector_prop(frame,x,4.35),yaw+PI,[0,1,2,5,6,7],2.60)
+		2:
+			for x in [-6.50,-3.0,.47]:
+				register_parking(title,connector_prop(frame,x,4.5),yaw+PI,[0,1,3,4,12],3.50)
 	signboard(connector_prop(frame,6.8,8.0),title,yaw)
 	lamp(connector_prop(frame,8.1,-.8),yaw)
 	if kind==2:

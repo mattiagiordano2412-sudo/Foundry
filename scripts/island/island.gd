@@ -1,5 +1,6 @@
 extends "res://scripts/sandbox.gd"
 
+const MARKET_PRACTICE_TRANSFER := &"unhinged_market_practice"
 const ShopRobbery := preload("res://scripts/missions/shop_robbery.gd")
 const CountyShops := preload("res://scripts/island/county_places.gd")
 const ShopClaws := preload("res://scripts/combat/claws.gd")
@@ -130,6 +131,11 @@ func _ready() -> void:
 	stage.add_child(fleet)
 	fleet.surface_map.record_features(island.map_features)
 	fleet.install_at(fleet_placements(),hero,camera,hud,control,false,unified_world)
+	if unified_world and is_instance_valid(outskirts):
+		var slots: Array[Dictionary]=island.parking_candidates.duplicate()
+		slots.append_array(outskirts.extra_parking())
+		slots.append_array(island.metropolis_curb_parking())
+		fleet.register_parked_slots(slots,mobile_profile or settings.low_power)
 	if get_scene_file_path()!="res://scenes/prologue/prologue.tscn" and "--empty" not in OS.get_cmdline_user_args():
 		civilians = Population.new()
 		stage.add_child(civilians)
@@ -150,6 +156,11 @@ func _ready() -> void:
 	if unified_world:
 		install_port_heist()
 		install_shop_robbery()
+		if admin_enabled and is_instance_valid(shop_robbery):
+			hud.add_market_shortcut()
+			if get_tree().has_meta(MARKET_PRACTICE_TRANSFER):
+				get_tree().remove_meta(MARKET_PRACTICE_TRANSFER)
+				open_market_practice()
 	hud.subheading.text = "Isola in pausa"
 
 func install_port_heist() -> void:
@@ -197,6 +208,33 @@ func install_shop_robbery() -> void:
 		home_yaw=PI
 		hero.reset_at(home)
 		camera.reset_shot(home+Vector3.UP*camera.target_height,home_yaw,-.21)
+
+func open_market_practice() -> void:
+	if not admin_enabled or not is_instance_valid(shop_robbery):
+		return
+	if wave_state!=0:
+		stop_waves()
+	if is_instance_valid(heist):
+		heist.fail("Incarico interrotto per la prova.")
+	var entry:=shop_robbery.world_point(&"entry")+Vector3.UP*.15
+	if is_instance_valid(fleet):
+		fleet.leave_to(entry)
+	admin=false
+	paused=false
+	get_tree().paused=false
+	Engine.time_scale=1.0
+	hero.reset_at(entry)
+	hero.rotation.y=PI
+	hero.show()
+	hero.set_physics_process(true)
+	hud.release_all()
+	control.discard_transient()
+	control.touch_running=false
+	control.blocked=false
+	control.focus()
+	hud.show_panels(false,false)
+	camera.reset_shot(entry+Vector3.UP*camera.target_height,PI,-.21)
+	shop_robbery.restart_practice()
 
 func begin_robbery_after_van_crash() -> bool:
 	return is_instance_valid(shop_robbery) and shop_robbery.begin_after_van_crash()
@@ -383,6 +421,10 @@ func reset_player() -> void:
 	super.reset_player()
 
 func handle(cmd: String) -> void:
+	if cmd=="practice_market":
+		if admin_enabled and admin and not paused and unified_world:
+			open_market_practice()
+		return
 	if cmd=="mission":
 		if not paused and not admin:
 			control.push(&"mission")

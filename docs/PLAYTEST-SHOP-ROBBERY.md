@@ -1,6 +1,9 @@
 # Rapina al Mercato del Ponte
 Il protagonista non rapina il negozio: sorprende un rapinatore e interviene. Il Mercato Coperto del Ponte, nella Hood, è la sede di prova; l'inventario dei candidati serve alle scene future.
 
+## Scorciatoia nella build iOS di prova
+Nel prologo: **Pausa → Rapina · Mercato del Ponte**. Nell’isola libera: **Admin → Rapina · Mercato del Ponte**. Entrambe portano davanti al mercato e avviano la scena senza sbloccare la storia. Nel prologo, **Salta il prologo** è una voce distinta e mantiene lo sblocco dell’isola al prossimo avvio.
+
 ## Come provarla
 Apri `res://scenes/island/unhinged.tscn` in Godot con l'argomento utente `--story-robbery-preview`, parti all'ingresso del Mercato Coperto del Ponte e premi «Avvia prova» (G su tastiera). La scena parte subito dopo il punto narrativo dello schianto, che non è riprodotto nella demo. Entra: il rapinatore prende di mira il commesso, il testimone si abbassa. Con gli artigli rientrati, usa «Blocca» vicino al rapinatore. Poi premi rapidamente il pulsante (G su tastiera): sei pressioni distinte in 2,8 secondi. Tenere premuto non basta. Se perdi la presa, il rapinatore continua a scappare; altrimenti puoi anche affrontarlo con il sistema di combattimento. Il testimone alza il telefono in entrambi gli esiti. Il protagonista non incassa nulla.
 

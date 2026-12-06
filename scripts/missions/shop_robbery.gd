@@ -86,6 +86,12 @@ func begin_after_van_crash() -> bool:
 	objective.position=points.entry
 	return true
 
+## Debug replay can restart a completed encounter without opening story gates.
+func restart_practice() -> bool:
+	phase=Phase.DORMANT
+	preview=true
+	return begin_after_van_crash()
+
 func cast(role: StringName, mark: StringName) -> Node3D:
 	var actor:=Actor.new()
 	add_child(actor)

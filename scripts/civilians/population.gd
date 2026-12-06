@@ -93,13 +93,19 @@ func install(map_id: StringName, player: SandboxHero, vehicles: Node, ground: No
 	if fleet:
 		fleet.walking_collision_mask = hero.collision_mask
 		for car: SandboxVehicle in fleet.cars:
-			parked.append(car.get_rid())
-			car.pedestrian_signals = true
-			car.pedestrian_sound = get_parent().get_parent().settings.sound
-			car.pedestrian_layer = Pedestrian.LAYER
-			car.pedestrian_contact.connect(on_vehicle_contact.bind(car))
-			car.civilian_notice.connect(queue_notice)
+			connect_parked_vehicle(car)
+		for car: SandboxVehicle in fleet.parking_cars:
+			connect_parked_vehicle(car)
+		fleet.parked_vehicle_added.connect(connect_parked_vehicle)
 	process_physics_priority = 6
+
+func connect_parked_vehicle(car: SandboxVehicle) -> void:
+	parked.append(car.get_rid())
+	car.pedestrian_signals = true
+	car.pedestrian_sound = get_parent().get_parent().settings.sound
+	car.pedestrian_layer = Pedestrian.LAYER
+	car.pedestrian_contact.connect(on_vehicle_contact.bind(car))
+	car.civilian_notice.connect(queue_notice)
 
 func set_local_hour(value: float) -> void:
 	hour = fposmod(value,24.0)

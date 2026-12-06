@@ -577,6 +577,11 @@ func build_panels() -> void:
 		row(box,[["Gioca il prologo","play_prologue"]])
 	pause_menu.hide()
 
+func add_market_shortcut(in_pause_menu := false) -> void:
+	var panel := pause_menu.get_child(0) as VBoxContainer if in_pause_menu else development_content
+	row(panel,[["Rapina · Mercato del Ponte","practice_market"]])
+	panel.move_child(panel.get_child(-1),2)
+
 func add_weather_controls() -> void:
 	row(development_content,[["Prova meteo","weather_preview"],["Meteo automatico","weather_auto"]])
 

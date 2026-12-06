@@ -269,9 +269,8 @@ func industrial_lane() -> void:
 		var center: Vector3 = pos
 		box(center+Vector3(0,.57,1.5),Vector3(1.2,1.12,.96),Color("#626d60"),true)
 		box(center+Vector3(0,1.16,1.5),Vector3(1.26,.15,1.05),METAL)
-	var parked := Vector3(-445.5,1.50,590.4)
-	add_scenery_model(preload("res://assets/vehicles/delivery_van.glb"),parked,.30)
-	box_collision(parked+Vector3.UP*1.04,Vector3(1.94,2.1,4.85),Basis(Vector3.UP,.30))
+	# Former scenery van: its berth now belongs to the interactive fleet.
+	register_parking("Deposito · consegne",Vector3(-445.5,1.50,590.4),.30,[12],3.05)
 	for z in [574.0,596.0,612.0]:
 		lamp(Vector3(-455,1.46,z),0)
 		for x in [-455.45,-444.1]:
@@ -284,16 +283,10 @@ func industrial_lane() -> void:
 	record("Vicolo dei magazzini e furgone",&"dettaglio",lane)
 	flush()
 
-func add_scenery_model(model: PackedScene, p: Vector3, yaw: float) -> void:
-	var placed := model.instantiate() as Node3D
-	placed.position = p
-	placed.rotation.y = yaw
-	for part: MeshInstance3D in placed.find_children("*","MeshInstance3D",true,false):
-		for index in part.mesh.get_surface_count():
-			var original: Material = part.get_active_material(index)
-			if "matched enamel" in original.resource_name or original.resource_name.begins_with("Painted"):
-				part.set_surface_override_material(index,mat(Color("#e1ded4")))
-	add_child(placed)
+var parking_candidates: Array[Dictionary] = []
+
+func register_parking(lot: String, p: Vector3, yaw: float, models: Array, width: float, curb := false) -> void:
+	parking_candidates.append({"lot":lot,"position":p,"yaw":yaw,"models":models,"width":width,"curb":curb})
 
 func terminal_forecourt() -> void:
 	for lane in 3:

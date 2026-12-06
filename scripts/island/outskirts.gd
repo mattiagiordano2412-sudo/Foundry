@@ -95,6 +95,21 @@ func parking() -> Array[Vector4]:
 		positions.append(Vector4(p.x,p.y,p.z,FleetCatalog.ENTRIES[index][4]))
 	return positions
 
+func extra_parking() -> Array[Dictionary]:
+	var result: Array[Dictionary]=[]
+	# A marked spare bay at the fuel forecourt and a few properly spaced curb
+	# slots in the Hood. Keep intersections and the market approach free.
+	result.append({"lot":"Pine Creek · distributore","position":town.to_global(Vector3(17.25,.04,-10.20)),
+		"yaw":-PI*.5,"models":[5,6,7],"width":2.35,"curb":false})
+	for entry in [[3.52,13.3],[-3.52,14.4],[-3.52,33.1],[3.52,42.4],[-3.52,42.9],[3.52,57.4],
+			[-3.52,65.6],[3.52,69.0],[-3.52,77.4],[3.52,82.2],[-3.52,86.5],[3.52,98.5]]:
+		var forward:=town.district.global_basis.z
+		var heading:=atan2(forward.x,forward.z)+(PI if float(entry[0])>0.0 else 0.0)
+		var spot:=town.district.to_global(Vector3(float(entry[0]),.055,-float(entry[1])))
+		result.append({"lot":"Hood · sosta a bordo strada","position":spot,"yaw":heading,
+			"models":[2,5,6,7,8,9,10,11,13],"width":2.60,"curb":true})
+	return result
+
 func county_signs(island: Node3D) -> void:
 	var markers := [
 		[Vector2(176.7,257),PI,"METROPOLI","RACCORDO  /  VALLE"],

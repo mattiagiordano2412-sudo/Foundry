@@ -5,7 +5,9 @@ signal prologue_completed
 enum Phase { WAKE, RISE, LOOK, PHOTO, MEMORY, LISTEN, FLYBY, EVADE, FIGHT, GET_CAR, CHASE, STATION, PLATFORM, BOARDING, TRAIN, COMPLETE }
 enum Checkpoint { NONE, AMBUSH, ESCAPE }
 
+const Progress := preload("res://scripts/story/prologue_progress.gd")
 const CinematicLight := preload("res://scripts/prologue/cinematic_light.gd")
+const RoadGradePose := preload("res://scripts/prologue/road_grade_pose.gd")
 const Sentry := preload("res://scripts/prologue/escape_sentry.gd")
 const EscapeRoute := preload("res://scripts/prologue/freight_escape_route.gd")
 const FreightSet := preload("res://scripts/prologue/freight_set.gd")
@@ -67,6 +69,8 @@ var announced := 0.0
 var patrols: Array[PrologueCar] = []
 var pursuit := TaskForcePursuit.new()
 var getaway: SandboxVehicle
+var checkpoint_grade := RoadGradePose.new()
+var checkpoint_grade_fitted := false
 var escape_road := PackedVector2Array()
 var start_car_index := 0
 var car_spawn: Vector4
@@ -108,6 +112,8 @@ func _ready() -> void:
 	hud = display
 	super._ready()
 	display.subheading.text = "Prologo in pausa"
+	if OS.is_debug_build() or OS.has_feature("editor"):
+		display.add_market_shortcut(true)
 	display.set_mode(PrologueHUD.Mode.OPENING)
 	minimap.enabled = false
 	fleet.set_physics_process(false)
@@ -210,6 +216,20 @@ func _process(delta: float) -> void:
 	display.queue_redraw()
 
 func handle(command: String) -> void:
+	if command=="skip_prologue":
+		if paused and get_tree().current_scene==self:
+			remember_prologue()
+			get_tree().paused=false
+			Engine.time_scale=1.0
+			get_tree().call_deferred(&"change_scene_to_file",alternative_scene)
+		return
+	if command=="practice_market":
+		if paused and (OS.is_debug_build() or OS.has_feature("editor")) and get_tree().current_scene==self:
+			get_tree().set_meta(MARKET_PRACTICE_TRANSFER,true)
+			get_tree().paused=false
+			Engine.time_scale=1.0
+			get_tree().call_deferred(&"change_scene_to_file","res://scenes/island/unhinged.tscn")
+		return
 	if command=="prologue_retry" and checkpoint!=Checkpoint.NONE:
 		if paused:
 			super.handle("pause")
@@ -687,6 +707,7 @@ func update_lesson() -> void:
 
 func begin_escape(retry: bool) -> void:
 	clear_patrols()
+	checkpoint_grade_fitted=false
 	station_alarm=false
 	watch_encounters=0
 	visited_posts.clear()
@@ -759,6 +780,12 @@ func spawn_foot_pressure() -> void:
 		feedback.play(SIREN,island.at(start)+Vector3.UP*1.1,-19.0)
 
 func tick_get_car(_delta: float) -> void:
+	if not checkpoint_grade_fitted and fleet.active!=getaway:
+		var exclusions: Array[RID]=[hero.get_rid(),getaway.get_rid()]
+		for patrol in patrols: exclusions.append(patrol.get_rid())
+		checkpoint_grade_fitted=checkpoint_grade.fit(getaway,island,exclusions)
+		for patrol in patrols:
+			checkpoint_grade_fitted=checkpoint_grade.fit(patrol,island,exclusions) and checkpoint_grade_fitted
 	if escape_foot_squad.is_empty() and phase_time>.44 and fleet.active!=getaway:
 		spawn_foot_pressure()
 	if phase_time>=2.2 and reinforcement_call.playing:
@@ -796,13 +823,34 @@ func begin_chase() -> void:
 	control.pending.erase(&"vehicle")
 
 func tick_chase(delta: float) -> void:
-	# Leave the car's handling to the original fleet controller. Exiting is
-	# enabled once the player reaches the lit gravel-and-asphalt pull-in.
-	control.take(&"vehicle")
 	if getaway.global_position.y<island.SEA_LEVEL+.04 or getaway.global_position.distance_to(Vector3(car_spawn.x,car_spawn.y,car_spawn.z))>1050:
 		restart_after_defeat()
 		return
 	escape_way.tick_lights(phase_time)
+	if fleet.transfer:
+		return
+	if fleet.active!=getaway:
+		if hero.health<=0.0 or hero.global_position.y<island.SEA_LEVEL-.05:
+			restart_after_defeat()
+			return
+		display.set_mode(PrologueHUD.Mode.ON_FOOT)
+		display.objective="Torna all’auto o raggiungi lo scalo a piedi"
+		minimap.actor_override=null
+		minimap.objective=getaway
+		minimap.objective_label="AUTO"
+		update_road_watch(delta,hero.global_position,false)
+		var feet:=Vector2(hero.global_position.x,hero.global_position.z)
+		if at_freight_pull_in(feet):
+			show_station_arrival()
+		elif fleet.nearest_car()==getaway:
+			display.hint("Sali in auto" if not control.desktop else "Sali in auto · E","Sali",&"vehicle")
+		else:
+			display.hint()
+		return
+	display.set_mode(PrologueHUD.Mode.DRIVING)
+	display.objective="Raggiungi lo scalo merci"
+	minimap.actor_override=getaway
+	minimap.objective_label="SCALO"
 	update_chase_pressure(delta)
 	var car_position:=Vector2(getaway.global_position.x,getaway.global_position.z)
 	road_pin_refresh-=delta
@@ -810,14 +858,20 @@ func tick_chase(delta: float) -> void:
 		road_pin_refresh=.22
 		var waypoint:=pursuit.sample(pursuit.measure(car_position)+31.)
 		road_pin.global_position=island.at(waypoint)
-		minimap.objective=road_pin
-	if car_position.distance_to(EscapeRoute.PARKING)<8.7 and nearest_road(car_position)>=escape_road.size()-6:
-		minimap.objective=escape_way.arrival
-		minimap.objective_label="SCENDI"
-		set_phase(Phase.STATION)
-		display.set_mode(PrologueHUD.Mode.STATION_DRIVING)
-		display.objective = "Fermati e scendi dall’auto"
+	minimap.objective=road_pin
+	if at_freight_pull_in(car_position):
+		show_station_arrival()
 
+func at_freight_pull_in(point: Vector2) -> bool:
+	return point.distance_to(EscapeRoute.PARKING)<8.7 and nearest_road(point)>=escape_road.size()-6
+
+func show_station_arrival() -> void:
+	minimap.objective=escape_way.arrival
+	minimap.objective_label="SCENDI"
+	set_phase(Phase.STATION)
+	if fleet.active==getaway:
+		display.set_mode(PrologueHUD.Mode.STATION_DRIVING)
+		display.objective="Fermati e scendi dall’auto"
 
 func tick_station(delta: float) -> void:
 	escape_way.tick_lights(phase_time)
@@ -1133,6 +1187,11 @@ func tick_departure() -> void:
 	if t>=DEPARTURE_SECONDS:
 		finish_prologue()
 
+func remember_prologue() -> void:
+	var result:=Progress.unlock_island()
+	if result!=OK:
+		push_warning("Impossibile salvare il progresso del prologo: "+error_string(result))
+
 func finish_prologue() -> void:
 	if phase==Phase.COMPLETE:
 		return
@@ -1145,6 +1204,7 @@ func finish_prologue() -> void:
 	getaway.stop()
 	fleet.set_physics_process(false)
 	minimap.enabled = false
+	remember_prologue()
 	prologue_completed.emit()
 
 func clear_patrols() -> void:

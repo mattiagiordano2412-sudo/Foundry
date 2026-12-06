@@ -111,7 +111,7 @@ func verify_road_escape() -> void:
 	var patrol_start: Vector3 = lead.global_position
 	var home: Vector2 = scene.display.joy_home
 	expect(scene.escape_way.gates.get_child_count()==9,"three readable Task Force van roadblocks close alternative branches")
-	expect(not scene.display.buttons.has(&"vehicle"),"remaining in the car on the pursuit road is intentional")
+	expect(scene.display.buttons.has(&"vehicle"),"the exit button stays visible throughout the pursuit")
 	touch(0,home,true)
 	var travelled := false
 	var grounded_error := 0.0
