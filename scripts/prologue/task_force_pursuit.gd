@@ -20,6 +20,12 @@ var last_positions := PackedVector3Array()
 var land: Node3D
 var closest_gap := INF
 var contact_events := 0
+var moving_contacts := 0
+var alongside_seconds := 0.0
+var crossing_clock := -1.0
+var crossing_events := 0
+var crossing_min_lane := INF
+var crossing_closest := INF
 var radio_calls := 0
 var contact_pause := 0.0
 var route_memory := -100.0
@@ -180,21 +186,34 @@ func drive_pursuer(index: int, target: SandboxVehicle, delta: float, progress: f
 		velocities[index]=0.
 	var chase_goal:=maxf(measure(Vector2(last_seen.x,last_seen.z)),pressure_progress-(18.0 if state==State.SEARCHING else 0.0))
 	var pressing := progress-cursors[index]<18.0 and gap<23.0
-	var gap_goal:=6.2 if index==0 else 12.35
+	# A real approach rather than guaranteed trailing clearance at speed.
+	var surge:=smoothstep(.08,.43,.5+.5*sin(elapsed*.94))
+	var gap_goal:=lerpf(5.1,2.4,surge) if index==0 else lerpf(8.7,3.6,surge)
+	if index==0 and gap<8.5 and absf(target.speed)>4.:
+		alongside_seconds+=delta
 	var stalled:=absf(target.speed)<1.9 and pressing and elapsed>3.10 and index==0
 	if stalled:
 		gap_goal=2.58
 	var intercept:=index==1 and progress<cursors[index]+2.5
+	if index==1 and crossing_clock<0. and intercept and gap<23.0 and gap>12.0 and absf(target.speed)>4.4:
+		crossing_clock=0.
+		crossing_events+=1
+	var crossing:=index==1 and crossing_clock>=0. and crossing_clock<2.10
+	if crossing:
+		crossing_clock+=delta
+		crossing_closest=minf(crossing_closest,gap)
 	var desired:=chase_goal-gap_goal
 	if intercept and gap<27.5:
 		# Ease the parked unit forward on the far shoulder before it joins.
 		# The middle lane remains available throughout the story beat.
-		desired=maxf(desired,minf(progress+12.0,cursors[index]+12.0))
+		desired=maxf(desired,minf(progress+9.0,cursors[index]+11.0))
 	var gain:=maxf(0.0,desired-cursors[index])
-	var speed_request:=minf(17.2 if index==0 else 16.4,maxf(0.0,absf(target.speed)+gain*.48))
-	speed_request=minf(speed_request,gain*(1.72 if stalled else 1.25))
+	var speed_request:=minf(20.1 if index==0 else 18.3,maxf(0.0,absf(target.speed)+gain*.48))
+	speed_request=minf(speed_request,gain*(1.72 if stalled else 2.85))
 	if intercept:
-		speed_request=minf(speed_request,5.0)
+		speed_request=minf(speed_request,7.8)
+	if crossing:
+		speed_request=maxf(speed_request,lerpf(4.4,6.65,smoothstep(.15,1.42,crossing_clock)))
 	velocities[index]=move_toward(velocities[index],speed_request,(5.2 if speed_request>velocities[index] else 11.6)*delta)
 	var next:=minf(cursors[index]+velocities[index]*delta,distances[-1])
 	var spine:=sample(next)
@@ -203,11 +222,16 @@ func drive_pursuer(index: int, target: SandboxVehicle, delta: float, progress: f
 		return
 	var tangent:=ahead.normalized()
 	var swerve:=(.46+.36*sin(elapsed*.95+float(index)*1.8)) if pressing else 0.0
-	var lane_target:=(-1.36-swerve) if index==0 else (2.92 if intercept else (1.42+swerve))
+	var lane_target:=(-1.38-swerve-surge*.34) if index==0 else (2.55 if intercept else (1.47+swerve))
+	if intercept and gap<11. and absf(target.speed)>4.:
+		lane_target=1.94
+	if crossing:
+		lane_target=lerpf(2.61,-2.16,smoothstep(.16,1.66,crossing_clock))
 	if stalled:
 		var player_line:=Vector2(target.global_position.x,target.global_position.z)-sample(progress)
 		lane_target=clampf(player_line.dot(tangent.orthogonal())-.30,-2.75,2.75)
-	lane_offsets[index]=move_toward(lane_offsets[index],lane_target,delta*(1.93 if stalled else 1.12))
+	lane_offsets[index]=move_toward(lane_offsets[index],lane_target,delta*(3.25 if crossing else 1.93 if stalled else 1.12))
+	if crossing: crossing_min_lane=minf(crossing_min_lane,lane_offsets[index])
 	var at_road:=spine+tangent.orthogonal()*lane_offsets[index]
 	var in_world:Vector3=land.at(at_road)+Vector3.UP*.075
 	var next_gap:=Vector2(in_world.x-target.global_position.x,in_world.z-target.global_position.z).length()
@@ -218,15 +242,32 @@ func drive_pursuer(index: int, target: SandboxVehicle, delta: float, progress: f
 	elif in_world.distance_squared_to(actual)<12.0:
 		car.global_position=in_world
 		cursors[index]=next
-	var wanted_yaw:=atan2(tangent.x,tangent.y)
+	var travel_now:=Vector2(car.global_position.x-actual.x,car.global_position.z-actual.z)
+	var bearing:=travel_now.normalized().lerp(tangent,.42).normalized() if crossing and travel_now.length()>.012 else tangent
+	var wanted_yaw:=atan2(bearing.x,bearing.y)
 	var turn:=angle_difference(car.rotation.y,wanted_yaw)
 	car.rotation.y=lerp_angle(car.rotation.y,wanted_yaw,1.0-exp(-8.1*delta))
 	car.speed=velocities[index]
 	car.steer=clampf(turn*.52,-.30,.30)
-	car.update_visual(delta,turn*2.7,.78 if speed_request>car.speed else .16,colliding or gain<.25)
+	var ease:=tangent.orthogonal()
+	var dz:float=(land.ground(at_road+tangent*.7)-land.ground(at_road-tangent*.7))/1.4
+	var dx:float=(land.ground(at_road+ease*.64)-land.ground(at_road-ease*.64))/1.28
+	var fall:Vector2=-tangent*dz-ease*dx
+	var grade:=Vector3(fall.x,1.,fall.y).normalized()
+	car.update_visual(delta,turn*2.7,.78 if speed_request>car.speed else .16,colliding or gain<.25,grade)
 	last_positions[index]=car.global_position
 	if index==0 and next_gap<4.02 and absf(target.speed)<4.0 and elapsed>4.0 and contact_pause<=.0 and pressing:
 		var separation:Vector3=(target.global_position-car.global_position)*Vector3(1.,0.,1.)
 		target.velocity += separation.normalized()*1.42
 		contact_pause=2.2
 		contact_events+=1
+
+	elif gap<4.45 and next_gap<4.15 and absf(target.speed)>=4.0 and elapsed>4.0 and contact_pause<=.0 and pressing:
+		var side:=Vector3(tangent.y,0,-tangent.x)
+		var separation:=target.global_position-car.global_position
+		var yaw_sign:=signf(side.dot(separation))
+		# Bounded contact reaction: brief lateral pressure, no control loss.
+		target.velocity += side*yaw_sign*.86-Vector3(tangent.x,0,tangent.y)*.45
+		contact_pause=2.65
+		contact_events+=1
+		moving_contacts+=1

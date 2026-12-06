@@ -115,6 +115,9 @@ func verify_road_escape() -> void:
 	touch(0,home,true)
 	var travelled := false
 	var grounded_error := 0.0
+	var road_distance:=0.
+	for j in range(scene.start_car_index+1,route.size()): road_distance+=route[j].distance_to(route[j-1])
+	print("CHASE_LENGTH metres=%.1f" % road_distance)
 	var live_alert := 0
 	var visible_posts := 0
 	var saw_interceptor := false
@@ -138,7 +141,10 @@ func verify_road_escape() -> void:
 			await capture("05b_guarded_forward_post")
 		var cursor: int = scene.nearest_road(point)
 		var next := mini(cursor+3,route.size()-1)
-		var offset: Vector2 = route[next]-point
+		var dodge:=Vector2.ZERO
+		if scene.pursuit.crossing_clock>=.0 and scene.pursuit.crossing_clock<2.14:
+			dodge=route[maxi(0,next-1)].direction_to(route[next]).orthogonal()*1.7
+		var offset: Vector2 = route[next]+dodge-point
 		var yaw := angle_difference(car.rotation.y,atan2(offset.x,offset.y))
 		var steering := -clampf(yaw*2.35,-1.0,1.0)
 		var target := lerpf(13.2,6.3,clampf(absf(steering),0,1))
@@ -159,8 +165,14 @@ func verify_road_escape() -> void:
 	touch(0,home,false)
 	print("ESCAPE_PRESSURE wanted_frames=%d road_watch=%d relay_posts=%d ground_delta=%.3f sight_gap=%.2f interceptor=%s" %
 		[live_alert,visible_posts,scene.watch_encounters,grounded_error,scene.pursuit.closest_gap,str(saw_interceptor)])
+	print("CROSS_PATH count=%d lane=%.2f closest=%.2f" % [scene.pursuit.crossing_events,scene.pursuit.crossing_min_lane,scene.pursuit.crossing_closest])
+	expect(scene.pursuit.crossing_events==1 and scene.pursuit.crossing_min_lane<-.50 and scene.pursuit.crossing_closest<20.,
+		"the lead unit crosses fully in front while the driver can dodge")
 	expect(live_alert>950 and visible_posts>=4 and scene.watch_encounters>=8,
 		"pursuit stays active and the player passes staffed roadblock posts")
+	print("MOVING_PRESSURE seconds=%.1f, nudges=%d" % [scene.pursuit.alongside_seconds,scene.pursuit.moving_contacts])
+	expect(scene.pursuit.alongside_seconds>3.0 and scene.pursuit.moving_contacts>0,
+		"a moving player has close pursuit and is pressured at speed")
 	expect(grounded_error<.26 and scene.pursuit.closest_gap<10.0 and saw_interceptor,
 		"grounded pursuers stay close and the shoulder unit makes a visible forward move")
 	expect(travelled and patrol_start.distance_to(lead.global_position)>10.0,
@@ -188,10 +200,21 @@ func verify_road_escape() -> void:
 	var initial := Vector3(scene.hero.global_position)
 	var board_point: Vector3=scene.freight.boarding_position()
 	touch(0,home,true)
-	for i in 780:
+	var yard_frames:=0
+	for i in 1940:
 		if scene.can_grab_train():
 			break
-		var direction := board_point-Vector3(scene.hero.global_position)
+		var goal:=board_point
+		if scene.yard_waypoint<scene.yard_waypoints.size():
+			goal=scene.yard_waypoints[scene.yard_waypoint].global_position
+		var direction := goal-Vector3(scene.hero.global_position)
+		yard_frames+=1
+		if i%80==0:
+			print("YARD_DEBUG tick=",i," phase=",scene.phase," p=",scene.hero.global_position," goal=",goal," hp=",scene.hero.health," mark=",scene.yard_waypoint," input=",scene.control.stick)
+			for k in scene.hero.get_slide_collision_count():
+				var hit=scene.hero.get_slide_collision(k)
+				print("YARD_HIT ",hit.get_collider().get_path(), " ",hit.get_normal())
+		if scene.phase!=scene.Phase.PLATFORM: break
 		var local := direction.rotated(Vector3.UP,-float(scene.camera.yaw))
 		drive_stick((-Vector2(local.x,local.z)).limit_length())
 		await physics_frame
@@ -205,11 +228,43 @@ func verify_road_escape() -> void:
 			var hit=scene.hero.get_slide_collision(k)
 			print("Platform contact ",hit.get_position()," ",hit.get_collider().get_path())
 		return
+	print("YARD_FOOT seconds=%.1f metres=%.1f gates=%d chasers=%d" % [yard_frames/60.,scene.yard_distance,scene.yard_waypoint,scene.train_squad.size()])
+	expect(scene.yard_distance>29. and yard_frames>500 and scene.yard_waypoint==3 and scene.train_squad.size()==3,
+		"the walk becomes a full playable chase through the yard, followed by another pursuing agent")
 	await capture("07_grab_prompt")
 	await tap(&"vehicle")
 	expect(await wait_for_phase(scene.Phase.BOARDING,8) and scene.cine.current and scene.rail_climb_count==1,
 		"touch interaction starts a single visible hand-grab shot")
-	expect(await wait_for_phase(scene.Phase.TRAIN,75),"the attached freight train starts rolling")
+	var last_root:Vector3=scene.hero.global_position
+	var max_shift:=0.
+	var one_hand:=false
+	var both_hands:=false
+	var board_rig:Skeleton3D=scene.hero.graph.skeleton
+	for i in 113:
+		await physics_frame
+		var body:Vector3=scene.hero.global_position
+		max_shift=maxf(max_shift,body.distance_to(last_root))
+		last_root=body
+		var anchor:Transform3D=scene.freight.grip_transform()
+		var train_axis:Vector3=scene.freight.global_basis.z
+		var inwards:Vector3=scene.board_inward
+		var hand_error:=PackedFloat32Array()
+		for h in 2:
+			var id:=board_rig.find_bone(&"Hand_L" if h==0 else &"Hand_R")
+			var position:=board_rig.to_global(board_rig.get_bone_global_pose(id).origin)
+			var target:=anchor.origin+train_axis*((float(h)*2.-1.)*.305)-Vector3.UP*(.03+.16*float(h))-inwards*.036
+			hand_error.append(position.distance_to(target))
+		if scene.phase==scene.Phase.BOARDING and hand_error[0]<.16 and hand_error[1]>.22:
+			one_hand=true
+		if scene.phase==scene.Phase.BOARDING and hand_error[0]<.16 and hand_error[1]<.16:
+			both_hands=true
+		if i==36: await capture("07b_first_hand")
+		if i==82: await capture("07c_on_the_rungs")
+		if scene.phase==scene.Phase.TRAIN: break
+	print("BOARDING_STEP shift=%.3f stagger=%s hold=%s" % [max_shift,str(one_hand),str(both_hands)])
+	expect(max_shift<.105 and one_hand and both_hands,
+		"boarding catches one hand before the other, locks both grips, and avoids a position snap")
+	expect(scene.phase==scene.Phase.TRAIN,"the attached freight train starts rolling")
 	var departure: Vector3 = scene.hero.global_position
 	var head_rig: Skeleton3D=scene.hero.graph.skeleton
 	var neck_id: int=head_rig.find_bone(&"Head")

@@ -9,7 +9,9 @@ const CinematicLight := preload("res://scripts/prologue/cinematic_light.gd")
 const Sentry := preload("res://scripts/prologue/escape_sentry.gd")
 const EscapeRoute := preload("res://scripts/prologue/freight_escape_route.gd")
 const FreightSet := preload("res://scripts/prologue/freight_set.gd")
-const BOARD_SECONDS := .98
+const BOARD_SECONDS := 1.64
+# Coordinates in the station's frame, not world axes.
+const SERVICE_APPROACH := [Vector2(-10.2,-22.7),Vector2(-6.25,-13.8),Vector2(-4.05,-6.8)]
 const DEPARTURE_SECONDS := 7.8
 const WAKE_POINT := Vector2(1002,-329)
 const PHOTO_POINT := Vector2(1002,-334)
@@ -74,6 +76,14 @@ var lighting: CinematicLight
 var board_start := Vector3.ZERO
 var board_view := Vector3.ZERO
 var board_inward := Vector3.FORWARD
+var board_yaw := 0.0
+var board_feet:=PackedVector3Array()
+var road_pin:=Node3D.new()
+var road_pin_refresh:=0.0
+var yard_waypoints:Array[Node3D]=[]
+var yard_waypoint := 0
+var yard_distance := 0.0
+var yard_last := Vector3.ZERO
 var board_camera_look := Vector3.ZERO
 var rail_climb_count := 0
 var escape_foot_squad: Array[SandboxDummy]=[]
@@ -85,6 +95,7 @@ var watch_timer := .0
 var watch_encounters := 0
 var visited_posts: Dictionary = {}
 var chase_contact := 0
+var chase_crossing := 0
 var station_alarm := false
 var train_look_amount := 0.0
 
@@ -129,6 +140,7 @@ func _ready() -> void:
 	stage.add_child(freight)
 	freight.setup(float(island.ground(EscapeRoute.STATION)),settings.sound)
 	freight.dress_rail_verge(island,mobile_profile)
+	build_yard_escape()
 	freight.set_distance(0.)
 	lighting.set_freight_location(freight.global_position)
 
@@ -143,6 +155,8 @@ func prepare_island() -> void:
 	stage.set_meta(&"navigation_bake_bounds",NAVIGATION_WINDOW)
 	stage.set_meta(&"navigation_ground_source",sample_forest_floor)
 	stage.add_child(escape_way)
+	road_pin.name="FreightRouteAhead"
+	stage.add_child(road_pin)
 	escape_road=escape_way.plan(island)
 	escape_way.build_guidance()
 	start_car_index = nearest_road(Vector2(1009,-390))
@@ -677,9 +691,14 @@ func begin_escape(retry: bool) -> void:
 	watch_encounters=0
 	visited_posts.clear()
 	train_look_amount=0.0
+	yard_waypoint=0
+	yard_distance=0.0
+	for gate in yard_waypoints: gate.hide()
 	chase_contact=0
+	chase_crossing=0
 	escape_way.set_roadblocks(false)
 	freight.set_distance(0.)
+	freight.set_approach_offset(0.)
 	freight.set_speed(0.)
 	display.set_train_interaction(false)
 	intelligence.enabled = true
@@ -711,7 +730,7 @@ func begin_escape(retry: bool) -> void:
 	if not retry and settings.sound:
 		reinforcement_call.play()
 	for i in 2:
-		var index := maxi(0,start_car_index-7) if i==0 else mini(start_car_index+38,escape_road.size()-3)
+		var index := maxi(0,start_car_index-4) if i==0 else mini(start_car_index+38,escape_road.size()-3)
 		var spot := car_placement(index,-1.89 if i==0 else 2.92)
 		var patrol := PrologueCar.new()
 		patrol.name = "TaskForcePatrol"
@@ -758,11 +777,13 @@ func tick_get_car(_delta: float) -> void:
 func begin_chase() -> void:
 	reinforcement_call.stop()
 	set_phase(Phase.CHASE)
+	freight.set_approach_offset(-24.)
 	display.set_mode(PrologueHUD.Mode.DRIVING)
 	display.objective = "Raggiungi lo scalo merci"
 	escape_way.set_roadblocks(true)
-	minimap.objective = escape_way.station_pin
-	minimap.objective_label = "TRENO"
+	minimap.objective = road_pin
+	minimap.objective_label = "SCALO"
+	road_pin_refresh=0.
 	minimap.actor_override = getaway
 	car_marker.hide()
 	pursuit.road = escape_road
@@ -784,7 +805,15 @@ func tick_chase(delta: float) -> void:
 	escape_way.tick_lights(phase_time)
 	update_chase_pressure(delta)
 	var car_position:=Vector2(getaway.global_position.x,getaway.global_position.z)
-	if car_position.distance_to(EscapeRoute.PARKING)<9.2:
+	road_pin_refresh-=delta
+	if road_pin_refresh<=0.:
+		road_pin_refresh=.22
+		var waypoint:=pursuit.sample(pursuit.measure(car_position)+31.)
+		road_pin.global_position=island.at(waypoint)
+		minimap.objective=road_pin
+	if car_position.distance_to(EscapeRoute.PARKING)<8.7 and nearest_road(car_position)>=escape_road.size()-6:
+		minimap.objective=escape_way.arrival
+		minimap.objective_label="SCENDI"
 		set_phase(Phase.STATION)
 		display.set_mode(PrologueHUD.Mode.STATION_DRIVING)
 		display.objective = "Fermati e scendi dall’auto"
@@ -798,6 +827,7 @@ func tick_station(delta: float) -> void:
 			set_phase(Phase.CHASE)
 			display.set_mode(PrologueHUD.Mode.DRIVING)
 			display.objective="Torna allo scalo merci"
+			minimap.objective_label="SCALO"
 			return
 		update_chase_pressure(delta)
 		if not fleet.transfer:
@@ -817,24 +847,78 @@ func tick_station(delta: float) -> void:
 			spawner.despawn(chaser)
 	escape_foot_squad.clear()
 	minimap.actor_override = null
-	minimap.objective = escape_way.station_pin
+	yard_waypoint=0
+	yard_last=hero.global_position
 	set_phase(Phase.PLATFORM)
-	display.objective = "Raggiungi il predellino del vagone"
+	show_yard_goal()
 	display.set_mode(PrologueHUD.Mode.PLATFORM)
 	release_checkpoint_input()
 	spawn_station_pressure()
 
 func can_grab_train() -> bool:
+	if yard_waypoint<yard_waypoints.size() or freight.approach_offset<-.015: return false
 	var target: Vector3 = freight.boarding_position()
 	var offset := hero.global_position-target
 	return Vector2(offset.x,offset.z).length()<=2.28 and absf(offset.y)<1.12 and offset.dot(freight.boarding_direction())<.59
+
+func build_yard_escape() -> void:
+	var service_route: Array[Vector2]=[]
+	for q in [Vector2(-13.5,-14.5),SERVICE_APPROACH[0],SERVICE_APPROACH[1],Vector2(-6.25,-10.25)]:
+		var p:Vector3=freight.to_global(Vector3(q.x,0,q.y))
+		service_route.append(Vector2(p.x,p.z))
+	island.regional_strip(island.smooth_route(service_route,false),3.12,.025,Color("#84796d"),false)
+	for i in SERVICE_APPROACH.size():
+		var q:Vector2=SERVICE_APPROACH[i]
+		var point:Vector3=freight.to_global(Vector3(q.x,.34 if i==2 else .025,q.y))
+		var marker:=Node3D.new()
+		marker.name="ServiceCrossing_%d" % i
+		stage.add_child(marker)
+		marker.global_position=point
+		var text:=Label3D.new()
+		text.text=["VARCO DI SERVIZIO", "RAMPA", "BANCHINA"][i]
+		text.pixel_size=.007
+		text.font_size=38
+		text.outline_size=7
+		text.modulate=Color("#ffdea2")
+		text.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		text.position=Vector3.UP*1.14
+		marker.add_child(text)
+		# A broken painted stripe across the running lane. It cannot block feet.
+		for j in 7:
+			var paint:=MeshInstance3D.new()
+			var strip:=BoxMesh.new()
+			strip.size=Vector3(.32,.016,.165)
+			var mat:=StandardMaterial3D.new()
+			mat.albedo_color=Color("#e9b564")
+			mat.emission_enabled=true
+			mat.emission=Color("#bc6122")
+			mat.emission_energy_multiplier=.18
+			strip.material=mat
+			paint.mesh=strip
+			paint.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			marker.add_child(paint)
+			paint.position=freight.global_basis.x*(j-3)*.51
+			paint.rotation.y=freight.rotation.y
+		marker.hide()
+		yard_waypoints.append(marker)
+
+func show_yard_goal() -> void:
+	for i in yard_waypoints.size(): yard_waypoints[i].visible=i==yard_waypoint
+	if yard_waypoint<yard_waypoints.size():
+		minimap.objective=yard_waypoints[yard_waypoint]
+		minimap.objective_label=["VARCO","RAMPA","BINARI"][yard_waypoint]
+		display.objective=["Aggira il piazzale dal varco di servizio","Corri alla rampa della banchina","Sali sulla banchina"][yard_waypoint]
+	else:
+		minimap.objective=escape_way.station_pin
+		minimap.objective_label="TRENO"
+		display.objective="Raggiungi il predellino del vagone"
 
 func spawn_station_pressure() -> void:
 	if station_alarm:
 		return
 	station_alarm=true
 	for i in 2:
-		var point := EscapeRoute.PARKING+Vector2(-12.0-float(i)*4.20,-3.60+float(i)*5.45)
+		var point := EscapeRoute.PARKING+Vector2(-9.0-float(i)*3.40,4.8+float(i)*4.45)
 		train_squad.append(add_escape_agent(point,hero.global_position,&"task_mobile" if i==0 else &"task_standard"))
 	for car in patrols:
 		if is_instance_valid(car):
@@ -842,6 +926,15 @@ func spawn_station_pressure() -> void:
 
 func update_chase_pressure(delta:float) -> void:
 	pursuit.tick(delta,getaway,intelligence)
+	if pursuit.crossing_events>chase_crossing:
+		chase_crossing=pursuit.crossing_events
+		var point:Vector3=patrols[1].global_position
+		if settings.sound:
+			feedback.play(SIREN,point+Vector3.UP*1.05,-14.5)
+	if pursuit.crossing_clock>=0. and pursuit.crossing_clock<2.35:
+		display.hint("Ti tagliano la strada!","Evita il furgone")
+	else:
+		display.hint()
 	if pursuit.contact_events>chase_contact:
 		chase_contact=pursuit.contact_events
 		camera.kick(-getaway.global_basis.x,.054,1.25)
@@ -877,6 +970,24 @@ func update_road_watch(delta:float, point:Vector3, driving:bool) -> void:
 func tick_platform(delta: float) -> void:
 	escape_way.tick_lights(phase_time)
 	update_road_watch(delta,hero.global_position,false)
+	pursuit.tick(delta,getaway,intelligence)
+	var arrival:=clampf(phase_time/7.8,0.,1.)
+	freight.set_approach_offset(-24.*pow(1.-arrival,2.0))
+	freight.set_speed(6.15*(1.-arrival))
+	var now:=hero.global_position
+	var travelled:=Vector2(now.x-yard_last.x,now.z-yard_last.z).length()
+	if travelled<.9: yard_distance+=travelled
+	yard_last=now
+	if yard_waypoint<yard_waypoints.size():
+		var target:=yard_waypoints[yard_waypoint].global_position
+		var d:=now-target
+		if Vector2(d.x,d.z).length()<2.12 and absf(d.y)<.65:
+			yard_waypoint+=1
+			show_yard_goal()
+			if yard_waypoint==1:
+				# A rear unit exits the patrol after the first crossing of the yard.
+				var p:Vector3=freight.to_global(Vector3(-12.3,0,-13.5))
+				train_squad.append(add_escape_agent(Vector2(p.x,p.z),now,&"task_standard"))
 	for car in patrols:
 		if is_instance_valid(car):
 			car.alarm(true,phase_time,SIREN if settings.sound else null)
@@ -894,6 +1005,12 @@ func begin_boarding() -> void:
 	if phase != Phase.PLATFORM or not can_grab_train():
 		return
 	board_start = hero.global_position
+	board_yaw = hero.rotation.y
+	board_feet.clear()
+	var rig:=hero.graph.skeleton
+	for joint in [&"Foot_L",&"Foot_R"]:
+		var id:=rig.find_bone(joint)
+		board_feet.append(rig.to_global(rig.get_bone_global_pose(id).origin))
 	board_view = camera.camera.global_position
 	board_camera_look = hero.global_position+Vector3.UP*1.38
 	var hand: Transform3D = freight.grip_transform()
@@ -927,36 +1044,53 @@ func begin_boarding() -> void:
 	rail_climb_count+=1
 
 func train_pose(attachment: Transform3D, t: float, moving: bool) -> void:
-	var direction := Vector3(.913,0.0,.407).normalized()
-	var goal := attachment.origin-board_inward*.44-Vector3.UP*1.37
-	var progress := smoothstep(.10,.99,t)
-	var hop := sin(progress*PI)*.21
-	hero.global_position = goal if moving else board_start.lerp(goal,progress)+Vector3.UP*hop
-	hero.rotation.y=atan2(board_inward.x,board_inward.z)
+	var direction:Vector3=freight.global_basis.z.normalized()
+	var grip:=attachment.origin
+	# Anticipate, load the back foot, take the near iron, then swing onto the steps.
+	var takeoff:=smoothstep(.15,.55,t)
+	var settle:=smoothstep(.52,1.,t)
+	var launch:=smoothstep(.08,.30,t)*(1.-smoothstep(.29,.50,t))
+	var jolt:=sin(smoothstep(.57,1.,t)*PI)*.065
+	var active_sway:=sin(phase_time*3.1)*.025 if moving else .0
+	var goal:=grip-board_inward*.44-Vector3.UP*1.20
+	if moving:
+		hero.global_position=goal+direction*active_sway
+	else:
+		var landing:=goal-board_inward*(.17*(1.-settle))
+		hero.global_position=board_start.lerp(landing,takeoff)+Vector3.UP*(jolt-.085*launch)
+	var facing:=atan2(board_inward.x,board_inward.z)
+	hero.rotation.y=lerp_angle(board_yaw,facing,smoothstep(.0,.43,t))
 	var rig := hero.graph.skeleton
 	var pose := hero.graph.pose
 	pose.restore_base()
 	var axes := rig.global_basis.inverse()*hero.global_basis
 	var glance := 0.0
 	if moving:
-		glance=smoothstep(.15,.83,phase_time)*(1.-smoothstep(2.12,2.77,phase_time))
+		glance=smoothstep(.16,.88,phase_time)*(1.-smoothstep(2.38,3.22,phase_time))
 	train_look_amount=glance
 	var rear_yaw:=signf(board_inward.cross(-direction).dot(Vector3.UP))
-	pose.add_rotation(&"SpineLower",axes*Vector3(.14,rear_yaw*.135*glance,.06*sin(phase_time*3.1)))
-	pose.add_rotation(&"Chest",axes*Vector3(.22,.08+rear_yaw*.385*glance,-.06*rear_yaw*glance))
-	pose.add_rotation(&"Neck",axes*Vector3(-.07,rear_yaw*.185*glance,0.0))
-	pose.add_rotation(&"Head",axes*Vector3(-.14,rear_yaw*.91*glance-.055*sin(phase_time*1.75),.06*rear_yaw*glance))
-	var reach := smoothstep(.06,.68,t)
+	pose.add_rotation(&"SpineLower",axes*Vector3(.14+.24*launch,rear_yaw*.18*glance,.04*active_sway))
+	pose.add_rotation(&"Chest",axes*Vector3(.22-.22*launch,rear_yaw*.37*glance-.12*(1.-settle),-.08*rear_yaw*glance))
+	pose.add_rotation(&"Neck",axes*Vector3(-.09,rear_yaw*.17*glance,0.0))
+	pose.add_rotation(&"Head",axes*Vector3(-.15+.18*launch,rear_yaw*.88*glance,.07*rear_yaw*glance))
 	for i in 2:
 		var side := "L" if i==0 else "R"
-		var hand: Vector3 = (attachment.origin+direction*(float(i)*.35-.175))
+		var signed_side:=float(i)*2.-1.
+		# Palm positions are on the two practical vertical grab irons.
+		var hand:=grip+direction*(signed_side*.305)-Vector3.UP*(.03+.16*float(i))-board_inward*.036
 		var wrist := rig.get_bone_global_pose(pose.joints["Hand_"+side]).origin
-		pose.reach_arm(side,wrist.lerp(rig.to_local(hand),reach),axes*Vector3.BACK)
-		var feet := rig.get_bone_global_pose(pose.joints["Foot_"+side]).origin
-		var climb_foot := goal+direction*(float(i)*.26-.13)+board_inward*.12+Vector3.UP*(.20 if i==0 else .035)
-		var knee := smoothstep(.22+float(i)*.14,.91,t)
+		var reach:=smoothstep(.18+.21*float(i),.53+.19*float(i),t)
+		pose.reach_arm(side,wrist.lerp(rig.to_local(hand),reach),
+			rig.global_basis.inverse()*(board_inward*.84+Vector3.UP*.54))
+		var foot := rig.get_bone_global_pose(pose.joints["Foot_"+side]).origin
+		var on_step:=grip-board_inward*.12+direction*(signed_side*.185)-Vector3.UP*(.79+.27*float(i))
+		var pickup:=smoothstep(.25+.16*float(i),.87+.11*float(i),t)
+		var arc:=sin(pickup*PI)*(.24 if i==0 else .19)
+		var planted:=board_feet[i] if not moving and board_feet.size()==2 else rig.to_global(foot)
+		var step_target:=planted.lerp(on_step,pickup)+Vector3.UP*arc
+		var target:=rig.to_local(step_target)
 		pose.solve_limb(pose.joints["Thigh_"+side],pose.joints["Shin_"+side],pose.joints["Foot_"+side],
-			feet.lerp(rig.to_local(climb_foot),knee),axes*Vector3.BACK)
+			target,rig.global_basis.inverse()*(-board_inward+Vector3.DOWN*.28))
 
 func camera_train(eye: Vector3,focus: Vector3,lens: float) -> void:
 	cine.global_position=eye
@@ -967,10 +1101,10 @@ func tick_train_boarding() -> void:
 	var grip: Transform3D=freight.grip_transform()
 	var t:=clampf(phase_time/BOARD_SECONDS,0.,1.)
 	train_pose(grip,t,false)
-	var direction:=Vector3(.913,0,.407).normalized()
-	var shoulder := grip.origin-board_inward*3.55-direction*3.05+Vector3.UP*.25
+	var direction:Vector3=freight.global_basis.z.normalized()
+	var shoulder := grip.origin-board_inward*3.55-direction*3.05+Vector3.UP*.38
 	var blend:=smoothstep(0.,.78,t)
-	camera_train(board_view.lerp(shoulder,blend),board_camera_look.lerp(grip.origin-Vector3.UP*.43,blend),lerpf(57.,49.,blend))
+	camera_train(board_view.lerp(shoulder,blend),board_camera_look.lerp(grip.origin+direction*.75-Vector3.UP*.35,blend),lerpf(57.,49.,blend))
 	if t>=1.:
 		freight.play_horn()
 		set_phase(Phase.TRAIN)
@@ -983,10 +1117,10 @@ func tick_departure() -> void:
 	var grip: Transform3D=freight.grip_transform()
 	train_pose(grip,1.0,true)
 	freight.set_speed(.49+1.66*t)
-	var axis:=Vector3(.913,0.,.407).normalized()
+	var axis:Vector3=freight.global_basis.z.normalized()
 	if t<2.7:
 		var slide:=smoothstep(0.,2.7,t)
-		var eye:=grip.origin-board_inward*lerpf(3.55,5.25,slide)-axis*lerpf(3.05,2.1,slide)+Vector3.UP*lerpf(.25,.68,slide)
+		var eye:=grip.origin-board_inward*lerpf(3.55,5.25,slide)-axis*lerpf(3.05,2.1,slide)+Vector3.UP*lerpf(.38,.68,slide)
 		eye+=board_inward*.53*train_look_amount-axis*.52*train_look_amount
 		camera_train(eye,grip.origin+axis*lerpf(.82,.10,train_look_amount)-Vector3.UP*.30,
 			lerpf(49.,53.,slide)-train_look_amount*4.5)

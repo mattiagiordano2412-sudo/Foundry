@@ -25,6 +25,7 @@ var boarding: Marker3D
 var engine_audio: AudioStreamPlayer3D
 var horn_audio: AudioStreamPlayer3D
 var distance := 0.0
+var approach_offset := 0.0
 var train_speed := 0.0
 var sound_enabled := true
 var cars: Array[Node3D] = []
@@ -61,7 +62,13 @@ func grip_transform() -> Transform3D:
 func set_distance(metres: float) -> void:
 	distance = maxf(metres,0.0)
 	if is_instance_valid(consist):
-		consist.position.z = distance
+		consist.position.z = distance+approach_offset
+		_update_train_colliders()
+
+func set_approach_offset(metres:float) -> void:
+	approach_offset=minf(0.,metres)
+	if is_instance_valid(consist):
+		consist.position.z=distance+approach_offset
 		_update_train_colliders()
 
 func set_speed(metres_per_second: float) -> void:
@@ -90,7 +97,7 @@ func set_train_visible(value: bool) -> void:
 func _update_train_colliders() -> void:
 	# Block accidental clipping while the wagon is waiting. The boarding
 	# cutscene works off the visual grip anchor, not moving rigid geometry.
-	var live := consist.visible and distance<=.0001
+	var live := consist.visible and distance<=.0001 and absf(approach_offset)<.001
 	if _colliders_live==live:
 		return
 	_colliders_live = live
@@ -220,10 +227,10 @@ func _build_platform() -> void:
 	# boarding height on the direct approach without auto-jump assistance.
 	var ramp := Node3D.new()
 	ramp.name = "ApronRampArt"
-	ramp.position = Vector3(-5.88,.085,-5.2)
+	ramp.position = Vector3(-5.94,.085,-7.3)
 	ramp.rotation.z = .177
 	platform.add_child(ramp)
-	var ramp_size := Vector3(1.70,.117,10.05)
+	var ramp_size := Vector3(1.82,.117,19.8)
 	_box(ramp,Vector3.ZERO,ramp_size,Color("#91847b"),true,"Sloping apron")
 	var ramp_floor := CollisionShape3D.new()
 	var ramp_shape := BoxShape3D.new()
