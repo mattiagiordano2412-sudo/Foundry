@@ -52,6 +52,8 @@ var paving88:=0.
 var planters88:=0
 var square_paving87:=0.
 var entrances87:=PackedVector3Array()
+var lit_venues89:=0
+var venue_lights89:=PackedVector3Array()
 var surfaces86:=0.
 var west_halls:=0
 var market_halls:=0
@@ -107,9 +109,10 @@ func finish_layout86(mobile:bool)->void:
 		surf.set_shader_parameter("finish_detail",QUAY)
 		node_mesh(mesh77,"Civic stone around existing public places",surf)
 	land.flush()
+	land.set_meta("civic_practical_lights89",venue_lights89)
 	set_meta("civic_86",{"plots":parcels77,"paths":links77,"metres":paths77,"tiles":paving77,
 		"area":surfaces86,"volumes":forms81,"shops":shops81,"west":west_halls,"market":market_halls,
-		"north":north_halls,"arterial_walk":road_walk_metres81,"public_rooms":rooms87,"public_floor":square_paving87,"lot_entries":entrances87,"central_floor":paving88,"gardens":planters88})
+		"north":north_halls,"arterial_walk":road_walk_metres81,"public_rooms":rooms87,"public_floor":square_paving87,"lot_entries":entrances87,"central_floor":paving88,"gardens":planters88,"open_venues":lit_venues89,"venue_lights":venue_lights89.size()})
 	print("CIVIC86 plots=",parcels77," paths=",links77.size()," metres=",paths77," area=",surfaces86,
 		" volumes=",forms81," frontage=",shops81," west=",west_halls," market=",market_halls," north=",north_halls)
 
@@ -192,7 +195,7 @@ func build_plaza_room87(foot:Vector2,dim:Vector2,angle:float,caption:String,acce
 	add_child(kiosque)
 	kiosque.setup_mats()
 	kiosque.global_position=land.to_global(base)
-	kiosque.begin("Civic Arcade | "+caption,mobile)
+	kiosque.begin("Civic_%02d_District_Atelier"%i,mobile)
 	var t:=Transform3D(frame.basis,Vector3.ZERO)
 	# Open café/bookseller room: columns are behind the circulation line;
 	# braced awnings read from the piazza and shade real, usable walk space.
@@ -214,6 +217,24 @@ func build_plaza_room87(foot:Vector2,dim:Vector2,angle:float,caption:String,acce
 		var desk:=t*Vector3(x,.46,-deep*.56)
 		kiosque.box(desk,Vector3(dim.x*.20,.91,1.10),accent,-angle,false,120.)
 		kiosque.box(desk+Vector3.UP*.48,Vector3(dim.x*.22,.12,1.18),stripe,-angle,false,120.)
+	# Publish a real striped walking apron in the same activity registry
+	# as the rest of the city; these shops do not create extra residents.
+	var scheduled:=false
+	for sign_z in [1.,-1.]:
+		var z:float=sign_z*(deep+.94)
+		var walk:=true
+		for u:float in [-3.6,-2.4,-1.2,0.,1.2,2.4,3.6]:
+			var p:=frame*Vector3(u,0.,z)
+			if not square_space87(Vector2(p.x,p.z),trace,.68):
+				walk=false
+				break
+		if walk:
+			var group:=13 if i in [0,1] else 0
+			kiosque.people_route(group,caption,t*Vector3(-3.6,0,z),t*Vector3(3.6,0,z),.75,
+				[1,2],[0,1,3,4,5,6,9,13,17],2)
+			scheduled=true
+			break
+	lit_venues89+=int(scheduled)
 	kiosque.finish()
 	arcade_practicals88(t,base,span,deep,i)
 	var t2:=Transform2D(angle,foot)
@@ -227,8 +248,12 @@ func build_plaza_room87(foot:Vector2,dim:Vector2,angle:float,caption:String,acce
 				square_paving87+=.8464
 	var entry:=frame*Vector3(0,0,deep+.6)
 	entrances87.append(entry)
-	land.day_night_lamp_points.append(frame*Vector3(-span*.40,2.77,.23))
-	land.day_night_lamp_points.append(frame*Vector3(span*.40,2.77,.23))
+	# Separate light pools at the two real porch edges. Day/night reuses
+	# its existing four mobile lamps instead of spawning extra lights.
+	for side:float in [-1.,1.]:
+		var light_at:=frame*Vector3(side*span*.39,2.59,deep*.37)
+		land.day_night_lamp_points.append(light_at)
+		venue_lights89.append(light_at)
 	rooms87+=1
 
 

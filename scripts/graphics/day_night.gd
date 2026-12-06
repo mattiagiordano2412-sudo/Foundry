@@ -59,6 +59,7 @@ var last_photo_to := -1
 var last_blend := -1.0
 var light_pool: Array[OmniLight3D] = []
 var chosen: Array[Vector3] = []
+var civic_sources:=PackedVector3Array()
 var countdown := 0.0
 var light_countdown := 0.0
 
@@ -78,6 +79,7 @@ func install(terrain: Node3D, sun: DirectionalLight3D, hero: Node3D, residents: 
 	environment = world.environment.duplicate()
 	world.environment = environment
 	source = terrain
+	civic_sources=source.get_meta("civic_practical_lights89",PackedVector3Array())
 	painted_island = terrain.has_meta(&"unified_outskirts")
 	if painted_island:
 		spill_map = LanternSpill.build(terrain)
@@ -305,8 +307,15 @@ func update_lamp_strength() -> void:
 		lamp.visible = level>.035 and i<chosen.size()
 		if lamp.visible:
 			lamp.global_position = chosen[i]
-			lamp.light_color = lamp_tint(chosen[i])
-			lamp.light_energy = level*1.52
+			var civic:=false
+			for p:Vector3 in civic_sources:
+				if source.to_global(p).distance_squared_to(chosen[i])<.16:
+					civic=true
+					break
+			lamp.light_color=Color("#ffd197") if civic else lamp_tint(chosen[i])
+			lamp.omni_range=13.0 if civic else 11.6
+			lamp.omni_attenuation=1.36 if civic else 1.44
+			lamp.light_energy=level*(2.15 if civic else 1.52)
 
 func _exit_tree() -> void:
 	if painted_island:
