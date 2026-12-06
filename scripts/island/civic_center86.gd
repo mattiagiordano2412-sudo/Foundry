@@ -334,7 +334,19 @@ func sculpted_island88(desired:Vector2,seed:int,trace:PackedVector3Array,mobile:
 		land.palm(t*Vector3(u*1.42,.34,.02),1.01 if mobile else 1.16)
 	var seat:=t*Vector3(0,.13,1.47)
 	land.bench(seat,-heading)
-	land.day_night_lamp_points.append(t*Vector3(2.62,2.41,1.49))
+	# A readable practical at the outer edge, beside (not on) the
+	# promenade. Match the shared ground spill to this real fixture.
+	var fitted:=false
+	for side:float in [1.,-1.]:
+		var place:=t*Vector3(side*3.13,0,1.33)
+		var location:=Vector2(place.x,place.z)
+		if not square_space87(location,trace,.91):
+			continue
+		plant_sconce91(place,-heading,i_from_seed91(seed,side))
+		fitted=true
+		break
+	if not fitted:
+		land.day_night_lamp_points.append(t*Vector3(2.62,2.41,1.49))
 	for j in 6:
 		var p:=t*Vector3(-2.01+float(j)*.81,.41,.38)
 		land.flower_box(p-Vector3.UP*.10,Vector2(.59,.43),-heading)
@@ -425,3 +437,31 @@ func fit_arcade_counters90(k:Node3D,t:Transform3D,dim:Vector2,yaw:float,accent:C
 	var texts:=["LIBRI USATI","TESSUTI E STOFFE","CAFFÈ · BAR","BIGLIETTERIA"]
 	k.box(face,Vector3(dim.x*.51,.32,.11),framing,yaw,false,110.)
 	k.label(texts[kind%4],face+t.basis*Vector3(0,0,.057),.154,yaw,Color("#fff0ce"))
+
+
+func i_from_seed91(seed:int,side:float)->int:
+	return seed*2+int(side>0.)
+
+func plant_sconce91(foot:Vector3,yaw:float,index:int)->void:
+	var ink:=Color("#4f6966")
+	var trim:=Color("#ad8d70")
+	var p:=foot
+	land.box(p+Vector3.UP*.097,Vector3(.32,.19,.32),trim,false,yaw)
+	land.box(p+Vector3.UP*.78,Vector3(.137,1.49,.137),ink,false,yaw)
+	land.box(p+Vector3.UP*1.53,Vector3(.29,.084,.29),ink,false,yaw)
+	land.box(p+Vector3.UP*1.86,Vector3(.285,.085,.285),ink,false,yaw)
+	var lantern:=MeshInstance3D.new()
+	lantern.name="Planted plaza lamp %d"%index
+	var lens:=BoxMesh.new()
+	lens.size=Vector3(.212,.293,.212)
+	lantern.mesh=lens
+	var glowing:=ShaderMaterial.new()
+	glowing.shader=PRACTICAL88
+	lantern.material_override=glowing
+	lantern.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(lantern)
+	lantern.global_position=land.to_global(p+Vector3.UP*1.69)
+	lantern.rotation.y=yaw
+	var emitter:=p+Vector3.UP*1.65
+	land.day_night_lamp_points.append(emitter)
+	venue_lights89.append(emitter)

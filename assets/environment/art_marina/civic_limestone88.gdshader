@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
+#include "res://assets/world_art_lanterns.gdshaderinc"
 
 // Honed stone. Keep the colored layout in the mesh, rather than multiplying
 // it by the old high-contrast cobble texture and turning it into gravel.
@@ -19,4 +20,9 @@ void fragment() {
 	ALBEDO=mix(stone,stone*.72,grout*.69);
 	ROUGHNESS=.75+.12*grout;
 	SPECULAR=.26;
+	// These pools come from the placed lamps' shared ground mask.
+	// Keep the diffuse outside them cool and keep hotspots below white.
+	vec3 spill=foundry_lantern(site);
+	float lift=.39+.21*smoothstep(.22,.78,max(ALBEDO.r,max(ALBEDO.g,ALBEDO.b)));
+	EMISSION+=spill*lift;
 }
