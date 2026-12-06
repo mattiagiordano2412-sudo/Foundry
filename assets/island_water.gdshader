@@ -16,6 +16,9 @@ uniform bool lite = false;
 uniform bool use_bathymetry = false;
 uniform bool lake_depth_uv = false;
 uniform sampler2D bathymetry : filter_linear, repeat_disable;
+uniform bool marina_live_valid=false;
+uniform mat4 marina_view_projection;
+uniform sampler2D marina_live_color : source_color, filter_linear, repeat_disable;
 uniform sampler2D terrain_detail : repeat_enable, filter_linear_mipmap;
 uniform vec2 terrain_origin = vec2(-220.0, -199.0);
 uniform vec2 terrain_span = vec2(441.6, 400.8);
@@ -136,32 +139,27 @@ void fragment() {
 		vec3 daylight=mix(vec3(.074,.57,.65),vec3(.105,.69,.70),1.-depth);
 		vec3 afterdark=mix(vec3(.057,.048,.253),vec3(.109,.13,.34),1.-depth);
 		ALBEDO=mix(ALBEDO,mix(daylight,afterdark,empty_sky),near_bank*.67);
-		// Separate amber lanes follow the occupied quay, with a second
-		// handful of longer paths under the lit upper floors. Foamy shallows
-		// inhibit the reflected color and no band is painted onto dry ground.
-		float view_shear=clamp(dot(to_camera.xz,normalize(vec2(.86,-.51))),-.55,.55);
-		float twist=sin(bank_coords.x*.52+bank_coords.y*.033+TIME*1.14)*(.53+.013*bank_coords.x);
-		float along=bank_coords.y+twist+view_shear*bank_coords.x*.12;
-		float lamp_id=floor(along/9.7);
-		float lamp_tone=fract(sin(lamp_id*17.78+21.4)*34215.17);
-		float cadence=fract(sin(lamp_id*37.77+74.22)*23715.17);
-		float distance_from_lamp=abs(fract(along/9.7)-mix(.28,.71,cadence));
-		float beam=1.-smoothstep(mix(.033,.077,cadence),mix(.142,.242,lamp_tone)+bank_coords.x*.00057,distance_from_lamp);
-		float wave_a=.5+.5*sin(bank_coords.x*1.51+lamp_id*1.72+TIME*1.19+surface_detail.g*2.83);
-		float wave_b=.5+.5*sin(bank_coords.x*.45+bank_coords.y*.13-TIME*.76+cadence*3.9);
-		float broken=.23+.77*smoothstep(.28,.78,wave_a*.51+wave_b*.32+surface_detail.b*.17);
-		float falloff=1.-smoothstep(mix(8.,23.,cadence),mix(56.,174.,lamp_tone),bank_coords.x);
-		float reflection_burst=smoothstep(.03,.77,.5+.5*sin(bank_coords.x*.115+lamp_id*.84+surface_detail.g*2.9-TIME*.32));
-		float chain=beam*broken*falloff*near_bank*empty_sky*(1.-foam*.82)
-			*(.38+.69*lamp_tone)*(.57+.43*reflection_burst)*smoothstep(.06,.48,water_depth);
-		float building_id=floor((along+7.)/35.);
-		float shift=sin(building_id*2.7653)*.17;
-		float city_column=1.-smoothstep(.07,.25,abs(fract((along+7.)/35.)-.5+shift));
-		float tower_reflect=city_column*(.29+.71*smoothstep(.33,.86,wave_b))*falloff*near_bank*empty_sky*(1.-foam)*.25;
-		vec3 gold=mix(vec3(.97,.43,.20),vec3(1.,.79,.49),surface_detail.r);
-		vec3 rose=mix(vec3(.36,.43,.76),vec3(.82,.59,.56),lamp_tone);
-		ALBEDO=mix(ALBEDO,gold,chain*.58);
-		EMISSION+=gold*chain*1.12+rose*tower_reflect;
+		// Project the actual existing city through a camera reflected about the
+		// mean sea plane. Wave normals modulate the sampled view, not geometry.
+		if (marina_live_valid) {
+			vec4 clip=marina_view_projection*vec4(world,1.);
+			vec2 coords=clip.xy/max(clip.w,.01)*.5+.5;
+			coords.y=1.-coords.y;
+			float safe=smoothstep(.011,.072,min(coords.x,1.-coords.x))*
+				smoothstep(.011,.072,min(coords.y,1.-coords.y))*step(.01,clip.w);
+			vec2 rippling=vec2(sin(bank_coords.x*.27+bank_coords.y*.11+TIME*1.14),
+				cos(bank_coords.y*.25-bank_coords.x*.12+TIME*.86));
+			rippling+=vec2(surface_detail.r-.5,surface_detail.b-.5)*.81;
+			float angle=abs(dot(VIEW,normalize(NORMAL)));
+			float fresnel=.14+.86*pow(1.-angle,2.4);
+			float subtle=mix(.0015,.012,smoothstep(0.,148.,bank_coords.x));
+			vec3 live=texture(marina_live_color,clamp(coords+rippling*subtle,vec2(.002),vec2(.998))).rgb;
+			float strength=near_bank*safe*mix(.25,.74,fresnel)*(1.-foam*.86);
+			strength*=1.-foundry_weather_surface.z*.45;
+			ALBEDO=mix(ALBEDO,live*.87,strength*.76);
+			EMISSION+=live*strength*mix(.20,.49,empty_sky);
+		}
+
 
 	}
 	// The larger Marina basin reads as one blue body rather than a gray outer

@@ -513,6 +513,7 @@ func water(rect: Rect2, y: float, light: Color, dark: Color, rate: float, fade: 
 		plane.material_override.set_shader_parameter("terrain_origin",SAMPLE_ORIGIN)
 		plane.material_override.set_shader_parameter("terrain_span",Vector2(SAMPLE_GRID-Vector2i.ONE)*SAMPLE_STEP)
 		plane.material_override.set_shader_parameter("shelf_depth",2.65)
+		plane.name="RegionalOceanSurface"
 
 func at(p: Vector2) -> Vector3:
 	return Vector3(p.x,ground(p),p.y)

@@ -27,6 +27,7 @@ const UrbanFabric76 := preload("res://scripts/graphics/urban_fabric76.gd")
 const MarinaTransition77 := preload("res://scripts/island/marina_transition77.gd")
 const MarinaPromenade79 := preload("res://scripts/island/marina_promenade79.gd")
 const MarinaBasin82 := preload("res://scripts/island/marina_basin82.gd")
+const MarinaPlanarReflection := preload("res://scripts/graphics/marina_planar_reflection.gd")
 const MarinaWestQuarter := preload("res://scripts/island/marina_west_quarter.gd")
 const StreetArtNight := preload("res://scripts/island/street_art_night.gd")
 const MarketCourtArt := preload("res://scripts/island/market_court_art.gd")
@@ -112,6 +113,8 @@ func _ready() -> void:
 	if unified_world:
 		hud.map_heading = "UNHINGED / MONDO APERTO"
 	super._ready()
+	if unified_world and get_scene_file_path()!="res://scenes/prologue/prologue.tscn":
+		MarinaPlanarReflection.install_on.call_deferred(stage,island,mobile_profile or settings.low_power)
 	apply_power_mode()
 	if is_instance_valid(surface_detail):
 		surface_detail.mount(island,hero,mobile_profile or settings.low_power)

@@ -18,6 +18,7 @@ const FRAMES := [
 	["marina-nodo82","foot",Vector3(1381,3.55,1114),Vector3(1398,6.1,1089),65.0],
 	["marina-piazze82","aerial",Vector3(1443,38,1163),Vector3(1376,7,1045),61.0],
 	["marina-ponent84","aerial",Vector3(1125,45,1230),Vector3(1064,9,1086),62.0],
+	["marina-acqua85","aerial",Vector3(1566,13.,1143),Vector3(1485,.1,1107),58.0],
 	["01-isola","aerial",Vector3(-1990,1900,3350),Vector3(-150,0,-80),49.0],
 	["02-baia","aerial",Vector3(1840,172,1400),Vector3(1264,18,1069),55.0],
 	["02a-riva","aerial",Vector3(1547,83,1202),Vector3(1408,17,1052),57.0],
@@ -26,6 +27,7 @@ const FRAMES := [
 	["portici-ovest","foot",Vector3(1339,3.10,1140),Vector3(1362,5.1,1127),65.0],
 	["03-marina","foot",Vector3(1256,5.0,1108),Vector3(1210,3.90,1096),58.0],
 	["04-downtown","foot",Vector3(-1202,3.27,-322),Vector3(-1166,5.0,-333),65.0],
+	["civico-alto85","aerial",Vector3(-1356,76,-490),Vector3(-1144,9,-322),60.0],
 	["05-mercato","foot",Vector3(-1213,3.24,-256),Vector3(-1178,4.7,-260),65.0],
 	["06-colline","foot",Vector3(-1270,26.8,496),Vector3(-1296,26.0,502),64.0],
 	["07-porto","foot",Vector3(-1654.7,3.38,-918.5),Vector3(-1669.3,6.4,-890.5),62.0],
@@ -146,6 +148,15 @@ func photograph(scene: Node,shot: Array,hours: Array) -> void:
 			await process_frame
 		print("RENDERING ",shot[0]," ",sample[0])
 		RenderingServer.force_draw(true,0.)
+		var reflector:Node=scene.stage.get_node_or_null("MarinaPlanarReflection")
+		if is_instance_valid(reflector) and reflector.wanted:
+			# Wait for the mirrored render before reading the current frame.
+			reflector.render_from(root.get_camera_3d())
+			RenderingServer.force_draw(true,0.)
+			var mirror_frame:Image=reflector.target.get_texture().get_image()
+			if mirror_frame and not mirror_frame.is_empty():
+				mirror_frame.save_png(folder.path_join("mirror-"+shot[0]+"-"+sample[0]+".png"))
+				print("REFLECT_TEXTURE ",shot[0]," ",sample[0]," ",mirror_frame.get_size())
 		var frame := root.get_texture().get_image()
 		if "--render-counts" in OS.get_cmdline_user_args():
 			var view := root.get_viewport_rid()
