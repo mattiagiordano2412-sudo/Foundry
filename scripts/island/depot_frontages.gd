@@ -77,6 +77,7 @@ func install_depot() -> void:
 	transfer_yard(skin,painted)
 	turnworkers_court(skin,painted)
 	loading_shed_volume()
+	sheetmetal64(painted)
 	node_mesh(painted,"Crossing and marked loading areas",skin)
 	var good:=PackedVector3Array()
 	var people:=PackedVector2Array()
@@ -282,6 +283,139 @@ func turnworkers_court(material:StandardMaterial3D,painted:SurfaceTool) -> void:
 	set_meta("mensa_cement",checks)
 	land.day_night_lamp_points.append(origin+Vector3(0,2.61,-4.46))
 	land.record("MENSA DEI TURNISTI",&"edificio",origin)
+
+# Seam returns are fitted to the retained capannoni, including their real yaw,
+# from the approach camera. Do not overlay the original entrances or glazing.
+func sheetmetal64(painted:SurfaceTool) -> void:
+	var faced:=0
+	var ground_marks:=0
+	var applied_sites:=PackedVector3Array()
+	for loc in [SHELL_POINTS[1],SHELL_POINTS[2]]:
+		for site:Dictionary in land.architecture_sites:
+			var p:Vector3=site.position
+			if Vector2(p.x,p.z).distance_squared_to(loc)>.40 or int(site.family)!=6:continue
+			var w:float=site.width
+			var d:float=float(site.front)*2.
+			var h:float=site.height
+			var yaw:float=site.yaw
+			var t:=Transform3D(Basis(Vector3.UP,yaw),p)
+			var tone:=Color("#596b6a") if faced==0 else Color("#727169")
+			far_shed_face64(t,w,d,h,tone,faced)
+			var sign_ax:float=signf(t.basis.x.z)
+			var axis:=Transform3D(t.basis*Basis(Vector3.UP,sign_ax*PI*.5),t*Vector3(sign_ax*w*.5,0,0))
+			for j in 7:
+				# Angled docking paint is kept off every underlying road cell.
+				var stagger:=float(j)*.67
+				var x:float=-2.52+stagger
+				ground_marks+=int(depot_line64(painted,axis,Vector2(x,.79),Vector2(x+1.50,3.81),.105,YELLOW))
+			for x:float in [-2.74,2.74]:
+				ground_marks+=int(depot_line64(painted,axis,Vector2(x,.67),Vector2(x,4.13),.103,YELLOW))
+			ground_marks+=int(depot_line64(painted,axis,Vector2(-2.70,4.13),Vector2(2.70,4.13),.103,YELLOW))
+			for j in 13:
+				var x:=float(j-6)*.39
+				ground_marks+=int(depot_line64(painted,axis,Vector2(x,4.56),Vector2(x+.34,4.56),.13,TRACK.darkened(.40)))
+			applied_sites.append(p)
+			faced+=1
+			break
+	set_meta("sheeted_sheds64",applied_sites)
+	set_meta("loading_paint64",ground_marks)
+
+func fit_box64(t:Transform3D,p:Vector3,dim:Vector3,tint:Color) -> void:
+	box(t*p,dim,tint,t.basis.get_euler().y)
+
+func far_shed_face64(t:Transform3D,w:float,d:float,h:float,tone:Color,index:int) -> void:
+	var sign_ax:float=signf(t.basis.x.z)
+	var face:=Transform3D(t.basis*Basis(Vector3.UP,sign_ax*PI*.5),t*Vector3(sign_ax*w*.5,0,0))
+	var thin_dark:=tone.darkened(.28)
+	var zinc:=Color("#a7a89b")
+	var graphite:=Color("#464e50")
+	var glazing_tone:=Color("#537883")
+	# Corrugated end panels and corner returns: don't cover the old side light
+	# at local deck z=d*.30. The yellow rails stop above the actual apron.
+	var lip:=d*.5-.35
+	var door_w:=minf(4.7,d*.33)
+	var door_h:=3.22
+	var cap_y:=h-.29
+	var return_side:float=-signf(t.basis.z.x) if index==0 else signf(t.basis.z.x)
+	for x:float in [-lip,lip]:
+		fit_box64(face,Vector3(x,h*.5,.26),Vector3(.193,h+.10,.405),zinc.darkened(.27))
+		fit_box64(face,Vector3(x,.427,.31),Vector3(.37,.84,.443),zinc.darkened(.32))
+	for j in ceili((d-.78)/.296):
+		var x:float=-lip+.17+float(j)*.296
+		if x>lip-.16:continue
+		var top:=cap_y-.57
+		var bottom:=.69
+		if absf(x)<door_w*.5+.37:bottom=door_h+.56
+		# The old return window is on the positive local z side of the wall.
+		var win:= -sign_ax*d*.30
+		if absf(x-win)<1.58:bottom=maxf(bottom,2.85)
+		if top-bottom<.14:continue
+		var steel:=tone.lightened(.03+float(posmod(j*13,5))*.023)
+		fit_box64(face,Vector3(x,(top+bottom)*.5,.131),Vector3(.284,top-bottom,.102),steel)
+		fit_box64(face,Vector3(x-.109,(top+bottom)*.5,.192),Vector3(.043,top-bottom,.046),thin_dark)
+	fit_box64(face,Vector3(0,cap_y,.18),Vector3(d+.08,.193,.35),graphite)
+	fit_box64(face,Vector3(0,cap_y-.57,.22),Vector3(d-.91,.096,.38),zinc.darkened(.31))
+	if h>6.0:
+		for j in 12:
+			var x:float=(float(j)-5.5)*(d-.95)/12.
+			fit_box64(face,Vector3(x,h-.88,.146),Vector3((d-.95)/12.-.047,.612,.151),glazing_tone.darkened(float(j%4)*.078))
+			fit_box64(face,Vector3(x,h-1.14,.231),Vector3((d-.95)/12.-.059,.033,.044),zinc.lightened(.11))
+	var shutter:=Color("#4b4e48") if index==0 else Color("#666355")
+	fit_box64(face,Vector3(0,door_h*.50,.225),Vector3(door_w+.45,door_h+.24,.198),graphite)
+	for j in 15:
+		var y:=.16+float(j)*.211
+		fit_box64(face,Vector3(0,y,.345),Vector3(door_w,.188,.106),shutter.lightened(.021*float(j%5)))
+	for x:float in [-door_w*.5-.12,door_w*.5+.12]:
+		fit_box64(face,Vector3(x,door_h*.53,.39),Vector3(.17,door_h+.19,.27),zinc.darkened(.25))
+		for j in 7:
+			fit_box64(face,Vector3(x,.194+float(j)*.137,.539),Vector3(.111,.070,.018),YELLOW if j%2==0 else graphite)
+	fit_box64(face,Vector3(.0,door_h+.27,.36),Vector3(door_w+.58,.253,.534),thin_dark)
+	fit_box64(face,Vector3(.0,door_h+.134,.456),Vector3(.86,.033,.122),Color("#f0d28f"))
+	label("RIMESSA MATERIALE" if index==0 else "RICONSEGNE",face*Vector3(0,door_h+.533,.213),.20,face.basis.get_euler().y,Color("#ded2ae"))
+	var end_open:=Transform3D(t.basis*Basis(Vector3.UP,PI if return_side<0 else .0),t*Vector3(0,0,return_side*d*.5))
+	# One tall fascia and flashed roof-facing wall edge, no change to existing
+	# rollup doors and pedestrian opening on that perpendicular face.
+	fit_box64(end_open,Vector3(0,h-.26,.183),Vector3(w-.11,.227,.32),graphite)
+	for x:float in [-w*.5+.21,w*.5-.21]:
+		rail(end_open*Vector3(x,.28,.194),end_open*Vector3(x,h-.14,.194),.086,zinc.darkened(.11))
+		rail(end_open*Vector3(x,.28,.194),end_open*Vector3(x,.14,.43),.086,zinc.darkened(.11))
+	# Full returns are read while approaching from a distance. On the side
+	# with cargo doors keep ribs high and preserve the operating openings.
+	var return_depth_top:=h-.41
+	for j in floori((w-1.1)/.47):
+		var x:float=-w*.5+.57+float(j)*.47
+		var bottom:float=3.95 if return_side>0. else .83
+		var rear_entry:float=-w*.23
+		if return_side<0. and (absf(x-rear_entry)<1.12 or absf(x)<2.32):
+			bottom=3.05
+		if absf(x)>w*.453: continue
+		var p:Vector3=Vector3(x,(return_depth_top+bottom)*.5,.122)
+		var steel:=tone.lightened(.017+float(posmod(j*13,9))*.011)
+		fit_box64(end_open,p,Vector3(.447,return_depth_top-bottom,.090),steel)
+		fit_box64(end_open,p+Vector3(-.20,0,.055),Vector3(.057,return_depth_top-bottom,.041),thin_dark)
+		if j%8==0:
+			fit_box64(end_open,p+Vector3(.244,0,.043),Vector3(.093,return_depth_top-bottom,.067),zinc.darkened(.22))
+	if return_side<0.:
+		# Keep the original rear threshold and put its strip between the panels.
+		var top:=h-1.01
+		fit_box64(end_open,Vector3(0,top,.221),Vector3(w*.71,.108,.162),zinc.darkened(.30))
+		var louver_y:=h-1.67
+		for x:float in [-w*.27,0.,w*.27]:
+			fit_box64(end_open,Vector3(x,louver_y,.234),Vector3(1.30,.65,.176),thin_dark)
+			for j in 4:
+				fit_box64(end_open,Vector3(x,louver_y-.20+float(j)*.137,.328),Vector3(1.12,.054,.082),zinc.darkened(.16))
+
+func depot_line64(stream:SurfaceTool,t:Transform3D,a:Vector2,b:Vector2,width:float,tint:Color) -> bool:
+	var n:=a.direction_to(b).orthogonal()*width*.5
+	var ps:=PackedVector3Array()
+	for point:Vector2 in [a-n,b-n,b+n,a+n]:
+		var w:=t*Vector3(point.x,0,point.y)
+		var q:=Vector2(w.x,w.z)
+		if q.x< -633. or q.x> -529. or q.y>562.6 or q.y<552.2 or land.is_road_lane(q,.28):return false
+		ps.append(pave(q)+Vector3.UP*.023)
+	if land.is_road_lane(Vector2((ps[0].x+ps[2].x)*.5,(ps[0].z+ps[2].z)*.5),.40):return false
+	add_quad(stream,ps[0],ps[1],ps[2],ps[3],tint)
+	return true
 
 func loading_shed_volume() -> void:
 	# A high daylight monitor breaks the slab silhouette of DEP.15 without

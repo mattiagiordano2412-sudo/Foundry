@@ -71,6 +71,115 @@ func dock_gate(land: Node3D) -> void:
 	land.day_night_lamp_points.append(land.to_local(to_global(t*Vector3(.0,3.32,.24))))
 	land.record("Banchina Nord con passaggio sotto il portico",&"struttura",land.to_local(to_global(t.origin)))
 	authored["Banchina Nord"]=1
+	dock_craft64(land,t)
+
+# Timber, net repair and packed freight live at the old counter bays.
+# Leave the original central crosscut and deck colliders completely alone.
+func dock_craft64(land:Node3D,t:Transform3D) -> void:
+	var wood:=Color("#79503b")
+	var bright:=Color("#a2734e")
+	var steel:=Color("#425757")
+	var bone:=Color("#d0c0a0")
+	var brass:=Color("#cc9f63")
+	var glaze:=Color("#e2bc78")
+	for x:float in [-6.25,-2.16,2.16,6.25]:
+		for z:float in [-3.02,3.24]:
+			block(t,Vector3(x,.12,z),Vector3(.65,.24,.65),bone.darkened(.25))
+			for f:float in [-1.,1.]:
+				block(t,Vector3(x+f*.171,1.78,z),Vector3(.047,2.38,.32),wood.lightened(.09))
+				block(t,Vector3(x,1.88,z+f*.193),Vector3(.31,2.03,.022),bright.darkened(.12))
+			block(t,Vector3(x,2.86,z),Vector3(.49,.11,.51),steel)
+			for f:float in [-1.,1.]:
+				block(t,Vector3(x+f*.153,2.86,z+.263),Vector3(.064,.061,.049),brass)
+			var into:float=1. if z<0. else -1.
+			rail(t*Vector3(x,2.63,z),t*Vector3(x,3.12,z+into*.96),.146,bright)
+	for z:float in [-2.34,0.,2.34]:
+		for f:float in [-1.,1.]:
+			rail(t*Vector3(0,4.03,z),t*Vector3(f*6.48,3.36,z),.126,bright)
+		block(t,Vector3(0,3.29,z),Vector3(12.70,.12,.105),wood)
+	for z:float in [-3.61,3.61]:
+		for f:float in [-1.,1.]:
+			rail(t*Vector3(0,4.24,z),t*Vector3(6.86*f,3.38,z),.17,steel)
+			rail(t*Vector3(0,4.14,z),t*Vector3(6.65*f,3.31,z),.065,bright)
+	var pendant:=TorusMesh.new()
+	pendant.inner_radius=.107
+	pendant.outer_radius=.203
+	pendant.rings=18
+	pendant.ring_segments=8
+	for x:float in [-4.40,0.,4.43]:
+		var z:float=.29 if x==0. else .84
+		rail(t*Vector3(x,3.24,z),t*Vector3(x,2.93,z),.040,steel)
+		block(t,Vector3(x,2.92,z),Vector3(.47,.106,.38),steel)
+		block(t,Vector3(x,2.855,z),Vector3(.335,.032,.268),glaze)
+	for f:float in [-1.,1.]:
+		var x:=f*4.47
+		for y:float in [1.61,2.22]:
+			block(t,Vector3(x,y,-1.761),Vector3(1.99,.092,.35),bright)
+		for j in 4:
+			var d:=x+(float(j)-1.50)*.425
+			block(t,Vector3(d,1.80,-1.75),Vector3(.27,.28,.27),[bone,bright,steel,brass][j])
+			block(t,Vector3(d,1.92,-1.599),Vector3(.22,.060,.035),bone)
+		for j in [-1,0,1]:
+			var pos:=t*Vector3(x+float(j)*.54,2.45,-1.61)
+			make_cell("DockRope",pendant,pos,t.basis*Basis(Vector3.RIGHT,PI*.5),
+				paint_batch(),false,94.0,brass.darkened(.11*float(j+1)))
+		# Hardware stays inside the plan of the existing storage-counter bay.
+		for i in 6:
+			var u:=x+(float(i)-2.5)*.31
+			block(t,Vector3(u,.72,-.50),Vector3(.048,.69,.048),steel)
+		for y:float in [.45,.68,.91]:
+			block(t,Vector3(x,y,-.49),Vector3(1.78,.044,.046),steel)
+		for i in 3:
+			var u:=x+(float(i)-1.)*.53
+			block(t,Vector3(u,1.17,-.496),Vector3(.23,.085,.059),bronze64(i))
+			block(t,Vector3(u,1.294,-.98),Vector3(.38,.21,.28),[Color("#a76448"),Color("#4b6b66"),Color("#887b5c")][i])
+	# Apron plates follow the existing grade. Horizontal recess is purely visual.
+	var slab_count:=0
+	for z_index in range(-10,11):
+		for x_index in range(-11,12):
+			if z_index>8 and abs(x_index)>7: continue
+			if z_index< -7 and abs(x_index)>8: continue
+			if abs(z_index)<=5 and abs(x_index)<=8: continue
+			var p:=t*Vector3(float(x_index)*.78,0,float(z_index)*.77)
+			var rel:Vector3=land.to_local(to_global(p))
+			var q:=Vector2(rel.x,rel.z)
+			if land.is_road_lane(q,.45) or land.ground(q)<-.85: continue
+			var anchor:Vector3=to_local(land.to_global(land.at(q)))
+			var edge:bool=absi(z_index) in [8,10] or absi(x_index)==11
+			var band:=Color("#c3b298").lerp(TILE,.52+float(posmod(x_index*7+z_index,4))*.071)
+			if edge:band=band.darkened(.16)
+			plate("Paved harbor apron",anchor+Vector3.UP*.184,Vector2(.764,.756),band,t.basis.get_euler().y)
+			if edge and posmod(x_index+z_index,3)==0:
+				plate("Maintenance apron contrast ties",anchor+Vector3.UP*.189,Vector2(.169,.77),bone.darkened(.20),t.basis.get_euler().y)
+			slab_count+=1
+	for z_index in range(-21,22):
+		var z:=float(z_index)*.245
+		var q:=Vector3(1.58,.083,z)
+		if absf(z)>3.9:
+			var local:Vector3=land.to_local(to_global(t*q))
+			if land.is_road_lane(Vector2(local.x,local.z),.45): continue
+		ground_tile(t,q,Vector2(.171,.252),steel.darkened(.16))
+		ground_tile(t,q+Vector3.UP*.004,Vector2(.123,.069),steel.lightened(.25))
+	# Sectioned cobble band near the loading end. Protect the port canopy
+	# footing, approaching walkway and right-of-way from taller objects.
+	for row in [[-8.7,2.38],[8.55,4.91],[6.98,-6.54]]:
+		var center:=t*Vector3(float(row[0]),0,float(row[1]))
+		var point:Vector3=land.to_local(to_global(center))
+		var q:=Vector2(point.x,point.z)
+		if land.is_road_lane(q,2.1) or land.ground(q)<-.85:continue
+		center=to_local(land.to_global(land.at(q)))
+		var bed:=Transform3D(t.basis,center)
+		block(bed,Vector3(0,.175,0),Vector3(1.84,.43,.88),bone.darkened(.37))
+		block(bed,Vector3(0,.392,0),Vector3(1.91,.08,.97),bone.darkened(.18))
+		block(bed,Vector3(0,.438,0),Vector3(1.69,.023,.76),Color("#77745d"))
+		for j in 4:
+			prop("shore_leaf" if j%2==0 else "flowers_gold",bed*Vector3((float(j)-1.5)*.42,.435,0),
+				Vector3(.56,.52,.47),t.basis.get_euler().y+j*.56)
+	set_meta("dock_apron64",slab_count)
+	set_meta("dock_rigging64",6)
+
+func bronze64(i:int) -> Color:
+	return [Color("#ac8563"),Color("#a06d55"),Color("#b3916f")][i]
 
 func rail_depot(land: Node3D) -> void:
 	var t:=Transform3D(Basis(Vector3.UP,PI*.5),Vector3.UP*.10)

@@ -1,0 +1,10 @@
+# Foundry working-front art pass (0.9.16, build 64)
+
+This pass applies the two working-district paintovers to the actual unified map. Existing buildings, routes, access and colliders remain.
+
+- Banchina Nord: the central walkthrough and its pavement remain open. Rebuilt visible timber connections, sleeves, footings, roof profile and hanging fixtures around the existing structure. Rope, hardware and loose gear stay within the two service bays. Perimeter pavers tie into the original walking approach so the canopy no longer sits directly on bare turf. A dark, staggered grating uses the existing pedestrian geometry; capped beds soften the transition without occupying the central aisle.
+- Depot: corrugated ends and returns use actual building yaw, dimensions and height for the two retained depot shells. Separate finishes distinguish the locations. Hardware and weather flashing terminate at the apron. Roll-up faces are static scenery, not new doors or drive-in interiors. Existing side windows, service doors and road access remain. Low-profile docking marks avoid the existing driving lanes.
+- No dynamic lights, new gameplay collisions, NPC system edits, story changes, layout changes or replacements of the unified world. All references are design targets. Before/after software views render genuine Godot geometry and are not screenshots from a physical iPhone.
+
+## Regressions
+The retained-shed approach and return, loading fronts and all lanes, original port walk, two neighboring land routes, Lido/Pine art, unified map and prologue were checked with the shipped Godot pack in the mobile profile. The legacy transit walk harness reports exactly the same five stalls, positions and collider normals in the untouched build 63 pack and build 64, even though all 108 static clearance rays pass: one civilian stands in the direct Port line, and scenery blocks the older Depot gate/Studios straight-line traces. Those are existing scene problems, not introduced by this art pass. This is not an iPhone performance test.
