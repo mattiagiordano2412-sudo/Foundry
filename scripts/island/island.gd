@@ -209,6 +209,7 @@ func update_heist(delta: float) -> void:
 		if hero.health<=0.0:
 			shop_robbery.cancel()
 	if not usable:
+		hud.set_mission_grapple(Vector2(-1.0,-1.0))
 		hud.set_mission_brief([])
 		return
 	var on_foot := not is_instance_valid(fleet.active)
@@ -216,14 +217,16 @@ func update_heist(delta: float) -> void:
 	var at:=actor.global_position
 	var armed:=hero.claws.state==ShopClaws.State.EXTENDED
 	if is_instance_valid(shop_robbery):
-		shop_robbery.advance(delta,at)
+		shop_robbery.advance(delta,at,on_foot,armed)
 		var port_busy:=is_instance_valid(heist) and heist.phase in [HeistRun.Phase.PICKUP,HeistRun.Phase.ESCAPE]
-		if not port_busy and shop_robbery.uses_hud(at):
+		if (not port_busy or shop_robbery.is_engaged()) and shop_robbery.uses_hud(at):
 			if requested: shop_robbery.press(at,on_foot,armed)
 			minimap.objective=shop_robbery.objective if shop_robbery.is_engaged() else null
 			minimap.objective_label=shop_robbery.map_label()
+			hud.set_mission_grapple(shop_robbery.grapple_display())
 			hud.set_mission_brief(shop_robbery.brief(at,on_foot,armed))
 			return
+	hud.set_mission_grapple(Vector2(-1.0,-1.0))
 	if is_instance_valid(heist):
 		heist.advance(delta)
 		if requested: heist.press(at,on_foot)

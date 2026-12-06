@@ -59,6 +59,7 @@ var can_board := false
 var map_heading := "ALPHA 0.5  /  SANDBOX"
 var wave_status := ""
 var mission_brief := PackedStringArray()
+var mission_grapple := Vector2(-1.0,-1.0)
 var development_content: VBoxContainer
 var alternate_map_title := "Vai alla mappa grande"
 var weather_readout: Label
@@ -189,6 +190,11 @@ func set_mission_brief(value: PackedStringArray) -> void:
 		return
 	mission_brief=value
 	queue_redraw()
+
+func set_mission_grapple(value: Vector2) -> void:
+	if value!=mission_grapple:
+		mission_grapple=value
+		queue_redraw()
 
 func mission_card() -> Rect2:
 	return Rect2(safe_margin.x+12,safe_margin.y+119,minf(318.0,size.x*.46),59)
@@ -403,7 +409,12 @@ func _draw() -> void:
 		if not mission_brief[2].is_empty():
 			var rect := mission_button()
 			header_active.draw(get_canvas_item(),rect)
-			center_text(font,("[G]  " if desktop else "")+mission_brief[2],rect.get_center()+Vector2(0,5),16,INK)
+			if mission_grapple.x>=0.0:
+				var lane:=Rect2(rect.position+Vector2(10.0,rect.size.y-10.0),Vector2(rect.size.x-20.0,4.0))
+				draw_rect(lane,Color("#263440"))
+				draw_rect(Rect2(lane.position,Vector2(lane.size.x*mission_grapple.x,4.0)),ACCENT)
+				draw_rect(Rect2(rect.position-Vector2(0.0,2.0),Vector2(rect.size.x*mission_grapple.y,2.0)),Color("#ffd58c"))
+			center_text(font,("[G]  " if desktop else "")+mission_brief[2],rect.get_center()+Vector2(0,3 if mission_grapple.x>=0.0 else 5),16,INK)
 	var bars := Vector2(size.x * 0.5 - 102.0, safe_margin.y)
 	draw_ability_bar(font, bars, "RAGE  [R]" if desktop else "RAGE", ability_charge.x, RAGE_COLOR)
 	draw_ability_bar(font, bars + Vector2(108.0,0), "FOCUS  [F]" if desktop else "FOCUS", ability_charge.y, FOCUS_COLOR)

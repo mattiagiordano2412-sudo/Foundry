@@ -115,7 +115,32 @@ func run() -> void:
 	await frames(78)
 	expect(shop.phase==Run.Phase.INTERVENE and world.hud.mission_brief[2]=="Blocca","nonlethal touch action appears")
 	await tap()
-	expect(shop.phase==Run.Phase.RESOLVED and result==[false] and shop.suspect.actor.current_clip==&"surrender","actual touch blocks the suspect and starts the story outcome")
+	expect(shop.phase==Run.Phase.GRAPPLE and result.is_empty() and shop.suspect.actor.current_clip==&"struggle",
+		"first touch only starts a struggle")
+	expect(world.hud.mission_grapple.x==0.0 and world.hud.mission_grapple.y>.8,"HUD shows empty progress and remaining time")
+	await frames(6)
+	var held_input:=InputEventScreenTouch.new()
+	held_input.index=11
+	held_input.position=world.hud.mission_button().get_center()
+	held_input.pressed=true
+	root.push_input(held_input,true)
+	await frames(36)
+	expect(shop.grapple_taps==1 and result.is_empty(),"holding touch grants at most one press")
+	held_input=held_input.duplicate() as InputEventScreenTouch
+	held_input.pressed=false
+	root.push_input(held_input,true)
+	await frames(4)
+	var paused_at:=shop.elapsed
+	world.handle("pause")
+	await frames(24)
+	expect(is_equal_approx(shop.elapsed,paused_at),"pause preserves QTE timer")
+	world.handle("pause")
+	await frames(5)
+	for i in range(1,Run.GRAPPLE_TAPS):
+		await tap()
+		await frames(8)
+	expect(shop.phase==Run.Phase.RESOLVED and result==[false] and shop.suspect.actor.current_clip==&"surrender","rapid touch inputs complete the nonlethal outcome")
+	expect(world.hud.mission_grapple.x<0.0,"QTE bar clears after completion")
 	await frames(33)
 	expect(shop.witness.current_clip==&"film" and is_instance_valid(shop.witness.phone) and shop.witness.phone.visible,"witness has a custom filming animation with prop")
 	expect(world.minimap.objective!=shop.objective and not world.begin_robbery_after_van_crash(),"resolve clears story pin and cannot trigger twice")
@@ -126,6 +151,13 @@ func run() -> void:
 	expect(other.begin_after_van_crash(),"lethal variant starts from same story hook")
 	other.advance(1.50,at)
 	expect(not other.can_stop(at,true,true),"contextual restraint is distinct from attacking with claws")
+	expect(other.press(at,true,false) and other.phase==Run.Phase.GRAPPLE,"second encounter starts the grapple")
+	expect(not other.press(at,true,false),"same-frame button spam cannot count twice")
+	other.advance(Run.GRAPPLE_TIME+.1,at)
+	expect(other.phase==Run.Phase.INTERVENE and result==[false] and not other.can_stop(at,true,false),"timeout releases suspect instead of resolving; immediate retry is locked")
+	other.advance(.04,at)
+	other.advance(.04,at)
+	expect(other.suspect.running and other.suspect.actor.current_clip==&"flee","losing the QTE makes the suspect flee")
 	expect(other.suspect.receive_hit(130.0,Vector3.ZERO,other.suspect.global_position,43,&"Torso",&"claw",world.hero,world.settings),"existing combat receiver accepts player claw hit")
 	expect(other.phase==Run.Phase.RESOLVED and result==[false,true] and other.witness.current_clip==&"film","both variants lead to the same filming beat")
 	print("SHOP_STORY_TEST failures=",failures)

@@ -5,7 +5,7 @@ extends Node3D
 const Appearance := preload("res://scripts/civilians/appearance.gd")
 const CLERK := [&"idle", &"startle", &"handoff", &"recover"]
 const CUSTOMER := [&"idle", &"duck", &"flee", &"recover", &"film"]
-const ROBBER := [&"idle", &"demand", &"startle", &"flee", &"surrender"]
+const ROBBER := [&"idle", &"demand", &"startle", &"flee", &"surrender", &"struggle"]
 const STARTLE_SECONDS := .44
 const HANDOFF_CONTACT := 1.22
 const HANDOFF_SECONDS := 1.65
@@ -40,6 +40,9 @@ const BOARDS := {
 	&"film": [[0.,REST],[.25,[.32,.48,.76,1.15,.04,.16,.12,-.14,.18,0.,.09,.22]],
 		[.65,[.58,.81,1.0,1.25,.04,-.04,-.12,.10,.04,.26,.12,.08]]],
 	&"demand": [[0.,REST],[.31,[1.27,.39,.45,.76,.14,-.17,.08,.28,.09,.0,.08,.25]]],
+	&"struggle": [[0.,[.74,.51,1.16,.83,.17,-.22,.02,.22,.33,0.,.49,.18]],
+		[.25,[.43,.93,.87,1.14,.28,.23,.12,-.20,.49,0.,.12,.51]],
+		[.52,[.74,.51,1.16,.83,.17,-.22,.02,.22,.33,0.,.49,.18]]],
 	&"surrender": [[0.,REST],[.28,[1.13,1.18,.92,1.0,-.06,.08,.16,.03,.21,0.,.28,.33]],
 		[.73,[1.14,1.29,1.03,1.12,.17,.03,.26,0.,.95,.15,.38,.42]]],
 	&"recover": [[0.,REST], [.22,[.29,.47,.44,.66,.16,.08,.11,-.38,.22,.02,.16,.13]],
@@ -110,6 +113,7 @@ func _physics_process(delta: float) -> void:
 		if key == &"idle":
 			key = &"idle_clerk" if role == &"clerk" else &"idle_customer"
 			timing = fposmod(timing, 2.05 if role == &"clerk" else 2.30)
+		if key==&"struggle": timing=fposmod(timing,.52)
 		target = sample(BOARDS[key], timing)
 	var blend := smoothstep(0.0, .145, clip_time)
 	for i in channels.size():

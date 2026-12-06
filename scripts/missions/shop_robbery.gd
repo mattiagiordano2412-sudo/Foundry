@@ -1,15 +1,21 @@
 extends Node3D
 ## Story encounter: the player witnesses and interrupts the robbery.
 signal resolved(lethal: bool)
-enum Phase { DORMANT, WITNESS, INTERVENE, RESOLVED, ESCAPED }
+enum Phase { DORMANT, WITNESS, INTERVENE, GRAPPLE, RESOLVED, ESCAPED }
 const Actor := preload("res://scripts/missions/shop_robbery_actor.gd")
 const Suspect := preload("res://scripts/missions/shop_robbery_suspect.gd")
+const GRAPPLE_TAPS := 6
+const GRAPPLE_TIME := 2.8
+const GRAPPLE_TAP_INTERVAL := .075
 const TITLE := "Rapina al Mercato del Ponte"
 
 var phase := Phase.DORMANT
 var elapsed := 0.0
 var preview := false
 var lethal := false
+var grapple_taps := 0
+var grapple_last_tap := -1.0
+var grapple_lockout := 0.0
 var points: Dictionary = {}
 var route := PackedVector3Array()
 var route_index := 0
@@ -51,6 +57,7 @@ func begin_after_van_crash() -> bool:
 	phase=Phase.WITNESS
 	elapsed=0.0
 	lethal=false
+	grapple_lockout=0.0
 	route_index=0
 	clerk=cast(&"clerk",&"clerk")
 	witness=cast(&"customer",&"witness")
@@ -98,7 +105,7 @@ func set_frozen(frozen: bool) -> void:
 			actor.process_mode=mode
 
 func is_engaged() -> bool:
-	return phase in [Phase.WITNESS,Phase.INTERVENE]
+	return phase in [Phase.WITNESS,Phase.INTERVENE,Phase.GRAPPLE]
 
 func uses_hud(origin: Vector3) -> bool:
 	if phase==Phase.DORMANT or phase==Phase.ESCAPED:
@@ -106,18 +113,33 @@ func uses_hud(origin: Vector3) -> bool:
 	return is_engaged() or (phase==Phase.RESOLVED and elapsed<8.0)
 
 func can_stop(origin: Vector3, on_foot: bool, claws_out: bool) -> bool:
-	return phase==Phase.INTERVENE and on_foot and not claws_out and origin.distance_to(suspect.global_position)<1.70
+	return phase==Phase.INTERVENE and grapple_lockout<=0.0 and on_foot and not claws_out and origin.distance_to(suspect.global_position)<1.70
 
 func press(origin: Vector3, on_foot: bool, claws_out: bool) -> bool:
 	if phase in [Phase.DORMANT,Phase.ESCAPED] and preview and on_foot and origin.distance_to(world_point(&"entry"))<2.8:
 		return begin_after_van_crash()
+	if phase==Phase.GRAPPLE:
+		if not on_foot or claws_out or elapsed>=GRAPPLE_TIME or origin.distance_to(suspect.global_position)>2.0:
+			return false
+		if elapsed-grapple_last_tap<GRAPPLE_TAP_INTERVAL:
+			return false
+		grapple_last_tap=elapsed
+		grapple_taps+=1
+		if grapple_taps>=GRAPPLE_TAPS:
+			suspect.stop(false)
+		return true
 	if can_stop(origin,on_foot,claws_out):
-		suspect.stop(false)
+		phase=Phase.GRAPPLE
+		elapsed=0.0
+		grapple_taps=0
+		grapple_last_tap=0.0
+		suspect.start_grapple()
 		return true
 	return false
 
-func advance(delta: float, origin: Vector3) -> void:
+func advance(delta: float, origin: Vector3, on_foot:=true, claws_out:=false) -> void:
 	elapsed+=delta
+	grapple_lockout=maxf(0.0,grapple_lockout-delta)
 	match phase:
 		Phase.WITNESS:
 			if origin.distance_to(world_point(&"counter"))<5.4:
@@ -147,12 +169,25 @@ func advance(delta: float, origin: Vector3) -> void:
 				elapsed=0.0
 				clerk.play_role(&"recover")
 				witness.play_role(&"recover")
+		Phase.GRAPPLE:
+			if elapsed>=GRAPPLE_TIME or not on_foot or claws_out or origin.distance_to(suspect.global_position)>2.0:
+				break_grapple()
 		Phase.RESOLVED:
 			if is_instance_valid(witness):
 				face(witness,origin)
 
+func break_grapple() -> void:
+	phase=Phase.INTERVENE
+	elapsed=3.0
+	grapple_lockout=1.15
+	suspect.end_grapple()
+
+func grapple_display() -> Vector2:
+	if phase!=Phase.GRAPPLE: return Vector2(-1.0,-1.0)
+	return Vector2(float(grapple_taps)/GRAPPLE_TAPS,clampf(1.0-elapsed/GRAPPLE_TIME,0.0,1.0))
+
 func finish(result: bool) -> void:
-	if phase!=Phase.INTERVENE:
+	if phase not in [Phase.INTERVENE,Phase.GRAPPLE]:
 		return
 	lethal=result
 	phase=Phase.RESOLVED
@@ -172,7 +207,7 @@ func cancel() -> void:
 		clerk.play_role(&"recover")
 
 func map_label() -> String:
-	return "RAPINATORE" if phase==Phase.INTERVENE else "MERCATO"
+	return "RAPINATORE" if phase in [Phase.INTERVENE,Phase.GRAPPLE] else "MERCATO"
 
 func brief(origin: Vector3, on_foot: bool, claws_out: bool) -> PackedStringArray:
 	match phase:
@@ -182,7 +217,11 @@ func brief(origin: Vector3, on_foot: bool, claws_out: bool) -> PackedStringArray
 			return [TITLE,"Prova della scena dopo lo schianto.",action if on_foot and origin.distance_to(world_point(&"entry"))<2.8 else ""]
 		Phase.WITNESS: return [TITLE,"Qualcuno sta rapinando il banco. Avvicinati.",""]
 		Phase.INTERVENE:
-			return [TITLE,"Ferma il rapinatore. Non prendere il denaro.","Blocca" if can_stop(origin,on_foot,claws_out) else ""]
+			var prompt:="Si è liberato! Raggiungilo." if grapple_lockout>0.0 else "Ferma il rapinatore."
+			return [TITLE,prompt,"Blocca" if can_stop(origin,on_foot,claws_out) else ""]
+		Phase.GRAPPLE:
+			return [TITLE,"Presa  %d/%d  ·  %.1f s" % [grapple_taps,GRAPPLE_TAPS,maxf(0.0,GRAPPLE_TIME-elapsed)],
+				"Premi rapidamente"]
 		Phase.RESOLVED:
 			if elapsed<8.0: return [TITLE,"Rapinatore fermato. Un testimone ti sta riprendendo.",""]
 	return []

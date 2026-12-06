@@ -50,6 +50,16 @@ func react() -> void:
 	hurt.collision_layer=4
 	actor.play_role(&"startle")
 
+func start_grapple() -> void:
+	running=false
+	velocity=Vector3.ZERO
+	hurt.set_deferred("collision_layer",0)
+	actor.play_role(&"struggle",true)
+
+func end_grapple() -> void:
+	hurt.set_deferred("collision_layer",4)
+	actor.play_role(&"startle",true)
+
 func run_to(target: Vector3) -> void:
 	route_target=target
 	running=true
@@ -92,7 +102,7 @@ func stop(lethal: bool) -> void:
 
 func receive_hit(damage: float, _impulse: Vector3, _point: Vector3, strike: int, _zone: StringName=&"",
 		kind: StringName=&"fist", source: CharacterBody3D=null, _tuning: SandboxTuning=null) -> bool:
-	if not active or not source is SandboxHero or strike==last_strike or damage<=0.0:
+	if not active or actor.current_clip==&"struggle" or not source is SandboxHero or strike==last_strike or damage<=0.0:
 		return false
 	last_strike=strike
 	health=maxf(0.0,health-damage)
