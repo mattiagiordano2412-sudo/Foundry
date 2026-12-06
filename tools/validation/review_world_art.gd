@@ -5,6 +5,7 @@ const PROLOGUE := "res://scenes/prologue/prologue.tscn"
 const FRAMES := [
 	["01-isola","aerial",Vector3(-1990,1900,3350),Vector3(-150,0,-80),49.0],
 	["02-baia","aerial",Vector3(1840,172,1400),Vector3(1264,18,1069),55.0],
+	["02a-riva","aerial",Vector3(1547,83,1202),Vector3(1408,17,1052),57.0],
 	["03-marina","foot",Vector3(1256,5.0,1108),Vector3(1210,3.90,1096),58.0],
 	["04-downtown","foot",Vector3(-1202,3.27,-322),Vector3(-1166,5.0,-333),65.0],
 	["05-mercato","foot",Vector3(-1213,3.24,-256),Vector3(-1178,4.7,-260),65.0],
@@ -129,6 +130,12 @@ func photograph(scene: Node,shot: Array,hours: Array) -> void:
 		for i in 2:
 			await RenderingServer.frame_post_draw
 		var frame := root.get_texture().get_image()
+		if "--render-counts" in OS.get_cmdline_user_args():
+			var view := root.get_viewport_rid()
+			var type := RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE
+			print("VISIBLE ",shot[0]," ",sample[0]," calls=",RenderingServer.viewport_get_render_info(
+				view,type,RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+				" primitives=",RenderingServer.viewport_get_render_info(view,type,RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME))
 		RenderingServer.render_loop_enabled = false
 		var filename: String = shot[0]+"-"+sample[0]+".png"
 		if frame.save_png(folder.path_join(filename))==OK:
