@@ -39,6 +39,15 @@ const LANDINGS86:=[
 	[Vector2(-1197,-440),Vector2(31,20),.00],
 	[Vector2(-1074,-364),Vector2(38,23),.27],
 ]
+const PLAZA_EDGES87 := [
+	[Vector2(-1200.,-333.),Vector2(12.,5.6),.07,"LOGGIA DEI LIBRAI",Color("#507278")],
+	[Vector2(-1199.,-308.),Vector2(13.2,5.4),.15,"LOGGIA DEI TESSUTI",Color("#b16e60")],
+	[Vector2(-1160.,-341.),Vector2(12.3,5.6),.10,"CAFFÈ DEL MUNICIPIO",Color("#4f766b")],
+	[Vector2(-1159.,-312.),Vector2(12.8,5.3),-.09,"LOGGIA DEL TEATRO",Color("#73728b")],
+]
+var rooms87:=0
+var square_paving87:=0.
+var entrances87:=PackedVector3Array()
 var surfaces86:=0.
 var west_halls:=0
 var market_halls:=0
@@ -77,6 +86,7 @@ func finish_layout86(mobile:bool)->void:
 	for i in parcels77.size():
 		build_forecourt(parcels77[i],i)
 	pave_floors86(mobile)
+	stage_square87(mobile)
 	if paving77>0:
 		var surf:=ShaderMaterial.new()
 		surf.shader=WEST_STONE74
@@ -85,7 +95,7 @@ func finish_layout86(mobile:bool)->void:
 	land.flush()
 	set_meta("civic_86",{"plots":parcels77,"paths":links77,"metres":paths77,"tiles":paving77,
 		"area":surfaces86,"volumes":forms81,"shops":shops81,"west":west_halls,"market":market_halls,
-		"north":north_halls,"arterial_walk":road_walk_metres81})
+		"north":north_halls,"arterial_walk":road_walk_metres81,"public_rooms":rooms87,"public_floor":square_paving87,"lot_entries":entrances87})
 	print("CIVIC86 plots=",parcels77," paths=",links77.size()," metres=",paths77," area=",surfaces86,
 		" volumes=",forms81," frontage=",shops81," west=",west_halls," market=",market_halls," north=",north_halls)
 
@@ -116,3 +126,92 @@ func pave_floors86(mobile:bool)->void:
 			land.flower_box(foot,Vector2(2.66,1.28),-entry[2])
 			if side>0:land.lamp(foot+Vector3(1.33,0,.81),-entry[2])
 			else:land.bench(foot+Vector3(0,0,1.43),-entry[2])
+
+
+## Change the primary eye-level view with occupied, usable edges, not a row
+## of random props set in the middle of the square.
+func square_space87(q:Vector2,trace:PackedVector3Array,margin:float)->bool:
+	if q.distance_to(FOUNTAIN86)<11.+margin or absf(q.x-FOUNTAIN86.x)<5.+margin:return false
+	if not clear_path77(q,margin) or land.ground(q)<1.:return false
+	for i in range(1,trace.size()):
+		var first:=Vector2(trace[i-1].x,trace[i-1].z)
+		var last:=Vector2(trace[i].x,trace[i].z)
+		if q.distance_squared_to(Geometry2D.get_closest_point_to_segment(q,first,last))<pow(2.4+margin,2.):return false
+	return true
+
+func stage_square87(mobile:bool)->void:
+	var link:=land.get_node_or_null("CivicMarketLink66")
+	var trace:PackedVector3Array=link.get_meta("civic_link_route",PackedVector3Array()) if link else PackedVector3Array()
+	for i in PLAZA_EDGES87.size():
+		var design:Array=PLAZA_EDGES87[i]
+		var dim:Vector2=design[1]
+		var desired:Vector2=design[0]
+		var angle:float=design[2]
+		var foot:=Vector2.INF
+		for radius:float in [0.,1.4,2.7,4.2,5.8,7.]:
+			for j in (1 if radius==0. else 12):
+				var q:=desired+Vector2.from_angle(float(j)*TAU/12.+.18)*radius
+				var frame:=Transform2D(angle,q)
+				var accepted:=true
+				for z in [-.48,0.,.48]:
+					for x in [-.48,-.25,0.,.25,.48]:
+						var p:=frame*(dim*Vector2(x,z))
+						if not square_space87(p,trace,.75) or absf(land.ground(p)-land.ground(q))>.33:
+							accepted=false
+							break
+					if not accepted: break
+				if accepted:
+					foot=q
+					break
+			if foot.is_finite(): break
+		if not foot.is_finite():continue
+		build_plaza_room87(foot,dim,angle,design[3],design[4],i,trace,mobile)
+
+func build_plaza_room87(foot:Vector2,dim:Vector2,angle:float,caption:String,accent:Color,i:int,trace:PackedVector3Array,mobile:bool)->void:
+	var base:Vector3=land.at(foot)+Vector3.UP*.18
+	var frame:=Transform3D(Basis(Vector3.UP,-angle),base)
+	var stripe:=Color("#e1c8a9")
+	var stone:=Color("#c8b7a3")
+	var span:=dim.x*.5
+	var deep:=dim.y*.5
+	var kiosque:=new()
+	add_child(kiosque)
+	kiosque.setup_mats()
+	kiosque.global_position=land.to_global(base)
+	kiosque.begin("Civic Arcade | "+caption,mobile)
+	var t:=Transform3D(frame.basis,Vector3.ZERO)
+	# Open café/bookseller room: columns are behind the circulation line;
+	# braced awnings read from the piazza and shade real, usable walk space.
+	var column_z:=deep*.66
+	for sign_x in [-1.,1.]:
+		for offset_z in [-1.,1.]:
+			var p:=t*Vector3(sign_x*(span-.65),1.57,offset_z*column_z)
+			kiosque.box(p,Vector3(.32,3.14,.33),stone,-angle,true,90.)
+			kiosque.box(p-Vector3.UP*1.41,Vector3(.58,.32,.56),accent.darkened(.16),-angle,true,95.)
+	kiosque.box(t*Vector3(0,3.17,0),Vector3(dim.x,.20,dim.y*.94),stone,-angle,false,130.)
+	for n in ceili(dim.x/.72):
+		var rib:float=-span+.39+float(n)*.72
+		kiosque.box(t*Vector3(rib,3.29,-.03),Vector3(.48,.16,dim.y*.97),stripe.lerp(accent,.24 if n%2==0 else .58),-angle,false,130.)
+	var front:=t*Vector3(0,2.97,deep-.24)
+	kiosque.box(front,Vector3(dim.x*.72,.33,.13),accent.darkened(.18),-angle,false,120.)
+	kiosque.label(caption,front+t.basis*Vector3(0,0,.088),.205,-angle,Color("#fff0d6"))
+	for n in 3:
+		var x:float=(float(n)-1.)*dim.x*.25
+		var desk:=t*Vector3(x,.46,-deep*.56)
+		kiosque.box(desk,Vector3(dim.x*.20,.91,1.10),accent,-angle,false,120.)
+		kiosque.box(desk+Vector3.UP*.48,Vector3(dim.x*.22,.12,1.18),stripe,-angle,false,120.)
+	kiosque.finish()
+	var t2:=Transform2D(angle,foot)
+	for j in ceili(dim.x/.92):
+		for k in ceili(dim.y/.92):
+			var p:=Vector2(-span,-deep)+Vector2(j,k)*.92
+			var center:=t2*(p+Vector2.ONE*.46)
+			if not square_space87(center,trace,.16):continue
+			var tile:=PackedVector2Array([t2*p,t2*(p+Vector2(.92,0)),t2*(p+Vector2.ONE*.92),t2*(p+Vector2(0,.92))])
+			if tile_path(tile,stone.lerp(stripe,.47 if (j+k+i)%2==0 else .19),Vector2.INF,.180):
+				square_paving87+=.8464
+	var entry:=frame*Vector3(0,0,deep+.6)
+	entrances87.append(entry)
+	land.day_night_lamp_points.append(frame*Vector3(-span*.40,2.77,.23))
+	land.day_night_lamp_points.append(frame*Vector3(span*.40,2.77,.23))
+	rooms87+=1
