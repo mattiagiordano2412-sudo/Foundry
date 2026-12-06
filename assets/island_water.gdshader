@@ -101,6 +101,8 @@ void fragment() {
 	float low_sun=1.-smoothstep(.20,.76,foundry_airlight_key.y);
 	float stream=(smoothstep(.845,.981,key_facing)*.39+smoothstep(.973,.998,key_facing)*.49)*split_wave*(.20+.80*low_sun);
 	stream*=key_strength*(.52+.48*distance_flicker)*(1.-foundry_weather_surface.z*.48)*(1.-foam*.63);
+	// Do not inject a bright analytic moon streak between the actual building lights.
+	stream*=mix(1.,.20,night_gain*harbor);
 	vec3 reflect_tone=mix(vec3(.51,.84,.96),foundry_airlight_color.rgb,low_sun*.74);
 	reflect_tone=mix(reflect_tone,vec3(.54,.55,.88),foundry_airlight_color.a*.74);
 	ALBEDO=mix(ALBEDO,reflect_tone,clamp(stream,0.,.70));
@@ -154,10 +156,12 @@ void fragment() {
 			float fresnel=.14+.86*pow(1.-angle,2.4);
 			float subtle=mix(.0015,.012,smoothstep(0.,148.,bank_coords.x));
 			vec3 live=texture(marina_live_color,clamp(coords+rippling*subtle,vec2(.002),vec2(.998))).rgb;
-			float strength=near_bank*safe*mix(.25,.74,fresnel)*(1.-foam*.86);
+			float radiance=dot(live,vec3(.2126,.7152,.0722));
+			float bright=smoothstep(.29,.83,radiance);
+			float strength=near_bank*safe*mix(.31,.77,fresnel)*(1.-foam*.86);
 			strength*=1.-foundry_weather_surface.z*.45;
-			ALBEDO=mix(ALBEDO,live*.87,strength*.76);
-			EMISSION+=live*strength*mix(.20,.49,empty_sky);
+			ALBEDO=mix(ALBEDO,live*.88,strength*.76);
+			EMISSION+=live*strength*mix(.19,.42+.45*bright,empty_sky);
 		}
 
 
@@ -219,5 +223,5 @@ void fragment() {
 		EMISSION*=1.-seaside81*rain*.46;
 	}
 	ROUGHNESS = .29+rain*.14;
-	SPECULAR = .58-rain*.08;
+	SPECULAR = .58-rain*.08-harbor*night_gain*.23;
 }

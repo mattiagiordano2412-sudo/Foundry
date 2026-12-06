@@ -72,6 +72,6 @@ func verify()->void:
 	RenderingServer.force_draw(true,0.)
 	var second:Image=effect.target.get_texture().get_image()
 	var cleared:=magenta(second)
-	var passed:=active>=8 and cleared<=1 and effect.reflectors>20
+	var passed:bool=active>=8 and cleared<=1 and effect.reflectors>20
 	print("MARINA_LIVE_TEST passed=",passed," real visible sentinel pixels ",active," → ",cleared," actual instances=",effect.reflectors)
 	quit(0 if passed else 1)
