@@ -46,6 +46,8 @@ const PLAZA_EDGES87 := [
 	[Vector2(-1159.,-312.),Vector2(12.8,5.3),-.09,"LOGGIA DEL TEATRO",Color("#73728b")],
 ]
 var rooms87:=0
+var paving88:=0.
+var planters88:=0
 var square_paving87:=0.
 var entrances87:=PackedVector3Array()
 var surfaces86:=0.
@@ -87,6 +89,7 @@ func finish_layout86(mobile:bool)->void:
 		build_forecourt(parcels77[i],i)
 	pave_floors86(mobile)
 	stage_square87(mobile)
+	compose_civic_floor88(mobile)
 	if paving77>0:
 		var surf:=ShaderMaterial.new()
 		surf.shader=WEST_STONE74
@@ -95,7 +98,7 @@ func finish_layout86(mobile:bool)->void:
 	land.flush()
 	set_meta("civic_86",{"plots":parcels77,"paths":links77,"metres":paths77,"tiles":paving77,
 		"area":surfaces86,"volumes":forms81,"shops":shops81,"west":west_halls,"market":market_halls,
-		"north":north_halls,"arterial_walk":road_walk_metres81,"public_rooms":rooms87,"public_floor":square_paving87,"lot_entries":entrances87})
+		"north":north_halls,"arterial_walk":road_walk_metres81,"public_rooms":rooms87,"public_floor":square_paving87,"lot_entries":entrances87,"central_floor":paving88,"gardens":planters88})
 	print("CIVIC86 plots=",parcels77," paths=",links77.size()," metres=",paths77," area=",surfaces86,
 		" volumes=",forms81," frontage=",shops81," west=",west_halls," market=",market_halls," north=",north_halls)
 
@@ -215,3 +218,94 @@ func build_plaza_room87(foot:Vector2,dim:Vector2,angle:float,caption:String,acce
 	land.day_night_lamp_points.append(frame*Vector3(-span*.40,2.77,.23))
 	land.day_night_lamp_points.append(frame*Vector3(span*.40,2.77,.23))
 	rooms87+=1
+
+
+## Let the civic plaza read as a designed public place from standing height:
+## carved paving areas, distinct planted rooms and shaded edges around a
+## clear fountain/market spine. All stone follows the real foot surface.
+func compose_civic_floor88(mobile:bool)->void:
+	var link:=land.get_node_or_null("CivicMarketLink66")
+	var trace:PackedVector3Array=link.get_meta("civic_link_route",PackedVector3Array()) if link else PackedVector3Array()
+	var center:=FOUNTAIN86
+	var precinct:=Rect2(Vector2(-1208.,-354.),Vector2(56.,48.))
+	for x in 56:
+		for z in 48:
+			var start:=precinct.position+Vector2(x,z)
+			var q:=start+Vector2.ONE*.5
+			var radius:=q.distance_to(center)
+			# Preserve the actual fountain, fixtures, and existing at-grade
+			# market and road surfaces. Inlays add no physical collision.
+			if radius<7.7 or not clear_path77(q,.23):continue
+			var axis:float=absf(q.x-center.x)
+			var axial:float=absf(q.y-center.y)
+			var edge:=minf(minf(x+.5,56.-x-.5),minf(z+.5,48.-z-.5))
+			var walkway:=axis<2.8 or axial<2.3
+			var ring:=radius>12.2 and radius<14.9
+			var grid:=float(posmod(x*9+z*13,23))/22.
+			var cream:=Color("#e0cba9").lerp(Color("#b8ac94"),grid*.54)
+			var sand:=Color("#d1b895").lerp(Color("#b09377"),grid*.56)
+			var border:=Color("#64817f").lerp(Color("#9c8572"),grid*.46)
+			var floor_tone:=cream.lerp(sand,smoothstep(3.,16.,axis)*.74)
+			if ring:
+				floor_tone=floor_tone.lerp(border,.72 if radius<13.2 or radius>14.1 else .27)
+			elif walkway or edge<1.6:
+				floor_tone=floor_tone.lerp(Color("#a68f78"),.36 if edge>.9 else .64)
+			elif (x+z)%8==0 or (x-z)%12==0:
+				floor_tone=floor_tone.lerp(Color("#a5a08c"),.21)
+			var tile:=PackedVector2Array([start,start+Vector2.RIGHT,start+Vector2.ONE,start+Vector2.DOWN])
+			if tile_path(tile,floor_tone,Vector2.INF,.196):
+				paving88+=1.
+	for i in 6:
+		var candidate:Vector2=[
+			Vector2(-1194.9,-337.3),Vector2(-1193.1,-314.4),Vector2(-1166.3,-338.1),
+			Vector2(-1169.2,-314.8),Vector2(-1200.1,-327.1),Vector2(-1160.2,-326.4)][i]
+		sculpted_island88(candidate,i,trace,mobile)
+
+func sculpted_island88(desired:Vector2,seed:int,trace:PackedVector3Array,mobile:bool)->void:
+	var found:=Vector2.INF
+	var heading:=0.
+	for radius:float in [0.,1.4,2.4,3.8,5.1]:
+		for i in (1 if radius==0. else 12):
+			var q:=desired+Vector2.from_angle(float(i)*TAU/12.+.2)*radius
+			var turn:=q.direction_to(FOUNTAIN86).angle()+PI*.5
+			var matrix:=Transform2D(turn,q)
+			var accept:=true
+			for c:Vector2 in [Vector2.ZERO,Vector2(-3.1,-1.25),Vector2(-3.1,1.25),
+				Vector2(3.1,-1.25),Vector2(3.1,1.25),Vector2(0.,2.05)]:
+				if not square_space87(matrix*c,trace,1.14) or absf(land.ground(matrix*c)-land.ground(q))>.29:
+					accept=false
+					break
+			if accept:
+				found=q
+				heading=turn
+				break
+		if found.is_finite():break
+	if not found.is_finite():return
+	var base:Vector3=land.at(found)+Vector3.UP*.196
+	var t:=Transform3D(Basis(Vector3.UP,-heading),base)
+	var grout:=Color("#9a795f")
+	var lip:=Color("#e0c6a5")
+	var inlay:=Color("#618482")
+	# Tapered mineral retaining edges and a real inner bed, scaled below
+	# head height so the visitor still sees the fountain from each room.
+	land.flower_box(base,Vector2(5.5,2.03),-heading)
+	for u in [-1.,1.]:
+		var edge:=t*Vector3(0,.35,u*1.04)
+		land.box(edge,Vector3(5.78,.107,.18),lip,false,-heading)
+		land.box(edge-Vector3.UP*.18,Vector3(5.61,.14,.08),inlay,false,-heading)
+		var corner:=t*Vector3(u*2.83,.24,0)
+		land.box(corner,Vector3(.32,.43,1.94),grout,false,-heading)
+		land.box(corner+Vector3.UP*.27,Vector3(.41,.10,2.11),lip,false,-heading)
+		land.palm(t*Vector3(u*1.42,.34,.02),1.01 if mobile else 1.16)
+	var seat:=t*Vector3(0,.13,1.47)
+	land.bench(seat,-heading)
+	land.day_night_lamp_points.append(t*Vector3(2.62,2.41,1.49))
+	for j in 6:
+		var p:=t*Vector3(-2.01+float(j)*.81,.41,.38)
+		land.flower_box(p-Vector3.UP*.10,Vector2(.59,.43),-heading)
+	var polygon:=outline74(found,Vector2(5.83,2.14),-heading,.26)
+	var bounds:=Rect2(polygon[0],Vector2.ZERO)
+	for p in polygon:bounds=bounds.expand(p)
+	solid_quads74.append(polygon)
+	obstacles.append(bounds)
+	planters88+=1
