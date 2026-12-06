@@ -72,6 +72,22 @@ func verify()->void:
 	RenderingServer.force_draw(true,0.)
 	var second:Image=effect.target.get_texture().get_image()
 	var cleared:=magenta(second)
-	var passed:bool=active>=8 and cleared<=1 and effect.reflectors>20
-	print("MARINA_LIVE_TEST passed=",passed," real visible sentinel pixels ",active," → ",cleared," actual instances=",effect.reflectors)
+	var near_water:=Vector2.INF
+	for z in range(1107,1169,4):
+		var spot:=Vector2(1546.,z)
+		if float(world.island.ground(spot))<effect.mirrored_plane-.5:
+			near_water=spot
+			break
+	var close_on:=false
+	var close_off:=false
+	if near_water.is_finite():
+		testcam.global_position=Vector3(near_water.x,effect.mirrored_plane+3.1,near_water.y-1.6)
+		testcam.look_at(Vector3(near_water.x,effect.mirrored_plane,near_water.y))
+		close_on=effect.focus_sea(testcam)
+	testcam.global_position=Vector3(1398.,6.0,1089.)
+	testcam.look_at(Vector3(1398.,1.4,1090.9))
+	close_off=not effect.focus_sea(testcam)
+	var passed:bool=active>=8 and cleared<=1 and effect.reflectors>20 and close_on and close_off
+	print("MARINA_LIVE_TEST passed=",passed," real visible sentinel pixels ",active," → ",cleared,
+		" actual instances=",effect.reflectors," close water on=",close_on," dry spot off=",close_off)
 	quit(0 if passed else 1)

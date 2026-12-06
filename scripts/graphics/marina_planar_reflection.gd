@@ -3,12 +3,16 @@ extends Node
 ## No second physics scene, cloned content, reflected terrain, or water feedback.
 const LAYER := 1 << 18
 const DISTRICT := Rect2(916.,724.,825.,615.)
+const BAY_AREA := Rect2(1110.,1046.,748.,513.)
+const WATER_VIEW := [Vector2(.20,.72),Vector2(.51,.58),Vector2(.80,.72),
+	Vector2(.50,.89),Vector2(.25,.91),Vector2(.75,.91)]
 const BAY_CHECKS := [Vector2(1404,1171),Vector2(1464,1240),Vector2(1584,1202),
 	Vector2(1701,1175),Vector2(1510,1350),Vector2(1310,1280),Vector2(1210,1255)]
 var target:SubViewport
 var mirror:Camera3D
 var root_view:Viewport
 var surface:MeshInstance3D
+var landscape:Node3D
 var material:ShaderMaterial
 var mobility:=false
 var next_frame:=0.
@@ -30,6 +34,7 @@ static func install_on(stage:Node3D,land:Node3D,mobile:bool)->void:
 
 func setup(stage:Node3D,land:Node3D,ocean:MeshInstance3D,mobile:bool)->void:
 	surface=ocean
+	landscape=land
 	mobility=mobile
 	root_view=stage.get_viewport()
 	mirrored_plane=ocean.global_position.y+.035
@@ -77,6 +82,18 @@ func focus_sea(source:Camera3D)->bool:
 	var p:=source.global_position
 	if p.y<mirrored_plane+.12 or p.y>490.:return false
 	if not DISTRICT.grow(465.).has_point(Vector2(p.x,p.z)):return false
+	# A player can stand close to a rail and look down into a small part
+	# of the water between the fixed wide-view points. Use camera rays
+	# against the plane and check actual terrain below them.
+	var rect:=root_view.get_visible_rect()
+	for sample:Vector2 in WATER_VIEW:
+		var ray:=source.project_ray_normal(rect.position+rect.size*sample)
+		if ray.y>=-.008:continue
+		var distance:float=(mirrored_plane-p.y)/ray.y
+		if distance<.05 or distance>850.:continue
+		var projected:=p+ray*distance
+		var xy:=Vector2(projected.x,projected.z)
+		if BAY_AREA.has_point(xy) and float(landscape.ground(xy))<mirrored_plane-.045:return true
 	for q:Vector2 in BAY_CHECKS:
 		var sample:=Vector3(q.x,mirrored_plane,q.y)
 		if p.distance_squared_to(sample)<1060.*1060. and source.is_position_in_frustum(sample):return true
