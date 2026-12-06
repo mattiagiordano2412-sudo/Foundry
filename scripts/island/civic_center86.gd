@@ -212,11 +212,7 @@ func build_plaza_room87(foot:Vector2,dim:Vector2,angle:float,caption:String,acce
 	var front:=t*Vector3(0,2.97,deep-.24)
 	kiosque.box(front,Vector3(dim.x*.72,.33,.13),accent.darkened(.18),-angle,false,120.)
 	kiosque.label(caption,front+t.basis*Vector3(0,0,.088),.205,-angle,Color("#fff0d6"))
-	for n in 3:
-		var x:float=(float(n)-1.)*dim.x*.25
-		var desk:=t*Vector3(x,.46,-deep*.56)
-		kiosque.box(desk,Vector3(dim.x*.20,.91,1.10),accent,-angle,false,120.)
-		kiosque.box(desk+Vector3.UP*.48,Vector3(dim.x*.22,.12,1.18),stripe,-angle,false,120.)
+	fit_arcade_counters90(kiosque,t,dim,-angle,accent,stripe,i)
 	# Publish a real striped walking apron in the same activity registry
 	# as the rest of the city; these shops do not create extra residents.
 	var scheduled:=false
@@ -376,3 +372,56 @@ func arcade_practicals88(t:Transform3D,base:Vector3,span:float,deep:float,index:
 	fixture.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(fixture)
 	fixture.global_position=land.to_global(base)
+
+
+## Use the back third of the arcade rather than enclosing the public walk.
+## Each roof houses one actual recognizable use, not three identical plinths.
+func fit_arcade_counters90(k:Node3D,t:Transform3D,dim:Vector2,yaw:float,accent:Color,stone:Color,kind:int)->void:
+	var depth:=dim.y*.5
+	var back:=-depth*.58
+	var unit:=dim.x*.228
+	var framing:=accent.darkened(.29)
+	var wood:=Color("#ae8263")
+	var ceramic:=accent.lerp(Color("#ece2c0"),.41)
+	var roof_tint:=accent.lerp(stone,.62)
+	# Shading slats, two small outer seats and a distributed warm fascia.
+	for i in 12:
+		var x:float=(float(i)-5.5)*dim.x*.072
+		k.box(t*Vector3(x,3.012,-depth*.31),Vector3(dim.x*.039,.10,dim.y*.67),
+			roof_tint.lerp(wood,.12*(i%3)),yaw,false,110.)
+	for bay in 3:
+		var x:float=(float(bay)-1.)*dim.x*.255
+		var center:=t*Vector3(x,.45,back)
+		k.box(center,Vector3(unit,.90,1.20),framing,yaw,true,120.)
+		k.box(center+Vector3.UP*.49,Vector3(unit+.14,.12,1.29),stone,yaw,false,120.)
+		k.box(t*Vector3(x,.60,back+.616),Vector3(unit*.92,.29,.05),ceramic,yaw,false,120.)
+		for side in [-1,1]:
+			var pos:=t*Vector3(x+unit*.40*float(side),1.39,back-.447)
+			k.box(pos,Vector3(.086,.95,.092),wood,yaw,false,120.)
+		k.box(t*Vector3(x,1.47,back-.39),Vector3(unit,.076,.42),wood,yaw,false,120.)
+		k.box(t*Vector3(x,1.92,back-.39),Vector3(unit,.071,.38),ceramic,yaw,false,120.)
+		for j in 8:
+			var u:float=(float(j)/7.-.5)*unit*.83
+			match kind:
+				0: # Bookseller: upright colored spines, plus folios stacked below.
+					var tone:Color=[Color("#bd8879"),Color("#7f958c"),Color("#cba477"),Color("#8d7696")][(j+bay)%4]
+					var rise:=.17+float(posmod(j*7+bay,5))*.045
+					k.box(t*Vector3(x+u,1.51+rise*.5,back-.31),Vector3(unit*.102,rise,.24),tone,yaw,false,105.)
+					if j%2==0:k.box(t*Vector3(x+u,1.01,back+.16),Vector3(.28,.11,.31),tone.lightened(.18),yaw+.10,false,85.)
+				1: # Bolts of coloured fabric in two registers.
+					var tone:Color=[Color("#bd7f65"),Color("#70918f"),Color("#ddba7d"),Color("#937491")][(j+2*bay)%4]
+					k.box(t*Vector3(x+u,1.05,back+.22),Vector3(unit*.104,.17+float(j%2)*.07,.38),tone,yaw+.06*float(j%2),false,105.)
+					k.box(t*Vector3(x+u,1.60,back-.25),Vector3(unit*.107,.183,.36),tone.darkened(.18),yaw,false,105.)
+				2: # Café: shelf of cups and taller bottles, clear serving edge.
+					var tone:Color=[Color("#b2bcba"),Color("#d3a772"),Color("#85a390"),Color("#b18871")][(j+bay)%4]
+					k.box(t*Vector3(x+u,1.58+.04*float(j%3),back-.27),Vector3(.135,.15+.075*float(j%3),.15),tone,yaw,false,95.)
+					if j%2==1:k.box(t*Vector3(x+u,1.05,back+.22),Vector3(.15,.16,.17),stone,yaw,false,85.)
+				_:
+					var tone:Color=[Color("#9ebbaa"),Color("#b78174"),Color("#cdab87"),Color("#8197b3")][(j+bay)%4]
+					var h:=.22+.025*float(j%4)
+					k.box(t*Vector3(x+u,1.52+h*.5,back-.25),Vector3(unit*.092,h,.08),tone,yaw,false,105.)
+					if j%3==0:k.box(t*Vector3(x+u,1.03,back+.07),Vector3(.28,.14,.27),stone,yaw,false,85.)
+	var face:=t*Vector3(0,2.50,back-.075)
+	var texts:=["LIBRI USATI","TESSUTI E STOFFE","CAFFÈ · BAR","BIGLIETTERIA"]
+	k.box(face,Vector3(dim.x*.51,.32,.11),framing,yaw,false,110.)
+	k.label(texts[kind%4],face+t.basis*Vector3(0,0,.057),.154,yaw,Color("#fff0ce"))
