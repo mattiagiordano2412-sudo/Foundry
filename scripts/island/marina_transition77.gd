@@ -188,9 +188,11 @@ func clear_path77(q:Vector2,radius:float) -> bool:
 	if not plan_bounds.grow(4.).has_point(q) or land.ground(q)<.67 or land.is_road_lane(q,radius):return false
 	for i in obstacles.size():
 		if not obstacles[i].grow(radius).has_point(q):continue
-		if Geometry2D.is_point_in_polygon(q,solid_quads74[i]):return false
-		for k in 4:
-			if q.distance_squared_to(Geometry2D.get_closest_point_to_segment(q,solid_quads74[i][k],solid_quads74[i][(k+1)%4]))<radius*radius:return false
+		var footprint:PackedVector2Array=solid_quads74[i]
+		if Geometry2D.is_point_in_polygon(q,footprint):return false
+		for k in footprint.size():
+			var boundary:=Geometry2D.get_closest_point_to_segment(q,footprint[k],footprint[(k+1)%footprint.size()])
+			if q.distance_squared_to(boundary)<radius*radius:return false
 	return true
 
 func configure_paths() -> void:
