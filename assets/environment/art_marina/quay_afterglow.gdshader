@@ -16,7 +16,7 @@ void fragment() {
 	base *= mix(.86,1.,seam);
 	vec3 lamp = vec3(1.,.62,.31);
 	ALBEDO = base * mix(1.0,1.21,fall*dark);
-	EMISSION = base * lamp * dark * (.11 + fall*(.40 + rain*.14));
+	EMISSION = base * lamp * dark * (.21 + fall*(.69 + rain*.14));
 	ROUGHNESS = mix(.84,.59,rain);
 	SPECULAR = .35;
 }

@@ -250,13 +250,13 @@ func install_quay_lights() -> void:
 			var foot:=p3(q,entrance_height(lamppost_at)+.018)
 			var direction:=first.direction_to(last)
 			var yaw:=atan2(direction.x,direction.y)
-			lamps.box(foot+Vector3.UP*1.53,Vector3(.108,3.05,.108),DARK_BLUE,yaw,false,230.)
-			lamps.box(foot+Vector3.UP*3.07,Vector3(.78,.087,.24),DARK_BLUE,yaw,false,230.)
+			lamps.box(foot+Vector3.UP*1.53,Vector3(.108,3.05,.108),DARK_BLUE,yaw,false,445.)
+			lamps.box(foot+Vector3.UP*3.07,Vector3(1.02,.108,.32),DARK_BLUE,yaw,false,445.)
 			lamps.make_cell("QuayLightLens",bevel,foot+Vector3.UP*3.012,
-				Basis(Vector3.UP,yaw).scaled_local(Vector3(.66,.042,.20)),heads,false,235.,Color("#ffd48e"))
-			# One position every 24 m feeds the existing capped light pool.
-			if posmod(roundi(lamppost_at/12.),2)==0:
-				land.day_night_lamp_points.append(foot+Vector3.UP*2.83)
+				Basis(Vector3.UP,yaw).scaled_local(Vector3(.89,.067,.265)),heads,false,460.,Color("#ffcd84"))
+			# All fixture positions feed the baked spill atlas. The mobile
+			# day/night system still uses only four nearest realtime lights.
+			land.day_night_lamp_points.append(foot+Vector3.UP*2.83)
 		walked=total
 	lamps.finish()
 

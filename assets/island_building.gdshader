@@ -149,7 +149,16 @@ void fragment() {
 	float powered=foundry_architecture_night.x*occupied*pane*rect;
 	vec3 lit_pane=mix(vec3(.86,.47,.16),vec3(1.,.79,.44),floor_group);
 	ALBEDO=mix(ALBEDO,lit_pane,powered*.50);
-	EMISSION=sky*pane*rect*(.045+.085*horizon)+lit_pane*powered*.94;
+	// Bright, legible occupied rooms from street and skyline. Colour is on
+	// the glazing only, not a scene-wide exposure or a light per building.
+	float lived_in_center=1.-smoothstep(.42,1.30,length((world.xz-vec2(-1181.,-334.))/vec2(330.,296.)));
+	float lived_in_coast=1.-smoothstep(.38,1.34,length((world.xz-vec2(1284.,1034.))/vec2(499.,420.)));
+	float heart=max(lived_in_center,lived_in_coast);
+	float low_front=1.-smoothstep(4.5,12.0,facade.y);
+	vec3 window_tone=mix(lit_pane,vec3(1.,.72,.35),heart*.36);
+	window_tone=mix(window_tone,vec3(.39,.75,.93),smoothstep(.83,.99,floor_group)*heart*.73);
+	float read_at_height=mix(1.02,1.95,heart)*(1.+low_front*.36);
+	EMISSION=sky*pane*rect*(.045+.085*horizon)+window_tone*powered*read_at_height;
 	ROUGHNESS=mix(finish_coat.a,.25+unique*.12,pane*rect);
 	NORMAL=foundry_relief_normal(n,VERTEX,coat_uv,(finish_coat.rg*2.-1.)*detail_fade*(1.-rect)*.48);
 	SPECULAR=mix(.26,.58,pane*rect);

@@ -18,7 +18,11 @@ const HOUSES := [
 	[Vector2(-77.5,-65.25),Vector2(14.,10.4),-.14,2,0,Color("#bfc3aa")],
 	[Vector2(-95,-70.2),Vector2(14.2,9.7),-.29,2,2,Color("#c48f7c")],
 	[Vector2(-103.5,-41.8),Vector2(11.9,8.35),2.96,1,3,Color("#c3b68e")],
-	[Vector2(-116.0,-76.1),Vector2(10.9,8.8),-.20,1,0,Color("#b2ad87")]
+	[Vector2(-116.0,-76.1),Vector2(10.9,8.8),-.20,1,0,Color("#b2ad87")],
+	[Vector2(-123.9,-46.8),Vector2(12.1,9.3),2.96,2,1,Color("#bc9a86")],
+	[Vector2(-137.8,-53.6),Vector2(12.2,9.6),2.92,2,3,Color("#aeb6a1")],
+	[Vector2(-138.5,-81.1),Vector2(14.1,9.2),-.17,3,2,Color("#bb9b83")],
+	[Vector2(-153.0,-54.4),Vector2(10.4,8.7),2.92,1,0,Color("#caba97")]
 ]
 const SEAM_PAVER := preload("res://assets/environment/art_marina/court-stone.jpg")
 const S_CALM := Color("#d2bca0")
@@ -444,8 +448,9 @@ func lay_landscape(mobile:bool) -> void:
 			patch(verge,aa,ab,bb,ba,S_MOSS.darkened(float(posmod(i+side,4))*.045),.23)
 	for patch_index in 4:
 		var center:=Vector2(-126.0-float(patch_index)*8.55,-25.1-float(patch_index)*16.2)
-		if patch_index==2:center.y=-80.2
-		if patch_index==3:center.y=-91.5
+		if patch_index==1:center=Vector2(-152.,-28.)
+		if patch_index==2:center=Vector2(-163.,-86.)
+		if patch_index==3:center=Vector2(-164.,-105.)
 		for tri in 13:
 			var at:=TAU*float(tri)/13.
 			var to:=TAU*float(tri+1)/13.

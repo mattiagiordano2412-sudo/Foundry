@@ -251,7 +251,9 @@ func refresh_light(value: float) -> void:
 		# Cool fill leaves purple shadows between separate amber pools.
 		var violet := Color("#a7a5e8").lerp(Color("#7798d2"),sleeping*.59)
 		environment.ambient_light_color = environment.ambient_light_color.lerp(violet,n*.49)
-		environment.ambient_light_energy *= lerpf(.94,1.30,n)
+		environment.ambient_light_energy *= lerpf(.94,1.30+.31*present_coast,n)
+		# Keep violet distance atmosphere without burying the coast detail.
+		environment.fog_density *= 1.0-present_coast*n*.29
 	if is_instance_valid(fill):
 		fill.light_energy = fill_default*lerpf(1.0,.53,n)
 		fill.light_color = fill_tint.lerp(bounce,.19+.22*n)

@@ -12,11 +12,15 @@ void fragment(){
 	float s=UV.x+.62*UV.y;
 	float shine=smoothstep(.71,.74,s)*(1.-smoothstep(.76,.80,s))*.27;
 	float blinds=.93+.07*smoothstep(.16,.27,abs(fract(UV.y*10.)-.5));
-	vec3 reflect=mix(glass.rgb*.44,glass.rgb*.80+vec3(.113,.18,.21),sky*.61+.37*grazing);
+	vec3 reflect=mix(glass.rgb*.48,glass.rgb*.92+vec3(.102,.25,.29),sky*.61+.37*grazing);
 	float cell=fract(sin(dot(mod(floor(world_p.xz*.19),113.),vec2(17.91,31.41)))*4839.541);
-	float lit=foundry_architecture_night.x*smoothstep(.22,.62,cell-foundry_architecture_night.y*.16);
+	float storey_spin=fract(sin(floor(world_p.y*.37)*51.17+cell*24.03)*4281.31);
+	float group=mix(cell,storey_spin,.38);
+	float lit=foundry_architecture_night.x*smoothstep(.16,.62,group-foundry_architecture_night.y*.16);
 	float pane=smoothstep(.0,.13,y_clamped)*(1.-smoothstep(.92,1.,y_clamped));
 	ALBEDO=mix(reflect+shine*.13,warm.rgb*blinds,pane*lit*.76);
-	EMISSION=warm.rgb*blinds*pane*lit*.49;
+	vec3 room=mix(warm.rgb,vec3(.36,.74,.96),smoothstep(.82,.99,cell)*.76);
+	float low_front=1.-smoothstep(4.3,17.,world_p.y);
+	EMISSION=room*blinds*pane*lit*(1.23+.62*low_front);
 	ROUGHNESS=.25+.18*lit;SPECULAR=.61;
 }

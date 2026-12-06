@@ -115,26 +115,35 @@ void fragment() {
 		if (sun_c.x<bank_coords.x) { bank_coords=sun_c; }
 		if (sun_d.x<bank_coords.x) { bank_coords=sun_d; }
 		if (sun_e.x<bank_coords.x) { bank_coords=sun_e; }
-		float near_bank=(1.-smoothstep(20.,165.,bank_coords.x))*harbor;
+		float near_bank=(1.-smoothstep(19.,194.,bank_coords.x))*harbor;
 		float empty_sky=foundry_architecture_night.x;
 		vec3 daylight=mix(vec3(.074,.57,.65),vec3(.105,.69,.70),1.-depth);
-		vec3 afterdark=mix(vec3(.045,.065,.22),vec3(.065,.13,.26),1.-depth);
+		vec3 afterdark=mix(vec3(.057,.048,.253),vec3(.109,.13,.34),1.-depth);
 		ALBEDO=mix(ALBEDO,mix(daylight,afterdark,empty_sky),near_bank*.67);
+		// Separate amber lanes follow the occupied quay, with a second
+		// handful of longer paths under the lit upper floors. Foamy shallows
+		// inhibit the reflected color and no band is painted onto dry ground.
+		float view_shear=clamp(dot(to_camera.xz,normalize(vec2(.86,-.51))),-.55,.55);
 		float twist=sin(bank_coords.x*.52+bank_coords.y*.033+TIME*1.14)*(.53+.013*bank_coords.x);
-		float lantern=abs(fract((bank_coords.y+twist)/12.)-.5);
-		float beam=1.-smoothstep(.041,.125+bank_coords.x*.00088,lantern);
-		float wave_a=.5+.5*sin(bank_coords.x*2.05+TIME*1.72+surface_detail.g*3.90);
-		float wave_b=.5+.5*sin(bank_coords.x*.64+bank_coords.y*.074-TIME*.59);
-		float broken=smoothstep(.25,.73,wave_a*.71+wave_b*.29);
-		float falloff=1.-smoothstep(16.,116.,bank_coords.x);
-		float lamp_id=floor(bank_coords.y/12.);
+		float along=bank_coords.y+twist+view_shear*bank_coords.x*.12;
+		float lantern=abs(fract(along/9.7)-.5);
+		float beam=1.-smoothstep(.043,.144+bank_coords.x*.00035,lantern);
+		float wave_a=.5+.5*sin(bank_coords.x*2.65+TIME*1.72+surface_detail.g*3.90);
+		float wave_b=.5+.5*sin(bank_coords.x*.69+bank_coords.y*.074-TIME*.59);
+		float broken=smoothstep(.22,.74,wave_a*.74+wave_b*.26);
+		float lamp_id=floor(along/9.7);
 		float lamp_tone=fract(sin(lamp_id*17.78+21.4)*34215.17);
-		float reflection_burst=smoothstep(.04,.77,.5+.5*sin(bank_coords.x*.113+lamp_id*.84+surface_detail.g*2.9-TIME*.32));
+		float falloff=1.-smoothstep(15.,mix(77.,169.,lamp_tone),bank_coords.x);
+		float reflection_burst=smoothstep(.03,.77,.5+.5*sin(bank_coords.x*.113+lamp_id*.84+surface_detail.g*2.9-TIME*.32));
 		float chain=beam*broken*falloff*near_bank*empty_sky*(1.-foam*.82)
-			*(.66+.46*lamp_tone)*(.62+.42*reflection_burst);
-		vec3 gold=mix(vec3(.98,.48,.21),vec3(1.,.80,.44),surface_detail.r);
-		ALBEDO=mix(ALBEDO,gold,chain*.55);
-		EMISSION+=gold*chain*1.12;
+			*(.66+.46*lamp_tone)*(.62+.42*reflection_burst)*smoothstep(.03,.46,water_depth);
+		float city_column=1.-smoothstep(.04,.16,abs(fract((along+7.)/35.)-.5));
+		float tower_reflect=city_column*smoothstep(.42,.82,wave_a)*falloff*near_bank*empty_sky*(1.-foam)*.20;
+		vec3 gold=mix(vec3(.99,.48,.20),vec3(1.,.82,.46),surface_detail.r);
+		vec3 rose=mix(vec3(.48,.23,.49),vec3(.84,.68,.49),lamp_tone);
+		ALBEDO=mix(ALBEDO,gold,chain*.68);
+		EMISSION+=gold*chain*1.46+rose*tower_reflect;
+
 	}
 	// Low-power reflection traces on the two other occupied shores. Extents
 	// are local to the real moorings and boardwalk and never run into a lake.

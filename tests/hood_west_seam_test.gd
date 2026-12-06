@@ -64,7 +64,7 @@ func run() -> void:
 	var entries:Array=seam.get_meta("approaches")
 	var types:Dictionary={}
 	for h:Dictionary in houses: types[h.type]=true
-	expect(houses.size()==10 and types.size()==4 and entries.size()==10,
+	expect(houses.size()==14 and types.size()==4 and entries.size()==14,
 		"The old street now steps through varied housing, checked door links and landscape")
 	var rings:Array=seam.get_meta("concrete_collars",[])
 	var surfaces:=0
@@ -74,8 +74,8 @@ func run() -> void:
 	var edge_points:=0
 	for ring:PackedVector3Array in rings:
 		edge_points+=ring.size()
-	expect(surfaces==10 and edge_points==40,
-		"Ten concrete aprons form closed rings around the four sides of every house")
+	expect(surfaces==houses.size() and edge_points==houses.size()*4,
+		"Concrete aprons form closed rings around the four sides of every house")
 	var space:PhysicsDirectSpaceState3D=world.stage.get_world_3d().direct_space_state
 	var clashes:=0
 	var min_y:=INF
@@ -97,7 +97,7 @@ func run() -> void:
 	var ok_entries:=0
 	for entry:PackedVector3Array in entries:
 		if await walk(world_route(entry,district)):ok_entries+=1
-	expect(ok_entries==10,"All residential thresholds reachable on foot: %d / %d" % [ok_entries,entries.size()])
+	expect(ok_entries==entries.size(),"All residential thresholds reachable on foot: %d / %d" % [ok_entries,entries.size()])
 	expect(world.fleet.cars.size()==30 and is_instance_valid(district.get_node_or_null("ViaDelCampo")),
 		"Previous main street and vehicle inventory were preserved")
 	print("HOOD_WEST_SEAM_RESULT failures=",failures)

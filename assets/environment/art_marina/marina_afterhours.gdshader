@@ -16,6 +16,6 @@ void fragment() {
 	float window = (1.0 - 0.67 * mullion) * (0.32 + 0.48 * low_counter - 0.12 * slat + 0.32 * pendant);
 	float w = mix(0.8,1.05,clamp(UV.y,0.0,1.0));
 	ALBEDO = mix(lamp_color * 0.28, lamp_color * 0.77, night) * window;
-	EMISSION = lamp_color * window * w * night * 1.03;
+	EMISSION = lamp_color * window * w * night * 1.69;
 	ROUGHNESS = 0.43;
 }
