@@ -2,6 +2,7 @@ extends "res://scripts/sandbox.gd"
 
 const CivicSquareFinish := preload("res://scripts/island/civic_square_finish.gd")
 const Workfronts := preload("res://scripts/island/workfronts.gd")
+const WharfApproach := preload("res://scripts/island/wharf_approach.gd")
 const LidoDistrict := preload("res://scripts/island/lido_district.gd")
 const MarinaLinks := preload("res://scripts/island/marina_links.gd")
 const MarinaArtEdge := preload("res://scripts/island/marina_art_edge.gd")
@@ -176,6 +177,7 @@ func build_arena() -> void:
 		if unified_world:
 			CivicSquareFinish.attach(island,mobile_profile or settings.low_power)
 			Workfronts.connect_workfronts(island,mobile_profile or settings.low_power)
+			WharfApproach.attach(island,mobile_profile or settings.low_power)
 			island.lido_cityfront()
 			LidoDistrict.install(island,mobile_profile or settings.low_power)
 			MarinaLinks.install(island,mobile_profile or settings.low_power)
