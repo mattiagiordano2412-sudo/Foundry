@@ -10,11 +10,11 @@ const FRAMES := [
 	["05-mercato","foot",Vector3(-1213,3.24,-256),Vector3(-1178,4.7,-260),65.0],
 	["06-colline","foot",Vector3(-1270,26.8,496),Vector3(-1296,26.0,502),64.0],
 	["07-porto","foot",Vector3(-1654.7,3.38,-918.5),Vector3(-1669.3,6.4,-890.5),62.0],
-	["08-lido","foot",Vector3(-237,3.54,-925.5),Vector3(-245,.8,-975),63.0],
+	["08-lido","foot",Vector3(-229.6,4.0,-925.5),Vector3(-242.,1.4,-968),63.0],
 	["09-hood","foot",Vector3(104.45,3.98,126.50),Vector3(97.28,3.53,123.45),64.0],
 	["10-pine","foot",Vector3(178.15,3.83,186.45),Vector3(187.2,3.38,179.7),67.0],
 	["11-deposito","foot",Vector3(-450,3.24,606),Vector3(-450,3.1,578),65.0],
-	["12-valle","foot",Vector3(-345.40,6.42,759.74),Vector3(-361.72,2.40,751.30),67.0],
+	["12-valle","foot",Vector3(184.0,3.8,374.0),Vector3(191.,3.8,410.),67.0],
 	["13-aerodromo","foot",Vector3(643,40.5,-548),Vector3(690,42,-569),64.0],
 	["14-foresta","foot",Vector3(1119,5.4,-285),Vector3(1167,10.2,-314),58.0],
 	["15-piccola-citta","foot",Vector3(744,3.55,256),Vector3(762,3.15,222),67.0],
@@ -24,7 +24,7 @@ const FRAMES := [
 	["19-marina-auto","car",Vector3(1440,1.53,500),Vector3(1411,1.53,611),62.0],
 ]
 const INTRO := [
-	["20-prologo","foot",Vector3(1003,3.01,-333),Vector3(998.5,2.90,-347),63.0],
+	["20-prologo","ground",Vector3(1003,1.72,-333),Vector3(998.5,1.40,-347),63.0],
 	["21-ferrovia","foot",Vector3(1020,3.3,-241),Vector3(1042,3.15,-260),65.0],
 ]
 const PHASES := [["day",14.75],["night",21.25]]
@@ -102,6 +102,9 @@ func photograph(scene: Node,shot: Array,hours: Array) -> void:
 	var eye: Vector3 = shot[2]
 	var aim: Vector3 = shot[3]
 	var car: Node3D
+	if shot[1]=="ground":
+		eye.y += scene.island.ground(Vector2(eye.x,eye.z))
+		aim.y += scene.island.ground(Vector2(aim.x,aim.z))
 	if shot[1]=="car":
 		car = scene.fleet.cars[0]
 		var direction := (aim-eye).normalized()
