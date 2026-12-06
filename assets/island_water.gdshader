@@ -59,7 +59,7 @@ void fragment() {
 		water_depth = world.y - floor_y;
 		depth = smoothstep(0.13, shelf_depth, water_depth);
 		float surf = sin(water_depth * 31.0 - TIME * 1.24 + drift * 4.0 + surface_detail.a * 2.4);
-		float near_eye = 1.0 - smoothstep(620.,1530.,length(CAMERA_POSITION_WORLD-world));
+		float near_eye = 1.0 - smoothstep(45.,290.,length(CAMERA_POSITION_WORLD-world));
 		float wash = (1.0-smoothstep(.14,.55,water_depth))*near_eye;
 		float lacing = smoothstep(.44,.67,surface_detail.b);
 		foam = max(smoothstep(0.46, 0.94, surf)*wash, wash*lacing*.55);
@@ -78,8 +78,8 @@ void fragment() {
 	float night_gain=foundry_architecture_night.x;
 	if (use_bathymetry) {
 		float blue_edge=mix(.09,.26,horizon);
-		vec3 open_sea=mix(vec3(.035,.38,.54),vec3(.057,.69,.70),1.-depth);
-		vec3 violet_sea=mix(vec3(.075,.083,.27),vec3(.17,.18,.40),blue_edge);
+		vec3 open_sea=mix(vec3(.023,.32,.49),vec3(.075,.62,.65),1.-depth);
+		vec3 violet_sea=mix(vec3(.054,.055,.23),vec3(.16,.14,.40),blue_edge);
 		ALBEDO=mix(ALBEDO,mix(open_sea,violet_sea,night_gain*.86),.70);
 	}
 	vec3 bay=mix(vec3(.065,.55,.64),vec3(.11,.77,.71),1.-depth);
@@ -117,18 +117,20 @@ void fragment() {
 		if (sun_e.x<bank_coords.x) { bank_coords=sun_e; }
 		float near_bank=(1.-smoothstep(20.,165.,bank_coords.x))*harbor;
 		float empty_sky=foundry_architecture_night.x;
-		vec3 daylight=mix(vec3(.086,.63,.69),vec3(.11,.77,.71),1.-depth);
+		vec3 daylight=mix(vec3(.074,.57,.65),vec3(.105,.69,.70),1.-depth);
 		vec3 afterdark=mix(vec3(.045,.065,.22),vec3(.065,.13,.26),1.-depth);
 		ALBEDO=mix(ALBEDO,mix(daylight,afterdark,empty_sky),near_bank*.67);
 		float twist=sin(bank_coords.x*.52+bank_coords.y*.033+TIME*1.14)*(.53+.013*bank_coords.x);
 		float lantern=abs(fract((bank_coords.y+twist)/12.)-.5);
-		float beam=1.-smoothstep(.036,.122+bank_coords.x*.0012,lantern);
-		float broken=smoothstep(.35,.76,.5+.5*sin(bank_coords.x*2.7+TIME*2.1+surface_detail.g*2.7));
+		float beam=1.-smoothstep(.041,.125+bank_coords.x*.00088,lantern);
+		float wave_a=.5+.5*sin(bank_coords.x*2.05+TIME*1.72+surface_detail.g*3.90);
+		float wave_b=.5+.5*sin(bank_coords.x*.64+bank_coords.y*.074-TIME*.59);
+		float broken=smoothstep(.25,.73,wave_a*.71+wave_b*.29);
 		float falloff=1.-smoothstep(16.,116.,bank_coords.x);
 		float chain=beam*broken*falloff*near_bank*empty_sky*(1.-foam*.82);
 		vec3 gold=mix(vec3(.98,.48,.21),vec3(1.,.80,.44),surface_detail.r);
 		ALBEDO=mix(ALBEDO,gold,chain*.55);
-		EMISSION+=gold*chain*.86;
+		EMISSION+=gold*chain*1.10;
 	}
 	// Low-power reflection traces on the two other occupied shores. Extents
 	// are local to the real moorings and boardwalk and never run into a lake.

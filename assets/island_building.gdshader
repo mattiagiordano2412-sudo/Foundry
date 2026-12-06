@@ -121,10 +121,14 @@ void fragment() {
 	vec3 sky=glass.rgb*(.67+.40*unique+.28*c.y);
 	vec3 reflected = normalize((INV_VIEW_MATRIX * vec4(reflect(-normalize(VIEW),n),0.)).xyz);
 	float blue_sky = smoothstep(-.25,.62,reflected.y);
-	vec3 upper=glass.rgb*.55+mix(vec3(.085,.17,.21),vec3(.16,.34,.43),blue_sky);
-	upper = mix(upper,glass.rgb*.66+vec3(.09,.084,.18),foundry_architecture_night.x*.78);
-	float horizon=smoothstep(.25,.68,c.y+.14*sin(world.x*.078+world.z*.062));
-	sky=mix(sky,upper,.14+.26*grazing+.19*horizon);
+	vec3 upper=glass.rgb*.55+mix(vec3(.059,.19,.26),vec3(.135,.43,.58),blue_sky);
+	upper = mix(upper,glass.rgb*.66+vec3(.08,.095,.25),foundry_architecture_night.x*.78);
+	float horizon=smoothstep(.24,.69,c.y+.11*sin(world.x*.032+world.z*.037));
+	sky=mix(sky,upper,.19+.27*grazing+.23*horizon);
+	// A soft sweep across multiple panes; the different crown profiles
+	// catch it at different heights rather than identical flat blue.
+	float streak = exp(-pow((reflected.y-.16)*4.3,2.0))*(.48+.52*grazing);
+	sky += mix(vec3(.11,.24,.31),vec3(.19,.13,.35),foundry_architecture_night.x)*streak*.32;
 	if (!lite) {
 		float blind=segment(.39,.90,c.y,.023)*step(.70,unique);
 		vec3 blind_color=mix(glass.rgb,wall.rgb,.29)*(.71+.17*step(.29,fract(c.y*16.)));
@@ -143,9 +147,9 @@ void fragment() {
 	float floor_group=hash(vec2(floor(world.y/6.),mod(floor(world.x/18.)+floor(world.z/17.),67.)));
 	float occupied=smoothstep(.35,.68,unique*.67+floor_group*.33-foundry_architecture_night.y*.16);
 	float powered=foundry_architecture_night.x*occupied*pane*rect;
-	vec3 lit_pane=mix(vec3(.74,.50,.27),vec3(.94,.78,.49),floor_group);
+	vec3 lit_pane=mix(vec3(.86,.47,.16),vec3(1.,.79,.44),floor_group);
 	ALBEDO=mix(ALBEDO,lit_pane,powered*.50);
-	EMISSION=sky*pane*rect*(.045+.085*horizon)+lit_pane*powered*.77;
+	EMISSION=sky*pane*rect*(.045+.085*horizon)+lit_pane*powered*.94;
 	ROUGHNESS=mix(finish_coat.a,.25+unique*.12,pane*rect);
 	NORMAL=foundry_relief_normal(n,VERTEX,coat_uv,(finish_coat.rg*2.-1.)*detail_fade*(1.-rect)*.48);
 	SPECULAR=mix(.26,.58,pane*rect);

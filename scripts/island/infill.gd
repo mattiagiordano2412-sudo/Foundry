@@ -168,9 +168,6 @@ func urban_blocks() -> void:
 		var p := Vector2(-73.6+i*2.7,-53.6)
 		if clear_space(p,Vector2(.6,.6),4.4):
 			box(point(p,.31),Vector3(.51,.62,.49),SEATING)
-	parked_prop(&"parked_sedan",Vector2(-56.7,-61.2),Vector3(1.81,1.42,4.15),PI*.5,.13)
-	parked_prop(&"parked_compact",Vector2(-10,-35.1),Vector3(1.70,1.46,3.47),PI*.5)
-	parked_prop(&"parked_sedan",Vector2(12.4,-12.1),Vector3(1.81,1.42,4.15),PI*.5)
 	landscapes.append(Rect2(-20,-111,48,127))
 
 func verge_walk(a: Vector2,b: Vector2,w: float) -> void:
@@ -179,14 +176,6 @@ func verge_walk(a: Vector2,b: Vector2,w: float) -> void:
 	for i in range(samples+1):
 		route.append(a.lerp(b,float(i)/samples))
 	ribbon(route,w,.052,CURB)
-
-func parked_prop(key: StringName,p: Vector2,dims: Vector3,yaw: float,height := .02) -> void:
-	var footprint := Vector2(dims.z,dims.x) if absf(sin(yaw))>.5 else Vector2(dims.x,dims.z)
-	if not clear_space(p,footprint,4.7):
-		return
-	if models.place(key,point(p,height),dims,yaw):
-		box_collision(point(p,height+dims.y*.35),Vector3(dims.x*.93,dims.y*.68,dims.z*.94),Basis(Vector3.UP,yaw))
-		occupy(p,footprint)
 
 func parking_bay(p: Vector2,w: float,d: float) -> void:
 	if not clear_space(p,Vector2(w,d),4.8):
@@ -253,8 +242,6 @@ func southern_blocks() -> void:
 		var p := Vector2(-71+i*4.4,58.4)
 		if clear_space(p,Vector2(.6,.6),5.0):
 			lamp(point(p),PI*.5)
-	parked_prop(&"parked_pickup",Vector2(-66.5,58.0),Vector3(1.80,1.60,4.28),PI*.5)
-	parked_prop(&"parked_compact",Vector2(-76.5,83.0),Vector3(1.70,1.46,3.47),PI)
 	workshop([-115,39,12,10,8,PI],4)
 	landscapes.append(Rect2(-93,30,61,64))
 	landscapes.append(Rect2(-72,98,70,19))
@@ -374,7 +361,6 @@ func residential_edges() -> void:
 	for p in [Vector2(30,89),Vector2(32,115),Vector2(58,113),Vector2(103,56),Vector2(124,56),Vector2(-54,117),Vector2(-15,112)]:
 		if clear_space(p,Vector2(1.9,1.9),4.6):
 			plant_tree(p,3+rng.randi_range(0,1),rng.randf_range(3.5,5.8),true)
-	parked_prop(&"parked_compact",Vector2(106,45),Vector3(1.70,1.46,3.47),PI)
 	landscapes.append(Rect2(18,77,47,62))
 	landscapes.append(Rect2(82,31,57,38))
 	landscapes.append(Rect2(-39,79,51,43))

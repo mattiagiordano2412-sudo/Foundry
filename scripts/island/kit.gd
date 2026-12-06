@@ -164,6 +164,7 @@ func scenery_finish(finish: Finish, color: Color, instanced := false) -> ShaderM
 		material.set_shader_parameter("base_color",color)
 		material.set_shader_parameter("finish",finish)
 		material.set_shader_parameter("instanced_finish",instanced)
+		material.set_shader_parameter("lamp_finish",color==Color("#ffebaf"))
 		finishes[key] = material
 	return finishes[key]
 

@@ -23,8 +23,11 @@ func plan(land: Node3D) -> PackedVector2Array:
 	road.clear()
 	for i in range(arterial.size()-1,turn-1,-1):
 		road.append(arterial[i])
-	var raw := [arterial[turn],Vector2(980,-229),Vector2(987,-230),Vector2(997,-237),
-		Vector2(1009,-244),PARKING]
+	# The freight entrance uses the outer yard loop. The short approach
+	# from TURN is signed but no longer creates a drivable spur.
+	var raw := [arterial[turn],Vector2(978,-227),Vector2(986,-218),
+		Vector2(1000,-215),Vector2(1020,-218),Vector2(1037,-225),
+		Vector2(1045,-234),Vector2(1043,-242),Vector2(1036,-247),PARKING]
 	var spur: PackedVector2Array = island.smooth_route(raw,false)
 	for i in range(1,spur.size()):
 		road.append(spur[i])
@@ -48,7 +51,8 @@ func build_guidance() -> void:
 	add_child(station_pin)
 	signpost(Vector2(921,-381),Vector2(-1,0),"SCALO MERCI","SVOLTA A SINISTRA")
 	signpost(Vector2(968,-228),Vector2(-.37,-.93),"SCALO MERCI","ACCESSO AI BINARI")
-	signpost(Vector2(1015,-246),Vector2(-.9,.38),"FERMATI QUI","PROSEGUI A PIEDI")
+	signpost(Vector2(1033,-243.6),Vector2(.89,.46),"FERMATI QUI","PROSEGUI A PIEDI")
+	signpost(Vector2(1005,-209.5),Vector2(-1,0),"SCALO MERCI","SEGUI L’ANELLO ESTERNO")
 	for i in range(4):
 		var q := PARKING+Vector2(-12.0+float(i)*4.0,3.8)
 		var base: Vector3 = island.at(q)

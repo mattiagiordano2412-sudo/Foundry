@@ -13,5 +13,5 @@ vec3 foundry_lantern(vec3 point) {
 	vec2 sample_light = texture(foundry_lantern_spill, uv).rg;
 	float from_ground = point.y - (sample_light.g * 128. - 4.);
 	float height_weight = 1. - smoothstep(.5,7.3,abs(from_ground-.5));
-	return vec3(1.,.57,.26) * sample_light.r * height_weight * foundry_architecture_night.x;
+	return vec3(1.,.61,.27) * pow(sample_light.r,.82) * height_weight * 1.37 * foundry_architecture_night.x;
 }

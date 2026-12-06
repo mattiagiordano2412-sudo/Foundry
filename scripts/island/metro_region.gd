@@ -382,7 +382,7 @@ func west_station() -> void:
 			bicycle_racks(origin+Vector3(1.88,.03,4.24),0)
 	var taxi := p+Vector3(21,.06,-4)
 	for k in 3:
-		parked_compact(taxi+Vector3(0,0,k*5.8),0,Color("#caae61"))
+		box(taxi+Vector3(-1.32,.012,k*5.8),Vector3(.08,.02,4.34),METRO_LIGHT)
 	path([Vector2(-1248,-157),Vector2(-1241,-144),Vector2(-1226,-136),Vector2(-1196,-136),Vector2(-1180,-133)],3.7,METRO_LIGHT)
 
 func north_marina_promenade() -> void:

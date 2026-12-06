@@ -80,10 +80,17 @@ func composition(mobile:bool) -> void:
 	var access:=PackedVector3Array([land.at(Vector2(1384.0,1170.4)),Vector3(1385.7,1.03,1171.3),deck_walk[0]])
 	build_join(access,3.8)
 	build_harbor_access(mobile)
+	var apron:=batch_stream()
+	var apron_pieces:=0
 	for index in BLOCKS.size():
 		var b:Array=BLOCKS[index]
 		if not legal_block(b[0],b[1],b[2]):continue
 		build_block(b,mobile)
+		apron_pieces+=block_paving73(apron,b,index)
+	apron_pieces+=quay_pedestrian_band73(apron)
+	if apron_pieces>0:
+		node_mesh(apron,"Piazzetta and side pavements tied to all seven bayfront blocks",quay_mat)
+	set_meta("harbor_apron73",apron_pieces)
 	for item in [[14,0],[24,1],[37,2],[50,3],[63,4],[76,5]]:
 		var k:=mini(int(item[0]),trace.size()-5)
 		var heading:=trace[k-1].direction_to(trace[k+1])
@@ -358,6 +365,76 @@ func build_block(spec:Array,mobile:bool) -> void:
 	land.day_night_lamp_points.append(land.to_local(work.global_position)+ext+Vector3.UP*2.7)
 	lots.append({"position":q,"height":height,"shape":spec[4],"floors":int(spec[3]),"visual":work.name})
 	land.record(spec[5],&"edificio",land.at(q))
+
+# Pave the green seams right up to the podiums and indicate continuous
+# pedestrian routes from one frontage to the next, without eating the planted bays.
+func block_paving73(mesh:SurfaceTool,spec:Array,seed:int) -> int:
+	var q:Vector2=spec[0]
+	var dim:Vector2=spec[1]
+	var yaw:=float(spec[2])
+	var frame:=Transform2D(-yaw,q)
+	var half:=dim*.5
+	var rows:=[
+		[Vector2(-half.x-2.22,half.y-.26),Vector2(half.x+2.22,half.y+4.18)],
+		[Vector2(-half.x-2.22,-half.y-2.18),Vector2(half.x+2.22,-half.y+.30)],
+		[Vector2(-half.x-2.22,-half.y),Vector2(-half.x+.25,half.y)],
+		[Vector2(half.x-.25,-half.y),Vector2(half.x+2.22,half.y)],
+	]
+	var made:=0
+	for row in rows:
+		var low:Vector2=row[0]
+		var high:Vector2=row[1]
+		var size:=high-low
+		var grid:=Vector2i(ceili(size.x/1.30),ceili(size.y/1.30))
+		var step:=size/Vector2(grid)
+		for i in grid.x:
+			for j in grid.y:
+				var p:=low+step*Vector2(i,j)
+				var corners:=PackedVector2Array([frame*p,frame*(p+Vector2(step.x,0.)),frame*(p+step),frame*(p+Vector2(0.,step.y))])
+				made+=int(harbor_tile73(mesh,corners,seed+i+j,float(land.ground(q))))
+	var front:=frame*Vector2(0.,half.y+3.46)
+	var nearest:=Vector2.INF
+	var dist:=INF
+	for i in range(1,trace.size()):
+		var p:=Geometry2D.get_closest_point_to_segment(front,trace[i-1],trace[i])-sea_side(i)*4.15
+		if p.distance_squared_to(front)<dist:
+			nearest=p
+			dist=p.distance_squared_to(front)
+	if dist>1.3 and dist<30.*30.:
+		var width:=front.direction_to(nearest).orthogonal()*1.14
+		var steps:=maxi(1,ceili(sqrt(dist)/1.32))
+		for i in steps:
+			var a:=front.lerp(nearest,float(i)/steps)
+			var b:=front.lerp(nearest,float(i+1)/steps)
+			made+=int(harbor_tile73(mesh,PackedVector2Array([a-width,b-width,b+width,a+width]),seed+i,float(land.ground(q))))
+	return made
+
+func harbor_tile73(mesh:SurfaceTool,corners:PackedVector2Array,seed:int,height:float) -> bool:
+	var pts:=PackedVector3Array()
+	for q in corners:
+		var y:float=land.ground(q)
+		if y<.66 or absf(y-height)>1.30 or land.is_road_lane(q,.14):
+			return false
+		pts.append(Vector3(q.x,y+.082,q.y))
+	var shade:=Color("#e2ccad").lerp(Color("#b1c2ba"),float(posmod(seed*7,13))*.038)
+	put_quad(mesh,pts[0],pts[1],pts[2],pts[3],corners[0]*.39,corners[1]*.39,corners[2]*.39,corners[3]*.39,shade)
+	return true
+
+func quay_pedestrian_band73(mesh:SurfaceTool) -> int:
+	var count:=0
+	for i in range(1,trace.size()):
+		var a:=trace[i-1]
+		var b:=trace[i]
+		if a.x<1389. or b.x>1562.:continue
+		var sa:=sea_side(i-1)
+		var sb:=sea_side(i)
+		for lane in 3:
+			var from:=4.18+float(lane)*1.17
+			var to:=from+1.17
+			var p:=a-sa*from
+			var q:=b-sb*from
+			count+=int(harbor_tile73(mesh,PackedVector2Array([p,q,b-sb*to,a-sa*to]),i+lane,float(land.ground(p))))
+	return count
 
 func skin(center:Vector3,size:Vector2,depth_axis:bool,yaw:float,mat:StandardMaterial3D,tag:String,tint:Color,repeat:Vector2) -> void:
 	var t:=Transform3D(Basis(Vector3.UP,yaw),center)

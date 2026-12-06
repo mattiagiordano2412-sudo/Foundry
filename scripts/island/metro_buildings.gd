@@ -107,7 +107,7 @@ func flush_metro_sectors() -> void:
 				batch.set_instance_transform(i,pose)
 				if key[2]:
 					batch.set_instance_color(i,item[1])
-					batch.set_instance_custom_data(i,Color(float(item[2])/float(Finish.GLAZING),0,0))
+					batch.set_instance_custom_data(i,Color(float(item[2])/float(Finish.GLAZING),1.0 if item[1]==Color("#ffebaf") else 0.0,0))
 			var display := MultiMeshInstance3D.new()
 			display.multimesh = batch
 			if key[2]:
@@ -150,7 +150,7 @@ func piece(mesh: Mesh,point: Vector3,dimensions: Vector3,color: Color,basis := B
 	var largest := dimensions[dimensions.max_axis_index()]
 	if mesh==palm_canopy or mesh==palm_trunk:
 		largest *= 4.5
-	var range_end := 104.0 if largest<1.4 else (207.0 if largest<4.2 else 0.0)
+	var range_end := 375.0 if color==Color("#ffebaf") else (104.0 if largest<1.4 else (207.0 if largest<4.2 else 0.0))
 	batch_scenery(mesh,pose,color,casts_shadow(dimensions),true,range_end,finish)
 
 func pine_lod_distance() -> float:
@@ -308,13 +308,13 @@ func facade_pigment(tone: Color,district: int,material_style: int) -> Color:
 	var blend := .26
 	match district:
 		District.MARINA, District.OCEAN:
-			shades = [Color("#f4dfc4"),Color("#e79b8a"),Color("#bfd8d4"),Color("#ead3a5")]
-			blend = .43
+			shades = [Color("#f4dfc4"),Color("#e78c79"),Color("#a8d7ce"),Color("#ebc48b")]
+			blend = .58
 		District.FINANCIAL, District.CIVIC:
 			shades = [Color("#d3ded7"),Color("#e8d8c6"),Color("#c1cbd9"),Color("#f0d7b6")]
-			blend = .36
+			blend = .47
 		District.MARKET, District.HILLS:
-			shades = [Color("#d9ac87"),Color("#edd3ac"),Color("#cc8d79"),Color("#bac3a1")]
+			shades = [Color("#dbaa83"),Color("#edd7ab"),Color("#cb826c"),Color("#bdc899")]
 		District.LIDO:
 			shades = [Color("#ebd8b8"),Color("#d8e2d3"),Color("#e4a998"),Color("#d5c7b1")]
 		District.SERVICE, District.RAIL:
@@ -463,7 +463,7 @@ func street_building(p: Vector3,dims: Vector2,floors: int,yaw: float,district: i
 	return_facades(t,Vector2(w,d),tone,style,retail)
 	attached_rear(t,w,d,h,style,tone,family)
 	if district not in [District.HILLS,District.RAIL]:
-		contact_apron59(t,Vector2(w,d),1.22 if retail else .94)
+		contact_apron59(t,Vector2(w,d),1.87 if retail else 1.21)
 	architecture_sites.append({"position":p,"district":district,"family":family,"yaw":yaw,
 		"front":front,"width":w,"height":h,"retail":retail,"style":style,"pigment":pigment,"place":place})
 	record(FAMILY_NAMES[family],&"edificio",p)
@@ -963,7 +963,7 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 	var plinth_h := 7.7 if h>65 else 5.1
 	var window_type: int=4 if coastal else [2,1,4,2,6,2][style%6]
 	box(t*Vector3(0,plinth_h*.5-.17,0),Vector3(w,plinth_h+.34,d),color,true,yaw)
-	contact_apron59(t,dims,1.52)
+	contact_apron59(t,dims,2.14)
 	shop_row(t,w,d*.5,maxi(3,roundi(w/6.1)),district,style)
 	if coastal:
 		coastal_podium_returns(t,w,d,plinth_h,style,color,place==PlaceLanguage.Place.MARINA_WORKS)

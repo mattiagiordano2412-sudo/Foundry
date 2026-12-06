@@ -24,7 +24,8 @@ void fragment() {
 	if (world.y < underwater_cutoff) { discard; }
 	vec2 p = world.xz;
 	vec4 material = texture(terrain_detail, (p + world.y * vec2(0.11, 0.26)) * 0.145);
-	float macro_shape = sin(p.x * 0.17 + sin(p.y * 0.21)) * cos(p.y * 0.28 + p.x * 0.08);
+	float macro_shape = sin(p.x*.071+p.y*.028+sin(p.y*.039)*2.1)*cos(p.y*.083-p.x*.035)
+		*.63+sin(p.x*.022-p.y*.016)*.37;
 	float plant_mask = smoothstep(0.008, 0.095, COLOR.g - COLOR.r);
 	float beach_mask = smoothstep(0.07, 0.18, COLOR.r - COLOR.g) * smoothstep(0.46, 0.66, COLOR.r) * (1.0-smoothstep(2.3, 5.2, world.y));
 	float rock_mask = max(1.0 - smoothstep(0.65, 0.89, upness), smoothstep(55.0, 122.0, world.y));
@@ -33,7 +34,7 @@ void fragment() {
 	vec3 pigment = pow(COLOR.rgb, vec3(1.14));
 	vec3 variation = mix(vec3(0.79, 0.79, 0.72), vec3(1.15, 1.18, 1.12), relief);
 	variation = mix(variation, vec3(.91+(relief-.5)*.23), beach_mask);
-	ALBEDO = pigment * variation * (1.0 + macro_shape * (0.03 + plant_mask * 0.10));
+	ALBEDO = pigment * variation * (1.0 + macro_shape * (0.025 + plant_mask * 0.049));
 	if (dense_detail) {
 		// Use a second filtered footprint for close material, not more terrain
 		// meshes. Broad variation and the fine pattern use incommensurate axes.

@@ -201,6 +201,7 @@ func build_arena() -> void:
 			StreetArtNight.attach(island,mobile_profile or settings.low_power)
 			MarketCourtArt.install(island,mobile_profile or settings.low_power)
 			CivicMarketLink.attach(island,mobile_profile or settings.low_power)
+			island.finish_outer_town73()
 	prepare_island()
 
 func prepare_island() -> void:

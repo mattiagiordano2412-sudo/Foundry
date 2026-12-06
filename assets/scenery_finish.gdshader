@@ -14,10 +14,12 @@ uniform sampler2D finish_detail : repeat_enable, filter_linear_mipmap;
 uniform vec4 base_color : source_color = vec4(1.0);
 uniform int finish = 0;
 uniform bool instanced_finish = false;
+uniform bool lamp_finish = false;
 
 varying vec3 world;
 varying vec3 axes;
 varying flat int surface_type;
+varying flat float practical_lamp;
 varying flat vec3 window_anchor;
 
 void vertex() {
@@ -25,6 +27,7 @@ void vertex() {
 	axes = MODEL_NORMAL_MATRIX * NORMAL;
 	window_anchor=MODEL_MATRIX[3].xyz;
 	surface_type = instanced_finish ? int(round(INSTANCE_CUSTOM.x * 5.0)) : finish;
+	practical_lamp = instanced_finish ? INSTANCE_CUSTOM.y : (lamp_finish ? 1. : 0.);
 	if (surface_type==3 && foundry_weather_wind.z>.20) {
 		// Moving crown tips, not a moving trunk or physics collider.
 		float wave = sin(world.x*.25+world.z*.19-foundry_weather_wind.w*2.35)
@@ -95,6 +98,11 @@ void fragment() {
 		EMISSION=ALBEDO*.065+amber*window_glow*(.59+.24*shaded_top);
 		ROUGHNESS = .25;
 		SPECULAR = .56;
+	}
+	if (practical_lamp > .5) {
+		float power = smoothstep(.08,.74,foundry_architecture_night.x);
+		ALBEDO = vec3(.98,.82,.50);
+		EMISSION += vec3(1.,.61,.26)*power*1.72;
 	}
 	EMISSION += foundry_lantern(world) * (.21) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }

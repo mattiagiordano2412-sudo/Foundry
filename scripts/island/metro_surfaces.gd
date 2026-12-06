@@ -256,9 +256,6 @@ func roadside_service(route: PackedVector2Array,marker: Vector2,side: int,style:
 			var slot := t*Vector3(-10.2,0,3.6+j*2.9)
 			slot.y = ground(planar(slot))+.16
 			box(slot,Vector3(4.10,.018,.09),METRO_LIGHT,false,yaw)
-		var park := t*Vector3(-10.2,0,5.05)
-		park.y = ground(planar(park))+.153
-		metro_parked_car(park,yaw+PI*.5,style+1)
 		if style==1:
 			var cover := t*Vector3(7.5,3.5,7.40)
 			box(cover,Vector3(7.1,.38,7.25),Color("#c7755a"),false,yaw)
@@ -336,10 +333,6 @@ func car_park(center: Vector2,dims: Vector2,yaw: float,id: int,district: int) ->
 		var line := t*Vector3(i*2.6-grid_size*.5,0,row)
 		line.y = ground(planar(line))+.16
 		box(line,Vector3(.093,.025,length-.11),Color("#c8c0aa"),false,yaw)
-		if i<count and (i+id)%4 in [0,1]:
-			var park := t*Vector3((i+.5)*2.6-grid_size*.5,0,row+1.89)
-			park.y = ground(planar(park))+.14
-			metro_parked_car(park,yaw+(PI if i%2 else 0.0),(i+id)%7)
 	for side in [-1,1]:
 		var place := t*Vector3(side*(dims.x*.5-1.10),0,1.3)
 		place.y = ground(planar(place))+.14
@@ -354,27 +347,7 @@ func car_park(center: Vector2,dims: Vector2,yaw: float,id: int,district: int) ->
 	var poster := t*Vector3(-dims.x*.31,.55,dims.y*.5-.98)
 	poster.y = ground(planar(poster))+.14
 	signboard(poster,"P / "+["CENTRO","MERCATO","STAZIONE","LUNGOMARE"][id%4],yaw)
-	record("Parcheggio asfaltato con stalli, auto e accesso",&"struttura",p)
-
-func metro_parked_car(p: Vector3,yaw: float,style: int) -> void:
-	var t := Transform3D(Basis(Vector3.UP,yaw),p)
-	var color: Color = COACH_COLORS[style]
-	var length := 3.80+float(style%4)*.26
-	var top := 1.37+float(style%3)*.14
-	var cabin := 1.93+(style%3)*.21
-	var body_dims := Vector3(1.70,.57,length)
-	box(t*Vector3(0,.60,0),body_dims,color,true,yaw)
-	box(t*Vector3(0,.94,-.21),Vector3(1.47,.33,cabin),color.darkened(.07),false,yaw)
-	box(t*Vector3(0,(top+.98)*.5,-.32),Vector3(1.34,top-.99,cabin*.77),Color("#2f414c"),false,yaw)
-	box(t*Vector3(0,top-.023,-.34),Vector3(1.37,.12,cabin*.78),color,false,yaw)
-	for side in [-1,1]:
-		for z in [-length*.33,length*.33]:
-			var wheel := t*Vector3(side*.85,.35,z)
-			var frame := t.basis*Basis(Vector3.BACK,PI*.5)
-			column(wheel,.33,.33,.18,Color("#323439"),12,frame)
-			column(wheel+t.basis.x*side*.101,.21,.21,.035,METRO_ROOF,10,frame)
-		box(t*Vector3(side*.60,.63,length*.50+.012),Vector3(.36,.16,.038),WHITE,false,yaw)
-		box(t*Vector3(side*.60,.63,-length*.50-.012),Vector3(.36,.15,.038),Color("#bd5d54"),false,yaw)
+	record("Parcheggio asfaltato con stalli e accesso",&"struttura",p)
 
 func connecting_fronts() -> void:
 	for i in 9:

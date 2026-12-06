@@ -43,6 +43,7 @@ var steer := 0.0
 var lean := 0.0
 var gas_pitch := 0.0
 var terrain_pose := Vector3.ZERO
+var parked_ground_pending := true
 var wheel_phase := 0.0
 var controlled := false
 var controls: SandboxInput
@@ -129,6 +130,7 @@ func park_at(point: Vector3, yaw: float) -> void:
 	position = point
 	rotation.y = yaw
 	spawn_pose = transform
+	parked_ground_pending = true
 
 func stop() -> void:
 	controlled = false
@@ -138,9 +140,7 @@ func stop() -> void:
 	steer = 0.0
 	lean = 0.0
 	gas_pitch = 0.0
-	terrain_pose = Vector3.ZERO
-	visual.position.y = 0.0
-	visual.rotation = Vector3.ZERO
+	parked_ground_pending = true
 	for i in wheels.size():
 		wheels[i].position = wheel_mounts[i]
 		wheels[i].rotation.y = 0.0
@@ -151,8 +151,72 @@ func stop() -> void:
 		rider.hide()
 		visual.rotation.z = .13
 
+func settle_parked() -> void:
+	# CharacterBody stays upright so contacts, steering and camera do not change.
+	# Once when parking, sample the actual contact patch beneath each axle.
+	if not is_inside_tree() or not is_instance_valid(visual):
+		return
+	parked_ground_pending=false
+	var state := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,1,[get_rid()])
+	var front := Vector2.ZERO
+	var rear := Vector2.ZERO
+	var left := Vector2.ZERO
+	var right := Vector2.ZERO
+	var y_sum := 0.
+	var count := 0
+	var center_height := global_position.y
+	query.from = global_position+Vector3.UP*.65
+	query.to = global_position-Vector3.UP*1.25
+	var center := state.intersect_ray(query)
+	if center.is_empty() or center.normal.y<.71:
+		return
+	center_height=float(center.position.y)
+	var pivot_up:Vector3=global_basis.inverse()*center.normal
+	var contacts:=PackedFloat32Array()
+	for i in wheel_mounts.size():
+		var mount:=wheel_mounts[i]
+		var point:=to_global(Vector3(mount.x,0,mount.z))
+		query.from=point+Vector3.UP*1.20
+		query.to=point-Vector3.UP*1.40
+		var hit := state.intersect_ray(query)
+		if hit.is_empty() or hit.normal.y<.71 or absf(hit.position.y-center_height)>1.12:
+			contacts.append(INF)
+			continue
+		var y:float=hit.position.y
+		var sample_pair:=Vector2(y,1.)
+		contacts.append(y)
+		if mount.z>0.: front+=sample_pair
+		else: rear+=sample_pair
+		if mount.x<-.05: left+=sample_pair
+		elif mount.x>.05: right+=sample_pair
+		y_sum+=y
+		count+=1
+	var nose_slope:float=-pivot_up.z/maxf(pivot_up.y,.5)
+	if front.y>0. and rear.y>0.:
+		nose_slope=(front.x/front.y-rear.x/rear.y)/maxf(wheelbase,.3)
+	var side_slope:float=-pivot_up.x/maxf(pivot_up.y,.5)
+	if left.y>0. and right.y>0.:
+		var axle_width:=0.
+		for w in wheel_mounts: axle_width=maxf(axle_width,absf(w.x)*2.)
+		side_slope=(right.x/right.y-left.x/left.y)/maxf(axle_width,.30)
+	var pitch:=clampf(-atan(nose_slope),-.44,.44)
+	var roll:=clampf(atan(side_slope),-.38,.38)
+	var centre:=y_sum/float(count) if count>0 else center_height
+	terrain_pose=Vector3(pitch,clampf(centre-global_position.y,-.85,.54),roll)
+	visual.position.y=terrain_pose.y
+	visual.rotation=Vector3(pitch,0,roll+(.09 if is_bike else 0.))
+	for i in wheel_mounts.size():
+		if not is_finite(contacts[i]):
+			continue
+		var w:=wheel_mounts[i]
+		var bottom:=w-Vector3.UP*radius
+		var residual:=contacts[i]-visual.to_global(bottom).y
+		wheels[i].position.y=w.y+clampf(residual/maxf(visual.global_basis.y.y,.75),-.16,.16)
+
 func _physics_process(delta: float) -> void:
 	if not controlled:
+		if parked_ground_pending: settle_parked()
 		return
 	if global_position.y < -2.0:
 		transform = spawn_pose
@@ -304,7 +368,7 @@ func audible_notice(clip: AudioStream, volume: float) -> void:
 	warning_audio.volume_db = volume
 	warning_audio.play()
 
-func update_visual(delta: float, turn_rate: float, throttle: float, braking: bool) -> void:
+func update_visual(delta: float, turn_rate: float, throttle: float, braking: bool, track_normal:=Vector3.ZERO) -> void:
 	var force := turn_rate*absf(speed)
 	if is_bike:
 		# Low-speed balance holds the bike upright while its fork still turns.
@@ -316,10 +380,10 @@ func update_visual(delta: float, turn_rate: float, throttle: float, braking: boo
 	wheel_phase = wrapf(wheel_phase+speed/maxf(radius,.1)*delta,-PI,PI)
 	var bump := sin(wheel_phase*1.6)*handling[Tune.SUSPENSION_TRAVEL]*.20*smoothstep(1.5,8,absf(speed)) if dirt else 0.0
 	var target_pose := Vector3.ZERO
-	if is_on_floor():
-		var n := global_basis.inverse() * get_floor_normal()
+	if is_on_floor() or track_normal.length_squared()>.8:
+		var n := global_basis.inverse() * (get_floor_normal() if is_on_floor() else track_normal)
 		var support := (absf(n.x)*span.x*.455+absf(n.z)*span.z*.475)/maxf(n.y,.5)
-		target_pose = Vector3(atan2(n.z,n.y),-minf(support,.85),-atan2(n.x,n.y))
+		target_pose = Vector3(atan2(n.z,n.y),-minf(support,.85) if is_on_floor() else 0.,-atan2(n.x,n.y))
 	terrain_pose = terrain_pose.lerp(target_pose,1.0-exp(-11.0*delta))
 	visual.position.y = bump+terrain_pose.y
 	visual.rotation = Vector3(gas_pitch+terrain_pose.x,0,lean+terrain_pose.z)

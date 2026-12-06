@@ -22,17 +22,17 @@ const AQUA := Color("#5b8286")
 const TILE_ROOF := Color("#9e624b")
 const LOTS := [
 	[Vector2(1201,920),Vector2(10,9),1.37,2,"OCEAN HOUSE",Color("#cfb995"),0],
-	[Vector2(1252,1019),Vector2(10,8),-1.42,1,"WAVE SERVICE",Color("#a8b8b2"),1],
-	[Vector2(1258,1127),Vector2(14,15),1.53,2,"CORAL SURF",Color("#c7927a"),0],
+	[Vector2(1252,1019),Vector2(10,8),-1.42,4,"WAVE SERVICE",Color("#a8b8b2"),1],
+	[Vector2(1258,1127),Vector2(14,15),1.53,5,"CORAL SURF",Color("#c7927a"),0],
 	[Vector2(1287,1190),Vector2(13,11),.92,1,"DRY DOCK SERVICE",Color("#8b9b9d"),2],
 	[Vector2(1214,1187),Vector2(20,10),2.64,1,"MAGAZZINO DEL SALE",Color("#c0ab91"),2],
-	[Vector2(1318,1172),Vector2(22,12),2.78,1,"CASA DELLE RETI",Color("#a1aca4"),2],
-	[Vector2(1295,1171),Vector2(13,11),2.65,2,"BAYSIDE APARTMENTS",Color("#d4b997"),0],
-	[Vector2(1385,1139),Vector2(17,11),-.43,2,"TIDE RADIO CAFE",Color("#cb9880"),0],
+	[Vector2(1318,1172),Vector2(22,12),2.78,4,"CASA DELLE RETI",Color("#a1aca4"),2],
+	[Vector2(1295,1171),Vector2(13,11),2.65,8,"BAYSIDE APARTMENTS",Color("#d4b997"),0],
+	[Vector2(1385,1139),Vector2(17,11),-.43,5,"TIDE RADIO CAFE",Color("#cb9880"),0],
 	[Vector2(1339,1187),Vector2(15,10),2.87,1,"RIMESSA DEL MOLO",Color("#a9ac9b"),2],
 	[Vector2(1370,1182),Vector2(12,9),-2.95,1,"BIGLIETTI / GITE",Color("#9eb6b4"),1],
-	[Vector2(1290,1100),Vector2(12,9),.80,2,"PELAGO RECORDS",Color("#caba9c"),0],
-	[Vector2(1324,1110),Vector2(12,8),.05,1,"BLUE LINE LAUNDRY",Color("#a1afab"),2],
+	[Vector2(1290,1100),Vector2(12,9),.80,6,"PELAGO RECORDS",Color("#caba9c"),0],
+	[Vector2(1324,1110),Vector2(12,8),.05,5,"BLUE LINE LAUNDRY",Color("#a1afab"),2],
 ]
 var land: Node3D
 var walks: Array[PackedVector2Array] = []
@@ -66,6 +66,8 @@ func construct(mobile: bool) -> void:
 		cell.marina_frontage(dim,yaw,int(spec[3]),spec[4],spec[5],int(spec[6]))
 		cell.finish()
 		installed_lots.append(q)
+		if int(spec[3])>=4:
+			land.record("Casa a gradoni sopra il lungomare",&"edificio",land.at(q))
 	for room in [
 		[Vector2(1215,909),Vector2(22,19),.14,MARKETSTONE,0],
 		[Vector2(1244,1035),Vector2(20,18),.32,MARKETSTONE,1],
@@ -221,11 +223,11 @@ const HONEY := Color("#ffd386")
 const ICE := Color("#72e4de")
 static var lamp_glass: ShaderMaterial
 
-func luminous(p:Vector3, d:Vector3, yaw:float, tint:Color) -> void:
+func luminous(p:Vector3, d:Vector3, yaw:float, tint:Color,range_end:=90.) -> void:
 	if not lamp_glass:
 		lamp_glass=ShaderMaterial.new()
 		lamp_glass.shader=NIGHT_GLASS
-	make_cell("OccupiedInterior",bevel,p,Basis(Vector3.UP,yaw).scaled_local(d),lamp_glass,false,90.0,tint)
+	make_cell("OccupiedInterior",bevel,p,Basis(Vector3.UP,yaw).scaled_local(d),lamp_glass,false,range_end,tint)
 
 func frontage(dim:Vector2,yaw:float,floors:int,copy:String,tone:Color,style:int) -> void:
 	var t:=Transform3D(Basis(Vector3.UP,yaw),Vector3.ZERO)
@@ -274,7 +276,7 @@ const BRASS_COLOR:=Color("#ae916b")
 func marina_frontage(dim:Vector2,yaw:float,floors:int,copy:String,tone:Color,style:int) -> void:
 	var turn:=Basis(Vector3.UP,yaw)
 	var t:=Transform3D(turn,Vector3.ZERO)
-	var height:=3.42+float(floors-1)*2.77
+	var height:=3.42+float(mini(floors,2)-1)*2.77
 	var wall:=t*Vector3(0,(height-.44)*.5,0)
 	var compound:=posmod(roundi(land.to_local(global_position).x),3)
 	var main_tone:Color=[SHELL if compound==0 else CORAL,MINT,SHELL.lerp(tone,.34)][style]
@@ -349,6 +351,44 @@ func marina_frontage(dim:Vector2,yaw:float,floors:int,copy:String,tone:Color,sty
 			box(f*Vector3(0,3.16,.082),Vector3(width*.79,.39,.166),trim,angle,false)
 			label(copy,f*Vector3(0,3.16,.179),.31,angle,SHELL)
 			land.day_night_lamp_points.append(land.to_local(to_global(f*Vector3(0,2.68,.64))))
+
+	if floors>2: upper_homes73(t,dim,height,floors-2,yaw,main_tone,trim,style)
+
+func upper_homes73(t:Transform3D,footprint:Vector2,base:float,add_floors:int,yaw:float,tone:Color,trim:Color,style:int) -> void:
+	var lower:=mini(add_floors,3)
+	var above:=add_floors-lower
+	for tier in 2:
+		var storeys:=lower if tier==0 else above
+		if storeys<1:continue
+		var dims:=footprint*(Vector2(.82,.80) if tier==0 else Vector2(.64,.62))
+		var inset:=Vector3(-.2*float(style),base+float(lower*tier)*2.77,-.50-.54*float(tier))
+		var foundation:=t*inset
+		var volume:=Vector3(dims.x,storeys*2.77,dims.y)
+		var shell:=tone.lerp(Color("#f7dabb"),.24+float(tier)*.22)
+		box(foundation+Vector3.UP*volume.y*.5,volume,shell,yaw,true,420.)
+		box(foundation+Vector3.UP*(volume.y+.15),Vector3(dims.x+.73,.31,dims.y+.63),SHELL,yaw,true,420.)
+		for face in 4:
+			var angle:=yaw+PI*.5*face
+			var width:=dims.x if face%2==0 else dims.y
+			var depth:=dims.y if face%2==0 else dims.x
+			var side:=Basis(Vector3.UP,angle)
+			var frame:=Transform3D(side,foundation+side*Vector3(0,0,depth*.5))
+			var slots:=maxi(2,roundi(width/2.39))
+			var bay:=width/float(slots)
+			for level in storeys:
+				var y:=float(level)*2.77+1.49
+				if face in [0,1] and (style!=2 or level%2==0):
+					box(frame*Vector3(0,y-.96,.36),Vector3(width-.12,.155,.74),SHELL,angle,false,355.)
+					box(frame*Vector3(0,y-.48,.67),Vector3(width-.21,.10,.060),trim,angle,false,270.)
+				for i in slots:
+					var x:=bay*(float(i)+.5)-width*.5
+					var opening:=Vector3(bay*.74,1.66,.08)
+					box(frame*Vector3(x,y,.035),opening,trim,angle,false,510.)
+					var glass:=opening-Vector3(.15,.16,-.022)
+					if (i+level+face+style)%3!=0:
+						luminous(frame*Vector3(x,y,.088),glass,angle,HONEY if (i+level)%3!=1 else ICE,485.)
+					else:
+						box(frame*Vector3(x,y,.085),glass,GLASS.lightened(.10),angle,false,485.)
 
 func market_hall(yaw:float) -> void:
 	var t:=Transform3D(Basis(Vector3.UP,yaw),Vector3.ZERO)

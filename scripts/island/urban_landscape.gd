@@ -469,7 +469,7 @@ func street_furniture(p: Vector2,yaw: float,mode: int) -> void:
 		var ground_point := Vector2(spot.x,spot.z)
 		if away_from_road(ground_point,9.0) and not point_reserved(ground_point,2.1):
 			box(spot-Vector3.UP*.021,Vector3(3.0,.07,6.8),ASPHALT,false,yaw+PI*.5)
-			parked_compact(spot,yaw+PI*.5,SHOP_COLORS[district_lights%SHOP_COLORS.size()].darkened(.22))
+			box(spot+frame*Vector3(1.24,.006,0),Vector3(.080,.019,4.2),PALE,false,yaw+PI*.5)
 			if mode!=0:
 				flower_box(origin+frame*Vector3(-1.9,.05,-.3),Vector2(1.79,1.27),yaw)
 	if not lean_rendering and district_lights%9==2 and mode in [1,2,3]:
@@ -706,14 +706,11 @@ func civic_composition() -> void:
 		ground_patch(PackedVector2Array([Vector2(-1206,z),Vector2(-1148,z),Vector2(-1148,z+1.4),Vector2(-1206,z+1.4)]),.137,Color("#b09e8c"))
 	for k in 6:
 		box(Vector3(-1195+k*1.32,1.524,-375),Vector3(.61,.018,8.1),WHITE)
-	var motor := Vector3(-1157.6,1.51,-372)
-	parked_compact(motor,PI*.5,Color("#476681"))
-	parked_compact(motor+Vector3(11.9,0,0),PI*.5,Color("#bd9d59"))
 	for n in 3:
 		var p := Vector3(-1144,1.53,-354.5+n*10.0)
 		bollard(p)
 		box(p+Vector3(1.55,1.1,0),Vector3(.48,2.1,1.23),METAL)
-	record("Façade civica, auto, arredi e stendardi",&"dettaglio",square)
+	record("Facciata civica, arredi e stendardi",&"dettaglio",square)
 	flush()
 
 func flower_box(p: Vector3,dims: Vector2,yaw: float) -> void:
@@ -730,17 +727,6 @@ func crown_banner(p: Vector3) -> void:
 	for i in 3:
 		var x := p.x+.36+(i-1)*.098
 		beam(Vector3(x,3.77,p.z+.024),Vector3(x+(i-1)*.029,3.99-absf(i-1)*.052,p.z+.026),.077,yellow)
-
-func parked_compact(p: Vector3,yaw: float,color: Color) -> void:
-	var frame := Basis(Vector3.UP,yaw)
-	box(p+Vector3.UP*.55,Vector3(1.65,.64,3.85),color,false,yaw)
-	box(p+frame*Vector3(0,.98,-.25),Vector3(1.39,.53,1.94),SHOP_FRONT,false,yaw)
-	box(p+frame*Vector3(0,1.23,-.33),Vector3(1.37,.15,1.43),color,false,yaw)
-	for side in [-1,1]:
-		for z in [-1.17,1.21]:
-			column(p+frame*Vector3(side*.78,.32,z),.327,.327,.20,METAL,9,frame*Basis(Vector3.FORWARD,PI*.5))
-		box(p+frame*Vector3(side*.54,.64,1.93),Vector3(.38,.17,.08),PALE,false,yaw)
-		box(p+frame*Vector3(side*.58,.64,-1.93),Vector3(.31,.17,.08),RED,false,yaw)
 
 func alley_composition() -> void:
 	var wall := Vector3(-454.2,3.01,597.7)

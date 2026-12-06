@@ -2,13 +2,17 @@ extends "res://scripts/island/marina_art_edge.gd"
 ## Landward Marina: two street walls with different uses and a civic court.
 ## Positions refer to existing roads; buildings never cover the lane.
 const SITES := [
-	[Vector2(1377,1100),Vector2(20,12),2.40,2,0,"PANIFICIO DELLA RIVA",Color("#cfac74")],
-	[Vector2(1398,1089),Vector2(16,11),2.51,3,1,"CASE DI VIA DEL SALE",Color("#b97966")],
-	[Vector2(1429,990),Vector2(18,11),-.14,4,2,"BIBLIOTECA DEL SALE",Color("#8ca9a8")],
-	[Vector2(1486,1049),Vector2(22,10),3.49,3,1,"CORTE DELLE OFFICINE",Color("#bfa581")],
-	[Vector2(1511,1043),Vector2(17,10),3.34,2,0,"CICLI E RIPARAZIONI",Color("#8dab90")],
-	[Vector2(1516,968),Vector2(16,10),.64,5,3,"LOGGE DELLA MARINA",Color("#afa49e")],
-	[Vector2(1358,987),Vector2(17,11),2.55,3,3,"CASE DEGLI OLMI",Color("#c59b7f")],
+	[Vector2(1377,1100),Vector2(20,12),2.40,5,0,"PANIFICIO DELLA RIVA",Color("#dec2a1")],
+	[Vector2(1398,1089),Vector2(16,11),2.51,7,1,"CASE DI VIA DEL SALE",Color("#ce8e7c")],
+	[Vector2(1429,990),Vector2(18,11),-.14,4,2,"BIBLIOTECA DEL SALE",Color("#a8c9c0")],
+	[Vector2(1486,1049),Vector2(22,10),3.49,5,1,"CORTE DELLE OFFICINE",Color("#d5ab7c")],
+	[Vector2(1511,1043),Vector2(17,10),3.34,4,0,"CICLI E RIPARAZIONI",Color("#82b4a9")],
+	[Vector2(1516,968),Vector2(16,10),.64,10,3,"LOGGE DELLA MARINA",Color("#96b8cb")],
+	[Vector2(1358,987),Vector2(17,11),2.55,7,3,"CASE DEGLI OLMI",Color("#aa9db9")],
+]
+const QUAY_LINK := [
+	Vector2(1414.3,1126.0),Vector2(1412.5,1123.3),Vector2(1410.9,1118.5),
+	Vector2(1408.2,1114.1),Vector2(1405.0,1109.5),Vector2(1402.7,1105.3),Vector2(1400.8,1101.3),
 ]
 const INLAND_GREEN := Color("#405f50")
 const PORPHYRY := Color("#8e756a")
@@ -38,19 +42,81 @@ func mount_inland(mobile:bool) -> void:
 		if spec[4]==2:
 			b.salt_library(spec[2])
 		else:
-			b.street_building(spec[1],spec[2],spec[3],spec[4],spec[5],spec[6])
+			if spec[4]==0:
+				b.street_building(spec[1],spec[2],spec[3],spec[4],spec[5],spec[6])
+			else:
+				b.facades(spec[1],spec[2],spec[3],4 if spec[4]==3 else 1,spec[5],spec[6])
+				var face:=Vector3(0,0,float(spec[1].y)*.5+1.12).rotated(Vector3.UP,float(spec[2]))
+				land.day_night_lamp_points.append(land.to_local(b.to_global(face+Vector3.UP*2.83)))
 		b.street_apron(spec[1],spec[2],spec[4])
+		var laid:int=b.backstreet_concrete(spec[1],spec[2],index)
 		b.node_mesh(b.glazing,"Lit facade windows",b.glass_mat)
 		for key in b.surface_batches:
 			var surface:Dictionary=b.surface_batches[key]
 			b.node_mesh(surface.stream,surface.label,surface.material)
 		b.finish()
 		var base:Vector3=land.at(spec[0])
-		profiles.append({"center":spec[0],"footprint":spec[1],"angle":spec[2],"family":spec[4],"floors":spec[3]})
+		profiles.append({"center":spec[0],"footprint":spec[1],"angle":spec[2],"family":spec[4],"floors":spec[3],"paving":laid})
 		land.record(spec[5],&"edificio",base)
 	build_civic_walk(mobile)
+	build_through_block(profiles)
 	land.flush()
 	set_meta("inland_profiles",profiles)
+
+# Join the quay to the second row, inside its existing legal pedestrian
+# corridor. Keep the landward frontage out of the carriageway.
+func build_through_block(profiles:Array[Dictionary]) -> void:
+	var strip:=batch_stream()
+	var trace:=PackedVector3Array()
+	var count:=0
+	var course:PackedVector2Array=land.smooth_route(QUAY_LINK,false)
+	var travelled:=0.0
+	var previous_distance:=0.0
+	for i in course.size():
+		var centre:Vector2=course[i]
+		var side:=course[maxi(i-1,0)].direction_to(course[mini(i+1,course.size()-1)]).orthogonal()
+		if i>0:
+			previous_distance=travelled
+			travelled+=course[i-1].distance_to(centre)
+		var follow:=quay_join_height(centre,travelled)
+		trace.append(follow)
+		if i<1:continue
+		var prev:Vector2=course[i-1]
+		var prevside:=course[maxi(i-2,0)].direction_to(course[i]).orthogonal()
+		for lane in 8:
+			var f:float=(float(lane)-4.)*.52
+			var ps:=[prev+prevside*f,centre+side*f,centre+side*(f+.52),prev+prevside*(f+.52)]
+			var ok:=true
+			var pts:=PackedVector3Array()
+			for corner_index in ps.size():
+				var q:Vector2=ps[corner_index]
+				if land.is_road_lane(q,.25) or land.point_reserved(q,.03):
+					ok=false
+					break
+				for d in profiles:
+					var v:Vector2=(q-d.center).rotated(d.angle).abs()
+					if v.x<float(d.footprint.x)*.5+.09 and v.y<float(d.footprint.y)*.5+.09:
+						ok=false
+						break
+				if not ok:break
+				var distance_here:=previous_distance if corner_index in [0,3] else travelled
+				pts.append(quay_join_height(q,distance_here))
+			if not ok: continue
+			var tone:=Color("#e0cdb3").darkened(float(posmod(i+lane,7))*.023)
+			if lane in [0,7]:tone=Color("#9dafab")
+			put_quad(strip,pts[0],pts[3],pts[2],pts[1],Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN,tone)
+			count+=1
+	if count>0:node_mesh(strip,"Through-block public pavement from the quay",quay_mat,true)
+	set_meta("quay_link",trace)
+	set_meta("quay_link_tiles",count)
+
+func quay_join_height(q:Vector2,distance_along:float) -> Vector3:
+	var h:float=float(land.ground(q))+.172
+	# Meet the existing 1.53 m terrace above its landward edge, then
+	# touch down gradually across the residual slope.
+	var finish:=smoothstep(1.0,12.0,distance_along)
+	return Vector3(q.x,lerpf(maxf(1.57,h),h,finish),q.y)
+
 
 func footprint_clear(q:Vector2,dims:Vector2,yaw:float) -> bool:
 	for i in 7:
@@ -309,6 +375,44 @@ func street_apron(dim:Vector2,yaw:float,family:int) -> void:
 	if pieces>0: node_mesh(curb,"Stone curb along the street edge",masonry)
 	set_meta("walkable_front_m",walked)
 
+# Wrap existing strips outwards towards the road, checking all four
+# corners of each band. No sidewalk starts or ends inside a drive lane.
+func backstreet_concrete(dim:Vector2,yaw:float,index:int) -> int:
+	var surface_mesh:=batch_stream()
+	var made:=0
+	var radius:=.61
+	for side in 4:
+		if side==0 and index==2:continue
+		var b:=Basis(Vector3.UP,yaw+float(side)*PI*.5)
+		var width:=dim.x if side%2==0 else dim.y
+		var depth:=dim.y if side%2==0 else dim.x
+		var start:=depth*.5+(2.31 if side==0 else 1.63)
+		var count:=ceili((width+.8)/1.13)
+		for j in count:
+			var x:=lerpf(-(width+.8)*.5,(width+.8)*.5,float(j)/count)
+			var nx:=lerpf(-(width+.8)*.5,(width+.8)*.5,float(j+1)/count)
+			for k in 6:
+				var z:=start+float(k)*radius
+				var pts:=PackedVector3Array()
+				var legal:=true
+				for corner in [Vector2(x,z),Vector2(nx,z),Vector2(nx,z+radius),Vector2(x,z+radius)]:
+					var v:=b*Vector3(corner.x,0,corner.y)
+					var w:=land.to_local(to_global(v))
+					var q:=Vector2(w.x,w.z)
+					if land.is_road_lane(q,.40) or land.point_reserved(q,.10) or land.ground(q)<.80:
+						legal=false
+						break
+					var local:=to_local(land.to_global(land.at(q)))
+					var lift:=lerpf(.113,.048,smoothstep(0.,3.0,float(k)*radius))
+					pts.append(Vector3(local.x,local.y+lift,local.z))
+				if not legal:break
+				var tone:=Color("#d5c3a9").lerp(Color("#b4b1a3"),float(posmod(j*2+k+index,5))*.12)
+				if k==5:tone=tone.darkened(.11)
+				put_quad(surface_mesh,pts[0],pts[1],pts[2],pts[3],Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN,tone)
+				made+=1
+	if made>0:node_mesh(surface_mesh,"Continuous municipal sidewalk beside the frontage",quay_mat)
+	return made
+
 func salt_library(yaw:float) -> void:
 	var frame:=Transform3D(Basis(Vector3.UP,yaw),Vector3.ZERO)
 	# Two masonry wings beside a narrow glass stair tower. The real open
@@ -391,7 +495,7 @@ func street_building(dim:Vector2,yaw:float,storeys:int,shape:int,copy:String,ton
 	var story:=2.91
 	var height:=lobby+float(storeys-1)*story
 	var crown:=dim*Vector2(.95,.90)
-	var cap_color:Color=Color("#916050") if shape in [0,1] else ZINC
+	var cap_color:Color=Color("#4c8890") if shape==0 else (Color("#916050") if shape==1 else ZINC)
 	var top_deck:=height
 	var top_floor:=storeys-1
 	solid(frame*Vector3(0,lobby*.5-.24,0),Vector3(dim.x,lobby+.48,dim.y),yaw)
@@ -458,24 +562,9 @@ func street_building(dim:Vector2,yaw:float,storeys:int,shape:int,copy:String,ton
 	var roof_dims:=crown*Vector2(.69,.78) if shape==3 else crown
 	var rear:=-.80 if shape==3 else -.35
 	var xoff:=.34 if shape==3 else 0.
-	if shape in [0,1]:
-		var slope:=.22 if shape==0 else .30
-		var panel_depth:=roof_dims.y*.53
-		for side in [-1,1]:
-			var b:=frame.basis*Basis(Vector3.RIGHT,float(side)*slope)
-			var loc:=frame*Vector3(0,top_deck+sin(slope)*panel_depth*.5,rear+float(side)*panel_depth*.45)
-			make_cell("TiledGable",bevel,loc,b.scaled_local(Vector3(roof_dims.x+.80,.23,panel_depth*1.10)),terra_mat,true,257.,Color.WHITE)
-		# Seal the gable rather than leaving a transparent attic below the roof.
-		var gable:=batch_stream()
-		for sign_value in [-1.,1.]:
-			var a:=frame*Vector3(sign_value*roof_dims.x*.5,top_deck-.07,rear-roof_dims.y*.5)
-			var b:=frame*Vector3(sign_value*roof_dims.x*.5,top_deck-.07,rear+roof_dims.y*.5)
-			var c:=frame*Vector3(sign_value*roof_dims.x*.5,top_deck+sin(slope)*panel_depth,rear)
-			put_quad(gable,a,b,c,c,Vector2.ZERO,Vector2.RIGHT,Vector2.DOWN,Vector2.DOWN,tone.lightened(.17))
-		node_mesh(gable,"Closed masonry gables",masonry)
-		box(frame*Vector3(roof_dims.x*.2,top_deck+1.12,rear+.86),Vector3(.72,1.96,.79),PORPHYRY,yaw,true,212.)
-	else:
-		box(frame*Vector3(xoff,top_deck+.11,rear),Vector3(roof_dims.x+.33,.31,roof_dims.y+.43),ZINC,yaw,true,250.)
-		for side in [-1,1]:
-			box(frame*Vector3(xoff,top_deck+.39,rear+float(side)*roof_dims.y*.49),Vector3(roof_dims.x+.26,.45,.30),PALE_MORTAR,yaw,true,232.)
-		box(frame*Vector3(xoff-roof_dims.x*.25,top_deck+.65,rear-.93),Vector3(roof_dims.x*.32,.94,roof_dims.y*.46),tone.darkened(.28),yaw,true,224.)
+	# Flat roof terraces and a different rooftop utility volume keep the
+	# silhouette coastal-modern without erasing the workshop at grade.
+	coast_slab(frame*Vector3(xoff,top_deck+.11,rear),Vector3(roof_dims.x+.76,.30,roof_dims.y+.79),yaw,PALE_MORTAR)
+	for side in [-1,1]:
+		box(frame*Vector3(xoff,top_deck+.38,rear+float(side)*roof_dims.y*.49),Vector3(roof_dims.x+.25,.38,.16),cap_color,yaw,true,232.)
+	box(frame*Vector3(xoff-roof_dims.x*.23,top_deck+.62,rear-.93),Vector3(roof_dims.x*.33,1.04,roof_dims.y*.40),tone.darkened(.16),yaw,true,224.)
