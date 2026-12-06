@@ -92,7 +92,7 @@ func verify_coasting_caps(scene: Node, car: SandboxVehicle) -> bool:
 	ramp.queue_free()
 	return result
 
-func downhill_road(land: Node) -> PackedVector2Array:
+func downhill_road(land: Node, preferred_grade := .13) -> PackedVector2Array:
 	var best := PackedVector2Array()
 	var best_score := -INF
 	for value in land.road_segments:
@@ -118,11 +118,15 @@ func downhill_road(land: Node) -> PackedVector2Array:
 					continue
 				var top := a if ha>hb else b
 				var bottom := b if ha>hb else a
-				var ahead := top+top.direction_to(bottom)*12.0
+				var direction := top.direction_to(bottom)
+				var first_drop: float = maxf(ha,hb)-land.road_height(top+direction*2.0,12.2)
+				if first_drop<preferred_grade*1.7:
+					continue
+				var ahead := top+direction*12.0
 				var early_drop: float = maxf(ha,hb)-land.road_height(ahead,12.2)
 				if early_drop<.92 or early_drop>3.0:
 					continue
-				var score := 1.0-absf(grade-.13)*5.0-bend*.42
+				var score := 1.0-absf(grade-preferred_grade)*5.0-bend*.42
 				if score>best_score:
 					best_score = score
 					best = PackedVector2Array([top,bottom])

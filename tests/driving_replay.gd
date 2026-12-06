@@ -77,7 +77,7 @@ func run() -> void:
 		camera = Camera3D.new()
 		track.add_child(camera)
 		camera.make_current()
-	var segment := downhill_road(track.island)
+	var segment := downhill_road(track.island,.20)
 	if segment.is_empty():
 		printerr("No sustained paved descent on the actual island")
 		quit(1)
@@ -113,7 +113,7 @@ func descent(car: SandboxVehicle, at: Vector3, yaw: float) -> void:
 	await wait_ticks(22)
 	var start := car.position
 	touch(brake,2,false)
-	await wait_ticks(55)
+	await wait_ticks(72)
 	var coast := (car.position-start).dot(Vector3(sin(yaw),0,cos(yaw)))
 	touch(joy+Vector2(0,-54),1,true)
 	var air := 0

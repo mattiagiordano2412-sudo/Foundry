@@ -1,6 +1,8 @@
 extends SceneTree
 const Minimap := preload("res://scripts/island/minimap.gd")
 class FakeHUD extends Control:
+	signal safe_area_changed
+	var safe_margin := Vector4.ZERO
 	var show_admin := false
 	var in_pause := false
 class FakeLand extends Node3D:

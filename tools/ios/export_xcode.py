@@ -15,12 +15,22 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def checked_godot(args, timeout):
-    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, timeout=timeout)
+    label = args[args.index("--script") + 1] if "--script" in args else (
+        "iOS project export" if "--export-debug" in args else "resource import"
+    )
+    try:
+        result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        print(f"::error::Godot {label} timed out after {timeout}s", flush=True)
+        raise SystemExit(1) from error
     print(result.stdout, end="", flush=True)
     # A Godot --script parse error can exit zero without running the SceneTree.
     if result.returncode or re.search(r"^\s*(?:SCRIPT ERROR:|ERROR: Failed to load script)", result.stdout, re.M):
-        raise SystemExit(f"Godot validation failed: {args[-1] if '--script' not in args else args[args.index('--script')+1]}")
+        failure = next((line.strip() for line in result.stdout.splitlines()
+                        if line.startswith(("FAIL", "SCRIPT ERROR:", "ERROR: Failed to load script"))), "")
+        print(f"::error::Godot {label} failed. {failure}", flush=True)
+        raise SystemExit(1)
 
 
 def main():
@@ -66,8 +76,8 @@ def main():
             options = ["--facade-audit"] if test == "facade_fit_test.gd" else []
             checked_godot(["godot", "--headless", "--path", work, "--fixed-fps", "60",
                            "--script", f"tests/{test}", "--", "--island-mobile", *options], timeout=180)
-        subprocess.run(["godot", "--headless", "--path", work, "--export-debug", "iOS",
-                        str(destination / "AlphaSandbox.ipa")], check=True)
+        checked_godot(["godot", "--headless", "--path", work, "--export-debug", "iOS",
+                       str(destination / "AlphaSandbox.ipa")], timeout=300)
     # Export templates have historically set a single orientation for each
     # device class. Normalize this before Xcode signs the application.
     candidates = sorted(destination.glob("**/*.plist"))
