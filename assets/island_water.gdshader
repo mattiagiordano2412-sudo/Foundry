@@ -105,26 +105,30 @@ void fragment() {
 	// The modern quay is a separate water treatment. Three authored segments
 	// approximate the existing curved seawall: no extra camera or SSR on iOS.
 	if (!lake_depth_uv && harbor>.02) {
-		vec2 sun_a=quay_project(world.xz,vec2(1390.0,1179.0),vec2(1442.0,1117.0),0.);
-		vec2 sun_b=quay_project(world.xz,vec2(1442.0,1117.0),vec2(1518.0,1097.0),80.8);
-		vec2 sun_c=quay_project(world.xz,vec2(1518.0,1097.0),vec2(1570.0,1074.0),159.5);
+		vec2 sun_a=quay_project(world.xz,vec2(1395.,1175.),vec2(1410.,1145.),0.);
+		vec2 sun_b=quay_project(world.xz,vec2(1410.,1145.),vec2(1457.,1107.),33.5);
+		vec2 sun_c=quay_project(world.xz,vec2(1457.,1107.),vec2(1502.,1095.),94.);
+		vec2 sun_d=quay_project(world.xz,vec2(1502.,1095.),vec2(1547.,1088.),140.5);
+		vec2 sun_e=quay_project(world.xz,vec2(1547.,1088.),vec2(1574.,1048.),186.);
 		vec2 bank_coords=sun_a;
 		if (sun_b.x<bank_coords.x) { bank_coords=sun_b; }
 		if (sun_c.x<bank_coords.x) { bank_coords=sun_c; }
+		if (sun_d.x<bank_coords.x) { bank_coords=sun_d; }
+		if (sun_e.x<bank_coords.x) { bank_coords=sun_e; }
 		float near_bank=(1.-smoothstep(20.,165.,bank_coords.x))*harbor;
 		float empty_sky=foundry_architecture_night.x;
 		vec3 daylight=mix(vec3(.086,.63,.69),vec3(.11,.77,.71),1.-depth);
 		vec3 afterdark=mix(vec3(.045,.065,.22),vec3(.065,.13,.26),1.-depth);
 		ALBEDO=mix(ALBEDO,mix(daylight,afterdark,empty_sky),near_bank*.67);
 		float twist=sin(bank_coords.x*.52+bank_coords.y*.033+TIME*1.14)*(.53+.013*bank_coords.x);
-		float lantern=abs(fract((bank_coords.y+twist)/9.6)-.5);
-		float beam=1.-smoothstep(.043,.082+bank_coords.x*.0009,lantern);
+		float lantern=abs(fract((bank_coords.y+twist)/12.)-.5);
+		float beam=1.-smoothstep(.036,.122+bank_coords.x*.0012,lantern);
 		float broken=smoothstep(.35,.76,.5+.5*sin(bank_coords.x*2.7+TIME*2.1+surface_detail.g*2.7));
-		float falloff=1.-smoothstep(12.,87.,bank_coords.x);
+		float falloff=1.-smoothstep(16.,116.,bank_coords.x);
 		float chain=beam*broken*falloff*near_bank*empty_sky*(1.-foam*.82);
 		vec3 gold=mix(vec3(.98,.48,.21),vec3(1.,.80,.44),surface_detail.r);
-		ALBEDO=mix(ALBEDO,gold,chain*.37);
-		EMISSION+=gold*chain*.38;
+		ALBEDO=mix(ALBEDO,gold,chain*.55);
+		EMISSION+=gold*chain*.86;
 	}
 	// Low-power reflection traces on the two other occupied shores. Extents
 	// are local to the real moorings and boardwalk and never run into a lake.

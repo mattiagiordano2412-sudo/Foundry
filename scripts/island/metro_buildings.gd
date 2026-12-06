@@ -982,6 +982,8 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 	if not coastal and style%5==2:
 		type_color = District.CIVIC
 	var lower := shaft_h*([1.0,.785,.61,.90,.77,.71][style%6] as float)
+	if not coastal and h<95.0 and style%6==0:
+		lower = shaft_h*.74
 	building_volume(tier_p,Vector3(shaft_w,lower,shaft_d),shaft_yaw,form,style%5,type_color,color,window_type,1)
 	var inset := .86 if form in [1,2,3] else .95
 	box_collision(tier_p+Vector3.UP*(lower*.5),Vector3(shaft_w*inset,lower,shaft_d*inset),Basis(Vector3.UP,shaft_yaw))
