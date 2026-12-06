@@ -9,6 +9,7 @@ const SALT_REED := Color("#83944d")
 
 func complete_blocks() -> void:
 	super.complete_blocks()
+	build_linked_blocks()
 	var route := smooth_route(ESTUARY_WALK,false)
 	var walk := PackedVector2Array()
 	for q in route:
@@ -27,6 +28,59 @@ func complete_blocks() -> void:
 	signboard(at(walk[2]+walk[1].direction_to(walk[3]).orthogonal()*1.7),"FOCE",.87)
 	record("Passaggio sul bordo della foce",&"struttura",at(end))
 	set_meta("estuary_walk",walk)
+
+func build_linked_blocks() -> void:
+	# Continue occupied frontages on both sides of the retained connectors.
+	# Avoid waterfront courts and the protected Pine/Hood parcel.
+	var neighborhoods := [
+		[Rect2(-1471,-555,404,244),[District.CIVIC,District.FINANCIAL],12],
+		[Rect2(-1649,-405,258,233),[District.MARKET,District.RAIL],10],
+		[Rect2(978,629,453,320),[District.MARINA,District.OCEAN],12],
+		[Rect2(-935,-451,254,378),[District.MARKET,District.CANAL],10],
+	]
+	var additions := {}
+	for entry in neighborhoods:
+		var area: Rect2 = entry[0]
+		var count := 0
+		for street in street_groups:
+			var ward: int = street.district
+			if not ward in entry[1]:
+				continue
+			count += link_street_blocks(street,area,int(entry[2])-count)
+			if count>=int(entry[2]):
+				break
+		additions[area.position] = count
+	set_meta("linked_block_additions",additions)
+	print("LINKED_BLOCKS ",additions)
+
+func link_street_blocks(street: Dictionary,area: Rect2,limit: int) -> int:
+	var path: PackedVector2Array = street.path
+	var width: float = street.width
+	var district: int = street.district
+	var count := 0
+	for i in range(3,path.size()-3,5):
+		if not area.has_point(path[i]):
+			continue
+		var forward := path[i-2].direction_to(path[i+2])
+		for side in [-1,1]:
+			var normal := forward.orthogonal()*float(side)
+			var yaw := atan2(-normal.x,-normal.y)
+			var style := posmod(roundi(path[i].x*1.72+path[i].y*2.39)+int(side)*17,97)
+			var dims := Vector2(11.0+float(style%6)*.96,9.5+float(style%4)*1.48)
+			var center := path[i]+normal*(width*.5+7.82+dims.y*.5)
+			if not city_lot(center,dims.x,dims.y,yaw):
+				center += normal*7.9
+				if not city_lot(center,dims.x,dims.y,yaw):
+					continue
+			var base := at(center)
+			var stories := 3+style%4+int(district==District.FINANCIAL)
+			street_building(base,dims,stories,yaw,district,style,2)
+			var threshold := path[i]+normal*(width*.5+1.65)
+			frontage_apron(threshold,center,forward,dims.x*.86)
+			count += 1
+			if count>=limit:
+				return count
+	return count
 
 func dress_river_edge(walk: PackedVector2Array) -> void:
 	for i in range(2,walk.size()-2,3):

@@ -30,7 +30,7 @@ func market_court() -> void:
 		Vector2(-1176,-265),Vector2(-1174,-250),Vector2(-1208,-246),Vector2(-1217,-250)])
 	west_paved(forecourt,.158,Color("#a99b8c"))
 	var east_row := [
-		[Vector2(-1206,-267.5),Vector2(12,9),4,-.14,10],
+		[Vector2(-1205.3,-276.4),Vector2(10.3,8.0),4,-.14,10],
 		[Vector2(-1192,-267.0),Vector2(14,9.5),6,-.12,19],
 		[Vector2(-1178,-267.0),Vector2(12,10),3,.14,27],
 	]
@@ -80,7 +80,7 @@ func market_paving_bands() -> void:
 
 func hill_overlook() -> void:
 	var tiers := [
-		[Vector2(-1301,493),Vector2(11.9,10.2),-.10,6],
+		[Vector2(-1295,493),Vector2(10.6,9.3),-.10,6],
 		[Vector2(-1286,507),Vector2(13.2,11.9),.29,11],
 		[Vector2(-1270,516),Vector2(11.1,10.4),.51,13],
 	]

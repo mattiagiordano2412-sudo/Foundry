@@ -32,7 +32,7 @@ const OutskirtsLayout := preload("res://scripts/island/outskirts_layout.gd")
 const MetroAtelier := preload("res://scripts/island/metro_atelier.gd")
 const Region := preload("res://scripts/island/region.gd")
 const DetailedRegion := preload("res://scripts/island/street_finish.gd")
-const WesternRegion := preload("res://scripts/island/river_mouth.gd")
+const ArtRegion := preload("res://scripts/island/world_art_region.gd")
 const Districts := preload("res://scripts/island/districts.gd")
 const Streetscape := preload("res://scripts/island/streetscape.gd")
 const Garage := preload("res://scripts/vehicles/fleet.gd")
@@ -136,7 +136,7 @@ func build_arena() -> void:
 	if not legacy_layout:
 		stage.set_meta(&"navigation_bake_bounds",Region.CITY_GRID.grow(15))
 	stage.set_meta(&"async_navigation_bake",true)
-	island = Streetscape.new() if legacy_layout else (WesternRegion.new() if unified_world else DetailedRegion.new())
+	island = Streetscape.new() if legacy_layout else (ArtRegion.new() if unified_world else DetailedRegion.new())
 	island.name = "Districts"
 	island.lean_rendering = mobile_profile
 	stage.add_child(island)
