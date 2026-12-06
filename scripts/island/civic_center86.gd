@@ -98,6 +98,8 @@ func finish_layout86(mobile:bool)->void:
 		var limestone:=ShaderMaterial.new()
 		limestone.shader=STONE88
 		node_mesh(mesh77,"Purpose-cut limestone of the civic plaza",limestone)
+		var floor_surface:=get_child(-1) as MeshInstance3D
+		floor_surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mesh77=perimeter
 	if paving77>0:
 		var surf:=ShaderMaterial.new()
