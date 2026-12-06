@@ -55,8 +55,9 @@ func run() -> void:
 		quit(failures)
 		return
 	await tap(shortcut.get_global_rect().get_center())
-	for i in 20:
-		if current_scene!=null and current_scene!=prologue:
+	var deadline:=Time.get_ticks_msec()+130000
+	while Time.get_ticks_msec()<deadline:
+		if current_scene!=null and current_scene!=prologue and not has_meta(&"unhinged_island_loader"):
 			break
 		await process_frame
 	var world:=current_scene

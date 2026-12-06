@@ -65,12 +65,13 @@ static func mount_civic86(terrain:Node3D,mobile:bool)->void:
 	quarter.plan_bounds=FRAME86
 	quarter.land=terrain
 	terrain.add_child(quarter)
-	quarter.finish_layout86(mobile)
+	await quarter.finish_layout86(mobile)
 
 func heritage_clear86(q:Vector2,margin:float)->bool:
 	return q.distance_to(FOUNTAIN86)>45.+margin and q.distance_to(MARKET86)>26.+margin
 
 func finish_layout86(mobile:bool)->void:
+	await land.world_slice()
 	setup_mats()
 	for route:PackedVector2Array in land.walking_routes:
 		for q:Vector2 in route:
@@ -81,6 +82,7 @@ func finish_layout86(mobile:bool)->void:
 	mesh77=batch_stream()
 	lido_avenue_sidewalk81()
 	for i in CANDIDATES86.size():
+		await land.world_slice()
 		var design:Array=CANDIDATES86[i].duplicate()
 		var q:=fit_basin82(design)
 		if not q.is_finite() or not heritage_clear86(q,Vector2(design[1]).length()*.53):continue
@@ -88,7 +90,7 @@ func finish_layout86(mobile:bool)->void:
 		west_halls+=int(q.x<-1270.)
 		market_halls+=int(q.y>-320.)
 		north_halls+=int(q.y<-426.)
-	configure_paths()
+	await configure_paths()
 	for i in parcels77.size():
 		build_forecourt(parcels77[i],i)
 	pave_floors86(mobile)

@@ -8,6 +8,16 @@ const DOCK_BLUE := Color("#436780")
 var palm_canopy: ArrayMesh
 var palm_canopy_near: ArrayMesh
 var palm_trunk: ArrayMesh
+var cooperative_build := false
+var next_world_slice := 0
+
+func world_slice(force := false) -> void:
+	if not cooperative_build:
+		return
+	var now:=Time.get_ticks_msec()
+	if force or now>=next_world_slice:
+		await get_tree().process_frame
+		next_world_slice=Time.get_ticks_msec()+23
 
 func assemble() -> void:
 	assemble_core()

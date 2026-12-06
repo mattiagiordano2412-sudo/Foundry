@@ -110,7 +110,7 @@ func _ready() -> void:
 	display = PrologueHUD.new()
 	display.offer_prologue = false
 	hud = display
-	super._ready()
+	await super._ready()
 	display.subheading.text = "Prologo in pausa"
 	if OS.is_debug_build() or OS.has_feature("editor"):
 		display.add_market_shortcut(true)
@@ -200,6 +200,7 @@ func car_placement(index: int, shoulder: float) -> Vector4:
 	return Vector4(point.x,island.ground(point)+.14,point.y,atan2(heading.x,heading.y))
 
 func _process(delta: float) -> void:
+	if scene_initializing: return
 	update_chase_music(delta)
 	if control.take(&"pause"):
 		commands.append("pause")
@@ -218,24 +219,18 @@ func _process(delta: float) -> void:
 func handle(command: String) -> void:
 	if command=="skip_prologue":
 		if paused and get_tree().current_scene==self:
-			remember_prologue()
-			get_tree().paused=false
-			Engine.time_scale=1.0
-			get_tree().call_deferred(&"change_scene_to_file",alternative_scene)
+			IslandLoading.open(get_tree(),false,true)
 		return
 	if command=="practice_market":
 		if paused and (OS.is_debug_build() or OS.has_feature("editor")) and get_tree().current_scene==self:
-			get_tree().set_meta(MARKET_PRACTICE_TRANSFER,true)
-			get_tree().paused=false
-			Engine.time_scale=1.0
-			get_tree().call_deferred(&"change_scene_to_file","res://scenes/island/unhinged.tscn")
+			IslandLoading.open(get_tree(),true)
 		return
 	if command=="prologue_retry" and checkpoint!=Checkpoint.NONE:
 		if paused:
 			super.handle("pause")
 		restart_after_defeat()
 	elif command=="prologue_leave" and phase==Phase.COMPLETE:
-		get_tree().call_deferred(&"change_scene_to_file",alternative_scene)
+		IslandLoading.open(get_tree())
 	elif command in ["pause","change_map"]:
 		super.handle(command)
 		if not paused and (display.cinematic or phase==Phase.COMPLETE):
@@ -244,6 +239,7 @@ func handle(command: String) -> void:
 		display.update_spotlight()
 
 func _physics_process(delta: float) -> void:
+	if scene_initializing: return
 	var batch := commands
 	commands = []
 	for command in batch:

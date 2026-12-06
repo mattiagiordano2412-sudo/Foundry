@@ -1,5 +1,6 @@
 extends "res://scripts/sandbox.gd"
 
+const IslandLoading := preload("res://scripts/story/island_loading.gd")
 const MARKET_PRACTICE_TRANSFER := &"unhinged_market_practice"
 const ShopRobbery := preload("res://scripts/missions/shop_robbery.gd")
 const CountyShops := preload("res://scripts/island/county_places.gd")
@@ -120,7 +121,7 @@ func _ready() -> void:
 		alternative_scene = "res://scenes/island/unhinged.tscn"
 	if unified_world:
 		hud.map_heading = "UNHINGED / MONDO APERTO"
-	super._ready()
+	await super._ready()
 	if unified_world and get_scene_file_path()!="res://scenes/prologue/prologue.tscn":
 		MarinaPlanarReflection.install_on.call_deferred(stage,island,mobile_profile or settings.low_power)
 	apply_power_mode()
@@ -162,6 +163,13 @@ func _ready() -> void:
 				get_tree().remove_meta(MARKET_PRACTICE_TRANSFER)
 				open_market_practice()
 	hud.subheading.text = "Isola in pausa"
+	var cover:=IslandLoading.current(get_tree())
+	if unified_world and is_instance_valid(cover):
+		cover.stage("Ultimi preparativi",100)
+		# Commit collision transforms before restoring the player's input.
+		await get_tree().physics_frame
+		await get_tree().process_frame
+		cover.complete()
 
 func install_port_heist() -> void:
 	var courts := island.get_node_or_null("PortCourts78")
@@ -295,8 +303,16 @@ func build_arena() -> void:
 		island.set_meta(&"dawn_canopy_slot",true)
 	if unified_world and not intro:
 		island.begin_tree_review()
-	main_light = island.build_world()
-	island.assemble()
+	var cover:=IslandLoading.current(get_tree())
+	if unified_world and is_instance_valid(cover):
+		island.cooperative_build=true
+		cover.stage("Terreno e collegamenti",12)
+		await island.world_slice(true)
+	main_light = await island.build_world()
+	if is_instance_valid(cover): cover.stage("Strade e quartieri",28)
+	if unified_world: await island.world_slice(true)
+	await island.assemble()
+	if is_instance_valid(cover): cover.stage("Dettagli della mappa",53)
 	if island.has_meta(&"dawn_canopy_slot"):
 		island.remove_meta(&"dawn_canopy_slot")
 	if intro or unified_world:
@@ -319,45 +335,84 @@ func build_arena() -> void:
 	if get_scene_file_path()!="res://scenes/prologue/prologue.tscn":
 		MetroAtelier.attach(island,mobile_profile or settings.low_power)
 		if unified_world:
+			await island.world_slice()
 			CivicSquareFinish.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			Workfronts.connect_workfronts(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			WharfApproach.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			island.lido_cityfront()
+			await island.world_slice()
 			LidoDistrict.install(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			MarinaLinks.install(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			island.set_meta(&"marina_curated_basin82",true)
+			await island.world_slice()
 			MarinaArtEdge.install(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			MarinaBasin82.rebuild_original_harbor(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			MarinaInland.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			MarinaBasin82.rebuild_inland(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			WestHillsArt.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			ValleySequence.install(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			ValleyConcrete.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			ValleyEast.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			ValleLink68.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			DepotFrontages.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			PortInland.attach(island,mobile_profile or settings.low_power)
-			PortCourts78.install_courts(island,mobile_profile or settings.low_power)
+			await island.world_slice()
+			await PortCourts78.install_courts(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			PineThreshold.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			BoroughLanes.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			BoroughBlocks.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			MarinaCordai.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			AuditGroundFix.attach(island,mobile_profile or settings.low_power)
-			MarinaWestQuarter.attach(island,mobile_profile or settings.low_power)
-			MarinaTransition77.install_transition(island,mobile_profile or settings.low_power)
-			MarinaPromenade79.install_bay(island,mobile_profile or settings.low_power)
+			await island.world_slice()
+			await MarinaWestQuarter.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
+			await MarinaTransition77.install_transition(island,mobile_profile or settings.low_power)
+			await island.world_slice()
+			await MarinaPromenade79.install_bay(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			island.finish_tree_review()
+			await island.world_slice()
 			StreetArtNight.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			MarketCourtArt.install(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			CivicMarketLink.attach(island,mobile_profile or settings.low_power)
+			await island.world_slice()
 			island.finish_outer_town73()
-			LidoCitywall81.install_citywall(island,mobile_profile or settings.low_power)
-			MarinaBasin82.install_basin(island,mobile_profile or settings.low_power)
-			DistrictArrivals80.install_arrivals(island,mobile_profile or settings.low_power)
-			ConnectedBlocks78.attach(island)
+			await island.world_slice()
+			await LidoCitywall81.install_citywall(island,mobile_profile or settings.low_power)
+			await island.world_slice()
+			await MarinaBasin82.install_basin(island,mobile_profile or settings.low_power)
+			await island.world_slice()
+			await DistrictArrivals80.install_arrivals(island,mobile_profile or settings.low_power)
+			await island.world_slice()
+			await ConnectedBlocks78.attach(island)
 			# Preserve the legacy linked-block graph before placing new civic infill.
-			CivicCenter86.mount_civic86(island,mobile_profile or settings.low_power)
-			UrbanFabric76.mount(island)
+			await island.world_slice()
+			await CivicCenter86.mount_civic86(island,mobile_profile or settings.low_power)
+			await island.world_slice()
+			if is_instance_valid(cover): cover.stage("Superfici, luci e veicoli",85)
+			await UrbanFabric76.mount(island)
 	prepare_island()
 
 func prepare_island() -> void:
@@ -406,6 +461,7 @@ func _exit_tree() -> void:
 	RenderingServer.directional_shadow_atlas_set_size(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size")),true)
 
 func _physics_process(delta: float) -> void:
+	if scene_initializing: return
 	super._physics_process(delta)
 	update_heist(delta)
 	if not paused and fleet and not fleet.active and hero.position.y < island.SEA_LEVEL-.05:

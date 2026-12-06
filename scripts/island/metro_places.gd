@@ -107,7 +107,7 @@ func docks() -> void:
 	flush()
 
 func complete_blocks() -> void:
-	super.complete_blocks()
+	await super.complete_blocks()
 	edge_groves()
 
 func edge_groves() -> void:

@@ -55,6 +55,7 @@ func complete_blocks() -> void:
 	for area in reserved_lots:
 		index_parcel(area)
 	for entry in BLOCKS:
+		await world_slice()
 		var middle: Vector2 = entry[0]
 		var radius: Vector2 = entry[1]
 		var angle: float = entry[2]

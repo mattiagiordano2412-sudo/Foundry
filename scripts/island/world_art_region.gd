@@ -8,7 +8,7 @@ const RIVER_WOOD := Color("#9f7657")
 const SALT_REED := Color("#83944d")
 
 func complete_blocks() -> void:
-	super.complete_blocks()
+	await super.complete_blocks()
 	build_linked_blocks()
 	finish_city_layers()
 	var route := smooth_route(ESTUARY_WALK,false)

@@ -22,7 +22,7 @@ var furnishings78:=0
 static func attach(to:Node3D) -> void:
 	var maker:=new()
 	maker.land=to
-	maker.run()
+	await maker.run()
 
 static func point(p:Vector3) -> Vector2:
 	return Vector2(p.x,p.z)
@@ -66,7 +66,7 @@ func run() -> void:
 				lanes.append({"a":a,"b":b,"dir":a.direction_to(b),"length":length,"width":float(feature.width)})
 	for i in AREAS.size():
 		var locality:Dictionary=AREAS[i]
-		var count:=connect_corridor(i,locality,lanes)
+		var count: int=await connect_corridor(i,locality,lanes)
 		survey[locality.name]=count
 		land.flush()
 	land.set_meta("connected_blocks78",survey)
@@ -96,6 +96,7 @@ func connect_corridor(area_id:int,params:Dictionary,lanes:Array[Dictionary]) -> 
 	var count:=0
 	var sector_budgets:Dictionary={}
 	for lane in near:
+		await land.world_slice()
 		var p:Vector2=lane.at
 		var d:Vector2=lane.dir
 		var w:float=lane.width
@@ -135,7 +136,10 @@ func route_clear(from:Vector2,to:Vector2,axis:Vector2,width:float) -> bool:
 		var mid:=from.lerp(to,float(i)/6.)
 		for s in [-1.0,0.0,1.0]:
 			var q:Vector2=mid+axis*width*float(s)
-			if land.is_road_lane(q,.14) or land.point_reserved(q,.10) or land.ground(q)<.67 or absf(land.ground(q)-start)>.69:
+			if land.is_road_lane(q,.14) or land.point_reserved(q,.10):
+				return false
+			var height: float=land.ground(q)
+			if height<.67 or absf(height-start)>.69:
 				return false
 	return true
 

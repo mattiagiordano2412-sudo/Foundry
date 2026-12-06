@@ -11,9 +11,52 @@ var reserved_lots: Array[Rect2] = []
 var road_keep_clear: Array[Vector2] = []
 var zone_rng := RandomNumberGenerator.new()
 
+const RESERVATION_CELL := 44.0
+var reservation_cells: Dictionary = {}
+var indexed_reservations := 0
+
+func update_reservation_index() -> void:
+	# All producers append; index the tail before reading any query.
+	while indexed_reservations<reserved_lots.size():
+		var box:=reserved_lots[indexed_reservations]
+		var first:=Vector2i((box.position/RESERVATION_CELL).floor())
+		var last:=Vector2i((box.end/RESERVATION_CELL).floor())
+		for x in range(first.x,last.x+1):
+			for y in range(first.y,last.y+1):
+				var cell:=Vector2i(x,y)
+				if not reservation_cells.has(cell):
+					reservation_cells[cell]=[]
+				reservation_cells[cell].append(indexed_reservations)
+		indexed_reservations+=1
+
+func reservation_hits(area: Rect2) -> bool:
+	update_reservation_index()
+	var first:=Vector2i((area.position/RESERVATION_CELL).floor())
+	var last:=Vector2i((area.end/RESERVATION_CELL).floor())
+	for x in range(first.x,last.x+1):
+		for y in range(first.y,last.y+1):
+			var cell:=Vector2i(x,y)
+			if not reservation_cells.has(cell): continue
+			for i: int in reservation_cells[cell]:
+				if area.intersects(reserved_lots[i]): return true
+	return false
+
+func reservation_has_point(point: Vector2, margin: float) -> bool:
+	update_reservation_index()
+	var reach:=Vector2.ONE*maxf(0.0,margin)
+	var first:=Vector2i(((point-reach)/RESERVATION_CELL).floor())
+	var last:=Vector2i(((point+reach)/RESERVATION_CELL).floor())
+	for x in range(first.x,last.x+1):
+		for y in range(first.y,last.y+1):
+			var cell:=Vector2i(x,y)
+			if not reservation_cells.has(cell): continue
+			for i: int in reservation_cells[cell]:
+				if reserved_lots[i].grow(margin).has_point(point): return true
+	return false
+
 func assemble() -> void:
 	set_meta(&"dedicated_radome",true)
-	super.assemble()
+	await super.assemble()
 	zone_rng.seed = 751402
 	for shape: CollisionShape3D in solid.get_children():
 		if shape.shape is BoxShape3D:
@@ -33,7 +76,7 @@ func assemble() -> void:
 	runway_approach()
 	forest_closeup()
 	beach_approach()
-	infill_routes()
+	await infill_routes()
 	populate_open_districts()
 
 func raw_height(p: Vector2) -> float:
@@ -62,9 +105,8 @@ func level_lot(point: Vector2, width: float, depth: float, yaw: float) -> bool:
 		if rect.grow(6.0).has_point(parking):
 			return false
 	# Keep the original districts, camera approaches and escape routes clear.
-	for lot in reserved_lots:
-		if rect.grow(BUILDING_CLEARANCE).intersects(lot):
-			return false
+	if reservation_hits(rect.grow(BUILDING_CLEARANCE)):
+		return false
 	for route in walking_routes:
 		var step := 7
 		for i in range(0,route.size(),step):

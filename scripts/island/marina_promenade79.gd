@@ -37,9 +37,10 @@ static func install_bay(region:Node3D,mobile:bool) -> void:
 	maker.land=region
 	maker.plan_bounds=WEST79
 	region.add_child(maker)
-	maker.assemble_bay(mobile)
+	await maker.assemble_bay(mobile)
 
 func assemble_bay(mobile:bool) -> void:
+	await land.world_slice()
 	setup_mats()
 	for route:PackedVector2Array in land.walking_routes:
 		for q:Vector2 in route:
@@ -49,6 +50,7 @@ func assemble_bay(mobile:bool) -> void:
 	collect_solids(land)
 	mesh77=batch_stream()
 	for i in COURTS79.size():
+		await land.world_slice()
 		var design:Array=COURTS79[i].duplicate()
 		var p:=find_parcel(design)
 		if not p.is_finite(): continue
@@ -79,7 +81,7 @@ func assemble_bay(mobile:bool) -> void:
 		land.reserved_lots.append(b)
 		land.record(design[5],&"edificio",land.at(p))
 		parcels77.append({"location":p,"size":dims,"yaw":yaw,"floors":design[3],"name":design[5]})
-	configure_paths()
+	await configure_paths()
 	for i in parcels77.size():
 		build_forecourt(parcels77[i],i)
 	shore_greenway79(mobile)

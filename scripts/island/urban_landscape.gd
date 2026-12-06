@@ -164,9 +164,11 @@ func infill_routes() -> void:
 			bounds = bounds.expand(point)
 		road_bounds_for_walks.append(bounds.grow(18))
 	for entry in LOCAL_STREETS:
+		await world_slice()
 		layout_local_street(entry[1],entry[0])
 	# Give the major links a proper margin, even where they meet open land.
 	for i in MAIN_ROADS.size():
+		await world_slice()
 		var route := road_segments[i]
 		var mode := frontage_kind(route[route.size()/2])
 		layout_fronts(route,mode,12.2, false)
@@ -257,13 +259,23 @@ func layout_fronts(route: PackedVector2Array, mode: int,width: float,local: bool
 			flush()
 
 func point_reserved(p: Vector2,margin: float) -> bool:
-	for lot in reserved_lots:
-		if lot.grow(margin).has_point(p):
-			return true
+	if reservation_has_point(p,margin):
+		return true
 	for car in road_keep_clear:
 		if p.distance_squared_to(car)<81:
 			return true
 	return false
+
+var placement_walk_bounds: Array[Rect2] = []
+
+func extend_walk_bounds() -> void:
+	while placement_walk_bounds.size()<walking_routes.size():
+		var route:=walking_routes[placement_walk_bounds.size()]
+		var bounds:=Rect2()
+		if not route.is_empty():
+			bounds=Rect2(route[0],Vector2.ZERO)
+			for point in route: bounds=bounds.expand(point)
+		placement_walk_bounds.append(bounds.grow(18.0))
 
 func city_lot(p: Vector2,w: float,d: float,yaw: float) -> bool:
 	var required := Rect2(p,Vector2.ZERO)
@@ -276,15 +288,16 @@ func city_lot(p: Vector2,w: float,d: float,yaw: float) -> bool:
 			if absf(ground(corner)-height)>2.0 or not away_from_road(corner,7.3):
 				return false
 			required = required.expand(corner)
-	for lot in reserved_lots:
-		if required.grow(2.4).intersects(lot):
-			return false
+	if reservation_hits(required.grow(2.4)):
+		return false
+	extend_walk_bounds()
+	var protected_walk:=required.grow(4.0)
 	for i in walking_routes.size():
-		if i<road_bounds_for_walks.size() and not road_bounds_for_walks[i].intersects(required.grow(4.0)):
+		if not placement_walk_bounds[i].intersects(protected_walk):
 			continue
 		var route := walking_routes[i]
 		for k in range(0,route.size(),4):
-			if required.grow(4.0).has_point(route[k]):
+			if protected_walk.has_point(route[k]):
 				return false
 	for spot in road_keep_clear:
 		if required.grow(7.0).has_point(spot):

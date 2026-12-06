@@ -46,9 +46,10 @@ static func install_arrivals(region:Node3D,mobile:bool) -> void:
 		site.design80=kit
 		site.plan_bounds=kit.bounds
 		region.add_child(site)
-		site.assemble_arrival(mobile)
+		await site.assemble_arrival(mobile)
 
 func assemble_arrival(mobile:bool) -> void:
+	await land.world_slice()
 	setup_mats()
 	for route:PackedVector2Array in land.walking_routes:
 		for q:Vector2 in route:
@@ -72,6 +73,7 @@ func assemble_arrival(mobile:bool) -> void:
 	else:
 		fill_valle_routes80()
 	for offered in design80.halls:
+		await land.world_slice()
 		var spec:Array=offered.duplicate()
 		var p:=find_parcel(spec)
 		if not p.is_finite(): continue
@@ -101,7 +103,7 @@ func assemble_arrival(mobile:bool) -> void:
 		land.reserved_lots.append(b)
 		land.record(spec[5],&"edificio",land.at(p))
 		parcels77.append({"location":p,"size":dims,"yaw":yaw,"floors":spec[3],"name":spec[5]})
-	configure_paths()
+	await configure_paths()
 	for i in parcels77.size():
 		build_forecourt(parcels77[i],i)
 	build_transitions80()

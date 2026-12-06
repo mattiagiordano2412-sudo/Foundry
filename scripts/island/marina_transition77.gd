@@ -29,7 +29,7 @@ static func install_transition(region:Node3D,mobile:bool) -> void:
 	cell.name="MarinaTransition77"
 	region.add_child(cell)
 	cell.land=region
-	cell.mount_transition(mobile)
+	await cell.mount_transition(mobile)
 
 func mount_transition(mobile:bool) -> void:
 	setup_mats()
@@ -41,6 +41,7 @@ func mount_transition(mobile:bool) -> void:
 	collect_solids(land)
 	mesh77=batch_stream()
 	for i in DESIGNS.size():
+		await land.world_slice()
 		var design:Array=DESIGNS[i].duplicate()
 		var p:=find_parcel(design)
 		if not p.is_finite(): continue
@@ -70,8 +71,9 @@ func mount_transition(mobile:bool) -> void:
 		land.reserved_lots.append(b)
 		land.record(design[5],&"edificio",land.at(p))
 		parcels77.append({"location":p,"size":dims,"yaw":yaw,"floors":design[3],"name":design[5]})
-	configure_paths()
+	await configure_paths()
 	for i in parcels77.size():
+		await land.world_slice()
 		build_forecourt(parcels77[i],i)
 	if paving77>0:
 		var mat:=ShaderMaterial.new()
@@ -106,17 +108,10 @@ func collect_solids(n:Node) -> void:
 				obstacles.append(bounds)
 	for child in n.get_children():collect_solids(child)
 
+var walk_search77:=preload("res://scripts/island/walk_search.gd").new()
+
 func nearest_walk(q:Vector2) -> Vector2:
-	var best:=INF
-	var point:=Vector2.INF
-	for p in old_paths:
-		for i in range(1,p.size()):
-			var c:=Geometry2D.get_closest_point_to_segment(q,p[i-1],p[i])
-			var d:=c.distance_squared_to(q)
-			if d<best:
-				best=d
-				point=c
-	return point
+	return walk_search77.search(old_paths,q)
 
 func find_parcel(design:Array) -> Vector2:
 	var desired:Vector2=design[0]
@@ -143,8 +138,10 @@ func find_parcel(design:Array) -> Vector2:
 						valid=false
 						break
 				if not valid:continue
+				var candidate_bounds:=polygon_bounds74(quad).grow(.01)
 				for n in solid_quads74.size():
-					if obstacles[n].grow(1.).has_point(q) or not Geometry2D.intersect_polygons(solid_quads74[n],quad).is_empty():
+					if obstacles[n].grow(1.).has_point(q) or (candidate_bounds.intersects(obstacles[n],true)
+							and not Geometry2D.intersect_polygons(solid_quads74[n],quad).is_empty()):
 						valid=false
 						break
 				if not valid:continue
@@ -203,6 +200,7 @@ func configure_paths() -> void:
 	graph.offset=plan_bounds.position+Vector2.ONE*CELL*.5
 	graph.update()
 	for z in span.y:
+		await land.world_slice()
 		for x in span.x:
 			var c:=Vector2i(x,z)
 			var q:=graph.get_point_position(c)

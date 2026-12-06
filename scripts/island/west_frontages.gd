@@ -16,7 +16,7 @@ func layout_district_streets() -> void:
 	reserved_lots.append(Rect2(-1610,-912,23,19))
 
 func complete_blocks() -> void:
-	super.complete_blocks()
+	await super.complete_blocks()
 	market_court()
 	hill_overlook()
 	public_quay()

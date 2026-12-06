@@ -80,14 +80,15 @@ var contact_faces59:=0
 var contact_buildings59:=0
 func assemble() -> void:
 	facade_audit = "--facade-audit" in OS.get_cmdline_user_args()
-	super.assemble()
-	complete_blocks()
+	await super.assemble()
+	await complete_blocks()
 	flush()
-	flush_metro_sectors()
+	await flush_metro_sectors()
 	flush_contact_aprons59()
 
 func flush_metro_sectors() -> void:
 	for sector: Vector2i in scene_sectors:
+		await world_slice()
 		var anchor := Node3D.new()
 		anchor.name = "Scenery_%s_%s" % [sector.x,sector.y]
 		anchor.position = Vector3(sector.x*144,0,sector.y*144)

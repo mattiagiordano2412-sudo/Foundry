@@ -51,9 +51,10 @@ static func attach(region:Node3D,mobile:bool) -> void:
 	cell.name="MarinaWestQuarter74"
 	region.add_child(cell)
 	cell.land=region
-	cell.mount_west74(mobile)
+	await cell.mount_west74(mobile)
 
 func mount_west74(mobile:bool) -> void:
+	await land.world_slice()
 	setup_mats()
 	for route in land.walking_routes:
 		var near:=false
@@ -67,6 +68,7 @@ func mount_west74(mobile:bool) -> void:
 	routes_surface74=batch_stream()
 	var catalogue:=AIM74+INFILL76
 	for i in catalogue.size():
+		await land.world_slice()
 		var design:Array=catalogue[i].duplicate()
 		var accepted:=find_west_lot74(design)
 		if not accepted.is_finite():continue
@@ -176,8 +178,11 @@ func find_west_lot74(design:Array) -> Vector2:
 						accepted=false
 						break
 				if not accepted:continue
-				for quad:PackedVector2Array in solid_quads74:
-					if not Geometry2D.intersect_polygons(quad,envelope).is_empty():
+				var candidate_bounds:=polygon_bounds74(envelope).grow(.01)
+				extend_solid_bounds74()
+				for index in solid_quads74.size():
+					if not candidate_bounds.intersects(solid_bounds74[index],true): continue
+					if not Geometry2D.intersect_polygons(solid_quads74[index],envelope).is_empty():
 						observed["solid"]=int(observed.get("solid",0))+1
 						accepted=false
 						break
@@ -188,13 +193,20 @@ func find_west_lot74(design:Array) -> Vector2:
 	print("WEST_REJECT ",design[5]," ",observed)
 	return Vector2.INF
 
+var west_walk_search:=preload("res://scripts/island/walk_search.gd").new()
+var solid_bounds74: Array[Rect2] = []
+
+func polygon_bounds74(polygon: PackedVector2Array) -> Rect2:
+	var bounds:=Rect2(polygon[0],Vector2.ZERO)
+	for point in polygon: bounds=bounds.expand(point)
+	return bounds
+
+func extend_solid_bounds74() -> void:
+	while solid_bounds74.size()<solid_quads74.size():
+		solid_bounds74.append(polygon_bounds74(solid_quads74[solid_bounds74.size()]))
+
 func near_path74(q:Vector2,radius:float) -> bool:
-	var range2:=radius*radius
-	for route:PackedVector2Array in old_walks74:
-		for i in range(1,route.size()):
-			var c := Geometry2D.get_closest_point_to_segment(q,route[i-1],route[i])
-			if q.distance_squared_to(c)<range2:return true
-	return false
+	return west_walk_search.search(old_walks74,q,radius*radius,true).is_finite()
 
 func obstructed74(q:Vector2,own:Vector2,margin:=0.) -> bool:
 	if land.is_road_lane(q,margin) or land.ground(q)<.54:return true
@@ -204,16 +216,7 @@ func obstructed74(q:Vector2,own:Vector2,margin:=0.) -> bool:
 	return false
 
 func nearest_path74(from:Vector2) -> Vector2:
-	var dist:=INF
-	var found:=Vector2.INF
-	for route:PackedVector2Array in old_walks74:
-		for i in range(1,route.size()):
-			var candidate:=Geometry2D.get_closest_point_to_segment(from,route[i-1],route[i])
-			var error:=candidate.distance_squared_to(from)
-			if error<dist:
-				found=candidate
-				dist=error
-	return found
+	return west_walk_search.search(old_walks74,from)
 
 func ground_panel74(mesh:SurfaceTool,polygon:PackedVector2Array,own:Vector2,seed:int) -> bool:
 	var vertices:=PackedVector3Array()

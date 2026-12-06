@@ -33,6 +33,7 @@ var paused := false
 var show_fps := false
 var show_animation := false
 var admin_enabled := true
+var scene_initializing := false
 var stage_color := Color("#60717c")
 
 func _ready() -> void:
@@ -41,7 +42,9 @@ func _ready() -> void:
 	stage.name = "Arena"
 	stage.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(stage)
-	build_arena()
+	scene_initializing=true
+	await build_arena()
+	scene_initializing=false
 	if settings.low_power:
 		apply_power_mode()
 	control.name = "Input"
@@ -92,6 +95,7 @@ func _ready() -> void:
 		commands.append("spawn:%d" % initial_training)
 
 func _process(delta: float) -> void:
+	if scene_initializing: return
 	if control.take(&"admin") and admin_enabled:
 		commands.append("admin")
 	if control.take(&"lab") and admin_enabled and get_tree().current_scene==self:
@@ -107,6 +111,7 @@ func _process(delta: float) -> void:
 	hud.set_wave_status(wave_status())
 
 func _physics_process(delta: float) -> void:
+	if scene_initializing: return
 	if not commands.is_empty():
 		var batch := commands
 		commands = []

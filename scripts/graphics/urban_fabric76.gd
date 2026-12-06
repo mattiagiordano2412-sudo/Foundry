@@ -42,7 +42,7 @@ var known:Dictionary={}
 
 static func mount(land:Node3D) -> void:
 	var maker:=new()
-	maker.build(land)
+	await maker.build(land)
 
 func zone(q:Vector2) -> int:
 	for i in URBAN.size():
@@ -316,6 +316,7 @@ func build(land:Node3D) -> void:
 	gather(land)
 	close_marina_blocks(land)
 	for lane in land.map_features:
+		await land.world_slice()
 		if lane.kind!="roads" or not lane.has("points"):continue
 		road_belt(lane.points,float(lane.width))
 	preserve_gardens()
@@ -325,6 +326,7 @@ func build(land:Node3D) -> void:
 	var joins:=0
 	var hard:=0
 	for i in heat.size():
+		if i%32768==0: await land.world_slice()
 		# Two neighbouring plots, or a supported road shoulder, connect
 		# their aprons. An isolated object does not colonize a grass field.
 		var block_join:=roundi(smoothstep(119.,222.,float(heat[i]))*245.0)

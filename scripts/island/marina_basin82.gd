@@ -160,9 +160,10 @@ static func install_basin(terrain:Node3D,mobile:bool) -> void:
 	work.land=terrain
 	work.plan_bounds=BASIN82
 	terrain.add_child(work)
-	work.assemble_basin82(mobile)
+	await work.assemble_basin82(mobile)
 
 func assemble_basin82(mobile:bool) -> void:
+	await land.world_slice()
 	setup_mats()
 	for route:PackedVector2Array in land.walking_routes:
 		for q:Vector2 in route:
@@ -178,12 +179,14 @@ func assemble_basin82(mobile:bool) -> void:
 	var remade:Array=inland.get_meta("inland_refitted82",[]) if inland else []
 	refit82+=remade.size()
 	for i in BASIN_ROWS82.size():
+		await land.world_slice()
 		var design:Array=BASIN_ROWS82[i].duplicate()
 		var q:=fit_basin82(design)
 		if not q.is_finite(): continue
 		attach_hall82(design,q,i,mobile)
-	configure_paths()
+	await configure_paths()
 	for i in parcels77.size():
+		await land.world_slice()
 		build_forecourt(parcels77[i],i)
 	public_rooms82(mobile)
 	link_basins82(mobile)

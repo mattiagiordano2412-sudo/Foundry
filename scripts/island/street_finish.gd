@@ -12,7 +12,7 @@ var pocket_cells := {}
 var landscape_stops: Array[Dictionary] = []
 
 func complete_blocks() -> void:
-	super.complete_blocks()
+	await super.complete_blocks()
 	for ward in TYPES.size():
 		var count := 0
 		for street in street_groups:

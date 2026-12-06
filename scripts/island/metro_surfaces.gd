@@ -172,7 +172,7 @@ func complete_blocks() -> void:
 		place_neighborhood_court(entry[0],entry[1],entry[2],entry[3],i)
 	for service in ROUTE_SERVICES:
 		roadside_service(road_segments[service[0]],service[1],service[2],service[3])
-	super.complete_blocks()
+	await super.complete_blocks()
 	build_connector_sites()
 	connecting_fronts()
 	urban_crossings()

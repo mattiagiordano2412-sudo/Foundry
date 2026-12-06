@@ -85,9 +85,10 @@ func build_world() -> DirectionalLight3D:
 	contours = FastNoiseLite.new()
 	contours.seed = 604
 	contours.frequency = .014
-	build_heightfield()
-	build_tiles()
+	await build_heightfield()
+	await build_tiles()
 	for route in MAIN_ROADS:
+		await world_slice()
 		add_regional_road(smooth_route(route,false),12.2)
 	for route in TRAILS:
 		add_walk(smooth_route(route,false))
@@ -169,6 +170,7 @@ func raw_height(p: Vector2) -> float:
 func build_heightfield() -> void:
 	samples.resize(SAMPLE_GRID.x*SAMPLE_GRID.y)
 	for row in SAMPLE_GRID.y:
+		if row%6==0: await world_slice()
 		for col in SAMPLE_GRID.x:
 			var p := SAMPLE_ORIGIN+Vector2(col,row)*SAMPLE_STEP
 			samples[row*SAMPLE_GRID.x+col] = raw_height(p)
@@ -234,6 +236,7 @@ func build_tiles() -> void:
 	material.set_shader_parameter("underwater_cutoff",SEA_LEVEL-.40)
 	for ty in range(0,SAMPLE_GRID.y-1,TILE):
 		for tx in range(0,SAMPLE_GRID.x-1,TILE):
+			await world_slice()
 			var vertices := PackedVector3Array()
 			var colors := PackedColorArray()
 			var indices := PackedInt32Array()

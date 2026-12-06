@@ -17,12 +17,13 @@ static func install_courts(region:Node3D,mobile:bool) -> void:
 	region.add_child(maker)
 	maker.begin("PortCourts78",mobile)
 	maker.setup_mats()
-	maker.make_courts(mobile)
+	await maker.make_courts(mobile)
 
 func make_courts(mobile:bool) -> void:
 	scan_solids(land)
 	front_stream=batch_stream()
 	for spec in SITES:
+		await land.world_slice()
 		add_court(spec,mobile)
 	if not installed78.is_empty():
 		var surf:=ShaderMaterial.new()

@@ -66,9 +66,10 @@ static func install_citywall(terrain:Node3D,mobile:bool) -> void:
 	work.land=terrain
 	work.plan_bounds=SECTOR81
 	terrain.add_child(work)
-	work.compose_lido(mobile)
+	await work.compose_lido(mobile)
 
 func compose_lido(mobile:bool) -> void:
+	await land.world_slice()
 	setup_mats()
 	for route:PackedVector2Array in land.walking_routes:
 		for q:Vector2 in route:
@@ -80,6 +81,7 @@ func compose_lido(mobile:bool) -> void:
 	lido_avenue_sidewalk81()
 	var stock:Array=land.get_meta("lido_rebuild_sites81",[])
 	for row:Dictionary in stock:
+		await land.world_slice()
 		var pos:Vector3=row.position
 		var point:=Vector2(pos.x,pos.z)
 		var k:int=row.seed
@@ -88,12 +90,14 @@ func compose_lido(mobile:bool) -> void:
 		mount_lido_hall81([point,row.size,row.yaw,row.floors+int(k%6 in [2,5]),k%5,signs[k%6],accents[k%5]],point,k+50,mobile)
 		replaced81+=1
 	for i in PROFILE81.size():
+		await land.world_slice()
 		var design:Array=PROFILE81[i].duplicate()
 		var p:=find_parcel(design)
 		if not p.is_finite(): continue
 		mount_lido_hall81(design,p,i,mobile)
-	configure_paths()
+	await configure_paths()
 	for i in parcels77.size():
+		await land.world_slice()
 		build_forecourt(parcels77[i],i)
 	courts_and_palms81(mobile)
 	citywalk81(mobile)
@@ -196,8 +200,10 @@ func find_parcel(design:Array) -> Vector2:
 						fits=false
 						break
 				if not fits:continue
+				var candidate_bounds:=polygon_bounds74(polygon).grow(.01)
 				for j in solid_quads74.size():
-					if obstacles[j].grow(.95).has_point(q) or not Geometry2D.intersect_polygons(solid_quads74[j],polygon).is_empty():
+					if obstacles[j].grow(.95).has_point(q) or (candidate_bounds.intersects(obstacles[j],true)
+							and not Geometry2D.intersect_polygons(solid_quads74[j],polygon).is_empty()):
 						fits=false
 						break
 				if fits:
