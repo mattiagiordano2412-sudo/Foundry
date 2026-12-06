@@ -3,6 +3,7 @@ extends "res://scripts/sandbox.gd"
 const CivicSquareFinish := preload("res://scripts/island/civic_square_finish.gd")
 const Workfronts := preload("res://scripts/island/workfronts.gd")
 const WharfApproach := preload("res://scripts/island/wharf_approach.gd")
+const CivicMarketLink := preload("res://scripts/island/civic_market_link.gd")
 const LidoDistrict := preload("res://scripts/island/lido_district.gd")
 const MarinaLinks := preload("res://scripts/island/marina_links.gd")
 const MarinaArtEdge := preload("res://scripts/island/marina_art_edge.gd")
@@ -197,6 +198,7 @@ func build_arena() -> void:
 			island.finish_tree_review()
 			StreetArtNight.attach(island,mobile_profile or settings.low_power)
 			MarketCourtArt.install(island,mobile_profile or settings.low_power)
+			CivicMarketLink.attach(island,mobile_profile or settings.low_power)
 	prepare_island()
 
 func prepare_island() -> void:
