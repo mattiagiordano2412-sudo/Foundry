@@ -178,6 +178,15 @@ func profile(shape: int) -> PackedVector2Array:
 			polygon = PackedVector2Array([Vector2(-.5,-.44),Vector2(.47,-.5),Vector2(.5,.14),Vector2(.12,.50),Vector2(-.40,.42),Vector2(-.50,.12)])
 		4:
 			polygon = PackedVector2Array([Vector2(-.5,-.5),Vector2(.43,-.5),Vector2(.5,.08),Vector2(.29,.50),Vector2(-.5,.45)])
+		6:
+			polygon = PackedVector2Array([Vector2(-.5,-.4),Vector2(-.36,-.5),Vector2(.32,-.5),Vector2(.5,-.32),Vector2(.5,.31),Vector2(.38,.5),Vector2(-.47,.5),Vector2(-.5,.32)])
+		7:
+			for i in 20:
+				var a:=float(i)*TAU/20.
+				# Superellipse: long straight shoulders and round corners.
+				polygon.append(Vector2(signf(cos(a))*pow(absf(cos(a)),.63),signf(sin(a))*pow(absf(sin(a)),.63))*.5)
+		8:
+			polygon=PackedVector2Array([Vector2(-.5,-.49),Vector2(.34,-.5),Vector2(.5,.31),Vector2(.39,.5),Vector2(-.36,.42),Vector2(-.46,.21)])
 		_:
 			polygon = PackedVector2Array([Vector2(-.5,-.5),Vector2(.46,-.5),Vector2(.50,.22),Vector2(.12,.22),Vector2(.12,.50),Vector2(-.50,.5)])
 	return polygon
@@ -970,58 +979,211 @@ func tower_profile(p: Vector3,dims: Vector2,total_height: float,yaw: float,distr
 	else:
 		return_facades(t,Vector2(w,d),color,style,true)
 	box(t*Vector3(0,plinth_h+.08,0),Vector3(w+.62,.65,d+.81),METRO_LIGHT,false,yaw)
-	var shaft_h := h-plinth_h
-	var tier_p := t*Vector3(0,plinth_h,0)
-	var shaft_w := w*(.76+.045*(style%3))
-	var shaft_d := d*(.70+.06*(style%3))
-	var form := style%6
-	if coastal:
-		form = [2,1,3,2,4,1][style%6]
-	var shaft_yaw := yaw+(.11 if style%3==2 else 0.0)
-	var type_color := district
-	if not coastal and style%5==2:
-		type_color = District.CIVIC
-	var lower := shaft_h*([1.0,.785,.61,.90,.77,.71][style%6] as float)
-	if not coastal and h<95.0 and style%6==0:
-		lower = shaft_h*.74
-	building_volume(tier_p,Vector3(shaft_w,lower,shaft_d),shaft_yaw,form,style%5,type_color,color,window_type,1)
-	var inset := .86 if form in [1,2,3] else .95
-	box_collision(tier_p+Vector3.UP*(lower*.5),Vector3(shaft_w*inset,lower,shaft_d*inset),Basis(Vector3.UP,shaft_yaw))
-	if lower<shaft_h-.2:
-		var step_position := tier_p+Vector3.UP*lower+t.basis*Vector3(-shaft_w*.09,0,shaft_d*.05)
-		var upper := shaft_h-lower
-		building_volume(step_position,Vector3(shaft_w*.69,upper,shaft_d*.69),shaft_yaw-.055*(style%3), (form+1)%5,(style+1)%5,type_color,color.lightened(.095),window_type,1)
-		box_collision(step_position+Vector3.UP*upper*.5,Vector3(shaft_w*.57,upper,shaft_d*.59),Basis(Vector3.UP,shaft_yaw))
-		box(t*Vector3(0,plinth_h+lower+.015,0),Vector3(shaft_w*.91,.15,shaft_d*.83),METRO_LIGHT,false,yaw)
-	if coastal:
-		coastal_balconies(Transform3D(Basis(Vector3.UP,shaft_yaw),tier_p),shaft_w,shaft_d,lower,style,form,window_type)
-	else:
-		financial_cornices(Transform3D(Basis(Vector3.UP,shaft_yaw),tier_p),Vector3(shaft_w,lower,shaft_d),form,window_type,style,color)
-	if not coastal and style%3==1:
-		for side in [-1,1]:
-			box(t*Vector3(shaft_w*.481*side,(plinth_h+lower*.5),shaft_d*.397),
-				Vector3(.39,lower+.41,.62),color.lightened(.26),false,yaw)
-		if h>95.0:
-			feature_bracing(t,shaft_w,shaft_d,plinth_h,lower,.31 if h>125.0 else .19)
-	var roof := t*Vector3(-shaft_w*.08,h+.21,-shaft_d*.10)
-	if style%7==5:
-		column(roof+Vector3.UP*.1,5.25,4.92,1.04,METRO_ROOF,14)
-		column(roof+Vector3.UP*.65,4.48,4.48,.10,METRO_LIGHT,20)
-		beam(roof+Vector3(-3.2,.72,0),roof+Vector3(3.2,.72,0),.15,METRO_DEEP)
-		beam(roof+Vector3(0,.72,-3.2),roof+Vector3(0,.72,3.2),.15,METRO_DEEP)
-	elif style%7==1 or h>128:
-		var antenna := 5.9+fmod(h,17.1)
-		column(roof+Vector3.UP*antenna*.5,.34,.15,antenna,METRO_LIGHT,8)
-		if h>135.0:
-			column(roof+Vector3.UP*antenna,.38,.38,.37,Color("#ce6f5c"),8)
-	elif coastal and not lean_rendering:
-		box(roof,Vector3(shaft_w*.38,.41,shaft_d*.22),METRO_LIGHT,false,yaw)
-		box(roof+Vector3.UP*.25,Vector3(shaft_w*.32,.085,shaft_d*.17),POOL,false,yaw)
-	else:
-		box(roof+Vector3.UP*1.05,Vector3(shaft_w*.31,2.1,shaft_d*.29),color.darkened(.17),false,yaw)
-	tower_inventory.append({"height":h,"profile":form,"district":district,"position":p})
-	record("Torre con podio e coronamento "+str(form),&"edificio",p)
+	# The podium footprint and its game collisions do not change. Above
+	# it, select a complete typed silhouette, not a random facade color.
+	var family:=skyline_choice75(p,district,style,h)
+	var shaft_h:=maxf(3.2,h-plinth_h)
+	var k:=Transform3D(t.basis,t*Vector3(0,plinth_h,0))
+	var roof_base:=k*Vector3(0,shaft_h,0)
+	var span:=Vector2(w*.94,d*.92)
+	var cap_extent:=span*.68
+	var crown_name:StringName=&"roof_garden"
+	var faces:=0
+	var bottom_form:=0
+	var skin:=color
+	var neutral:=METRO_LIGHT.lerp(color,.28)
+	match family:
+		0: # Wide rounded hotel, four terraces retreat from the sea.
+			bottom_form=7
+			crown_name=&"hotel_terrace"
+			var lower_width:=span
+			var levels:=[.35,.27,.22,.16]
+			var cursor:=0.
+			for i in levels.size():
+				var step_height:=shaft_h*float(levels[i])
+				var dims75:=lower_width*(1.-float(i)*.138)
+				var stack:=Transform3D(k.basis,k*Vector3(0,cursor,-.58*float(i)))
+				section75(stack,dims75,step_height,7,(style+i)%5,district,skin.lerp(neutral,.11*i),4)
+				ledge75(stack,dims75,step_height,neutral,7)
+				if i<2: coastal_balconies(stack,dims75.x,dims75.y,step_height,style,7,4)
+				cursor+=step_height
+				cap_extent=dims75*.83
+				roof_base=stack.origin+Vector3.UP*step_height
+				faces+=1
+		1: # Two separate towers, clear transverse slot, glazed bridge.
+			bottom_form=1
+			crown_name=&"finned_cap"
+			var part:=Vector2(span.x*.375,span.y*.86)
+			var separation:=span.x*.254
+			for i in 2:
+				var side:=float(i)*2.-1.
+				var h75:=shaft_h*(.72 if i==0 else 1.)
+				var section:=Transform3D(k.basis,k*Vector3(separation*side,0.,-.58*side))
+				section75(section,part,h75,1,style%5,district,skin.lightened(float(i)*.075),2 if i==0 else 4)
+				ledge75(section,part,h75,neutral,1)
+				crown75(section.origin+Vector3.UP*h75,yaw,part*.86,7.4,&"finned_cap" if i==1 else &"roof_garden")
+				faces+=1
+			crown75(k*Vector3(0.,shaft_h*.54,0.),yaw,Vector2(span.x*.69,span.y*.52),5.95,&"skybridge")
+			crown_name=&""
+		2: # Limestone Deco monument: ribbed lower stages, slim spired crown.
+			bottom_form=0
+			crown_name=&"deco_spire"
+			var cursor:=0.
+			for i in 3:
+				var share:float=[.49,.33,.18][i]
+				var width75:float=[1.,.73,.46][i]
+				var step_h:=shaft_h*share
+				var part:=span*width75
+				var section:=Transform3D(k.basis,k*Vector3(0.,cursor,-.37*float(i)))
+				var limestone:=skin.lerp(Color("#e8cca1"),.28+.07*i)
+				section75(section,part,step_h,0,(style+2)%5,district,limestone,1)
+				ledge75(section,part,step_h,neutral,0)
+				if i<2:
+					for side in [-1,1]:
+						box(section*Vector3(float(side)*part.x*.375,step_h*.5,part.y*.47),
+							Vector3(.38,step_h,.38),limestone.lightened(.20),false,yaw)
+				cursor+=step_h
+				cap_extent=part*.96
+				roof_base=section.origin+Vector3.UP*step_h
+				faces+=1
+		3: # A very slender glass lantern on a broad, circular podium.
+			bottom_form=2
+			crown_name=&"round_lantern"
+			var first_h:=shaft_h*.26
+			section75(k,span,first_h,2,style%5,district,skin,4)
+			ledge75(k,span,first_h,neutral,2)
+			var part:=span*Vector2(.59,.66)
+			var shaft:=Transform3D(k.basis,k*Vector3(span.x*.07,first_h,-.25))
+			section75(shaft,part,shaft_h-first_h,2,(style+2)%5,district,skin.lerp(Color("#91c6c8"),.32),4)
+			ledge75(shaft,part,shaft_h-first_h,neutral,2)
+			cap_extent=part*.90
+			roof_base=shaft.origin+Vector3.UP*(shaft_h-first_h)
+			faces=2
+		4: # Tapered triangular glass sail rather than another block.
+			bottom_form=8
+			crown_name=&"finned_cap"
+			var levels:=[.53,.29,.18]
+			var cursor:=0.
+			for i in levels.size():
+				var part:=span*(1.-.177*float(i))
+				var step_h:=shaft_h*float(levels[i])
+				var local_yaw:=yaw+.04*float(i)
+				var section:=Transform3D(Basis(Vector3.UP,local_yaw),k*Vector3(span.x*float(i)*.071,cursor,-span.y*.038*float(i)))
+				section75(section,part,step_h,8,(style+i)%5,district,skin.lerp(Color("#8ec3cd"),.32),2)
+				ledge75(section,part,step_h,neutral,8)
+				cursor+=step_h
+				roof_base=section.origin+Vector3.UP*step_h
+				cap_extent=part*.83
+				faces+=1
+		5: # Recessed L wing, one planted shoulder and a slim second blade.
+			bottom_form=5
+			crown_name=&"roof_garden"
+			var h75:=shaft_h*.68
+			section75(k,span,h75,5,style%5,district,skin,0 if district==District.RAIL else 6)
+			ledge75(k,span,h75,neutral,5)
+			crown75(k*Vector3(-span.x*.24,h75,-.10),yaw,span*.48,5.0,&"roof_garden")
+			var core:=Transform3D(k.basis,k*Vector3(span.x*.07,h75,-span.y*.22))
+			var part:=Vector2(span.x*.63,span.y*.50)
+			section75(core,part,shaft_h-h75,1,(style+2)%5,district,skin.lightened(.12),6)
+			ledge75(core,part,shaft_h-h75,neutral,1)
+			roof_base=core.origin+Vector3.UP*(shaft_h-h75)
+			cap_extent=part*.92
+			faces=2
+		_: # Horizontally layered office: asymmetric shoulders and rooftop saw teeth.
+			bottom_form=6
+			crown_name=&"harbor_sawtooth"
+			var shoulder:=shaft_h*.68
+			section75(k,span,shoulder,6,style%5,district,skin.lerp(Color("#ae8c79"),.24),2)
+			ledge75(k,span,shoulder,neutral,6)
+			var core:=Transform3D(k.basis,k*Vector3(-span.x*.19,shoulder,.05))
+			var part:=span*Vector2(.56,.64)
+			section75(core,part,shaft_h-shoulder,6,(style+1)%5,district,skin.lightened(.07),2)
+			ledge75(core,part,shaft_h-shoulder,neutral,6)
+			roof_base=core.origin+Vector3.UP*(shaft_h-shoulder)
+			cap_extent=part*.94
+			faces=2
+	if not crown_name.is_empty():
+		crown75(roof_base,yaw,cap_extent,clampf(h*.17,6.6,13.4),crown_name)
+	tower_podium75(t,dims,plinth_h,yaw,district,family,color)
+	tower_inventory.append({"height":h,"profile":bottom_form,"district":district,"position":p,
+		"skyline_family75":family,"shape_sections75":faces,"asset75":crown_name})
+	record(SKYLINE_NAMES75[family],&"edificio",p)
 	record("Facciata, terrazza e piano commerciale",&"dettaglio",p)
+
+const SkylineKit75 := preload("res://scripts/graphics/skyline_kit75.gd")
+const SKYLINE_NAMES75 := ["Hotel a terrazze tonde","Torri gemelle con passerella","Torre Art déco graduata",
+	"Lanterna tonda di vetro","Torre a vela sfaccettata","Palazzo a L con giardino alto","Torre a spalle sfalsate"]
+
+func skyline_choice75(p:Vector3,district:int,appearance:int,metres:float) -> int:
+	var choices:Array
+	match district:
+		District.MARINA, District.OCEAN, District.LIDO:
+			choices=[0,3,4,0,1,5,2,6]
+		District.FINANCIAL, District.CIVIC:
+			choices=[2,1,4,6,3,2,1,5,0]
+		District.MARKET, District.CANAL:
+			choices=[2,5,6,0,4,5,3]
+		_:
+			choices=[6,5,2,1,5,3]
+	var start:=posmod(appearance*17+roundi(p.x*.109+p.z*.173),choices.size())
+	for i in choices.size():
+		var family:int=choices[(i+start)%choices.size()]
+		if metres<37. and family in [1,4]:continue
+		var shared:=false
+		for j in range(tower_inventory.size()-1,maxi(-1,tower_inventory.size()-26),-1):
+			var previous:Dictionary=tower_inventory[j]
+			if previous.position.distance_squared_to(p)<75.*75. and previous.get("skyline_family75",-1)==family:
+				shared=true
+				break
+		if not shared:return family
+	return int(choices[start])
+
+func section75(t:Transform3D,dims:Vector2,h:float,outline:int,detail:int,district:int,tint:Color,opening:int) -> void:
+	var turn:=t.basis.get_euler().y
+	building_volume(t.origin,Vector3(dims.x,h,dims.y),turn,outline,detail,district,tint,opening,1)
+	var solid_fraction:=.58 if outline in [5,8] else (.67 if outline in [2,3,6] else .84)
+	box_collision(t.origin+Vector3.UP*h*.5,Vector3(dims.x*solid_fraction,h,dims.y*solid_fraction),t.basis)
+
+func ledge75(t:Transform3D,dims:Vector2,height:float,color:Color,form:int) -> void:
+	if form in [2,7]:
+		var radius:=dims*.5+Vector2.ONE*.22
+		var rest:=t.origin+Vector3.UP*(height+.04)
+		var unit:=Basis(Vector3.UP,t.basis.get_euler().y).scaled_local(Vector3(1.,1.,radius.y/maxf(radius.x,.01)))
+		column(rest,radius.x,radius.x,.21,color,22,unit)
+	else:
+		var outer:=profile(form)
+		for index in outer.size():
+			var a:=outer[index]*(dims+Vector2.ONE*.20)
+			var b:=outer[(index+1)%outer.size()]*(dims+Vector2.ONE*.20)
+			beam(t*Vector3(a.x,height+.095,a.y),t*Vector3(b.x,height+.095,b.y),.235,color,.23)
+
+func crown75(at:Vector3,yaw:float,dims:Vector2,h:float,id:StringName) -> void:
+	var mesh:=SkylineKit75.mesh_for(id)
+	if not mesh:return
+	var basis:=Basis(Vector3.UP,yaw).scaled_local(Vector3(dims.x,h,dims.y))
+	batch_scenery(mesh,Transform3D(basis,at),Color.WHITE,false,false,550.)
+
+func tower_podium75(t:Transform3D,footprint:Vector2,height:float,yaw:float,ward:int,family:int,color:Color) -> void:
+	var front:=footprint.y*.5
+	var w:=footprint.x
+	var tint:=color.lerp(Color("#e6cca3"),.43)
+	match family:
+		0,3:
+			for side in [-1,1]:
+				var s:=float(side)
+				box(t*Vector3(s*(w*.39),3.12,front+.23),Vector3(w*.18,.17,.60),tint,yaw,false)
+				beam(t*Vector3(s*w*.30,3.04,front+.18),t*Vector3(s*w*.48,3.04,front+.18),.11,METRO_LIGHT)
+		1,4:
+			for side in [-1,1]:
+				var s:=float(side)
+				box(t*Vector3(s*w*.14,3.09,front+.145),Vector3(.34,2.1,.14),tint,yaw,false)
+		2:
+			for j in [-1,0,1]:
+				box(t*Vector3(float(j)*w*.19,height*.66,front+.19),Vector3(.32,1.77,.16),tint,yaw,false)
+		5:
+			box(t*Vector3(w*.28,3.18,front+.30),Vector3(w*.28,.23,.69),METRO_LEAF,yaw,false)
+		_:
+			box(t*Vector3(-w*.26,3.68,front+.26),Vector3(w*.33,.38,.56),METRO_DEEP,yaw,false)
 
 func financial_cornices(frame: Transform3D,dimensions: Vector3,form: int,opening: int,style: int,tone: Color) -> void:
 	var shape := profile(form)

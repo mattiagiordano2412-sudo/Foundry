@@ -612,14 +612,23 @@ func facades(dim:Vector2,yaw:float,storeys:int,shape_index:int,copy:String,tone:
 		coast_slab(t*roof_center,Vector3(edges.x+.73,.34,edges.y+.84),yaw,edge)
 	else:
 		box(t*roof_center,Vector3(edges.x+.31,.34,edges.y+.36),edge,yaw,true,435.)
-	var top_h:=2.17 if tall else .65
-	var core:=t*(roof_center+Vector3(-edges.x*.10,top_h*.5,-edges.y*.10))
-	box(core,Vector3(edges.x*.54,top_h,edges.y*.47),blue if tall else tone,yaw,true,445.)
-	if shape_index==4:
-		for i in [0,1]:
-			box(core+t.basis*Vector3(.41*float(i),2.27,-.28),Vector3(.12,2.46,.12),edge,yaw,false,440.)
-	elif shape_index==3:
-		box(core+t.basis*Vector3(0,1.24,0),Vector3(edges.x*.59,.23,edges.y*.54),edge,yaw,true,420.)
+	# Shared workshop-made tops: terraces, lanterns and different cornice
+	# silhouettes replace the nearly identical rooftop box on every lot.
+	var skyline_ids:Array[StringName]=[&"roof_garden",&"hotel_terrace",&"harbor_sawtooth",&"finned_cap",&"deco_spire"]
+	var shape := clampi(shape_index,0,skyline_ids.size()-1)
+	var crown75 := MarinaRoofKit75.mesh_for(skyline_ids[shape])
+	if crown75:
+		var roof := MeshInstance3D.new()
+		roof.name="QuayRoof_"+String(skyline_ids[shape])
+		roof.mesh=crown75
+		roof.position=t*(roof_center+Vector3(0,.27,0.))
+		roof.rotation.y=yaw
+		roof.scale=Vector3(edges.x*(.72 if tall else .81),6.3 if tall else 3.8,edges.y*.74)
+		roof.visibility_range_end=415.
+		roof.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(roof)
+
+const MarinaRoofKit75 := preload("res://scripts/graphics/skyline_kit75.gd")
 
 func ceramic_wall(shape_index:int) -> StandardMaterial3D:
 	return tile if shape_index in [0,2,3] else masonry
