@@ -822,52 +822,58 @@ func build_palm_canopy() -> ArrayMesh:
 	return crown.commit()
 
 func build_folded_palm58() -> ArrayMesh:
-	# Two age layers plus upright shoots. Nine alternating stations per
-	# blade sculpt the folded, serrated silhouette with a raised midrib.
+	# Two age layers. Rounded folded blades have an actual thickness and
+	# continuous normals, not a row of saw-shaped, paper-thin quads.
 	var surface58:=SurfaceTool.new()
 	surface58.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for leaf in 10:
 		var outer:=leaf<7
-		var yaw:=TAU*float(leaf)/7.+.138*sin(float(leaf)*5.31) if outer else TAU*float(leaf-7)/3.+.24
-		var reach58:=2.78+.48*sin(float(leaf)*2.71) if outer else 1.72+.12*sin(float(leaf)*3.4)
-		var up:=.71+float(leaf%3)*.10 if outer else 1.02
-		var droop:=.96+.17*float(leaf%3) if outer else .19
-		var band:=Color.WHITE.darkened(.055+float(leaf%3)*.045) if outer else Color("#f8ffe1")
-		var last:=PackedVector3Array()
-		for j in 10:
-			var u:=float(j)/9.
-			var arc:=sin(u*PI)*up-u*u*droop+(0.0 if outer else u*.72)
-			var span:=sin(pow(u,.78)*PI)*(.58 if outer else .295)*(1. if j%2==0 else .69)
-			var offset:=sin(u*1.83)*(.14 if leaf%2==0 else -.15)
-			var mid:=Vector3(u*reach58,arc,offset).rotated(Vector3.UP,yaw)
-			var left:=Vector3(u*reach58+.095*sin(u*PI),arc-span*.68,offset-span).rotated(Vector3.UP,yaw)
-			var right:=Vector3(u*reach58+.131*sin(u*PI),arc-span*.47,offset+span).rotated(Vector3.UP,yaw)
-			var row:=PackedVector3Array([left,mid,right])
-			if j>0:
-				for side in 2:
-					for tri in [[last[side],last[side+1],row[side+1]],[last[side],row[side+1],row[side]]]:
-						var a:Vector3=tri[0]
-						var b:Vector3=tri[1]
-						var c:Vector3=tri[2]
-						if (b-a).cross(c-a).length_squared()<.000001:continue
-						var n0:Vector3=(c-a).cross(b-a).normalized()
-						if n0.y<0.:
-							var swap:=b
-							b=c
-							c=swap
-							n0=-n0
-						for corner in [a,b,c]:
-							surface58.set_color(band.darkened(.08 if side==0 else .02))
-							surface58.set_normal(n0)
-							surface58.add_vertex(corner)
-						for corner in [a,c,b]:
-							surface58.set_color(band.darkened(.245 if outer else .15))
-							surface58.set_normal(-n0)
-							surface58.add_vertex(corner-Vector3.UP*.021)
-			last=row
+		var yaw:=TAU*float(leaf)/7.+.135*sin(float(leaf)*4.91) if outer else TAU*float(leaf-7)/3.+.24
+		var extent:=2.70+.39*sin(float(leaf)*2.71) if outer else 1.63+.14*sin(float(leaf)*3.40)
+		var raise:=.72+float(leaf%3)*.10 if outer else 1.01
+		var sag:=.97+.16*float(leaf%3) if outer else .17
+		var arch_tip:=.0 if outer else .84
+		var tint:=Color("#eaf3bb").lightened(float(leaf%3)*.053) if outer else Color("#edffc3")
+		var rings:=9 if outer else 7
+		var previous:Array[Vector3]=[]
+		var previous_normals:Array[Vector3]=[]
+		for segment_index in rings+1:
+			var u:=float(segment_index)/float(rings)
+			var profile:=maxf(.065,sin(pow(u,.78)*PI)*(.70 if outer else .42))
+			if segment_index==rings: profile=.022
+			if segment_index==0: profile=.19 if outer else .13
+			var arc:=sin(u*PI)*raise-u*u*sag+u*arch_tip
+			var arc_slope:float=(cos(u*PI)*PI*raise-2.*u*sag+arch_tip)/extent
+			var drift:=sin(u*1.83)*(.16 if leaf%2==0 else -.15)
+			var thickness:=lerpf(.056,.013,u)+profile*.105
+			var crown:Array[Vector3]=[]
+			var normals:Array[Vector3]=[]
+			for j in 8:
+				var theta:=TAU*float(j)/8.
+				var lateral:=cos(theta)
+				var rise:=sin(theta)
+				var local:=Vector3(u*extent+.05*absf(lateral)*u,arc+rise*thickness-absf(lateral)*profile*.29,drift+lateral*profile)
+				var n:=Vector3(-arc_slope*rise,rise,lateral*.73+rise*signf(lateral)*.20).normalized()
+				crown.append(local.rotated(Vector3.UP,yaw))
+				normals.append(n.rotated(Vector3.UP,yaw))
+			if segment_index>0:
+				for ring_index in 8:
+					var next: int=(ring_index+1)%8
+					var points:Array[Vector3]=[previous[ring_index],crown[ring_index],crown[next],previous[next]]
+					var norms:Array[Vector3]=[previous_normals[ring_index],normals[ring_index],normals[next],previous_normals[next]]
+					var side:=Vector3.UP.dot(norms[0]+norms[1]+norms[2]+norms[3])*.25
+					var ink:=tint.darkened(.12-.075*side)
+					var face_normal:Vector3=(points[2]-points[0]).cross(points[1]-points[0])
+					var order:=[0,1,2,0,2,3] if face_normal.dot(norms[0]+norms[1]+norms[2]+norms[3])>0. else [0,2,1,0,3,2]
+					for v in order:
+						surface58.set_color(ink)
+						surface58.set_normal(norms[v])
+						surface58.add_vertex(points[v])
+			previous=crown
+			previous_normals=normals
 	surface58.index()
 	var crown58:=surface58.commit()
-	crown58.resource_name="Foundry close folded palm"
+	crown58.resource_name="Rounded layered palm crown"
 	return crown58
 
 func frond_point(yaw: float, factor: float, t: float, side: float, lift: float) -> Vector3:

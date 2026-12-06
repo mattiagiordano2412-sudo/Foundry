@@ -1,0 +1,7 @@
+# Foundry build 74: western quay and evening materials
+
+Based on build 73 `3991b5c`. New authored district uses the original roads, Marina footpaths, regional terrain and existing queue-based tree review. It rejects sites that overlap retained walks, traffic, buildings or protected areas, rather than burying them. Search ranges and altitudes are in playable world metres.
+
+The additions use different podium heights, cyan glazing, recesses, setbacks and street uses. Nine physical connections and a widened promenade continue the existing promenade to the newly built fronts. Dedicated low-gradient transitions join the raised older terrace; decorative paving remains flush to the terrain. Lamps use shared globe geometry and the existing street-lamp bake without changing the mobile dynamic-light pool. The close palm crown is a shared rounded mesh with real volume; distant LOD remains in place. Street materials receive more amber bounce, cloud shadow lobes gain depth, and the water bands vary in tone and duration from lamp to lamp.
+
+Cameras sample the earlier panoramic view, the west quay from above, and walks between the blocks at 17:15 and 21:15, using actual Godot rendering. No claim of physical iPhone performance. The persistent gap against the supplied images includes larger differences in skyline rhythm beyond the rebuilt waterfront and architectural quality of peripheral streets; these are not accepted as complete.

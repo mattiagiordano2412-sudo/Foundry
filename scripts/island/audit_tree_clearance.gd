@@ -29,7 +29,8 @@ func hold(p:Vector3,scale_value:float,kind:int,shade:=0.,blocks:=false)->bool:
 	# Review the entire nearby palm as a root/canopy pair after buildings exist.
 	var surf_local:Vector2=(q-Vector2(1258.,1127.)).rotated(1.53).abs()
 	var near_surf:bool=kind==1 and surf_local.x<8.95 and surf_local.y<9.3
-	if SEEDS.ROOT_KEYS.has(stamp) or near_surf:
+	var west_quay:bool=q.x>1178. and q.x<1393. and q.y>1098. and q.y<1202.
+	if SEEDS.ROOT_KEYS.has(stamp) or near_surf or west_quay:
 		queue.append([p,scale_value,kind,shade,blocks,stamp])
 		return true
 	add_to(roots,key(q),[q,scale_value])

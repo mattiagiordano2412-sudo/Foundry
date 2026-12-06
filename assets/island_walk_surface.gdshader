@@ -66,5 +66,5 @@ void fragment() {
 	}
 	SPECULAR = .21;
 	wx_ground(world,1.,.68,abs(dot(normalize(NORMAL),normalize(VIEW))),ALBEDO,ROUGHNESS,SPECULAR);
-	EMISSION += foundry_lantern(world) * (trail ? .14 : .31) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
+	EMISSION += foundry_lantern(world) * (trail ? .14 : .52) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }

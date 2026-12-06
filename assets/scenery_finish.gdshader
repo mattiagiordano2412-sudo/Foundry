@@ -104,5 +104,5 @@ void fragment() {
 		ALBEDO = vec3(.98,.82,.50);
 		EMISSION += vec3(1.,.61,.26)*power*1.72;
 	}
-	EMISSION += foundry_lantern(world) * (.21) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
+	EMISSION += foundry_lantern(world) * (.34) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }

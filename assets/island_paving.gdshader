@@ -43,5 +43,5 @@ void fragment() {
 	}
 	ROUGHNESS = mineral.a;
 	NORMAL=foundry_relief_normal(normalize(NORMAL),VERTEX,mineral_uv,(mineral.rg*2.-1.)*relief_fade*.58);
-	EMISSION += foundry_lantern(world_pos) * (.30) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
+	EMISSION += foundry_lantern(world_pos) * (.50) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }

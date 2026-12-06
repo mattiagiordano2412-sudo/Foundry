@@ -127,10 +127,14 @@ void fragment() {
 		float wave_b=.5+.5*sin(bank_coords.x*.64+bank_coords.y*.074-TIME*.59);
 		float broken=smoothstep(.25,.73,wave_a*.71+wave_b*.29);
 		float falloff=1.-smoothstep(16.,116.,bank_coords.x);
-		float chain=beam*broken*falloff*near_bank*empty_sky*(1.-foam*.82);
+		float lamp_id=floor(bank_coords.y/12.);
+		float lamp_tone=fract(sin(lamp_id*17.78+21.4)*34215.17);
+		float reflection_burst=smoothstep(.04,.77,.5+.5*sin(bank_coords.x*.113+lamp_id*.84+surface_detail.g*2.9-TIME*.32));
+		float chain=beam*broken*falloff*near_bank*empty_sky*(1.-foam*.82)
+			*(.66+.46*lamp_tone)*(.62+.42*reflection_burst);
 		vec3 gold=mix(vec3(.98,.48,.21),vec3(1.,.80,.44),surface_detail.r);
 		ALBEDO=mix(ALBEDO,gold,chain*.55);
-		EMISSION+=gold*chain*1.10;
+		EMISSION+=gold*chain*1.12;
 	}
 	// Low-power reflection traces on the two other occupied shores. Extents
 	// are local to the real moorings and boardwalk and never run into a lake.

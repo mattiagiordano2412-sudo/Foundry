@@ -31,5 +31,5 @@ void fragment() {
 	ROUGHNESS = mix(.83, .98, detail.r);
 	SPECULAR = .22;
 	wx_ground(world,1.,1.,abs(dot(normalize(NORMAL),normalize(VIEW))),ALBEDO,ROUGHNESS,SPECULAR);
-	EMISSION += foundry_lantern(world) * (.205) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
+	EMISSION += foundry_lantern(world) * (.44) * (.55 + .45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));
 }
