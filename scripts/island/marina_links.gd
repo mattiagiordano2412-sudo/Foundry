@@ -15,24 +15,24 @@ const QUAYS := [
 	Vector2(1302,1147),Vector2(1290,1144),Vector2(1275,1140),Vector2(1252,1141),Vector2(1231,1140),
 	Vector2(1210,1145),Vector2(1189,1147),Vector2(1175.844,1150.466),
 ]
-const MARKETSTONE := Color("#c2a789")
-const QUAYSTONE := Color("#a2afb0")
+const MARKETSTONE := Color("#b8ae98")
+const QUAYSTONE := Color("#a5bbb5")
 const REEDSTONE := Color("#a9a674")
 const AQUA := Color("#5b8286")
 const TILE_ROOF := Color("#9e624b")
 const LOTS := [
-	[Vector2(1201,920),Vector2(10,9),1.37,2,"CASA DEI NAVIGANTI",Color("#cfb995"),0],
-	[Vector2(1252,1019),Vector2(10,8),-1.42,1,"VETRAIO",Color("#a8b8b2"),1],
-	[Vector2(1258,1127),Vector2(14,15),1.53,2,"UFFICIO DELLE VELE",Color("#c7927a"),0],
-	[Vector2(1287,1190),Vector2(13,11),.92,1,"OFFICINA MARINA",Color("#8b9b9d"),2],
+	[Vector2(1201,920),Vector2(10,9),1.37,2,"OCEAN HOUSE",Color("#cfb995"),0],
+	[Vector2(1252,1019),Vector2(10,8),-1.42,1,"WAVE SERVICE",Color("#a8b8b2"),1],
+	[Vector2(1258,1127),Vector2(14,15),1.53,2,"CORAL SURF",Color("#c7927a"),0],
+	[Vector2(1287,1190),Vector2(13,11),.92,1,"DRY DOCK SERVICE",Color("#8b9b9d"),2],
 	[Vector2(1214,1187),Vector2(20,10),2.64,1,"MAGAZZINO DEL SALE",Color("#c0ab91"),2],
 	[Vector2(1318,1172),Vector2(22,12),2.78,1,"CASA DELLE RETI",Color("#a1aca4"),2],
-	[Vector2(1295,1171),Vector2(13,11),2.65,2,"BANCHINA VECCHIA",Color("#d4b997"),0],
-	[Vector2(1385,1139),Vector2(17,11),-.43,2,"OSTERIA DELLA RIVA",Color("#cb9880"),0],
+	[Vector2(1295,1171),Vector2(13,11),2.65,2,"BAYSIDE APARTMENTS",Color("#d4b997"),0],
+	[Vector2(1385,1139),Vector2(17,11),-.43,2,"TIDE RADIO CAFE",Color("#cb9880"),0],
 	[Vector2(1339,1187),Vector2(15,10),2.87,1,"RIMESSA DEL MOLO",Color("#a9ac9b"),2],
 	[Vector2(1370,1182),Vector2(12,9),-2.95,1,"BIGLIETTI / GITE",Color("#9eb6b4"),1],
-	[Vector2(1290,1100),Vector2(12,9),.80,2,"POSTA DEL QUARTIERE",Color("#caba9c"),0],
-	[Vector2(1324,1110),Vector2(12,8),.05,1,"RIPARAZIONI E VELE",Color("#a1afab"),2],
+	[Vector2(1290,1100),Vector2(12,9),.80,2,"PELAGO RECORDS",Color("#caba9c"),0],
+	[Vector2(1324,1110),Vector2(12,8),.05,1,"BLUE LINE LAUNDRY",Color("#a1afab"),2],
 ]
 var land: Node3D
 var walks: Array[PackedVector2Array] = []
@@ -63,7 +63,7 @@ func construct(mobile: bool) -> void:
 		if not lot_clear(q,dim+Vector2.ONE*1.35,yaw) or touches_volley(q,dim,yaw):
 			continue
 		var cell := sector(q,"MarinaParcel_%02d" % installed_lots.size(),mobile)
-		cell.frontage(dim,yaw,int(spec[3]),spec[4],spec[5],int(spec[6]))
+		cell.marina_frontage(dim,yaw,int(spec[3]),spec[4],spec[5],int(spec[6]))
 		cell.finish()
 		installed_lots.append(q)
 	for room in [
@@ -93,7 +93,7 @@ func construct(mobile: bool) -> void:
 		bed.square_bed(planting[0],planting[1],planting[2],int(planting[3]))
 		bed.finish()
 	var activities := sector(Vector2(1309,1151.25),"County_Marina_PercorsiAbitanti_District_Atelier",mobile)
-	activities.people_route(2,"Mercato delle Reti",activities.local_at(Vector2(1304,1148)),activities.local_at(Vector2(1314,1154)),.84,[1,2],[2,5,7,8],4)
+	activities.people_route(2,"Mercato delle Reti",activities.local_at(Vector2(1304,1148)),activities.local_at(Vector2(1314,1154)),.84,[1,2,3],[2,5,7,8],4)
 	activities.people_route(2,"Giardino della Darsena",activities.local_at(Vector2(1322,1127)),activities.local_at(Vector2(1333,1140)),.87,[1,2,3],[2,5,7,8,9],4)
 	activities.people_route(2,"Terrazza delle Barche",activities.local_at(Vector2(1350,1169)),activities.local_at(Vector2(1375,1172)),.94,[1,2,3],[2,5,7,8,9],4)
 	activities.finish()
@@ -212,6 +212,21 @@ func room_floor(q:Vector2,dim:Vector2,yaw:float,tone:Color,index:int,mobile:bool
 				cell.plate("Courtyard bonded tiles",cell.local_at(p,.168),Vector2(1.465,1.465),palette,yaw)
 	cell.finish()
 
+const NIGHT_GLASS := preload("res://assets/environment/art_marina/marina_afterhours.gdshader")
+const CORAL := Color("#d28779")
+const MINT := Color("#72b3a5")
+const INK := Color("#233941")
+const SHELL := Color("#e8d9bc")
+const HONEY := Color("#ffd386")
+const ICE := Color("#72e4de")
+static var lamp_glass: ShaderMaterial
+
+func luminous(p:Vector3, d:Vector3, yaw:float, tint:Color) -> void:
+	if not lamp_glass:
+		lamp_glass=ShaderMaterial.new()
+		lamp_glass.shader=NIGHT_GLASS
+	make_cell("OccupiedInterior",bevel,p,Basis(Vector3.UP,yaw).scaled_local(d),lamp_glass,false,90.0,tint)
+
 func frontage(dim:Vector2,yaw:float,floors:int,copy:String,tone:Color,style:int) -> void:
 	var t:=Transform3D(Basis(Vector3.UP,yaw),Vector3.ZERO)
 	var height:=3.42+float(floors-1)*2.77
@@ -256,29 +271,117 @@ func frontage(dim:Vector2,yaw:float,floors:int,copy:String,tone:Color,style:int)
 			label(copy,f*Vector3(0,3.16,.145),.31,angle,WHITE)
 
 const BRASS_COLOR:=Color("#ae916b")
+func marina_frontage(dim:Vector2,yaw:float,floors:int,copy:String,tone:Color,style:int) -> void:
+	var turn:=Basis(Vector3.UP,yaw)
+	var t:=Transform3D(turn,Vector3.ZERO)
+	var height:=3.42+float(floors-1)*2.77
+	var wall:=t*Vector3(0,(height-.44)*.5,0)
+	var compound:=posmod(roundi(land.to_local(global_position).x),3)
+	var main_tone:Color=[SHELL if compound==0 else CORAL,MINT,SHELL.lerp(tone,.34)][style]
+	var trim:Color=[INK,Color("#304c56"),CORAL if compound!=1 else MINT][style]
+	box(wall,Vector3(dim.x,height+.44,dim.y),main_tone,yaw,true,175)
+	solid(wall,Vector3(dim.x,height+.44,dim.y),yaw)
+	# Longer flat rooflines and varied corner profiles read before the signs.
+	box(t*Vector3(0,height+.14,0),Vector3(dim.x+.44,.32,dim.y+.52),trim,yaw)
+	if style==0:
+		box(t*Vector3(-dim.x*.16,height+.42,-dim.y*.17),Vector3(dim.x*.53,.37,dim.y*.52),SHELL,yaw)
+		box(t*Vector3(-dim.x*.44,height+.46,0),Vector3(.32,.44,dim.y+.54),main_tone,yaw)
+	elif style==1:
+		box(t*Vector3(dim.x*.24,height+.38,0),Vector3(dim.x*.49,.27,dim.y+.17),MINT.lightened(.23),yaw)
+	else:
+		for i in 3:
+			box(t*Vector3(dim.x*(i-1)*.28,height+.26,0),Vector3(.35,.25,dim.y+.27),trim,yaw)
+	var region_center:Vector3=land.to_local(global_position)
+	for face in 4:
+		var angle:=yaw+face*PI*.5
+		var width:=dim.x if face%2==0 else dim.y
+		var depth:=dim.y if face%2==0 else dim.x
+		var f:=Transform3D(Basis(Vector3.UP,angle),Vector3(0,0,depth*.5).rotated(Vector3.UP,angle))
+		box(f*Vector3(0,.16,.045),Vector3(width+.06,.32,.16),INK,angle,false)
+		var bays:=maxi(2,roundi(width/2.5))
+		var pitch:=width/float(bays)
+		# Street-floor apron follows grade. Do not pave live carriageways or the axial path.
+		for i in ceili(width/1.05):
+			var x:float=-width*.5+(float(i)+.5)*width/ceili(width/1.05)
+			for j in 3:
+				var p:=f*Vector3(x,0,.37+.65*j)
+				var q:=Vector2(region_center.x+p.x,region_center.z+p.z)
+				if land.is_road_lane(q,1.1) or get_parent().in_volley(q) or get_parent().distance_from_walk(q)<2.13:
+					continue
+				plate("Continuous concrete at facade",local_at(q,.055),Vector2(width/ceili(width/1.05)-.016,.641),SHELL.lerp(Color("#a9ac9f"),.28+.07*((i+j)%3)),angle)
+		for i in bays:
+			var x:float=(float(i)+.5)*pitch-width*.5
+			var entry:=face==0 and i==bays/2
+			var commercial:=face==0 or (face==1 and style!=2)
+			var window_w:=pitch*(.84 if commercial else .59)
+			if not commercial and style==2 and i%2==1:
+				box(f*Vector3(x,1.38,.060),Vector3(window_w,1.72,.121),trim,angle,false)
+				for k in 6:
+					box(f*Vector3(x,.69+k*.255,.145),Vector3(window_w*.91,.070,.050),main_tone.darkened(.13),angle,false)
+			else:
+				var h:=2.30 if commercial else 1.23
+				var y:=1.52 if commercial else 1.91
+				box(f*Vector3(x,y,.069),Vector3(window_w,h,.14),trim,angle,false)
+				if commercial:
+					luminous(f*Vector3(x,y,.156),Vector3(window_w-.13,h-.16,.052),angle,HONEY if (i+face)%3!=1 else ICE)
+				else:
+					box(f*Vector3(x,y,.15),Vector3(window_w-.16,h-.18,.057),GLASS,angle,false)
+				box(f*Vector3(x,y,.204),Vector3(.062,h,.050),trim,angle,false)
+				if entry:
+					box(f*Vector3(x+.14,1.16,.241),Vector3(.064,.27,.078),SHELL,angle,false)
+			if floors>1:
+				var upper_w:=pitch*(.79 if style==0 else .60)
+				box(f*Vector3(x,4.52,.083),Vector3(upper_w,1.33,.16),trim,angle,false)
+				if (i+face+compound)%4==0:
+					luminous(f*Vector3(x,4.52,.179),Vector3(upper_w-.15,1.15,.064),angle,HONEY)
+				else:
+					box(f*Vector3(x,4.52,.167),Vector3(upper_w-.15,1.15,.077),GLASS,angle,false)
+				if face==0 and style==0:
+					box(f*Vector3(x,3.72,.35),Vector3(pitch-.07,.19,.74),SHELL,angle)
+					box(f*Vector3(x,4.10,.66),Vector3(pitch-.12,.10,.079),trim,angle,false)
+					for side in [-1,1]:
+						box(f*Vector3(x+float(side)*pitch*.32,3.91,.66),Vector3(.056,.41,.069),trim,angle,false)
+		if face==0:
+			var awning:float=width*(.96 if style==0 else .79)
+			box(f*Vector3(0,2.81,.50),Vector3(awning,.20,1.10),trim,angle)
+			box(f*Vector3(0,2.83,1.05),Vector3(awning,.15,.118),MINT if style==0 else CORAL,angle,false)
+			luminous(f*Vector3(0,2.69,.55),Vector3(awning*.94,.031,.10),angle,ICE if style==0 else HONEY)
+			box(f*Vector3(0,3.16,.082),Vector3(width*.79,.39,.166),trim,angle,false)
+			label(copy,f*Vector3(0,3.16,.179),.31,angle,SHELL)
+			land.day_night_lamp_points.append(land.to_local(to_global(f*Vector3(0,2.68,.64))))
+
 func market_hall(yaw:float) -> void:
 	var t:=Transform3D(Basis(Vector3.UP,yaw),Vector3.ZERO)
-	var nickel:=Color("#527178")
 	for z in [-6.0,-2.0,2.0,6.0]:
 		for x in [-4.3,4.3]:
 			var foot:=t*Vector3(x,0,z)
 			solid(foot+Vector3.UP*1.74,Vector3(.26,3.53,.32),yaw)
-			box(foot+Vector3.UP*1.73,Vector3(.29,3.51,.34),nickel,yaw)
-		box(t*Vector3(0,3.48,z),Vector3(8.99,.23,.33),nickel,yaw)
-	for x in [-3.02,0.0,3.02]:
-		box(t*Vector3(x,3.67+.34*(1.-absf(x)/3.03),0),Vector3(3.08,.22,14.05),TILE_ROOF.lightened(.14),yaw)
+			box(foot+Vector3.UP*1.73,Vector3(.30,3.51,.34),INK,yaw)
+		box(t*Vector3(0,3.48,z),Vector3(8.99,.23,.33),SHELL,yaw)
+	box(t*Vector3(0,3.75,0),Vector3(9.47,.31,14.01),SHELL,yaw)
+	box(t*Vector3(0,3.99,0),Vector3(8.40,.22,12.85),MINT,yaw)
 	for side in [-1,1]:
-		var z:=float(side)*5.83
-		box(t*Vector3(0,3.09,z),Vector3(4.50,.48,.15),DARK,yaw)
-		label("MERCATO  DELLE  RETI",t*Vector3(0,3.09,z+float(side)*.09),.31,yaw+(PI if side<0 else 0.),CREAM)
+		var f:=float(side)
+		box(t*Vector3(f*4.74,3.72,0),Vector3(.15,.16,13.89),CORAL,yaw)
+		luminous(t*Vector3(f*4.75,3.59,0),Vector3(.10,.032,13.68),yaw,ICE)
+		box(t*Vector3(0,3.65,f*7.03),Vector3(9.40,.22,.11),MINT,yaw)
+		box(t*Vector3(0,3.14,f*5.83),Vector3(5.18,.52,.15),INK,yaw)
+		label("MARINA   SOCIAL",t*Vector3(0,3.14,f*5.94),.36,yaw+(PI if side<0 else 0.),SHELL)
 		for j in 3:
-			var counter:=t*Vector3(float(side)*3.29,.40,-3.3+3.16*j)
-			box(counter,Vector3(1.41,.84,1.82),Color("#93795e"),yaw)
+			var z:float=-3.3+3.16*j
+			var counter:=t*Vector3(f*3.29,.40,z)
+			var accent:Color=[MINT,CORAL,Color("#d5a353")][j]
+			box(counter,Vector3(1.41,.84,1.82),accent,yaw)
 			solid(counter,Vector3(1.41,.9,1.82),yaw)
-			box(counter+Vector3.UP*.45,Vector3(1.51,.13,1.93),QUAYSTONE,yaw)
+			box(counter+Vector3.UP*.45,Vector3(1.51,.13,1.93),SHELL,yaw)
+			luminous(t*Vector3(f*2.58,.22,z),Vector3(.026,.07,1.42),yaw,HONEY)
+			box(t*Vector3(f*3.32,2.48,z),Vector3(1.17,.27,1.68),INK,yaw,false)
+			label(["JUICE","VINYL","TACOS"][j],t*Vector3(f*2.72,2.48,z),.18,yaw-f*PI*.5,SHELL)
+			luminous(t*Vector3(f*3.22,2.32,z),Vector3(.47,.025,1.3),yaw,HONEY)
 			for k in 3:
 				var p:=counter+t.basis*Vector3(.17*(k%2),.62,(k-1)*.52)
-				box(p,Vector3(.64,.22,.46),[AQUA,CREAM,TILE_ROOF][j],yaw,false)
+				box(p,Vector3(.37,.21,.34),[MINT,SHELL,CORAL][j],yaw,false)
+		land.day_night_lamp_points.append(land.to_local(to_global(t*Vector3(f*2.8,2.88,-1.7*f))))
 
 func grove(q:Vector2,mobile:bool) -> void:
 	for offset in [Vector2(-9,-5),Vector2(-7,1),Vector2(-6,7),Vector2(-1,10),Vector2(5,-9),Vector2(11,-4),Vector2(11,3),Vector2(7,8)]:

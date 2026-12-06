@@ -1,0 +1,9 @@
+# Marina Social | Alpha Sandbox 0.9.21 (iOS build 69)
+
+The old European visual references are superseded. Move toward a warm, modern, lively coastal city with its own identity: working ground floors, bright food and music spots, warm human-scale light and cooler shop accents. Use the existing unified map; do not reproduce commercial-game assets.
+
+This is the first playable translation of two ImageGen studies anchored on the existing Marina paths and pavilion, not a city-wide makeover. In ConnectedMarina, the covered market now has a flat coastal canopy, aqua and coral bands, separate juice, records and taco stalls, and lit counters after dusk. Nearby buildings retain their footprints, but use distinct low-rise forms, broader shop windows, altered roof profiles, balcony accents and pavement at the facade. Storefront lighting is instanced, fades with the existing clock, and uses the existing capped neighborhood light pool, not independent shadow lights. Existing NPC routes stay intact; the market destination is now also eligible during the evening activity period. The reused non-Marina frontage function is unchanged so Valle keeps its previous treatment.
+
+The iOS packaging excludes two folders of unused mirrored imports that were not in build 68. All 844 entries from build 68 are present in build 69, with the Marina shader the only new entry. Independent Godot QA includes the live-civilian Marina evening route, the Valle sidewalk/clinic route, and the day-night fallback. Physical iPhone performance and installed rendering are not verified. The software comparison uses real geometry from matched cameras and only approximates sky, lights and shader output.
+
+Next: carry the visual change across full blocks and their turns, expand the range of genuinely occupied street-level spaces and vary the long silhouettes. Do not copy the same glazing/lighting formula everywhere.
