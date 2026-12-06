@@ -1,5 +1,6 @@
 extends SceneTree
 const Trail:=preload("res://scripts/forest_town/east_trail.gd")
+const DayNight:=preload("res://scripts/graphics/day_night.gd")
 var bad:=0
 
 func _initialize() -> void: run.call_deferred()
@@ -27,7 +28,7 @@ func run() -> void:
 		"new panorama runs in the existing island scene")
 	world.day_night.set_hour(14.2)
 	var panorama:Texture2D=world.day_night.look.get_shader_parameter("sky_from")
-	expect(panorama.resource_path.ends_with("day-cartoon.jpg"),"day selects one of the painted panoramas")
+	expect(panorama==DayNight.PAINTED_SKIES[DayNight.DAY],"day selects one of the painted panoramas")
 	world.day_night.set_hour(21.3)
 	expect(world.day_night.look.get_shader_parameter("sky_from")!=panorama,
 		"the sky still changes with the simulated clock")

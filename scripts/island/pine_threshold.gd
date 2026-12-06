@@ -9,6 +9,7 @@ const YARD := Color("#b0a491")
 const BARK := Color("#805949")
 const FIELD := Color("#697f78")
 const RAIL := Color("#424f4e")
+const DUFF := preload("res://assets/environment/art_pine/pine-moss.jpg")
 const WALKMAT := preload("res://assets/environment/art_marina/court-stone.jpg")
 var cement_samples := PackedVector3Array()
 
@@ -78,6 +79,7 @@ func install_threshold() -> void:
 	station54()
 	shelter54()
 	dress_threshold54()
+	forest_layers63()
 	storm_garden54()
 	for q:Vector2 in [
 		Vector2(181.5,289),Vector2(191.75,288.7),Vector2(187,283.95),Vector2(187,294.15),
@@ -195,24 +197,6 @@ func shelter54() -> void:
 func dress_threshold54() -> void:
 	# Leave three different transitions along the roadside: a stop on the
 	# paved block, an open approach to the ramp, and lower woodland edges.
-	for row in [
-		[Vector2(183.1,276.6),2.0],[Vector2(192.6,297.),2.75],
-		[Vector2(193.4,321.4),2.85],[Vector2(185.6,327.6),2.42],
-		[Vector2(193.7,274.6),3.95],[Vector2(199.4,268.6),4.34],
-		[Vector2(183.3,265.7),2.32],[Vector2(203.2,275.8),3.35],
-	]:
-		var q:Vector2=row[0]
-		var p:Vector3=land.at(q)
-		var h:float=row[1]
-		barrel(p+Vector3.UP*h*.41,Vector3(.19,h*.91,.19),BARK)
-		for j in 3:
-			var k:=float(j)
-			make_cell("YoungPineCanopy",pine_canopy54(),p+Vector3.UP*h*(.41+.20*k),
-				Basis.from_scale(Vector3(h*(.52-.105*k),h*.40,h*(.51-.102*k))),paint_batch(),true,105.,
-				[Color("#4f7466"),Color("#638372"),Color("#72917a")][j])
-		for j in 3:
-			var off:=Vector2(1.31,0).rotated(float(j)*2.09)
-			prop("evergreen_hedge",land.at(q+off),Vector3(.55,.36,.41),off.x)
 	for row in [[Vector2(182.9,297.8),1.66],[Vector2(182.9,306.4),1.80],
 			[Vector2(193.6,314.7),1.96],[Vector2(192.6,327.6),2.05]]:
 		var p:Vector3=land.at(row[0])
@@ -244,15 +228,125 @@ func dress_threshold54() -> void:
 	box(route+Vector3.UP*1.53,Vector3(.13,.41,1.43),FIELD)
 	label("BOSCO",route+Vector3(-.078,1.53,0),.23,-PI*.5)
 
-var pine_cone54:CylinderMesh
+# Larger trunks carry their crowns; no freestanding tier meshes.
+# Plant the forest fringe outside the named sidewalk and visitor forecourts.
+func forest_layers63() -> void:
+	var grove: Array = [
+		[Vector2(183.5,268.7),7.4,4.2,0], [Vector2(189.8,272.0),9.1,4.9,2],
+		[Vector2(193.9,275.6),6.6,3.72,0], [Vector2(196.2,263.8),8.6,5.1,0],
+		[Vector2(202.4,267.5),7.35,4.3,1], [Vector2(205.8,277.1),10.1,4.7,0],
+		[Vector2(214.4,273.7),8.3,4.65,2], [Vector2(216.8,284.0),9.0,4.95,0],
+		[Vector2(197.3,284.7),8.9,4.7,0], [Vector2(204.7,289.6),6.3,3.8,2],
+		[Vector2(194.35,294.9),4.55,2.75,1], [Vector2(211.4,296.7),10.35,5.2,0],
+		[Vector2(222.4,296.1),7.65,3.89,0], [Vector2(229.2,285.7),7.1,4.2,2],
+		[Vector2(225.95,318.7),7.9,4.30,0], [Vector2(188.0,321.55),5.8,3.41,0],
+		[Vector2(184.3,328.5),4.7,3.03,1], [Vector2(193.85,325.2),6.7,3.85,2],
+	]
+	var floor_cover:=batch_stream()
+	var plotted: Array[Vector2]=[]
+	var moss_vertices:=0
+	var understory_count:=0
+	for i in grove.size():
+		var row:Array=grove[i]
+		var q:Vector2=row[0]
+		if not forest_surface63(q,.72): continue
+		var h:float=row[1]
+		var w:float=row[2]
+		var key:String=["pine_01","pine_03","birch_04"][int(row[3])]
+		var p:Vector3=land.at(q)
+		prop(key,p-Vector3.UP*.14,Vector3(w,h,w*.88),i*1.84,true,195.0)
+		plotted.append(q)
+		for j in 4:
+			var a:=float(j)*TAU*.25+i*.51+.27
+			var delta:=Vector2.from_angle(a)*(.58+.19*float(posmod(i+j,4)))
+			if not forest_surface63(q+delta,.11): continue
+			var end:Vector3=land.at(q+delta)
+			rail(p+Vector3.UP*.22,end+Vector3.UP*.018,.094+float(j%3)*.022,BARK.darkened(.19))
+		for j in 13:
+			var delta:=Vector2.from_angle(float(j)*2.399+i*1.87)*(.67+.64*sqrt(float(j+1)))
+			var plant:=q+delta
+			if not forest_surface63(plant,.48): continue
+			var ground_p:Vector3=land.at(plant)
+			var form:String=["evergreen_hedge","ground_bright","shore_leaf","ground_body","evergreen_hedge","flowers_wild"][posmod(i*3+j,6)]
+			var w0:=.47+.132*float(posmod(i+j*7,6))
+			prop(form,ground_p-Vector3.UP*.07,Vector3(w0,w0*.55,w0*.88),i*1.18+j*.8)
+			understory_count+=1
+		moss_vertices+=root_mat63(floor_cover,q,i)
+	var duff:=MeshInstance3D.new()
+	duff.name="Irregular soft-edged moss and woodland litter"
+	duff.mesh=floor_cover.commit()
+	var litter:=finish_material(DUFF,Color("#b7b5a0"))
+	litter.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	litter.alpha_scissor_threshold=.31
+	duff.material_override=litter
+	duff.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(duff)
+	var rocks: Array[Vector2]=[]
+	for row in [[Vector2(182.45,270.6),1.13],[Vector2(186.25,272.17),1.46],
+			[Vector2(190.05,268.1),1.58],[Vector2(184.7,276.45),.81],
+			[Vector2(193.25,277.3),1.73],[Vector2(202.1,275.4),1.21],
+			[Vector2(199.7,291.5),1.42],[Vector2(189.3,322.9),.71],
+			[Vector2(185.85,329.1),1.18],[Vector2(228.05,318.4),1.47]]:
+		var q:Vector2=row[0]
+		var w:float=row[1]
+		if not forest_surface63(q,w*.57): continue
+		var p:Vector3=land.at(q)
+		var n:=rocks.size()
+		prop("rough_boulder" if n%3==0 else "split_rock",p-Vector3.UP*.16,Vector3(w*1.23,w*.77,w),n*2.48,true)
+		for j in 4:
+			var d:=Vector2.from_angle(float(j)*1.57+n*.6)*(w*.58+.19)
+			if not forest_surface63(q+d,.32): continue
+			prop("ground_body" if j%2==0 else "ground_bright",land.at(q+d)-Vector3.UP*.04,Vector3(.54,.31,.49),n+j)
+		rocks.append(q)
+	set_meta("forest_crowns63",plotted)
+	set_meta("forest_rocks63",rocks)
+	set_meta("forest_duff63",moss_vertices)
+	set_meta("forest_understory63",understory_count)
 
-func pine_canopy54() -> CylinderMesh:
-	if not pine_cone54:
-		pine_cone54=CylinderMesh.new()
-		pine_cone54.radial_segments=7
-		pine_cone54.top_radius=.07
-		pine_cone54.bottom_radius=.50
-	return pine_cone54
+func root_mat63(stream:SurfaceTool,q:Vector2,seed:int) -> int:
+	var outer:=PackedVector2Array()
+	var inner:=PackedVector2Array()
+	for i in 17:
+		var a:=float(i)*TAU/17.+seed*.35
+		var d:=Vector2.from_angle(a)*(2.35+.62*sin(float(i)*2.23+seed)+.34*sin(i*3.77))
+		d.y*=.82
+		while d.length()>.62 and not forest_surface63(q+d,.17):
+			d*=.77
+		outer.append(q+d)
+		inner.append(q+d*.61)
+	var tone:=Color("#849176").lerp(Color("#a7a285"),float(posmod(seed,7))*.095)
+	for i in 17:
+		var j:=(i+1)%17
+		for item in [[q,1.0],[inner[i],.78],[inner[j],.80],[inner[i],.78],[outer[i],.0],
+				[outer[j],.0],[inner[i],.78],[outer[j],.0],[inner[j],.80]]:
+			var p:Vector2=item[0]
+			stream.set_uv(p*.38)
+			stream.set_normal(Vector3.UP)
+			stream.set_color(Color(tone,float(item[1])))
+			stream.add_vertex(land.at(p)+Vector3.UP*.038)
+	return 153
+
+func forest_surface63(q:Vector2,margin:float) -> bool:
+	if q.x<180.9+margin or land.is_road_lane(q,margin+.24):
+		return false
+	# Preserve the hardscape and crossings that serve the retained houses.
+	if q.x<193.5+margin and q.y>281.1-margin and q.y<295.7+margin: return false
+	if q.x<192.0+margin and q.y>296.0-margin and q.y<307.7+margin: return false
+	if q.x>196.0-margin and q.x<224.4+margin and q.y>305.3-margin: return false
+	if q.x>190.65-margin and q.x<203.4+margin and q.y>295.25-margin and q.y<311.25+margin: return false
+	if q.y>310.4-margin and q.y<316.6+margin and q.x<198.3+margin: return false
+	for route:PackedVector2Array in land.walking_routes:
+		for i in range(1,route.size()):
+			if q.distance_squared_to(Geometry2D.get_closest_point_to_segment(q,route[i-1],route[i]))<pow(margin+1.55,2):
+				return false
+	for site: Dictionary in land.architecture_sites:
+		var p:Vector3=site.position
+		if absf(p.x-q.x)>24.+margin or absf(p.z-q.y)>24.+margin: continue
+		var t:=Transform3D(Basis(Vector3.UP,float(site.yaw)),p)
+		var pt:=t.affine_inverse()*Vector3(q.x,p.y,q.y)
+		if absf(pt.x)<float(site.width)*.5+margin+1.65 and absf(pt.z)<float(site.front)*.5+margin+1.65:
+			return false
+	return land.ground(q)>.02
 
 # Low engineered rain garden between the shelter and existing houses:
 # ground gets its own texture and elevation, not a featureless lawn wedge.

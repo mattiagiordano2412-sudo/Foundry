@@ -16,6 +16,9 @@ const ACCESS := [
 	[Vector2(-104.5,-946.2),Vector2(-104.3,-956.4),HALL],
 	[Vector2(47.0,-970.4),Vector2(45.6,-975.0),Vector2(45.2,-980.9)],
 ]
+const DECK_TIMBER := preload("res://assets/environment/art_pine/pine-cedar.jpg")
+const DRAIN := Color("#48535a")
+const PLANT_CAP := Color("#bfb297")
 const WOOD_DARK := Color("#73594a")
 const WOOD_EDGE := Color("#ad8d72")
 const SAND_STONE := Color("#c1ab8d")
@@ -33,6 +36,8 @@ const BEACH_ROOMS := [
 	[Vector2(-37,-1003),Vector2(14,8),.07,0], [Vector2(2,-1004),Vector2(17,11),-.20,4],
 	[Vector2(51,-1007),Vector2(17,12),.19,3], [Vector2(93,-1018),Vector2(17,10),-.26,1],
 ]
+var promenade_stations: Array[Vector2] = []
+var joined_boards := 0
 var belt_trees := 0
 var beach_sets := 0
 var planned_links: Array[PackedVector2Array] = []
@@ -80,6 +85,8 @@ func build_shore(land: Node3D,mobile: bool) -> void:
 	build_greenbelt(land,mobile)
 	build_beach_rooms(land,mobile)
 	set_meta("planned_links",planned_links)
+	set_meta("promenade_stations",promenade_stations)
+	set_meta("joined_boards",joined_boards)
 	set_meta("belt_trees",belt_trees)
 	set_meta("beach_sets",beach_sets)
 
@@ -195,6 +202,9 @@ func build_link(land: Node3D,route: PackedVector2Array,width: float,mobile: bool
 	var next_section:=0.0
 	var distance := 0.0
 	var part: Node3D
+	var craft: SurfaceTool
+	var next_planter:=8.0
+	var next_cleat:=0.0
 	for i in range(1,route.size()):
 		var first:=route[i-1]
 		var finish_p:=route[i]
@@ -205,10 +215,15 @@ func build_link(land: Node3D,route: PackedVector2Array,width: float,mobile: bool
 		if length<.015:
 			continue
 		if not is_instance_valid(part) or distance>next_section:
-			if is_instance_valid(part): part.finish()
+			if is_instance_valid(part):
+				if main: part.finish_promenade(craft)
+				part.finish()
 			part=begin_sector(land,first,"LidoWalk_%03d" % int(distance),mobile)
 			next_section=distance+30.0
-		var boards := maxi(1,roundi(length/.62))
+			if main:
+				craft=SurfaceTool.new()
+				craft.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var boards := maxi(1,roundi(length/(.43 if main else .62)))
 		for j in boards:
 			var frac: float=(j+.5)/boards
 			var q:=first.lerp(finish_p,frac)
@@ -216,11 +231,44 @@ func build_link(land: Node3D,route: PackedVector2Array,width: float,mobile: bool
 				continue
 			var center: Vector3=part.to_local(land.to_global(land.at(q)))
 			var skin:=WOOD_EDGE.lerp(SAND_STONE,float(posmod(i*17+j*31,19))*.04)
-			part.plate("Cedar traversing deck",center+Vector3.UP*.086,Vector2(width,length/boards+.06),skin,angle)
-			for k in [-1,1]:
-				var p:Vector2=q+side*float(k)*(width*.50-.083)
-				var edge:Vector3=part.to_local(land.to_global(land.at(p)))
-				part.plate("Sealed footpath edge",edge+Vector3.UP*.095,Vector2(.147,length/boards+.076),WOOD_DARK,angle)
+			part.plate("Cedar deck backing",center+Vector3.UP*(.078 if main else .086),Vector2(width,length/boards+.06),skin.darkened(.18 if main else .0),angle)
+			if main:
+				var board_length:=length/boards
+				var station:=distance+frac*length
+				var seam:float=[-.71,.63,-.13,1.02,-1.02][posmod(joined_boards,5)]
+				part.deck_board(craft,land,q,side,forward,-width*.5+.10,seam-.009,board_length,joined_boards)
+				part.deck_board(craft,land,q,side,forward,seam+.009,width*.5-.10,board_length,joined_boards+3)
+				joined_boards+=1
+				var fasteners:=station>=next_cleat
+				if fasteners: next_cleat=station+1.1
+				for k in [-1,1]:
+					var f:=float(k)
+					var p:Vector2=q+side*f*(width*.50-.086)
+					var edge:Vector3=part.to_local(land.to_global(land.at(p)))
+					part.plate("Deck perimeter channel",edge+Vector3.UP*.105,Vector2(.169,board_length+.029),DRAIN,angle)
+					var edge_y:=edge.y
+					for grate in range(maxi(1,roundi(board_length/.14))):
+						var h:=((float(grate)+.5)/float(maxi(1,roundi(board_length/.14)))-.5)*board_length
+						var lip:=edge+Vector3(forward.x*h,.108,forward.y*h)
+						part.plate("Alternating drain slots",lip,Vector2(.112,.040),DRAIN.lightened(.23),angle)
+					if fasteners:
+						var inner:Vector3=edge+Vector3(-side.x*f*.122,.117,-side.y*f*.122)
+						part.plate("Recessed decking fastener",inner,Vector2(.041,.037),DRAIN.lightened(.22),angle)
+					# Visible wood end and metal lip set into the sand, not floating black lines.
+					edge.y=edge_y+.049
+					part.box(edge+Vector3(side.x*f*.078,0,side.y*f*.078),Vector3(.083,.16,board_length+.026),WOOD_DARK,angle)
+				if station>=next_planter:
+					next_planter=station+8.4
+					for k in [-1,1]:
+						var anchor:=q+side*float(k)*(width*.5+.85)
+						if shore_garden_clear(land,anchor) and shore_garden_clear(land,anchor-forward*1.75) and shore_garden_clear(land,anchor+forward*1.75):
+							part.promenade_garden(land,anchor,forward,int(station)+k)
+							promenade_stations.append(anchor)
+			else:
+				for k in [-1,1]:
+					var p:Vector2=q+side*float(k)*(width*.50-.083)
+					var edge:Vector3=part.to_local(land.to_global(land.at(p)))
+					part.plate("Sealed footpath edge",edge+Vector3.UP*.095,Vector2(.147,length/boards+.076),WOOD_DARK,angle)
 			if main and i%15==2 and j==0 and q.distance_to(HALL)>18.0:
 				var p2:=q+side*(width*.5+1.50)
 				var marker:Vector3=part.to_local(land.to_global(land.at(p2)))
@@ -232,7 +280,82 @@ func build_link(land: Node3D,route: PackedVector2Array,width: float,mobile: bool
 			var d:Vector3=land.at(finish_p+side*width*.5)+Vector3.UP*.091
 			land.detail_dressing.record_quad(land.to_global(a),land.to_global(b),land.to_global(c),land.to_global(d),0,7)
 		distance+=length
-	if is_instance_valid(part): part.finish()
+	if is_instance_valid(part):
+		if main: part.finish_promenade(craft)
+		part.finish()
+
+func deck_board(stream:SurfaceTool,land:Node3D,q:Vector2,side:Vector2,forward:Vector2,x0:float,x1:float,depth:float,seed:int) -> void:
+	var half:=depth*.5-.010
+	var corners:=[Vector2(x0,-half),Vector2(x1,-half),Vector2(x1,half),Vector2(x0,half)]
+	var tint:=Color("#c4cac9").lerp(Color("#a6adae"),float(posmod(seed*11,17))*.043)
+	var uv_offset:=float(posmod(seed*13,19))*.04
+	for index in [0,2,1,0,3,2]:
+		var v:Vector2=corners[index]
+		var p:Vector2=q+side*v.x+forward*v.y
+		var pt:Vector3=to_local(land.to_global(land.at(p)))
+		stream.set_normal(Vector3.UP)
+		stream.set_color(tint)
+		stream.set_uv(Vector2(v.x*.28+uv_offset,v.y*.24+uv_offset))
+		stream.add_vertex(pt+Vector3.UP*.110)
+
+func finish_promenade(stream:SurfaceTool) -> void:
+	if not stream: return
+	var mesh:=stream.commit()
+	if mesh==null or mesh.get_surface_count()==0: return
+	var deck:=MeshInstance3D.new()
+	deck.name="Staggered weathered wood with longitudinal grain"
+	deck.mesh=mesh
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_texture=DECK_TIMBER
+	mat.roughness=.87
+	mat.vertex_color_use_as_albedo=true
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	deck.material_override=mat
+	deck.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(deck)
+
+func shore_garden_clear(land:Node3D,q:Vector2) -> bool:
+	if land.ground(q)<-1.98 or land.is_road_lane(q,2.2):
+		return false
+	if q.distance_to(HALL)<10.5 or q.distance_to(COURT)<9.0:
+		return false
+	for access in ACCESS:
+		for i in range(1,access.size()):
+			if q.distance_to(Geometry2D.get_closest_point_to_segment(q,access[i-1],access[i]))<4.9:
+				return false
+	for route:PackedVector2Array in land.walking_routes:
+		for i in range(1,route.size()):
+			if q.distance_to(Geometry2D.get_closest_point_to_segment(q,route[i-1],route[i]))<1.28:
+				return false
+	return true
+
+func promenade_garden(land:Node3D,q:Vector2,forward:Vector2,seed:int) -> void:
+	var yaw:=atan2(forward.x,forward.y)
+	var base:Vector3=to_local(land.to_global(land.at(q)))
+	var t:=Transform3D(Basis(Vector3.UP,yaw),base)
+	var length:=3.8+float(posmod(seed,4))*.56
+	var width:=1.18
+	# Built stone retaining side, cap, then a recessed soil bed.
+	for side in [-1,1]:
+		var f:=float(side)
+		block(t,Vector3(width*.48*f,.16,0),Vector3(.22,.43,length+.12),PLANT_CAP.darkened(.19))
+		block(t,Vector3(width*.48*f,.395,0),Vector3(.27,.10,length+.19),PLANT_CAP)
+		for row in 2:
+			for j in int(length/.56):
+				var z:float=(float(j)-floorf(length/.56)*.5+.50)*.56+(float(row)-.5)*.17
+				var stone:=PLANT_CAP.darkened(.05+float(posmod(j+seed+row*3,5))*.055)
+				block(t,Vector3(width*.58*f,.096+float(row)*.153,z),Vector3(.09,.137,.528),stone)
+		block(t,Vector3(0,.133,length*.5*f),Vector3(width+.19,.38,.21),PLANT_CAP.darkened(.12))
+		block(t,Vector3(0,.395,length*.5*f),Vector3(width+.29,.105,.26),PLANT_CAP)
+	block(t,Vector3(0,.266,0),Vector3(width-.12,.14,length-.12),Color("#71644d"))
+	for j in 7:
+		var k:=float(j)
+		var z:float=(k-3.)*length*.126
+		var leaf:String=["shore_leaf","ground_body","shore_bloom","flowers_pink","shore_leaf","flowers_gold","ground_bright"][posmod(j+seed,7)]
+		var spread:=.59+float(posmod(j*13+seed,4))*.091
+		prop(leaf,t*Vector3(.16*sin(k*8.4),.326,z),Vector3(spread,.38+spread*.46,spread*.90),yaw+k*1.6)
+	if posmod(seed,5)==1 and land.ground(q)>.1:
+		prop("palmetto_01",t*Vector3(0,.34,0),Vector3(4.15,5.55,4.15),yaw,true,139.0)
 
 func beach_lamp(p: Vector3,yaw:float) -> void:
 	var t:=Transform3D(Basis(Vector3.UP,yaw),p)
@@ -276,6 +399,16 @@ func salt_pavilion() -> void:
 		block(t,Vector3(x,3.263,0),Vector3(.075,.35,.075),IRON)
 		block(t,Vector3(x,3.075,0),Vector3(.403,.155,.44),IRON)
 		block(t,Vector3(x,2.98,0),Vector3(.33,.041,.37),CREAM)
+	# Striped valance and exposed timber over the two ends that face the walk.
+	for side in [-1,1]:
+		var f:=float(side)
+		for j in 18:
+			var z:float=(float(j)-8.5)*.451
+			var fabric:=Color("#ded1ac") if j%3!=0 else GREEN_WATER.lightened(.19)
+			block(t,Vector3(f*8.40,3.30,z),Vector3(.085,.28-(.056 if j%2==0 else .0),.454),fabric)
+		block(t,Vector3(f*8.38,3.48,0),Vector3(.27,.14,8.65),WOOD_DARK)
+		for z in [-3.78,3.78]:
+			rail(t*Vector3(f*8.01,2.62,float(z)),t*Vector3(f*6.7,3.43,float(z)),.139,WOOD_DARK)
 	block(t,Vector3(0,3.18,4.43),Vector3(6.91,.54,.129),GREEN_WATER)
 	paint_label(t,"PADIGLIONE DEL SALE",Vector3(0,3.17,4.506),.286)
 	people_route(3,"Padiglione del Sale",Vector3(-6.43,.04,0),Vector3(6.43,.04,0),1.09,[0,1,2],[4,6,9,10,14,18],5)
