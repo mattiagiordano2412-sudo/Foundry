@@ -1,16 +1,18 @@
 extends Control
 
+const Cemento := preload("res://scripts/ui/cemento_theme.gd")
+
 const HoodLayout := preload("res://assets/environment/hood/layout.gd")
-const BASE := Color("#193237")
-const LAND := Color("#263e3a")
-const TREES := Color("#496548")
-const WATER := Color("#225c64")
-const URBAN := Color("#343c40")
-const ROAD := Color("#dfcfba")
-const PATH := Color("#ae9b7a")
-const BUILDING := Color("#96958c")
-const COURT := Color("#559581")
-const EDGE := Color("#131c24")
+const BASE := Color("#21282b")
+const LAND := Color("#424541")
+const TREES := Color("#545b51")
+const WATER := Color("#354953")
+const URBAN := Color("#3e3d3c")
+const ROAD := Color("#c3bdb2")
+const PATH := Color("#9e9689")
+const BUILDING := Color("#81807c")
+const COURT := Color("#6d7773")
+const EDGE := Color("#202124")
 const FONT_SIZE := 14
 const MAP_SPAN := 195.0
 const ATLAS_BOUNDS := Rect2(-193,-65,294,185)
@@ -18,11 +20,11 @@ const ATLAS_SCALE := 3.0
 const LAYER_ORDER := ["land","urban","trees","green","water","paving","paths","roads","buildings","courts"]
 
 const DESTINATIONS := [
-	[Vector2(12,-18.5),"PINE FUEL",Color("#e2ba76")],
-	[Vector2(63.3,18.55),"LAGO",Color("#91d6d3")],
-	[Vector2(-28.45,-70),"PONTE DEL PINO",Color("#c1cb9f")],
-	[Vector2(-77.35,-52.25),"CAMPETTO",Color("#9ad5b2")],
-	[Vector2(-154.67,-46.83),"PIAZZETTA 17",Color("#dec586")],
+	[Vector2(12,-18.5),"PINE FUEL",Color("#bcb7ad")],
+	[Vector2(63.3,18.55),"LAGO",Color("#bcb7ad")],
+	[Vector2(-28.45,-70),"PONTE DEL PINO",Color("#bcb7ad")],
+	[Vector2(-77.35,-52.25),"CAMPETTO",Color("#bcb7ad")],
+	[Vector2(-154.67,-46.83),"PIAZZETTA 17",Color("#bcb7ad")],
 ]
 
 var hero: Node3D
@@ -147,7 +149,7 @@ func draw_atlas() -> void:
 				var polygon := atlas_points(feature.outline)
 				atlas_art.draw_colored_polygon(polygon,color)
 				if kind=="courts":
-					atlas_art.draw_polyline(polygon+PackedVector2Array([polygon[0]]),Color("#d9e8d0"),3.0,true)
+					atlas_art.draw_polyline(polygon+PackedVector2Array([polygon[0]]),Color("#bfbdb3"),3.0,true)
 			elif feature.has("points"):
 				var points := atlas_points(feature.points)
 				var width := float(feature.width)*ATLAS_SCALE
@@ -170,13 +172,13 @@ func _draw() -> void:
 		var factor := size.x/sample_size.x
 		var destination := Rect2((visible.position-sample.position)*factor,visible.size*factor)
 		draw_texture_rect_region(atlas.get_texture(),destination,visible)
-	var font := ThemeDB.fallback_font
+	var font := Cemento.BODY
 	for item in [[Vector2(1,10),"PINE CREEK"],[Vector2(-114,-49),"HOOD"]]:
 		var point := to_map(item[0])
 		var label: String = item[1]
 		point.x -= font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE).x*.5
 		draw_string_outline(font,point,label,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE,3,EDGE)
-		draw_string(font,point,label,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE,Color("#ecede2"))
+		draw_string(font,point,label,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE,Cemento.INK)
 	var center := size*.5
 	var text := ""
 	var nearest := 36.0*36.0
@@ -185,17 +187,16 @@ func _draw() -> void:
 		var point := to_map(location)
 		if Rect2(Vector2(7,22),size-Vector2(14,32)).has_point(point):
 			var t: Color = pin[2]
-			draw_colored_polygon(PackedVector2Array([point+Vector2(0,-3.3),point+Vector2(3.3,0),
-				point+Vector2(0,3.3),point+Vector2(-3.3,0)]),t)
-			draw_arc(point,3.6,0.0,TAU,10,EDGE,1.1,true)
+			draw_circle(point,4,EDGE,true,-1,true)
+			draw_circle(point,2.4,t,true,-1,true)
 		var distance := last_position.distance_squared_to(location)
 		if distance<nearest:
 			nearest = distance
 			text = pin[1]
 	if text!="":
 		var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
-		draw_rect(Rect2(Vector2(size.x*.5-width*.5-5,size.y-17),Vector2(width+10,14)),Color("#233139df"))
-		draw_string(font,Vector2(size.x*.5-width*.5,size.y-6),text,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#f1e4c9"))
+		draw_rect(Rect2(Vector2(size.x*.5-width*.5-5,size.y-17),Vector2(width+10,14)),Color("#202124eb"))
+		draw_string(font,Vector2(size.x*.5-width*.5,size.y-6),text,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Cemento.INK)
 	var forward := heading_vector()
 	var cross := Vector2(-forward.y,forward.x)
 	var arrow := PackedVector2Array([center+forward*11,center-forward*6+cross*6,
@@ -203,6 +204,6 @@ func _draw() -> void:
 	draw_colored_polygon(arrow,Color.WHITE)
 	draw_polyline(arrow+PackedVector2Array([arrow[0]]),EDGE,1.35,true)
 	draw_rect(Rect2(Vector2(1.0,1.0),size-Vector2(2,2)),EDGE,false,3)
-	draw_rect(Rect2(Vector2(3.0,3.0),size-Vector2(6,6)),Color("#a6b0a7"),false,1)
+	draw_rect(Rect2(Vector2(3.0,3.0),size-Vector2(6,6)),Color("#8d8982"),false,1)
 	draw_circle(Vector2(size.x*.5,12),9,EDGE)
 	draw_string(font,Vector2(size.x*.5-4.25,16.3),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)

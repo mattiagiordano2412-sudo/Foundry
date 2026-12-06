@@ -1,5 +1,13 @@
 extends Control
 
+const Cemento := preload("res://scripts/ui/cemento_theme.gd")
+const MAP_PIN := preload("res://assets/ui/cemento/icons/pin.png")
+const WATER := Color("#20272b")
+const LAND := Color("#424541")
+const ROAD := Color("#bcb7ab")
+const KEYLINE := Color("#8d8982")
+const LABEL_BG := Color("#202124eb")
+
 const CountyLayout := preload("res://scripts/island/outskirts_layout.gd")
 const Region := preload("res://scripts/island/region.gd")
 const BOUNDS := Rect2(-234,-184,428,355)
@@ -94,6 +102,8 @@ func layout_labels(font: Font, map_size: Vector2) -> Array[Dictionary]:
 		labels = place_labels(font,map_size,8,1.0)
 	if labels.size()!=pins.size():
 		labels = place_labels(font,map_size,8,1.0,.25,2)
+	if labels.size()!=pins.size():
+		labels = place_labels(font,map_size,8,0.0,0.0,1)
 	return labels
 
 func place_labels(font: Font, map_size: Vector2, text_size: int, padding: float, spacing := 1.0, scan_step := 4) -> Array[Dictionary]:
@@ -157,15 +167,15 @@ static func label_slot_free(rect: Rect2, occupied: Array[Rect2], spacing: float)
 func draw_backdrop() -> void:
 	if not plan:
 		return
-	backdrop.draw_rect(Rect2(Vector2.ZERO,size),Color("#163d4b"))
-	backdrop.draw_colored_polygon(shoreline,Color("#52755b"))
+	backdrop.draw_rect(Rect2(Vector2.ZERO,size),WATER)
+	backdrop.draw_colored_polygon(shoreline,LAND)
 	for route in roads:
 		if route.size()<2:
 			continue
-		backdrop.draw_polyline(route,Color("#d4c9a7"),1.1,true)
-	var font := ThemeDB.fallback_font
+		backdrop.draw_polyline(route,ROAD,1.1,true)
+	var font := Cemento.BODY
 	for sector in pins:
-		backdrop.draw_circle(map_point(sector[0]),1.9,Color("#ffe3a2"))
+		backdrop.draw_circle(map_point(sector[0]),1.9,Cemento.MUTED)
 	var labels := layout_labels(font,size)
 	if labels.size()==pins.size():
 		for entry in labels:
@@ -173,30 +183,37 @@ func draw_backdrop() -> void:
 			var point: Vector2 = entry.point
 			var edge := point.clamp(rect.position,rect.end)
 			if point.distance_squared_to(edge)>42.0:
-				backdrop.draw_line(point,edge,Color(.9,.83,.68,.52),1.0,true)
+				backdrop.draw_line(point,edge,KEYLINE,1.0,true)
 		for entry in labels:
 			var rect: Rect2 = entry.rect
 			var text_size: int = entry.text_size
 			var baseline := rect.position+Vector2(float(entry.padding),1.0+font.get_ascent(text_size))
-			backdrop.draw_rect(rect,Color(.045,.105,.13,.8))
-			backdrop.draw_string(font,baseline,entry.caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,Color("#fff6e2"))
+			backdrop.draw_rect(rect,LABEL_BG)
+			backdrop.draw_string(font,baseline,entry.caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,Cemento.INK)
 	else:
 		# Preserve every label if a future map has more pins than can fit.
 		for sector in pins:
 			var p := map_point(sector[0])
 			var width := font.get_string_size(sector[1],HORIZONTAL_ALIGNMENT_LEFT,-1,9).x
-			backdrop.draw_string(font,p+Vector2(-width*.5,11),sector[1],HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("#fff6e2"))
-	backdrop.draw_string(font,Vector2(size.x-18,15),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,12)
+			backdrop.draw_string(font,p+Vector2(-width*.5,11),sector[1],HORIZONTAL_ALIGNMENT_LEFT,-1,9,Cemento.INK)
+	backdrop.draw_rect(Rect2(Vector2(.5,.5),size-Vector2.ONE),KEYLINE,false,1)
+	var north := Vector2(size.x-12,11)
+	backdrop.draw_circle(north,8,LABEL_BG,true,-1,true)
+	backdrop.draw_string(font,north+Vector2(-3.85,4),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Cemento.INK)
 
 func _draw() -> void:
 	if not plan:
 		return
-	var font := ThemeDB.fallback_font
+	var font := Cemento.BODY
 	if is_instance_valid(objective):
 		var marker := map_point(Vector2(objective.global_position.x,objective.global_position.z))
-		draw_circle(marker,6.0,Color("#263340"))
-		draw_circle(marker,4.0,Color("#ffcb73"))
-		draw_string(font,marker+Vector2(7,-4),objective_label,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#ffdc99"))
+		draw_circle(marker,7.0,LABEL_BG,true,-1,true)
+		draw_texture_rect(MAP_PIN,Rect2(marker-Vector2(8,8),Vector2(16,16)),false,Cemento.ACCENT)
+		var width := font.get_string_size(objective_label,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
+		var text_x := marker.x+8.0 if marker.x+width+12.0<size.x else marker.x-width-8.0
+		var baseline := Vector2(maxf(3.0,text_x),maxf(11.0,marker.y-4.0))
+		draw_rect(Rect2(baseline-Vector2(2,10),Vector2(width+4.0,13)),LABEL_BG)
+		draw_string(font,baseline,objective_label,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Cemento.INK)
 	var actor := actor_override if is_instance_valid(actor_override) else player
 	if not is_instance_valid(actor):
 		return
@@ -210,13 +227,15 @@ func _draw() -> void:
 			venue = item
 	if not venue.is_empty() and not is_instance_valid(objective):
 		var marker := map_point(venue.point)
-		draw_arc(marker,4.0,0.0,TAU,12,Color("#8de0cd"),1.1,true)
+		draw_arc(marker,4.0,0.0,TAU,12,Cemento.FOCUS,1.1,true)
 		var caption: String = venue.label
 		var width := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
-		draw_rect(Rect2(Vector2(size.x*.5-width*.5-5,size.y-18),Vector2(width+10,15)),Color("#203641e8"))
-		draw_string(font,Vector2(size.x*.5-width*.5,size.y-6),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#f0e2bc"))
+		draw_rect(Rect2(Vector2(size.x*.5-width*.5-5,size.y-18),Vector2(width+10,15)),LABEL_BG)
+		draw_string(font,Vector2(size.x*.5-width*.5,size.y-6),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Cemento.INK)
 	var position_on_map := map_point(world_pos)
 	var forward := actor.global_basis.z
 	var direction := Vector2(forward.x,forward.z).normalized()
 	var side := direction.orthogonal()
-	draw_colored_polygon(PackedVector2Array([position_on_map+direction*6,position_on_map-direction*4+side*3.7,position_on_map-direction*4-side*3.7]),Color("#fff4d8"))
+	var chevron := PackedVector2Array([position_on_map+direction*6,position_on_map-direction*4+side*3.7,position_on_map-direction*4-side*3.7])
+	draw_colored_polygon(chevron,Cemento.INK)
+	draw_polyline(chevron+PackedVector2Array([chevron[0]]),LABEL_BG,1.15,true)

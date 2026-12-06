@@ -5,6 +5,7 @@ signal prologue_completed
 enum Phase { WAKE, RISE, LOOK, PHOTO, MEMORY, LISTEN, FLYBY, EVADE, FIGHT, GET_CAR, CHASE, STATION, PLATFORM, BOARDING, TRAIN, COMPLETE }
 enum Checkpoint { NONE, AMBUSH, ESCAPE }
 
+const CEMENTO := preload("res://scripts/ui/cemento_theme.gd")
 const Progress := preload("res://scripts/story/prologue_progress.gd")
 const CinematicLight := preload("res://scripts/prologue/cinematic_light.gd")
 const RoadGradePose := preload("res://scripts/prologue/road_grade_pose.gd")
@@ -217,6 +218,9 @@ func _process(delta: float) -> void:
 	display.queue_redraw()
 
 func handle(command: String) -> void:
+	if command=="main_menu":
+		super.handle(command)
+		return
 	if command=="skip_prologue":
 		if paused and get_tree().current_scene==self:
 			IslandLoading.open(get_tree(),false,true)
@@ -597,14 +601,21 @@ func tick_evade(delta: float) -> void:
 
 func install_car_marker() -> void:
 	car_marker = Label3D.new()
-	car_marker.text = "◆  AUTO"
+	car_marker.text = "AUTO"
+	car_marker.font=CEMENTO.DISPLAY
 	car_marker.font_size = 42
 	car_marker.pixel_size = .008
 	car_marker.outline_size = 12
-	car_marker.modulate = Color("#ffd086")
+	car_marker.modulate = CEMENTO.INK
 	car_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	getaway.add_child(car_marker)
 	car_marker.position.y = 2.2
+	var car_icon := Sprite3D.new()
+	car_icon.texture=preload("res://assets/ui/cemento/icons/car.png")
+	car_icon.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	car_icon.pixel_size=.003
+	car_icon.position.y=.33
+	car_marker.add_child(car_icon)
 	car_marker.hide()
 
 func release_checkpoint_input() -> void:

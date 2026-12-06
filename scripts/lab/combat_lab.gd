@@ -1,5 +1,7 @@
 extends Node
 
+const C := preload("res://scripts/ui/cemento_theme.gd")
+
 const ARENA := preload("res://scenes/sandbox/sandbox.tscn")
 var sandbox: Node3D
 var actor: SandboxHero
@@ -89,14 +91,7 @@ func create_controls() -> void:
 	panel.offset_right = 400
 	panel.offset_top = 22
 	panel.offset_bottom = -22
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = Color(.055,.085,.12,.94)
-	skin.border_color = Color("#40576b")
-	skin.set_border_width_all(1)
-	skin.set_corner_radius_all(12)
-	for edge in [SIDE_TOP,SIDE_BOTTOM,SIDE_LEFT,SIDE_RIGHT]:
-		skin.set_content_margin(edge,12)
-	panel.add_theme_stylebox_override(&"panel",skin)
+	panel.add_theme_stylebox_override(&"panel",C.plate(Color(0.125,0.129,0.141,.94),C.EDGE,4,12.0))
 	layer.add_child(panel)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -107,6 +102,7 @@ func create_controls() -> void:
 	scroll.add_child(stack)
 	var title := Label.new()
 	title.text = "Combat Animation Lab"
+	title.add_theme_font_override(&"font",C.DISPLAY)
 	title.add_theme_font_size_override(&"font_size",24)
 	stack.add_child(title)
 	clips = OptionButton.new()

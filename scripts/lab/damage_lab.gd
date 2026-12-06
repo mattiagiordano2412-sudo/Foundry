@@ -1,5 +1,7 @@
 extends Node
 
+const C := preload("res://scripts/ui/cemento_theme.gd")
+
 const ARENA := preload("res://scenes/sandbox/sandbox.tscn")
 var arena: Node3D
 var actor: SandboxDummy
@@ -68,13 +70,14 @@ func build() -> void:
 	var container := PanelContainer.new()
 	container.position = Vector2(22,20)
 	container.custom_minimum_size.x = 342
-	container.add_theme_stylebox_override(&"panel",SandboxHUD.style_box(Color("#142432"),Color("#536977"),13))
+	container.add_theme_stylebox_override(&"panel",C.plate(C.BACK,C.EDGE,4,12.0))
 	interface.add_child(container)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override(&"separation",7)
 	container.add_child(stack)
 	var headline := Label.new()
 	headline.text = "Damage & Reaction Lab"
+	headline.add_theme_font_override(&"font",C.DISPLAY)
 	headline.add_theme_font_size_override(&"font_size",22)
 	stack.add_child(headline)
 	var choices: Dictionary = EnemyProfile.LIBRARY.data.profiles

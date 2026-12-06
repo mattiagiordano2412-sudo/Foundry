@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## Persistent cover while the single connected world is constructed. Keep input
 ## moving through the event loop, but never into a partially built stage.
+const C := preload("res://scripts/ui/cemento_theme.gd")
+const BACKDROP := preload("res://assets/ui/cemento/title_backdrop.webp")
 const KEY := &"unhinged_island_loader"
 const ISLAND := "res://scenes/island/unhinged.tscn"
 const Progress := preload("res://scripts/story/prologue_progress.gd")
@@ -29,10 +31,19 @@ func _ready() -> void:
 	layer=150
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	var shade:=ColorRect.new()
-	shade.color=Color("#101b25")
+	shade.color=C.BACK
+	shade.theme=C.build()
 	shade.mouse_filter=Control.MOUSE_FILTER_STOP
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var art:=TextureRect.new()
+	art.texture=BACKDROP
+	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.modulate.a=.32
+	art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	shade.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center:=CenterContainer.new()
 	shade.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -43,10 +54,12 @@ func _ready() -> void:
 	var title:=Label.new()
 	title.text="UNHINGED"
 	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override(&"font_size",27)
+	title.add_theme_font_override(&"font",C.DISPLAY)
+	title.add_theme_font_size_override(&"font_size",62)
 	column.add_child(title)
 	status=Label.new()
 	status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	status.add_theme_font_override(&"font",C.BODY)
 	column.add_child(status)
 	meter=ProgressBar.new()
 	meter.show_percentage=false

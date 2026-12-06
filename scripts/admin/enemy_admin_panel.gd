@@ -3,6 +3,8 @@ extends PanelContainer
 
 signal requested(command: String)
 
+const Cemento := preload("res://scripts/ui/cemento_theme.gd")
+
 var world: EnemyWorld
 var archetype := OptionButton.new()
 var faction := OptionButton.new()
@@ -15,10 +17,16 @@ func setup(environment: EnemyWorld, style: StyleBox, max_count: int, aim_assist:
 	var stack := VBoxContainer.new()
 	add_child(stack)
 	var caption := Label.new()
-	caption.text = "IA, fazioni e danno"
+	caption.text = "IA, FAZIONI E DANNO"
+	caption.add_theme_font_override(&"font",Cemento.DISPLAY)
 	caption.add_theme_font_size_override(&"font_size",22)
 	stack.add_child(caption)
 	var tabs := TabContainer.new()
+	tabs.add_theme_stylebox_override(&"panel",Cemento.plate(Cemento.BACK,Cemento.EDGE,4,10.0))
+	tabs.add_theme_stylebox_override(&"tab_selected",Cemento.plate(Cemento.RED,Color.TRANSPARENT,3,10.0))
+	tabs.add_theme_stylebox_override(&"tab_unselected",Cemento.plate(Cemento.PANEL,Cemento.EDGE,3,10.0))
+	tabs.add_theme_stylebox_override(&"tab_hovered",Cemento.plate(Color("#38393c"),Cemento.FOCUS,3,10.0))
+	tabs.add_theme_stylebox_override(&"tab_disabled",Cemento.plate(Cemento.PANEL,Cemento.EDGE,3,10.0))
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stack.add_child(tabs)
 	var spawn_tab := column(tabs,"Spawn")

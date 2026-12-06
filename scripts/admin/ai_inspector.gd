@@ -1,5 +1,6 @@
 class_name AIInspector
 extends VBoxContainer
+const C := preload("res://scripts/ui/cemento_theme.gd")
 
 var arena: EnemyWorld
 var actor_picker := OptionButton.new()
@@ -14,7 +15,7 @@ func build(environment: EnemyWorld) -> void:
 	readout.bbcode_enabled = true
 	readout.fit_content = true
 	readout.add_theme_font_size_override(&"normal_font_size",15)
-	readout.add_theme_color_override(&"default_color",Color("#cfdae1"))
+	readout.add_theme_color_override(&"default_color",C.INK)
 	add_child(readout)
 	actor_picker.custom_minimum_size.y = 42
 

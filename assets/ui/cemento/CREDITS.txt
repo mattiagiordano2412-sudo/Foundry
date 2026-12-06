@@ -1,0 +1,6 @@
+CEMENTO VIVO — Unhinged
+Title/loading artwork and the 20 pictogram silhouettes were generated with OpenAI ImageGen for this game.
+The icon atlases were sliced, normalized and converted to transparent white-mask PNGs for tinting in Godot.
+Teko and IBM Plex Sans are distributed under their respective SIL Open Font Licenses in fonts/.
+Sources: https://github.com/google/fonts/tree/main/ofl/teko
+         https://github.com/google/fonts/tree/main/ofl/ibmplexsans

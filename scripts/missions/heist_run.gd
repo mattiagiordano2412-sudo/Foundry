@@ -1,4 +1,5 @@
 extends Node3D
+const C := preload("res://scripts/ui/cemento_theme.gd")
 ## Reusable, opt-in mission flow. The level provides walkable start, target and return sites.
 signal finished(success: bool)
 
@@ -51,7 +52,8 @@ func configure(mission_title: String, sites: PackedVector3Array, site_names: Pac
 	objective.add_child(crate)
 	signpost.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	signpost.pixel_size=.007
-	signpost.font_size=29
+	signpost.font=C.DISPLAY
+	signpost.font_size=33
 	signpost.outline_size=8
 	signpost.position.y=1.38
 	objective.add_child(signpost)

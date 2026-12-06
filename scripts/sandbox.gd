@@ -1,5 +1,8 @@
 extends Node3D
 
+const WorldSubtitles := preload("res://scripts/ui/cemento_subtitles.gd")
+var ambient_subtitles: Control
+
 @export var settings := SandboxTuning.new()
 const PlayerAbilities := preload("res://scripts/abilities/player_abilities.gd")
 const HOME := Vector3(0,0.035,-1.7)
@@ -73,6 +76,11 @@ func _ready() -> void:
 	hud.name = "HUD"
 	add_child(hud)
 	hud.setup(control,admin_enabled,settings.touch_run_toggle,intelligence,settings.max_enemies,settings.aim_assist)
+	if not hud.has_method("set_subtitle"):
+		ambient_subtitles=WorldSubtitles.new()
+		hud.add_child(ambient_subtitles)
+		hud.resized.connect(layout_ambient_subtitles)
+		layout_ambient_subtitles()
 	hud.command.connect(func(item: String): commands.append(item))
 	hero.stepped.connect(feedback.step)
 	hero.touched_down.connect(feedback.landing)
@@ -109,6 +117,20 @@ func _process(delta: float) -> void:
 	hud.refresh(spawner.enemies.size(), hero.claws.state, show_fps, show_animation,
 		hero.graph.current, hero.graph.speed_blend, hero.health,hero.quad_active)
 	hud.set_wave_status(wave_status())
+	if is_instance_valid(ambient_subtitles):
+		ambient_subtitles.set_suppressed(admin or paused)
+
+func layout_ambient_subtitles() -> void:
+	if is_instance_valid(ambient_subtitles):
+		ambient_subtitles.set_layout(hud.safe_margin,74.0 if hud.desktop else 96.0)
+
+func show_subtitle(line: String,speaker := "") -> void:
+	if hud.has_method("set_subtitle"):
+		hud.set_subtitle(line,speaker)
+	elif is_instance_valid(ambient_subtitles):
+		layout_ambient_subtitles()
+		ambient_subtitles.set_line(line,speaker)
+
 
 func _physics_process(delta: float) -> void:
 	if scene_initializing: return
@@ -139,6 +161,12 @@ func _physics_process(delta: float) -> void:
 	hero.camera_yaw = camera.yaw
 
 func handle(cmd: String) -> void:
+	if cmd=="main_menu":
+		if paused and get_tree().current_scene==self:
+			get_tree().paused=false
+			Engine.time_scale=1.0
+			get_tree().call_deferred(&"change_scene_to_file","res://scenes/story/cemento_main_menu.tscn")
+		return
 	if cmd == "play_prologue" and paused and get_tree().current_scene == self:
 		get_tree().paused = false
 		Engine.time_scale = 1.0

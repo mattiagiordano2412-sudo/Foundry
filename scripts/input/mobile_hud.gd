@@ -3,14 +3,36 @@ extends Control
 
 signal command(item: String)
 signal safe_area_changed
-const INK := Color("#edf5fa")
-const MUTED := Color("#aabecb")
-const ACCENT := Color("#f7d29a")
-const RAGE_COLOR := Color("#ff655b")
-const FOCUS_COLOR := Color("#91ded9")
-const GLASS := Color(0.055,0.09,0.13,.77)
-const TOUCH_PLATE := Color(.025,.05,.085,.88)
-const CHARGE_TRACK := Color("#52616f")
+const Cemento := preload("res://scripts/ui/cemento_theme.gd")
+const INK := Cemento.INK
+const MUTED := Cemento.MUTED
+const ACCENT := Cemento.ACCENT
+const RAGE_COLOR := Cemento.ACCENT
+const FOCUS_COLOR := Cemento.FOCUS
+const GLASS := Color("#202124e8")
+const TOUCH_PLATE := Color("#202124d9")
+const CONTROL_EDGE := Color("#b9b7b08c")
+const CHARGE_TRACK := Color("#555451")
+const ICONS := {
+	&"attack": preload("res://assets/ui/cemento/icons/attack.png"),
+	&"heavy": preload("res://assets/ui/cemento/icons/heavy.png"),
+	&"claws": preload("res://assets/ui/cemento/icons/claws.png"),
+	&"jump": preload("res://assets/ui/cemento/icons/jump.png"),
+	&"run": preload("res://assets/ui/cemento/icons/run.png"),
+	&"vehicle": preload("res://assets/ui/cemento/icons/vehicle_enter.png"),
+	&"vehicle_exit": preload("res://assets/ui/cemento/icons/vehicle_exit.png"),
+	&"vehicle_brake": preload("res://assets/ui/cemento/icons/brake.png"),
+	&"horn": preload("res://assets/ui/cemento/icons/horn.png"),
+	&"rage": preload("res://assets/ui/cemento/icons/rage.png"),
+	&"focus_ability": preload("res://assets/ui/cemento/icons/focus.png"),
+	&"pause": preload("res://assets/ui/cemento/icons/pause.png"),
+	&"play": preload("res://assets/ui/cemento/icons/play.png"),
+	&"grapple": preload("res://assets/ui/cemento/icons/grapple.png"),
+	&"settings": preload("res://assets/ui/cemento/icons/settings.png"),
+	&"confirm": preload("res://assets/ui/cemento/icons/confirm.png"),
+	&"thumb": preload("res://assets/ui/cemento/icons/thumb.png"),
+}
+
 
 var input: SandboxInput
 var buttons := {}
@@ -60,6 +82,9 @@ var map_heading := "ALPHA 0.5  /  SANDBOX"
 var wave_status := ""
 var mission_brief := PackedStringArray()
 var mission_grapple := Vector2(-1.0,-1.0)
+var mission_copy := TextParagraph.new()
+var mission_copy_text := ""
+var mission_copy_width := -1.0
 var development_content: VBoxContainer
 var alternate_map_title := "Vai alla mappa grande"
 var weather_readout: Label
@@ -83,12 +108,13 @@ func setup(controls: SandboxInput, privileged: bool, toggle_run: bool, world: En
 	if privileged:
 		ai_menu = EnemyAdminPanel.new()
 		add_child(ai_menu)
-		ai_menu.setup(world,style_box(Color("#142432"),Color("#536977"),16),max_count,aim_assist)
+		ai_menu.setup(world,Cemento.plate(Cemento.PANEL,CHARGE_TRACK,4,12.0),max_count,aim_assist)
 		ai_menu.resized.connect(layout)
 		ai_menu.requested.connect(func(action: String): command.emit(action))
 		ai_menu.hide()
-	header_idle = style_box(GLASS,Color(0.75,.85,.92,.4),12)
-	header_active = style_box(Color("#375063"),Color(0.75,.85,.92,.4),12)
+	header_idle = Cemento.plate(GLASS,CONTROL_EDGE,4)
+	header_active = Cemento.plate(Cemento.RED,Color.TRANSPARENT,4)
+	theme = Cemento.build()
 	layout()
 
 func _exit_tree() -> void:
@@ -197,7 +223,7 @@ func set_mission_grapple(value: Vector2) -> void:
 		queue_redraw()
 
 func mission_card() -> Rect2:
-	return Rect2(safe_margin.x+12,safe_margin.y+119,minf(318.0,size.x*.46),59)
+	return Rect2(safe_margin.x+12,safe_margin.y+119,minf(318.0,size.x*.46),68)
 
 func mission_button() -> Rect2:
 	var card := mission_card()
@@ -361,12 +387,13 @@ func update_joy(pos: Vector2) -> void:
 func _draw() -> void:
 	if input == null:
 		return
-	var font := get_theme_default_font()
+	var font := Cemento.BODY
+	var display := Cemento.DISPLAY
 	var anchor := Vector2(safe_margin.x,safe_margin.y)
 	draw_rect(Rect2(anchor,Vector2(3,43)),ACCENT)
 	if not wave_status.is_empty():
 		draw_string(font,anchor+Vector2(13,69),wave_status,HORIZONTAL_ALIGNMENT_LEFT,-1,14,ACCENT)
-	draw_string(font,anchor+Vector2(13,17),map_heading,HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
+	draw_string(display,anchor+Vector2(13,17),map_heading,HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
 	if vehicle_label.is_empty():
 		var weapon: String = ["PUGNI", "ESTRAZIONE", "ARTIGLI", "RETRAZIONE"][state]
 		draw_string(font,anchor+Vector2(13,39),"%02d BERSAGLI   ·   %s" % [enemy_count,weapon],HORIZONTAL_ALIGNMENT_LEFT,-1,13,
@@ -381,16 +408,14 @@ func _draw() -> void:
 		background.draw(get_canvas_item(),rect)
 		var center := rect.get_center()
 		if key == &"admin":
-			center_text(font,"ADMIN",center+Vector2(0,5),16,INK)
-		elif in_pause:
-			draw_colored_polygon(PackedVector2Array([center+Vector2(-5,-7),center+Vector2(-5,7),center+Vector2(7,0)]),INK)
+			draw_symbol(center-Vector2(27,0),&"settings",20.0)
+			center_text(font,"ADMIN",center+Vector2(9,5),15,INK)
 		else:
-			draw_line(center+Vector2(-3,-6),center+Vector2(-3,6),INK,2.1,true)
-			draw_line(center+Vector2(3,-6),center+Vector2(3,6),INK,2.1,true)
+			draw_symbol(center,&"play" if in_pause else &"pause",24.0)
 
 	if health<100.0:
-		draw_rect(Rect2(anchor+Vector2(13,49),Vector2(174,5)),Color("#233440"))
-		draw_rect(Rect2(anchor+Vector2(13,49),Vector2(174*health/100.0,5)),Color("#e79a77"))
+		draw_rect(Rect2(anchor+Vector2(13,49),Vector2(174,5)),CHARGE_TRACK)
+		draw_rect(Rect2(anchor+Vector2(13,49),Vector2(174*health/100.0,5)),RAGE_COLOR)
 	if fps or animations:
 		var line := 73.0 if wave_status.is_empty() else 92.0
 		if fps:
@@ -404,17 +429,31 @@ func _draw() -> void:
 	if mission_brief.size()==3 and not mission_brief[0].is_empty():
 		var card := mission_card()
 		header_idle.draw(get_canvas_item(),card)
-		draw_string(font,card.position+Vector2(12,21),mission_brief[0],HORIZONTAL_ALIGNMENT_LEFT,card.size.x-24,16,ACCENT)
-		draw_string(font,card.position+Vector2(12,45),mission_brief[1],HORIZONTAL_ALIGNMENT_LEFT,card.size.x-24,15,INK)
+		draw_string(display,card.position+Vector2(12,21),mission_brief[0],HORIZONTAL_ALIGNMENT_LEFT,card.size.x-24,16,ACCENT)
+		var copy_width := card.size.x-24.0
+		if mission_copy_text != mission_brief[1] or mission_copy_width != copy_width:
+			mission_copy_text = mission_brief[1]
+			mission_copy_width = copy_width
+			mission_copy.clear()
+			mission_copy.width = copy_width
+			mission_copy.max_lines_visible = 2
+			mission_copy.add_string(mission_copy_text,font,15)
+		mission_copy.draw(get_canvas_item(),card.position+Vector2(12,28),INK)
 		if not mission_brief[2].is_empty():
 			var rect := mission_button()
 			header_active.draw(get_canvas_item(),rect)
-			if mission_grapple.x>=0.0:
-				var lane:=Rect2(rect.position+Vector2(10.0,rect.size.y-10.0),Vector2(rect.size.x-20.0,4.0))
-				draw_rect(lane,Color("#263440"))
-				draw_rect(Rect2(lane.position,Vector2(lane.size.x*mission_grapple.x,4.0)),ACCENT)
-				draw_rect(Rect2(rect.position-Vector2(0.0,2.0),Vector2(rect.size.x*mission_grapple.y,2.0)),Color("#ffd58c"))
-			center_text(font,("[G]  " if desktop else "")+mission_brief[2],rect.get_center()+Vector2(0,3 if mission_grapple.x>=0.0 else 5),16,INK)
+			var has_timer := mission_grapple.x >= 0.0
+			draw_symbol(rect.position+Vector2(22,20.0 if has_timer else 24.0),&"grapple",21.0,Color.WHITE)
+			if has_timer:
+				# Upper lane = remaining time. Bottom blocks = successful inputs.
+				var width := rect.size.x-22.0
+				draw_rect(Rect2(rect.position+Vector2(11,5),Vector2(width,2)),Color("#591c26"))
+				draw_rect(Rect2(rect.position+Vector2(11,5),Vector2(width*clampf(mission_grapple.y,0.0,1.0),2)),Color.WHITE)
+				var block_width := (width-15.0)/6.0
+				for i in 6:
+					var complete := float(i+1) <= 6.0*mission_grapple.x+.01
+					draw_rect(Rect2(rect.position+Vector2(11.0+float(i)*(block_width+3.0),rect.size.y-9),Vector2(block_width,4)),Color.WHITE if complete else Color("#591c26"))
+			center_text(font,("[G]  " if desktop else "")+mission_brief[2],rect.get_center()+Vector2(10,1 if has_timer else 5),14,Color.WHITE)
 	var bars := Vector2(size.x * 0.5 - 102.0, safe_margin.y)
 	draw_ability_bar(font, bars, "RAGE  [R]" if desktop else "RAGE", ability_charge.x, RAGE_COLOR)
 	draw_ability_bar(font, bars + Vector2(108.0,0), "FOCUS  [F]" if desktop else "FOCUS", ability_charge.y, FOCUS_COLOR)
@@ -428,18 +467,16 @@ func _draw() -> void:
 		center_text(font,hint,Vector2(size.x*.5,size.y-safe_margin.w),12,INK)
 
 func draw_touch_controls(font: Font, interaction_label := "") -> void:
-	draw_circle(joy_home,72,Color(.04,.07,.10,.53),true,-1,true)
-	draw_arc(joy_home,72,0,TAU,64,Color(.83,.90,.96,.53),1.5,true)
-	draw_arc(joy_home,55,0,TAU,64,Color(.83,.90,.96,.23),1,true)
-	draw_circle(joy_home+joy,25,Color(.85,.91,.96,.53 if joy_id >= 0 else .30),true,-1,true)
-	draw_arc(joy_home+joy,25,0,TAU,36,Color(.95,.97,1,.65),1.4,true)
+	draw_circle(joy_home,72,Color("#20212489"),true,-1,true)
+	draw_arc(joy_home,72,0,TAU,64,CONTROL_EDGE,1.4,true)
+	draw_symbol(joy_home+joy,&"thumb",62.0,Color("#f2eee6d4") if joy_id>=0 else Color("#b9b7b08f"))
 	for key in buttons:
 		var spot: Array = buttons[key]
 		var point: Vector2 = spot[0]
 		var radius: float = spot[1]
 		var on: bool = key in origins.values() or (key == &"run" and running_icon) or (key == &"claws" and state != ClawRig.State.RETRACTED)
-		draw_circle(point,radius,Color(.27,.20,.12,.92) if on else TOUCH_PLATE,true,-1,true)
-		draw_arc(point,radius,0,TAU,64,ACCENT if on else Color(.82,.90,.96,.67),1.8,true)
+		draw_circle(point,radius,Cemento.RED if on else TOUCH_PLATE,true,-1,true)
+		draw_arc(point,radius,0,TAU,64,INK if on else CONTROL_EDGE,1.4,true)
 		if key == &"rage" or key == &"focus_ability":
 			var is_rage: bool = key == &"rage"
 			var charge := clampf(ability_charge.x if is_rage else ability_charge.y,0.0,1.0)
@@ -447,10 +484,20 @@ func draw_touch_controls(font: Font, interaction_label := "") -> void:
 			draw_arc(point,radius-4.0,-PI*.5,PI*1.5,64,CHARGE_TRACK,3.0,true)
 			if charge > 0.0:
 				draw_arc(point,radius-4.0,-PI*.5,-PI*.5+TAU*charge,maxi(3,ceili(64*charge)),tint,3.0,true)
-			draw_ability_icon(point-Vector2(0,9),is_rage,tint)
+			draw_symbol(point-Vector2(0,7),key,24.0,Color.WHITE if on else tint)
 			center_text(font,"RAGE" if is_rage else "FOCUS",point+Vector2(0,15),13,INK)
 			continue
-		draw_icon(point-Vector2(0,11 if key == &"heavy" else 8),key,on)
+		var symbol: StringName = key
+		if key == &"attack" and state == ClawRig.State.EXTENDED:
+			symbol = &"claws"
+		elif key == &"vehicle":
+			if is_driving:
+				symbol = &"vehicle_exit"
+			elif interaction_label=="PRESA":
+				symbol = &"grapple"
+			elif interaction_label=="FOTO":
+				symbol = &"confirm"
+		draw_symbol(point-Vector2(0,9 if key == &"heavy" else 7),symbol,34.0 if key == &"attack" else 27.0,Color.WHITE if on else INK)
 		var label: String = {&"attack":"ATTACCO",&"heavy":"PESANTE",&"claws":"ARTIGLI",&"jump":"SALTO",&"run":("SPRINT" if quadruped else "CORSA"),
 			&"vehicle":("SCENDI" if is_driving else "SALI") if interaction_label.is_empty() else interaction_label,
 			&"vehicle_brake":"FRENO",&"horn":"CLACSON"}[key]
@@ -458,83 +505,36 @@ func draw_touch_controls(font: Font, interaction_label := "") -> void:
 		var caption_size := 15 if key == &"attack" else (12 if key == &"heavy" else 13)
 		center_text(font,label,point+Vector2(0,caption_baseline),caption_size,INK)
 
-func draw_ability_icon(point: Vector2, is_rage: bool, tint: Color) -> void:
-	if is_rage:
-		var bolt := PackedVector2Array([Vector2(-1,-10),Vector2(-8,1),Vector2(-1,1),
-			Vector2(-3,10),Vector2(8,-2),Vector2(1,-2),Vector2(4,-10)])
-		for i in bolt.size():
-			bolt[i] += point
-		draw_colored_polygon(bolt,tint)
-	else:
-		draw_arc(point,7,0,TAU,32,tint,1.8,true)
-		draw_circle(point,2.3,tint,true,-1,true)
-		for direction: Vector2 in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
-			draw_line(point+direction*8.0,point+direction*11.0,tint,1.8,true)
-
 func draw_ability_bar(font: Font, point: Vector2, title: String, charge: float, color: Color) -> void:
-	draw_rect(Rect2(point,Vector2(96,34)),GLASS)
+	header_idle.draw(get_canvas_item(),Rect2(point,Vector2(96,34)))
 	center_text(font,title,point+Vector2(48,17),12,INK)
-	draw_rect(Rect2(point+Vector2(8,24),Vector2(80,4)),Color("#233440"))
-	draw_rect(Rect2(point+Vector2(8,24),Vector2(80*charge,4)),color)
+	draw_rect(Rect2(point+Vector2(8,24),Vector2(80,4)),CHARGE_TRACK)
+	draw_rect(Rect2(point+Vector2(8,24),Vector2(80*clampf(charge,0.0,1.0),4)),color)
 
 func center_text(font: Font, value: String, p: Vector2, height: int, tint: Color) -> void:
 	var width := font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,height).x
 	draw_string(font,p-Vector2(width*.5,0),value,HORIZONTAL_ALIGNMENT_LEFT,-1,height,tint)
 
-func draw_icon(pos: Vector2, key: StringName, on: bool) -> void:
-	var color := ACCENT if on else INK
-	if key==&"horn":
-		draw_polyline(PackedVector2Array([pos+Vector2(-12,-4),pos+Vector2(-7,-4),pos+Vector2(2,-9),pos+Vector2(2,9),pos+Vector2(-7,4),pos+Vector2(-12,4),pos+Vector2(-12,-4)]),color,2.0,true)
-		for i in [7,11]:
-			draw_arc(pos+Vector2(1,0),i,-.65,.65,13,color,1.8,true)
-	elif key==&"vehicle_brake":
-		draw_rect(Rect2(pos-Vector2(10,9),Vector2(20,18)),color,false,2)
-		draw_line(pos-Vector2(7,0),pos+Vector2(7,0),color,2,true)
-	elif key==&"vehicle":
-		draw_rect(Rect2(pos-Vector2(11,10),Vector2(15,21)),color,false,2)
-		draw_line(pos+Vector2(-1,0),pos+Vector2(13,0),color,2,true)
-		draw_polyline(PackedVector2Array([pos+Vector2(8,-5),pos+Vector2(13,0),pos+Vector2(8,5)]),color,2,true)
-	elif key==&"heavy":
-		draw_icon(pos-Vector2(0,5),&"attack",on)
-		draw_line(pos+Vector2(-12,14),pos+Vector2(12,14),color,2.4,true)
-	elif key == &"claws" or (key == &"attack" and state == ClawRig.State.EXTENDED):
-		for i in [-1,1]:
-			var p := pos + Vector2(i*5,0)
-			draw_polyline(PackedVector2Array([p+Vector2(-7,12),p+Vector2(-1,2),p+Vector2(7,-12)]),color,2.4,true)
-	elif key == &"attack":
-		draw_polyline(PackedVector2Array([pos+Vector2(-16,0),pos+Vector2(-16,-10),pos+Vector2(14,-10),
-			pos+Vector2(17,-4),pos+Vector2(14,8),pos+Vector2(7,14),pos+Vector2(-8,14),pos+Vector2(-16,0)]),color,2.5,true)
-		for i in [-1,0,1]:
-			draw_line(pos+Vector2(i*7,-10),pos+Vector2(i*7,-1),color,1.9,true)
-	elif key == &"jump":
-		draw_line(pos+Vector2(0,-12),pos+Vector2(0,12),color,2.6,true)
-		draw_polyline(PackedVector2Array([pos+Vector2(-9,-2),pos+Vector2(0,-12),pos+Vector2(9,-2)]),color,2.6,true)
-	else:
-		for i in [-6,3]:
-			draw_polyline(PackedVector2Array([pos+Vector2(i-4,-9),pos+Vector2(i+3,0),pos+Vector2(i-4,9)]),color,2.6,true)
+func draw_symbol(center: Vector2, symbol: StringName, extent: float, tint := INK) -> void:
+	var icon: Texture2D = ICONS[symbol]
+	var icon_size := Vector2.ONE*extent
+	draw_texture_rect(icon,Rect2(center-icon_size*.5,icon_size),false,tint)
 
+# Retained for the damage lab and existing validation/capture scripts.
 static func style_box(bg: Color, edge: Color, radius: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.border_color = edge
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(radius)
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	return style
+	return Cemento.plate(bg,edge,radius,12.0)
 
 func build_panels() -> void:
 	menu = PanelContainer.new()
 	menu.custom_minimum_size.x = 378
-	menu.add_theme_stylebox_override(&"panel",style_box(Color("#142432"),Color("#536977"),16))
+	menu.add_theme_stylebox_override(&"panel",Cemento.plate(Cemento.PANEL,CHARGE_TRACK,4,12.0))
 	add_child(menu)
 	var content := VBoxContainer.new()
 	development_content = content
 	content.add_theme_constant_override(&"separation",7)
 	menu.add_child(content)
-	heading = label("Pannello di sviluppo",22)
+	heading = label("PANNELLO DI SVILUPPO",22)
+	heading.add_theme_font_override(&"font",Cemento.DISPLAY)
 	content.add_child(heading)
 	status = label("",13,MUTED)
 	content.add_child(status)
@@ -561,11 +561,12 @@ func build_panels() -> void:
 	menu.hide()
 	pause_menu = PanelContainer.new()
 	pause_menu.custom_minimum_size = Vector2(335,121)
-	pause_menu.add_theme_stylebox_override(&"panel",style_box(Color("#142432"),Color("#536977"),16))
+	pause_menu.add_theme_stylebox_override(&"panel",Cemento.plate(Cemento.PANEL,CHARGE_TRACK,4,12.0))
 	add_child(pause_menu)
 	var box := VBoxContainer.new()
 	pause_menu.add_child(box)
-	subheading = label("Sandbox in pausa",24)
+	subheading = label("IN PAUSA",24)
+	subheading.add_theme_font_override(&"font",Cemento.DISPLAY)
 	subheading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(subheading)
 	row(box,[["Riprendi","pause"]])
@@ -575,6 +576,7 @@ func build_panels() -> void:
 		row(box,[[island_switch_title,"switch_island"]])
 	if offer_prologue:
 		row(box,[["Gioca il prologo","play_prologue"]])
+	row(box,[["Menu principale","main_menu"]])
 	pause_menu.hide()
 
 func add_market_shortcut(in_pause_menu := false) -> void:
@@ -617,9 +619,9 @@ func row(panel: VBoxContainer, entries: Array) -> void:
 		button.custom_minimum_size.y = 44
 		button.add_theme_font_size_override(&"font_size",14)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_stylebox_override(&"normal",style_box(Color("#223842"),Color("#435862"),7))
-		button.add_theme_stylebox_override(&"hover",style_box(Color("#344c58"),Color("#678493"),7))
-		button.add_theme_stylebox_override(&"pressed",style_box(Color("#58472e"),ACCENT,7))
+		if spec[1] == "pause":
+			button.add_theme_stylebox_override(&"normal",Cemento.plate(Cemento.RED,Color.TRANSPARENT,4,8.0))
+			button.add_theme_stylebox_override(&"hover",Cemento.plate(Color("#a92636"),Color.TRANSPARENT,4,8.0))
 		button.pressed.connect(func(): command.emit(spec[1]))
 		group.add_child(button)
 
