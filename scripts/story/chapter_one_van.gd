@@ -203,7 +203,7 @@ func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool
 		off_roof_time = 0.0 if on_foot and supported_on_roof(hero, true) else off_roof_time + delta
 		var agent_fell := is_instance_valid(agent) and not cleared and to_local(agent.global_position).y < 1.0
 		if off_roof_time > .85 or agent_fell:
-			miss_reason = "agent" if agent_fell else "player"
+			miss_reason = "agent" if agent_fell else ("player after combat" if cleared else "player")
 			reset_fight()
 			missed = true
 			speed = 0.0
@@ -216,7 +216,9 @@ func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool
 	var stop_at := end if boarded and cleared else end - 9.0
 	var remain := stop_at - distance
 	var separation := global_position.distance_to(player)
-	var pace := 6.2 if cleared else (1.25 if boarded else (.55 if boarding else (0.0 if separation > 13.0 else 1.65)))
+	var pace := 3.3 if cleared else (1.05 if boarded else (.55 if boarding else (0.0 if separation > 13.0 else 1.65)))
+	if boarded and off_roof_time > .20:
+		pace = 0.0
 	speed = move_toward(speed, pace if cleared else minf(pace, maxf(.45, remain * 1.15)), delta * 7.0)
 	distance = minf(distance + speed * delta, stop_at)
 	reached_junction = distance >= end - .02
@@ -252,5 +254,6 @@ func update_pose() -> void:
 	var end := route.get_baked_length()
 	var behind := route.sample_baked(maxf(0.0, distance - .55))
 	var ahead := route.sample_baked(minf(end, distance + .55))
-	if ahead.distance_squared_to(behind) > .0001:
-		look_at(global_position + behind.direction_to(ahead), Vector3.UP, true)
+	var heading := (ahead - behind).slide(Vector3.UP)
+	if heading.length_squared() > .0001:
+		rotation.y = atan2(heading.x, heading.z)
