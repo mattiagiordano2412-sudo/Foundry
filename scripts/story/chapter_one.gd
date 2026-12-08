@@ -3,6 +3,7 @@ extends Node3D
 const Progress := preload("res://scripts/story/prologue_progress.gd")
 const State := Progress.Chapter
 const Captions := preload("res://scripts/ui/cemento_subtitles.gd")
+const WitnessFilm := preload("res://scripts/story/chapter_one_witness_film.gd")
 const Civilian := preload("res://scripts/civilians/appearance.gd")
 const PursuitVan := preload("res://scripts/story/chapter_one_van.gd")
 const Billboard := preload("res://scripts/story/chapter_one_billboard.gd")
@@ -33,6 +34,7 @@ var return_caption := false
 var chooser: Control
 var was_blocked := false
 var offer_step := -1
+var witness_film: WitnessFilm
 var offer_actor: Node3D
 var offer_actor_role := &""
 var base_actor: Node3D
@@ -124,6 +126,8 @@ func set_story_hud_visible(show_story: bool) -> void:
 		return
 	story_hud_visible = show_story
 	captions.set_suppressed(not show_story)
+	if is_instance_valid(witness_film):
+		witness_film.set_presented(show_story)
 	photo.visible = show_story and caption_time > 0.0 and keep_photo
 	if not show_story and is_instance_valid(chooser) and chooser.visible:
 		close_choice()
@@ -131,6 +135,9 @@ func set_story_hud_visible(show_story: bool) -> void:
 # Admin rehearsal remains independent of the campaign, even if it runs inside
 # the story's own world scene rather than from the main menu.
 func enter_debug_rehearsal() -> void:
+	stop_witness_film()
+	if phase == State.DUKE:
+		offer_step = -1
 	if not robbery_resolved:
 		robbery_started = false
 	clear_own_objective()
@@ -139,6 +146,7 @@ func enter_debug_rehearsal() -> void:
 # Called after the real world reset, not after every input release.
 # Retain the saved stage; only a transient encounter or dialogue is restarted.
 func on_world_respawn() -> void:
+	stop_witness_film()
 	if is_instance_valid(chooser) and chooser.visible:
 		close_choice()
 	offer_step = -1
@@ -228,7 +236,7 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 		State.RETURN:
 			advance_return(at, on_foot, requested)
 		State.SWAN, State.DUKE:
-			advance_offers(at, on_foot, requested)
+			advance_offers(at, on_foot, requested, delta)
 		State.CHOOSE:
 			advance_choice(at, on_foot, requested)
 		State.BASE:
@@ -363,7 +371,7 @@ func advance_return(at: Vector3, on_foot: bool, requested: bool) -> void:
 		line("Qualcuno bussa alla porta.", "", 2.4)
 
 
-func advance_offers(at: Vector3, on_foot: bool, requested: bool) -> void:
+func advance_offers(at: Vector3, on_foot: bool, requested: bool, delta := 0.0) -> void:
 	var close := on_foot and at.distance_to(motel) < 3.2
 	var is_swan := phase == State.SWAN
 	var role := &"swan" if is_swan else &"duke"
@@ -376,22 +384,27 @@ func advance_offers(at: Vector3, on_foot: bool, requested: bool) -> void:
 			Color("#253845") if is_swan else Color("#654c3d"), 4 if is_swan else 14)
 		offer_actor_role = role
 	if offer_step >= 0 and not close:
+		stop_witness_film()
 		offer_step = -1
 		line("", "", 0.0)
 	if offer_step >= 0:
 		objective(speaker, "Ascolta l'offerta.", motel)
+		if is_instance_valid(witness_film) and witness_film.active:
+			witness_film.advance(delta)
+			if witness_film.active:
+				return
 		if caption_time > 0.0:
 			return
-		if offer_step == 0:
+		if is_swan and offer_step == 0:
 			offer_step = 1
-			line("Non devi decidere adesso." if is_swan
-				else "Duke James Jr. ti vuole con noi. Facciamo un accordo: tu ci dai una mano e noi ti copriamo dalla Task Force.", speaker, 4.1)
-		else:
-			if checkpoint(State.DUKE if is_swan else State.CHOOSE, at if close else motel):
-				offer_step = -1
-				if is_instance_valid(offer_actor):
-					offer_actor.queue_free()
-					offer_actor = null
+			line("Non devi decidere adesso.", speaker, 4.1)
+		elif checkpoint(State.DUKE if is_swan else State.CHOOSE, at):
+			offer_step = -1
+			if not is_swan:
+				line("Duke James Jr. ti vuole con noi. Facciamo un accordo: tu ci dai una mano e noi ti copriamo dalla Task Force.", speaker, 4.1)
+			elif is_instance_valid(offer_actor):
+				offer_actor.queue_free()
+				offer_actor = null
 		return
 	var prompt := "Apri a Rod" if is_swan else "Guarda il filmato"
 	objective(speaker, "Parla al motel." if is_swan else "Qualcuno ti aspetta fuori dal motel.", motel, prompt if close and caption_time == 0.0 else "")
@@ -402,7 +415,16 @@ func advance_offers(at: Vector3, on_foot: bool, requested: bool) -> void:
 			if look.distance_squared_to(offer_actor.global_position) > .001:
 				offer_actor.look_at(look, Vector3.UP, true)
 		line("Sono Rod Swan. Dirigo i Servizi Segreti. Lavora con noi e ti teniamo fuori dalle mani di Banero."
-			if is_swan else "Guarda qui. Questo è il video di prima al negozio. Ha già fatto il giro.", speaker, 4.3)
+			if is_swan else "Guarda qui. Qualcuno ha ripreso l’intervento. Il video ha già fatto il giro.", speaker, 4.3)
+		if not is_swan and is_instance_valid(world.shop_robbery):
+			if not is_instance_valid(witness_film):
+				witness_film = WitnessFilm.new()
+				world.hud.add_child(witness_film)
+			witness_film.play(world.shop_robbery)
+
+func stop_witness_film() -> void:
+	if is_instance_valid(witness_film):
+		witness_film.stop()
 
 func find_bases() -> void:
 	if base_locations_ready:
@@ -450,6 +472,9 @@ func choose_faction(key: StringName) -> void:
 		chooser.show_error("Non ho potuto salvare. Riprova.")
 		return
 	close_choice()
+	if is_instance_valid(offer_actor):
+		offer_actor.queue_free()
+		offer_actor = null
 	if key == &"swan":
 		line("Ti aspettiamo al magazzino. Ti diamo una stanza e ci occupiamo di Banero.", "Rod Swan")
 	else:
