@@ -1,6 +1,5 @@
 extends AnimatableBody3D
-## First playable beat of the Task Force encounter. The later rooftop
-## encounter and MaxiCorp impact should own the VAN -> CRASH transition.
+## Uses a native moving platform for the approach and roof contact.
 const VAN := preload("res://assets/vehicles/work_van.glb")
 const START_RANGE := 24.0
 const SPOT_RANGE := 42.0
@@ -15,6 +14,9 @@ var moving := false
 var reached_junction := false
 var visual: Node3D
 var roof: Marker3D
+var boarding := false
+var boarded := false
+var roof_ticks := 0
 
 func install(island: Node3D, motel: Vector3) -> bool:
 	var start := Vector2(motel.x, motel.z)
@@ -56,12 +58,9 @@ func install(island: Node3D, motel: Vector3) -> bool:
 	collision_layer = 1
 	collision_mask = 0
 	sync_to_physics = false
-	var body_shape := CollisionShape3D.new()
-	var hull := BoxShape3D.new()
-	hull.size = Vector3(1.91, 2.10, 4.42)
-	body_shape.shape = hull
-	body_shape.position = Vector3(0, 1.18, -.03)
-	add_child(body_shape)
+	hull(Vector3(0, 1.18, -.03), Vector3(1.91, 2.10, 4.42))
+	hull(Vector3(0, .28, -2.52), Vector3(1.50, .56, .57))
+	hull(Vector3(0, .60, -2.27), Vector3(1.35, 1.20, .52))
 	roof = Marker3D.new()
 	roof.name = "BoardingRoof"
 	roof.position = Vector3(0, 2.26, -.4)
@@ -79,8 +78,35 @@ func install(island: Node3D, motel: Vector3) -> bool:
 		label.rotation.y = side * PI * .5
 		label.double_sided = false
 		visual.add_child(label)
+	for rise: float in [.53, 1.16]:
+		var grip := MeshInstance3D.new()
+		var tread := BoxMesh.new()
+		tread.size = Vector3(1.45, .09, .28)
+		grip.mesh = tread
+		grip.position = Vector3(0, rise, -2.50 if rise < 1.0 else -2.39)
+		visual.add_child(grip)
 	update_pose()
 	return true
+
+func hull(at: Vector3, dimensions: Vector3) -> void:
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	collider.shape = shape
+	collider.position = at
+	add_child(collider)
+
+func near_rear(player: Vector3) -> bool:
+	var local := to_local(player)
+	return absf(local.x) < 2.0 and local.z > -5.3 and local.z < -1.7 and local.y < 1.75
+
+func supported_on_roof(hero: CharacterBody3D) -> bool:
+	var at := to_local(hero.global_position)
+	if not hero.is_on_floor() or at.y < 2.03 or at.y > 2.56 or absf(at.x) > .99 or absf(at.z) > 2.17:
+		return false
+	var origin := hero.global_position + Vector3.UP * .12
+	var ray := PhysicsRayQueryParameters3D.create(origin, origin - Vector3.UP * .55, 1, [hero.get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(ray).get("collider") == self
 
 static func choose_road(features: Array, from: Vector2) -> Dictionary:
 	var best := INF
@@ -107,15 +133,23 @@ static func choose_road(features: Array, from: Vector2) -> Dictionary:
 				choice = {"points": corridor, "width": width}
 	return choice
 
-func advance(delta: float, player: Vector3) -> void:
+func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool, requested: bool) -> void:
+	if not boarded:
+		if requested and on_foot and near_rear(player):
+			boarding = true
+		if not on_foot or global_position.distance_to(player) > 9.0:
+			boarding = false
+		roof_ticks = roof_ticks + 1 if on_foot and supported_on_roof(hero) else 0
+		if roof_ticks >= 3:
+			boarded = true
 	if not moving and global_position.distance_to(player) < START_RANGE:
 		moving = true
 	if not moving or reached_junction:
 		return
 	var remain := route.get_baked_length() - distance
 	var separation := global_position.distance_to(player)
-	var pace := 4.0 if separation > 14.0 else MAX_SPEED
-	speed = move_toward(speed, minf(pace, maxf(2.0, remain * 1.15)), delta * 7.0)
+	var pace := 1.25 if boarding or boarded else (4.0 if separation > 9.0 else 4.8)
+	speed = move_toward(speed, minf(pace, maxf(.45, remain * 1.15)), delta * 7.0)
 	distance = minf(distance + speed * delta, route.get_baked_length())
 	reached_junction = distance >= route.get_baked_length() - .02
 	update_pose()

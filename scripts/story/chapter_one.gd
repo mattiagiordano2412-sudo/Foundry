@@ -216,7 +216,7 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 					line("Mi spiace. Hai sbagliato persona.", "Donna", 3.5, true)
 					motel_departure_delay = true
 		State.VAN:
-			advance_van(delta, at)
+			advance_van(delta, at, on_foot, requested)
 		State.CRASH:
 			advance_crash(at, on_foot, requested)
 		State.ROBBERY:
@@ -235,7 +235,7 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 	return true
 
 
-func advance_van(delta: float, at: Vector3) -> void:
+func advance_van(delta: float, at: Vector3, on_foot: bool, requested: bool) -> void:
 	if caption_time == 0.0 and is_instance_valid(stranger):
 		if not stranger.is_queued_for_deletion():
 			stranger.queue_free()
@@ -256,11 +256,17 @@ func advance_van(delta: float, at: Vector3) -> void:
 		objective("Task Force", "Individua il furgone fuori dal motel.", task_van.global_position)
 		return
 	motel_departure_delay = false
-	task_van.advance(delta, at)
+	task_van.advance(delta, at, world.hero, on_foot, requested)
 	if caption_time == 0.0 and not van_spotted and at.distance_to(task_van.global_position) < PursuitVan.SPOT_RANGE:
 		van_spotted = true
 		line("Il simbolo sul furgone è lo stesso degli agenti nel bosco.")
-	objective("Task Force", "Segui il furgone." if task_van.moving else "Individua il furgone fuori dal motel.", task_van.global_position)
+	var can_grab: bool = on_foot and task_van.near_rear(at) and not task_van.boarding and not task_van.boarded
+	var instruction := "Segui il furgone e raggiungi il predellino dietro."
+	if task_van.boarding:
+		instruction = "Salta sul predellino e da lì sul tetto."
+	if task_van.boarded:
+		instruction = "Resta sul tetto."
+	objective("Task Force", instruction, task_van.global_position, "Agganciati" if can_grab else "")
 
 
 # Follows the encounter already present in the baseline (Pine Fuel in the
