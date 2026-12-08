@@ -1,5 +1,7 @@
 extends "res://scripts/sandbox.gd"
 
+const ChapterOne := preload("res://scripts/story/chapter_one.gd")
+const StoryProgress := preload("res://scripts/story/prologue_progress.gd")
 const IslandLoading := preload("res://scripts/story/island_loading.gd")
 const MARKET_PRACTICE_TRANSFER := &"unhinged_market_practice"
 const ShopRobbery := preload("res://scripts/missions/shop_robbery.gd")
@@ -87,6 +89,9 @@ var surface_detail: Node3D
 var fleet: Garage
 var heist: HeistRun
 var shop_robbery: ShopRobbery
+var chapter: ChapterOne
+var freight_platform: Node3D
+var freight_access: Node3D
 var minimap: Control
 var civilians: Population
 var day_night: DayNight
@@ -157,6 +162,10 @@ func _ready() -> void:
 	if unified_world:
 		install_port_heist()
 		install_shop_robbery()
+		if wants_chapter():
+			chapter = ChapterOne.new()
+			stage.add_child(chapter)
+			chapter.install(self, freight_platform, freight_access)
 		if admin_enabled and is_instance_valid(shop_robbery):
 			hud.add_market_shortcut()
 			if get_tree().has_meta(MARKET_PRACTICE_TRANSFER):
@@ -170,6 +179,14 @@ func _ready() -> void:
 		await get_tree().physics_frame
 		await get_tree().process_frame
 		cover.complete()
+
+func wants_chapter() -> bool:
+	if not unified_world or get_tree().has_meta(MARKET_PRACTICE_TRANSFER):
+		return false
+	if "--story-robbery-preview" in OS.get_cmdline_user_args():
+		return false
+	var cover := IslandLoading.current(get_tree())
+	return StoryProgress.launch_scene() == StoryProgress.WORLD or (is_instance_valid(cover) and cover.unlock_on_success)
 
 func install_port_heist() -> void:
 	var courts := island.get_node_or_null("PortCourts78")
@@ -262,6 +279,8 @@ func update_heist(delta: float) -> void:
 	var actor: Node3D = hero if on_foot else fleet.active
 	var at:=actor.global_position
 	var armed:=hero.claws.state==ShopClaws.State.EXTENDED
+	if is_instance_valid(chapter) and chapter.advance(delta, at, on_foot, requested):
+		return
 	if is_instance_valid(shop_robbery):
 		shop_robbery.advance(delta,at,on_foot,armed)
 		var port_busy:=is_instance_valid(heist) and heist.phase in [HeistRun.Phase.PICKUP,HeistRun.Phase.ESCAPE]
@@ -322,11 +341,11 @@ func build_arena() -> void:
 	if unified_world:
 		outskirts=Outskirts.new()
 		outskirts.attach_to(island,mobile_profile or settings.low_power)
-		var access := FreightStationRoad.new()
-		stage.add_child(access)
-		access.plan(island)
-		access.build_guidance()
-		var freight_platform := FreightStationArt.new()
+		freight_access = FreightStationRoad.new()
+		stage.add_child(freight_access)
+		freight_access.plan(island)
+		freight_access.build_guidance()
+		freight_platform = FreightStationArt.new()
 		stage.add_child(freight_platform)
 		freight_platform.setup(float(island.ground(FreightStationRoad.STATION)),false)
 		freight_platform.dress_rail_verge(island,mobile_profile)
@@ -427,6 +446,9 @@ func fleet_placements() -> Array[Vector4]:
 	var positions := regional_parking()
 	if unified_world and is_instance_valid(outskirts):
 		positions.append_array(outskirts.parking())
+		if wants_chapter():
+			var park := FreightStationRoad.PARKING
+			positions.append(Vector4(park.x, island.road_height(park, 8) + .16, park.y, -PI * .5))
 	return positions
 
 func regional_parking() -> Array[Vector4]:

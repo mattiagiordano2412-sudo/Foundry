@@ -1,0 +1,127 @@
+extends Node3D
+
+const Progress := preload("res://scripts/story/prologue_progress.gd")
+const State := Progress.Chapter
+const Captions := preload("res://scripts/ui/cemento_subtitles.gd")
+const Civilian := preload("res://scripts/civilians/appearance.gd")
+const Photo := preload("res://assets/prologue/joanne_memory.jpg")
+
+var world: Node3D
+var phase: int
+var faction: StringName
+var pin := Marker3D.new()
+var captions := Captions.new()
+var photo := TextureRect.new()
+var platform: Node3D
+var arrival: Node3D
+var motel := Vector3.INF
+var stranger: Node3D
+var caption_time := 0.0
+
+func install(island_world: Node3D, train: Node3D, road_access: Node3D) -> void:
+	world = island_world
+	platform = train
+	arrival = road_access.arrival
+	add_child(pin)
+	world.hud.add_child(captions)
+	world.hud.add_child(photo)
+	photo.texture = Photo
+	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	photo.size = Vector2(112, 132)
+	photo.position = Vector2(34, 211)
+	photo.hide()
+	var saved := Progress.read_chapter()
+	phase = saved.stage
+	faction = saved.faction
+	motel = find_motel()
+	var position: Vector3 = saved.position
+	if phase == State.TRAIN or not position.is_finite():
+		platform.set_train_visible(true)
+		position = platform.boarding_position() + Vector3.UP * .03
+	world.home = position
+	world.home_yaw = platform.rotation.y - PI * .5 if phase == State.TRAIN else world.home_yaw
+	world.hero.reset_at(position)
+	world.hero.rotation.y = world.home_yaw
+	world.camera.reset_shot(position + Vector3.UP * world.camera.target_height, world.home_yaw, -.20)
+	if phase <= State.MOTEL and motel.is_finite():
+		stranger = person(motel, 12011, Color("#713d42"), 10)
+		stranger.rotation.y = platform.rotation.y
+	if phase == State.TRAIN:
+		line("La foto è l’unica cosa che ti porti dietro.", "", 4.0, true)
+
+func find_motel() -> Vector3:
+	var found := Vector3.INF
+	var best := INF
+	for sign: Label3D in world.island.find_children("*", "Label3D", true, false):
+		if sign.text.strip_edges().to_upper() != "OASIS MOTEL":
+			continue
+		var point := sign.global_position + sign.global_basis.z.normalized() * 2.4
+		var distance := point.distance_squared_to(arrival.global_position)
+		if distance < best:
+			best = distance
+			found = at_grade(point)
+	return found
+
+func at_grade(point: Vector3) -> Vector3:
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(point + Vector3.UP * 5.0, point - Vector3.UP * 8.0, 1))
+	return Vector3(hit.position) + Vector3.UP * .04 if not hit.is_empty() else point
+
+func person(at: Vector3, id: int, coat: Color, hair: int) -> Node3D:
+	var actor := Civilian.new()
+	add_child(actor)
+	actor.global_position = at
+	actor.fit({"id": id, "height": 1.65, "stride": .44, "frame": 3, "cut": 1,
+		"hair": hair, "hair_color": Color("#59382b"), "face": 2, "wardrobe": 6,
+		"prop": 0, "fabric": coat, "accent": Color("#a9a49a")})
+	return actor
+
+func line(copy: String, speaker := "", seconds := 4.0, show_photo := false) -> void:
+	captions.set_layout(world.hud.safe_margin, 110.0)
+	captions.set_line(copy, speaker)
+	caption_time = seconds
+	photo.visible = show_photo
+
+func checkpoint(next: int, position: Vector3) -> bool:
+	var result := Progress.save_chapter(next, position, faction)
+	if result != OK:
+		line("Salvataggio non riuscito. Riprova.")
+		return false
+	phase = next
+	world.home = position
+	return true
+
+func objective(title: String, detail: String, position: Vector3, action := "") -> void:
+	world.hud.set_mission_brief(PackedStringArray([title, detail, action]))
+	world.hud.set_mission_grapple(Vector2(-1, -1))
+	world.minimap.objective = pin if position.is_finite() else null
+	world.minimap.objective_label = title
+	if position.is_finite():
+		pin.global_position = position
+
+func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
+	if caption_time > 0.0:
+		caption_time = maxf(0.0, caption_time - delta)
+		if caption_time == 0.0:
+			captions.set_line("")
+			photo.hide()
+	match phase:
+		State.TRAIN:
+			objective("Capitolo 1", "Scendi dal piazzale dei binari e raggiungi il parcheggio.", arrival.global_position)
+			if at.distance_to(arrival.global_position) < 7.0:
+				if checkpoint(State.MOTEL, at):
+					platform.set_train_visible(false)
+		State.MOTEL:
+			if not motel.is_finite():
+				objective("Oasis Motel", "Ingresso del motel indisponibile in questa mappa.", Vector3.INF)
+			else:
+				var close := on_foot and at.distance_to(motel) < 3.0
+				objective("Oasis Motel", "Avvicinati alla donna davanti all’ingresso.", motel, "Mostra la foto" if close else "")
+				if requested and close and checkpoint(State.VAN, at):
+					stranger.look_at_from_position(stranger.global_position, Vector3(at.x, stranger.global_position.y, at.z), Vector3.UP, true)
+					line("Mi spiace. Hai sbagliato persona.", "Donna", 3.5, true)
+		State.VAN:
+			objective("Oasis Motel", "Prosegui dal motel.", motel)
+	return true
