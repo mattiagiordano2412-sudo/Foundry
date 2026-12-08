@@ -22,27 +22,33 @@ func install(island: Node3D, motel: Vector3) -> bool:
 	if choice.is_empty():
 		return false
 	var corridor: PackedVector2Array = choice.points
-	var index: int = choice.index
 	var previous := Vector3.INF
 	var length := 0.0
 	route.bake_interval = .2
-	for i in range(index, corridor.size()):
-		var point := corridor[i]
-		var along := corridor[maxi(0, i - 1)].direction_to(corridor[mini(corridor.size() - 1, i + 1)])
-		if along.length_squared() < .5:
+	for i in range(1, corridor.size()):
+		var first := corridor[i - 1]
+		var second := corridor[i]
+		var along := first.direction_to(second)
+		var metres := first.distance_to(second)
+		if metres < .1:
 			continue
-		var on_lane := point - along.orthogonal() * LANE_OFFSET
-		var base := Vector3(on_lane.x, island.road_height(on_lane, choice.width), on_lane.y)
-		var below := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 1.8, base - Vector3.UP * 1.6, 1)
-		var hit := get_world_3d().direct_space_state.intersect_ray(below)
-		if hit.is_empty():
-			break
-		var ground: Vector3 = hit.position
-		ground.y += .035
-		if previous.is_finite():
-			length += previous.distance_to(ground)
-		route.add_point(ground)
-		previous = ground
+		var samples := maxi(1, ceili(metres / 2.8))
+		for step in range(0 if i == 1 else 1, samples + 1):
+			var point := first.lerp(second, float(step) / samples)
+			var on_lane := point - along.orthogonal() * LANE_OFFSET
+			var base := Vector3(on_lane.x, island.road_height(on_lane, choice.width), on_lane.y)
+			var below := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 1.15, base - Vector3.UP * .7, 1)
+			var hit := get_world_3d().direct_space_state.intersect_ray(below)
+			if hit.is_empty():
+				return false
+			var ground: Vector3 = hit.position
+			ground.y += .035
+			if previous.is_finite():
+				length += previous.distance_to(ground)
+			route.add_point(ground)
+			previous = ground
+			if length >= ROUTE_LENGTH:
+				break
 		if length >= ROUTE_LENGTH:
 			break
 	if length < 34.0:
@@ -88,13 +94,17 @@ static func choose_road(features: Array, from: Vector2) -> Dictionary:
 		var points: PackedVector2Array = feature.get("points", PackedVector2Array())
 		var left := 0.0
 		for i in range(points.size() - 2, -1, -1):
+			var closest := Geometry2D.get_closest_point_to_segment(from, points[i], points[i + 1])
+			var onward := closest.distance_to(points[i + 1]) + left
 			left += points[i].distance_to(points[i + 1])
-			if left < ROUTE_LENGTH:
+			if onward < ROUTE_LENGTH:
 				continue
-			var distance_squared := from.distance_squared_to(points[i])
-			if distance_squared < best and distance_squared < 30.0 * 30.0:
+			var distance_squared := from.distance_squared_to(closest)
+			if distance_squared < best and distance_squared < 44.0 * 44.0:
 				best = distance_squared
-				choice = {"points": points, "index": i, "width": width}
+				var corridor: PackedVector2Array = points.slice(i + 1)
+				corridor.insert(0, closest)
+				choice = {"points": corridor, "width": width}
 	return choice
 
 func advance(delta: float, player: Vector3) -> void:
