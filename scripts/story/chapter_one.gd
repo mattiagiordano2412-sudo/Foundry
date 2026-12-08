@@ -128,6 +128,14 @@ func set_story_hud_visible(show_story: bool) -> void:
 	if not show_story and is_instance_valid(chooser) and chooser.visible:
 		close_choice()
 
+# Admin rehearsal remains independent of the campaign, even if it runs inside
+# the story's own world scene rather than from the main menu.
+func enter_debug_rehearsal() -> void:
+	if not robbery_resolved:
+		robbery_started = false
+	clear_own_objective()
+	line("", "", 0.0)
+
 # Called after the real world reset, not after every input release.
 # Retain the saved stage; only a transient encounter or dialogue is restarted.
 func on_world_respawn() -> void:
@@ -287,12 +295,15 @@ func advance_robbery(at: Vector3, on_foot: bool, requested: bool) -> bool:
 		if world.home.distance_squared_to(entrance) > .04 or not orientation_is_saved:
 			if not checkpoint(State.ROBBERY, entrance, heading):
 				return true
+		if encounter.preview:
+			encounter.preview = false
+			encounter.phase = Robbery.Phase.DORMANT
 		robbery_started = encounter.begin_after_van_crash()
 		# Do not replay the same mission press into the encounter's QTE.
 	return true
 
 func _on_robbery_resolved(_lethal: bool) -> void:
-	if phase != State.ROBBERY or not robbery_started:
+	if phase != State.ROBBERY or not robbery_started or world.shop_robbery.preview:
 		return
 	# Both outcomes share the return. Leave the existing NPC's film reaction
 	# and the final QTE feedback intact until the next physics update.

@@ -259,6 +259,8 @@ func open_market_practice() -> void:
 	control.focus()
 	hud.show_panels(false,false)
 	camera.reset_shot(entry+Vector3.UP*camera.target_height,PI,-.21)
+	if is_instance_valid(chapter):
+		chapter.enter_debug_rehearsal()
 	shop_robbery.restart_practice()
 
 func begin_robbery_after_van_crash() -> bool:
@@ -267,8 +269,9 @@ func begin_robbery_after_van_crash() -> bool:
 func update_heist(delta: float) -> void:
 	var requested := control.take(&"mission")
 	var usable:=not paused and not admin and wave_state==0 and hero.health>0.0
+	var replay := is_instance_valid(shop_robbery) and shop_robbery.preview and shop_robbery.is_engaged()
 	if is_instance_valid(chapter):
-		chapter.set_story_hud_visible(usable)
+		chapter.set_story_hud_visible(usable and not replay)
 	if is_instance_valid(shop_robbery):
 		shop_robbery.set_frozen(not usable)
 		if hero.health<=0.0:
@@ -281,7 +284,7 @@ func update_heist(delta: float) -> void:
 	var actor: Node3D = hero if on_foot else fleet.active
 	var at:=actor.global_position
 	var armed:=hero.claws.state==ShopClaws.State.EXTENDED
-	if is_instance_valid(chapter) and chapter.advance(delta, at, on_foot, requested):
+	if not replay and is_instance_valid(chapter) and chapter.advance(delta, at, on_foot, requested):
 		return
 	if is_instance_valid(shop_robbery):
 		shop_robbery.advance(delta,at,on_foot,armed)

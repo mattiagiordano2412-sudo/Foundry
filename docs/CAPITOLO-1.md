@@ -60,3 +60,7 @@ Il reset normale dell'isola rimuove il furgone consumato e fa ripartire l'incont
 La scheda di scelta ora gestisce pressioni e rilasci touch direttamente, perché la build non emula il mouse a partire dal tocco. Un trascinamento fuori dal pulsante annulla la scelta, una scheda nascosta non intercetta input, e mouse/tastiera mantengono il comportamento nativo. Il test inietta veri eventi ScreenTouch di Godot per entrambi i pulsanti e per l'annullamento.
 
 Il salvataggio del capitolo ora include anche l'orientamento. Le vecchie partite senza questa informazione conservano l'inquadratura prevista dalla scena. Il punto di ripresa di Pine Fuel orienta il personaggio verso l'ingresso, non verso la strada appena percorsa.
+
+## Prova separata e verifica della corsia
+
+La prova facoltativa di Pine Fuel resta libera dal capitolo anche se viene aperta nel mondo del salvataggio: il capitolo non si prende i comandi e un successo nella prova non avanza il salvataggio. Si può avviare poi l'intervento della storia normalmente. La corsia già predisposta del furgone, circa 63,5 m sul pacchetto Archipelago, ha superato 65 campioni di ingombro di fiancate e altezza tetto: questa misura verifica gli ostacoli statici, non l'aggancio o il combattimento.
