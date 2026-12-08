@@ -17,6 +17,7 @@ var hero: Node3D
 var robber: Actor
 var clerk: Actor
 var hero_motion: AnimationPlayer
+var hero_shadow: MeshInstance3D
 var side := 1.0
 var entrance: Vector3
 var approach: Vector3
@@ -108,10 +109,10 @@ func play(encounter: Node3D) -> void:
 	set_root.add_child(fill)
 	dress(encounter.name == &"FuelShopRobbery")
 
-	clerk = cast(&"clerk", Vector3(-side * 1.40, 0, -5.15))
-	robber = cast(&"robber", Vector3(-side * .62, 0, -3.68))
+	clerk = cast(&"clerk", Vector3(-side * 1.52, 0, -5.07))
+	robber = cast(&"robber", Vector3(-side * .23, 0, -3.84))
 	clerk.look_at(robber.position, Vector3.UP, true)
-	clerk.play_role(&"handoff")
+	clerk.play_role(&"startle")
 	robber.look_at(clerk.position, Vector3.UP, true)
 	robber.play_role(&"demand")
 	hero = Player.instantiate() as Node3D
@@ -120,6 +121,10 @@ func play(encounter: Node3D) -> void:
 	hero_motion = hero.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	hero.position = approach
 	hero.look_at(arrival, Vector3.UP, true)
+	var shade := contact_shadow()
+	shadow_at(robber.position, shade)
+	shadow_at(clerk.position, shade)
+	hero_shadow = shadow_at(hero.position, shade)
 	if is_instance_valid(hero_motion):
 		hero_motion.play(&"idle_neutral")
 	active = true
@@ -141,14 +146,17 @@ func dress(fuel: bool) -> void:
 	var glass := Color("#a3b8b4")
 	box(Vector3(0, -.065, -3.4), Vector3(11, .13, 9), Color("#666b62"))
 	for i in 8:
-		box(Vector3(0, .004, -i - .25), Vector3(11, .007, .019), Color("#4c5752"))
+		box(Vector3(0, .004, -i - .25), Vector3(11, .007, .019), Color("#596059"))
 	for i in range(-5, 6):
-		box(Vector3(i, .006, -3.8), Vector3(.018, .008, 7.8), Color("#4c5752"))
+		box(Vector3(i, .006, -3.8), Vector3(.018, .008, 7.8), Color("#596059"))
 	box(Vector3(-side * 2.25, 1.40, -6.85), Vector3(6.7, 2.80, .16), cream)
 	box(Vector3(side * 4.36, 1.40, -6.85), Vector3(1.75, 2.80, .16), cream)
 	box(Vector3(0, 2.65, -6.72), Vector3(11, .54, .23), paint)
 	box(Vector3(0, 2.34, -6.58), Vector3(10.9, .063, .034), stripe)
 	box(Vector3(0, 2.92, -3.1), Vector3(11, .13, 8), Color("#777d70"))
+	for x in [-5.42, 5.42]:
+		box(Vector3(x, 1.38, -3.37), Vector3(.14, 2.76, 6.85), Color("#a6aaa0"))
+		box(Vector3(x, .36, -3.37), Vector3(.165, .70, 6.85), paint)
 	for x in [-2.4, 1.42]:
 		box(Vector3(x, 2.82, -4.4), Vector3(1.65, .05, .26), Color("#f0e5c4"))
 
@@ -158,15 +166,17 @@ func dress(fuel: bool) -> void:
 		box(entrance + Vector3(x, 1.15, 0), Vector3(.11, 2.3, .15), frame)
 	box(entrance + Vector3(0, 2.24, 0), Vector3(2.52, .12, .15), frame)
 	box(entrance + Vector3(side * .95, 1.0, .11), Vector3(.48, .064, .12), glass)
+	box(entrance + Vector3(-side * 2.25, 1.51, .093), Vector3(.43, .27, .025), paint)
+	box(entrance + Vector3(-side * 2.25, 1.52, .108), Vector3(.32, .026, .016), stripe)
 	box(entrance + Vector3(0, -.03, -1.36), Vector3(4, .12, 3.9), Color("#8f9690"))
 	box(entrance + Vector3(0, 2.37, -1.67), Vector3(4.5, .28, 1.74), paint)
 	box(entrance + Vector3(0, 2.25, -.83), Vector3(4.6, .08, .10), stripe)
 	if fuel:
-		var pump := entrance + Vector3(side * .57, 0, -1.65)
-		box(pump + Vector3.UP * .68, Vector3(.58, 1.36, .44), paint)
-		box(pump + Vector3(0, 1.01, .23), Vector3(.37, .31, .035), glass)
+		var pump := entrance + Vector3(side * .73, 0, -.55)
+		box(pump + Vector3.UP * .68, Vector3(.47, 1.36, .44), paint)
+		box(pump + Vector3(0, 1.01, .23), Vector3(.32, .31, .035), cream)
 		box(pump + Vector3(0, .66, .23), Vector3(.42, .10, .031), stripe)
-		box(pump + Vector3(side * .30, .68, .01), Vector3(.065, .79, .09), frame)
+		box(pump + Vector3(side * .25, .68, .01), Vector3(.065, .79, .09), frame)
 	lettering("PINE FUEL" if fuel else "MERCATO DEL PONTE",
 		Vector3(-side * .98, 2.62, -6.57), .0082, Color("#f2e7ca"))
 
@@ -176,7 +186,7 @@ func dress(fuel: bool) -> void:
 	box(bar + Vector3.UP * 1.035, Vector3(3.12, .085, .88), cream)
 	box(bar + Vector3(-side * .72, 1.18, -.07), Vector3(.43, .22, .30), frame)
 	box(bar + Vector3(-side * .72, 1.23, .088), Vector3(.30, .085, .014), glass)
-	box(bar + Vector3(side * .48, 1.115, .15), Vector3(.28, .073, .16), Color("#bd8534"))
+	box(bar + Vector3(side * .42, 1.118, .31), Vector3(.30, .084, .19), Color("#bd8534"))
 
 	var shelf := Vector3(-side * 2.24, 0, -6.48)
 	box(shelf + Vector3.UP, Vector3(2.81, 2.02, .13), Color("#514f45"))
@@ -187,16 +197,58 @@ func dress(fuel: bool) -> void:
 		for slot in 7:
 			var height := .19 + .07 * ((slot + row) % 3)
 			box(tier + Vector3(-1.11 + slot * .37, height * .5 + .042, .08),
-				Vector3(.24, height, .23), packages[(slot / 2 + row) % packages.size()])
+				Vector3(.24, height, .23), packages[(slot + row * 2) % packages.size()])
 
 	# The witness peers around this near shelf, with a sleeve braced on its edge.
 	var rack := Vector3(-side * .99, 0, -1.65)
 	box(rack + Vector3.UP * .71, Vector3(.44, .078, .90), frame)
 	box(rack + Vector3(side * .19, .40, .17), Vector3(.07, .79, .09), frame)
-	box(rack + Vector3(0, .86, -.15), Vector3(.23, .26, .25), packages[1])
-	box(rack + Vector3(side * .02, .80, .20), Vector3(.225, .12, .16), Color("#a15740"))
-	box(rack + Vector3(side * .16, .804, .20), Vector3(.109, .084, .14), Color("#c9a38e"))
+	box(rack + Vector3(-side * .10, .89, -.17), Vector3(.27, .32, .24), Color("#7d6351"))
+	box(rack + Vector3(-side * .10, .89, -.048), Vector3(.21, .075, .013), cream)
+	witness_hand(rack)
 	build_set_meshes()
+
+func witness_hand(rack: Vector3) -> void:
+	var shape := SphereMesh.new()
+	shape.radial_segments = 8
+	shape.rings = 4
+	for i in 2:
+		var tint := StandardMaterial3D.new()
+		tint.albedo_color = Color("#a15840") if i == 0 else Color("#cba58f")
+		var piece := MeshInstance3D.new()
+		piece.mesh = shape
+		piece.material_override = tint
+		piece.position = rack + Vector3(side * (.12 + i * .112), .764, .22 - i * .063)
+		piece.scale = Vector3(.32, .13, .18) if i == 0 else Vector3(.15, .076, .13)
+		piece.rotation.y = side * .43
+		set_root.add_child(piece)
+
+func contact_shadow() -> PlaneMesh:
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color("#21272879"), Color("#21272800")])
+	var ink := GradientTexture2D.new()
+	ink.width = 32
+	ink.height = 32
+	ink.fill = GradientTexture2D.FILL_RADIAL
+	ink.fill_from = Vector2(.5, .5)
+	ink.fill_to = Vector2(.98, .5)
+	ink.gradient = grad
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_texture = ink
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(.81, .58)
+	plane.material = material
+	return plane
+
+func shadow_at(at: Vector3, mesh: PlaneMesh) -> MeshInstance3D:
+	var ink := MeshInstance3D.new()
+	ink.mesh = mesh
+	ink.position = at + Vector3(.06, .012, .04)
+	ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	set_root.add_child(ink)
+	return ink
 
 func lettering(copy: String, at: Vector3, pixels: float, color: Color) -> void:
 	var label := Label3D.new()
@@ -247,16 +299,24 @@ func advance(delta: float) -> void:
 	stamp.text = "● REC  00:0%d" % int(elapsed)
 	var approach_weight := smoothstep(.60, 2.40, elapsed)
 	hero.position = approach.lerp(arrival, approach_weight)
+	hero_shadow.position = hero.position + Vector3(.06, .012, .04)
+	hero.visible = elapsed >= .63
+	hero_shadow.visible = hero.visible
 	if is_instance_valid(hero_motion):
 		if before < .60 and elapsed >= .60:
 			hero_motion.play(&"walk_cycle", .12, 1.37)
 		if before < 2.40 and elapsed >= 2.40:
 			hero_motion.play(&"unarmed_combat_idle", .16)
+	if before < .80 and elapsed >= .80:
+		clerk.play_role(&"handoff")
 	if before < 1.70 and elapsed >= 1.70:
 		robber.play_role(&"startle")
 		clerk.play_role(&"startle")
 	var toward_clerk := clerk.position - robber.position
 	var toward_hero := hero.position - robber.position
+	var walking := arrival - approach
+	hero.rotation.y = lerp_angle(atan2(walking.x, walking.z), atan2(-toward_hero.x, -toward_hero.z),
+		smoothstep(1.86, 2.64, elapsed))
 	robber.rotation.y = lerp_angle(atan2(toward_clerk.x, toward_clerk.z), atan2(toward_hero.x, toward_hero.z),
 		smoothstep(1.65, 2.33, elapsed))
 	var rise := smoothstep(0.0, .65, elapsed)

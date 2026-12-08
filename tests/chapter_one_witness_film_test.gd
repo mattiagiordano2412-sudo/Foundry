@@ -2,6 +2,7 @@ extends SceneTree
 # Start from a saved arrival at the motel. Interact through Godot keyboard/touch.
 const Progress := preload("res://scripts/story/prologue_progress.gd")
 const State := Progress.Chapter
+const Film := preload("res://scripts/story/chapter_one_witness_film.gd")
 const Run := preload("res://scripts/missions/shop_robbery.gd")
 var failures := 0
 
@@ -44,11 +45,43 @@ func tap(at: Vector2) -> void:
 		root.push_input(event, true)
 		await process_frame
 
+func take_frames(film: Control, output: String) -> void:
+	for target: float in [.42, 1.65, 3.25]:
+		expect(await until(func(): return film.elapsed >= target, 240), "film reaches %.2f sec" % target)
+		RenderingServer.render_loop_enabled = true
+		# The SubViewport renders on the frame after its texture first gets drawn.
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var path := output.path_join("witness-%05.2f.png" % target)
+		expect(root.get_texture().get_image().save_png(path) == OK, "Godot frame saved: " + path)
+		RenderingServer.render_loop_enabled = false
+
+func set_fixture(output: String) -> void:
+	# Editor-only composition fixture. It does not replace the live story venue.
+	var shop := Run.new()
+	shop.name = "FuelShopRobbery"
+	root.add_child(shop)
+	shop.install(Transform3D.IDENTITY, false)
+	var film := Film.new()
+	root.add_child(film)
+	film.play(shop)
+	physics_frame.connect(func(): film.advance(1.0 / 60.0))
+	await take_frames(film, output)
+	quit(failures)
+
 func run() -> void:
 	ProjectSettings.set_setting("input_devices/pointing/emulate_mouse_from_touch", false)
-	root.size = Vector2i(1280,720)
-	root.content_scale_size = Vector2i(1280,720)
 	var args := OS.get_cmdline_user_args()
+	root.size = Vector2i(640, 360) if "--phone" in args else Vector2i(1280, 720)
+	root.content_scale_size = root.size
+	var output := ""
+	for arg in args:
+		if arg.begins_with("--capture-dir="):
+			output = arg.trim_prefix("--capture-dir=")
+			RenderingServer.render_loop_enabled = false
+	if "--pine-set" in args and output != "":
+		await set_fixture(output)
+		return
 	var key: StringName = &"duke" if "--duke" in args else &"swan"
 	if "--reload" in args:
 		var reloaded: Node = await mount()
@@ -89,6 +122,19 @@ func run() -> void:
 		quit(failures)
 		return
 	var film: Control = chapter.witness_film
+	expect(film.z_index > world.hud.z_index and film.display.mouse_filter == Control.MOUSE_FILTER_IGNORE, "film stays above touch HUD and passes input")
+	var joystick := InputEventScreenTouch.new()
+	joystick.index = 3
+	joystick.position = world.hud.joy_home + Vector2(26, 0)
+	joystick.pressed = true
+	root.push_input(joystick, true)
+	expect(world.control.stick.x > .2, "native touch movement reaches the HUD during playback")
+	var release := joystick.duplicate() as InputEventScreenTouch
+	release.pressed = false
+	root.push_input(release, true)
+	expect(world.control.stick.is_zero_approx(), "touch is released normally during playback")
+	var normal_color: Color = world.hud.modulate
+	var visible_hud: bool = world.hud.visible
 	world.paused = true
 	world.update_heist(.016)
 	var paused_at: float = film.elapsed
@@ -96,13 +142,18 @@ func run() -> void:
 	expect(not film.visible and film.elapsed == paused_at, "pause hides and freezes the active film")
 	world.paused = false
 	await physics_frame
-	expect(await until(func(): return film.elapsed > 1.7, 150) and film.visible, "resume continues the same film")
+	expect(await until(func(): return film.visible and film.elapsed > paused_at, 30), "resume continues the same film")
+	if output != "":
+		await take_frames(film, output)
 	for arg in args:
 		if arg.begins_with("--capture-path="):
 			await RenderingServer.frame_post_draw
 			expect(root.get_texture().get_image().save_png(arg.trim_prefix("--capture-path=")) == OK, "Godot frame captured")
 	expect(await until(func(): return chapter.phase == State.CHOOSE, 660), "film and second offer open the persisted choice")
 	expect(not film.visible and not world.control.blocked and Progress.read_chapter().stage == State.CHOOSE, "film closes and CHOOSE is resumable")
+	expect(world.hud.visible == visible_hud and world.hud.modulate == normal_color, "touch HUD state survives the film")
+	if output != "":
+		RenderingServer.render_loop_enabled = true
 	chapter.find_bases()
 	if chapter.bases.size() != 2:
 		# Editor stand-in for the actual Archipelago base rooms.
