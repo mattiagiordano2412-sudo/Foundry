@@ -46,3 +46,7 @@ Il test `tests/chapter_one_factions_test.gd` richiede il pacchetto Archipelago c
 ## Cartellone MaxiCorp
 
 Il cartellone usa la stessa foto di Joanne del prologo. `mark_task_force_crash(inspection_position)` è l'aggancio per la sequenza del furgone, da chiamare soltanto a collisione e azione sul tetto completate. Salva il punto di osservazione, rende il cartellone riconoscibile anche da ricarica e richiede al giocatore di confrontarlo con la foto. Solo a quel punto si sblocca il negozio. Il test copre la separazione fra schianto, rivelazione e rapina, non ancora il combattimento sul furgone.
+
+## Ritocchi prima del passaggio a Codex
+
+Il furgone attende che finisca lo scambio di persona al motel. Foto e sottotitoli si nascondono insieme quando si apre la pausa, tornano se la battuta è ancora attiva e vengono rimossi allo scadere. Ricaricando il salvataggio dopo l'intervento a Pine Fuel, rimangono il punto di rientro e il richiamo del motel. Allontanarsi mentre si ascolta un'offerta o si chiede di Joanne non chiude di nascosto la scena; il dialogo si può riprendere. Al termine non rimane un segnaposto della storia sulla minimappa.

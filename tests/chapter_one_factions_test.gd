@@ -59,6 +59,9 @@ func run() -> void:
 		expect(saved.stage == State.BASE and saved.faction == key and not world.control.blocked,"choosing " + String(key) + " is saved and returns gameplay input")
 		chapter.caption_time = 0.0
 		chapter.advance(.016,base,true,true)
+		chapter.advance(5.0,base + Vector3(12,0,0),true,false)
+		expect(Progress.read_chapter().stage == State.BASE, "walking away does not silently finish the faction conversation")
+		chapter.advance(.016,base,true,true)
 		chapter.advance(5.0,base,true,false)
 		saved = Progress.read_chapter()
 		expect(saved.stage == State.COMPLETE and saved.position == base and saved.faction == key, "Joanne lead finishes at the chosen base")

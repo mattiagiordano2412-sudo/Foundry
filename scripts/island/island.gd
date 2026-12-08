@@ -267,6 +267,8 @@ func begin_robbery_after_van_crash() -> bool:
 func update_heist(delta: float) -> void:
 	var requested := control.take(&"mission")
 	var usable:=not paused and not admin and wave_state==0 and hero.health>0.0
+	if is_instance_valid(chapter):
+		chapter.set_story_hud_visible(usable)
 	if is_instance_valid(shop_robbery):
 		shop_robbery.set_frozen(not usable)
 		if hero.health<=0.0:

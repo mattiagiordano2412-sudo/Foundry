@@ -21,6 +21,9 @@ var arrival: Node3D
 var motel := Vector3.INF
 var stranger: Node3D
 var caption_time := 0.0
+var keep_photo := false
+var story_hud_visible := true
+var motel_departure_delay := false
 var task_van: Node3D
 var van_attempted := false
 var van_spotted := false
@@ -59,6 +62,7 @@ func install(island_world: Node3D, train: Node3D, arrival_point: Node3D) -> void
 	if is_instance_valid(world.shop_robbery):
 		world.shop_robbery.resolved.connect(_on_robbery_resolved)
 	var position: Vector3 = saved.position
+	return_caption = phase == State.RETURN
 	if phase == State.CRASH:
 		saved_crash_mark = position
 	if phase == State.TRAIN or not position.is_finite():
@@ -109,7 +113,24 @@ func line(copy: String, speaker := "", seconds := 4.0, show_photo := false) -> v
 	captions.set_layout(world.hud.safe_margin, 110.0)
 	captions.set_line(copy, speaker)
 	caption_time = seconds
-	photo.visible = show_photo
+	keep_photo = show_photo
+	photo.visible = story_hud_visible and keep_photo
+
+func set_story_hud_visible(show_story: bool) -> void:
+	if story_hud_visible == show_story:
+		return
+	story_hud_visible = show_story
+	captions.set_suppressed(not show_story)
+	photo.visible = show_story and caption_time > 0.0 and keep_photo
+	if not show_story and is_instance_valid(chooser) and chooser.visible:
+		close_choice()
+
+func clear_own_objective() -> void:
+	if world.minimap.objective == pin:
+		world.minimap.objective = null
+		world.minimap.objective_label = ""
+		world.hud.set_mission_brief([])
+		world.hud.set_mission_grapple(Vector2(-1, -1))
 
 func checkpoint(next: int, position: Vector3) -> bool:
 	var result := Progress.save_chapter(next, position, faction)
@@ -133,6 +154,7 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 		caption_time = maxf(0.0, caption_time - delta)
 		if caption_time == 0.0:
 			captions.set_line("")
+			keep_photo = false
 			photo.hide()
 	match phase:
 		State.TRAIN:
@@ -151,6 +173,7 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 					if facing.distance_squared_to(stranger.global_position) > .001:
 						stranger.look_at(facing, Vector3.UP, true)
 					line("Mi spiace. Hai sbagliato persona.", "Donna", 3.5, true)
+					motel_departure_delay = true
 		State.VAN:
 			advance_van(delta, at)
 		State.CRASH:
@@ -166,6 +189,7 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 		State.BASE:
 			advance_base(at, on_foot, requested)
 		State.COMPLETE:
+			clear_own_objective()
 			return false
 	return true
 
@@ -186,6 +210,11 @@ func advance_van(delta: float, at: Vector3) -> void:
 	if not is_instance_valid(task_van):
 		objective("Task Force", "Il furgone non è disponibile in questa mappa.", motel)
 		return
+	# During the exchange, show the next marker without sending the van away.
+	if motel_departure_delay and caption_time > 0.0:
+		objective("Task Force", "Individua il furgone fuori dal motel.", task_van.global_position)
+		return
+	motel_departure_delay = false
 	task_van.advance(delta, at)
 	if caption_time == 0.0 and not van_spotted and at.distance_to(task_van.global_position) < PursuitVan.SPOT_RANGE:
 		van_spotted = true
@@ -253,6 +282,9 @@ func advance_offers(at: Vector3, on_foot: bool, requested: bool) -> void:
 		offer_actor = person(at_grade(motel + offset), 12012 if is_swan else 12013,
 			Color("#253845") if is_swan else Color("#654c3d"), 4 if is_swan else 14)
 		offer_actor_role = role
+	if offer_step >= 0 and not close:
+		offer_step = -1
+		line("", "", 0.0)
 	if offer_step >= 0:
 		objective(speaker, "Ascolta l'offerta.", motel)
 		if caption_time > 0.0:
@@ -350,6 +382,9 @@ func advance_base(at: Vector3, on_foot: bool, requested: bool) -> void:
 	if at.distance_to(pin_at) < 25.0 and not is_instance_valid(base_actor):
 		base_actor = person(pin_at + Vector3(.9, 0, 0), 12014 if is_swan else 12015,
 			Color("#263a48") if is_swan else Color("#3d3831"), 4 if is_swan else 5)
+	if offer_step >= 0 and not nearby:
+		offer_step = -1
+		line("", "", 0.0)
 	objective("Magazzino dei Servizi" if is_swan else "Base di Duke", "Raggiungi la tua nuova base e mostra la foto.", pin_at,
 		"Chiedi di Joanne" if nearby and offer_step < 0 else "")
 	if nearby and requested and caption_time == 0.0 and offer_step < 0:

@@ -47,7 +47,9 @@ func run() -> void:
 	expect(is_instance_valid(van) and van.route.get_baked_length() >= 34.0, "van binds to a ground-supported route outside the motel")
 	if is_instance_valid(van):
 		var spawn := van.global_position
-		chapter.advance(.016, spawn + Vector3(0, 0, 30), true, false)
+		chapter.advance(.016, spawn + Vector3(0, 0, 4), true, false)
+		expect(not van.moving, "van holds until the motel exchange finishes")
+		chapter.advance(4.0, spawn + Vector3(0, 0, 30), true, false)
 		expect(not van.moving, "van waits until the player approaches")
 		for _i in range(90):
 			chapter.advance(1.0 / 60.0, spawn + Vector3(0, 0, 4), true, false)
