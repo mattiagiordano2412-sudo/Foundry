@@ -4,6 +4,7 @@ const Progress := preload("res://scripts/story/prologue_progress.gd")
 const State := Progress.Chapter
 const Captions := preload("res://scripts/ui/cemento_subtitles.gd")
 const Civilian := preload("res://scripts/civilians/appearance.gd")
+const PursuitVan := preload("res://scripts/story/chapter_one_van.gd")
 const Photo := preload("res://assets/prologue/joanne_memory.jpg")
 
 var world: Node3D
@@ -17,6 +18,9 @@ var arrival: Node3D
 var motel := Vector3.INF
 var stranger: Node3D
 var caption_time := 0.0
+var task_van: Node3D
+var van_attempted := false
+var van_spotted := false
 
 func install(island_world: Node3D, train: Node3D, road_access: Node3D) -> void:
 	world = island_world
@@ -71,11 +75,11 @@ func at_grade(point: Vector3) -> Vector3:
 
 func person(at: Vector3, id: int, coat: Color, hair: int) -> Node3D:
 	var actor := Civilian.new()
-	add_child(actor)
-	actor.global_position = at
 	actor.fit({"id": id, "height": 1.65, "stride": .44, "frame": 3, "cut": 1,
 		"hair": hair, "hair_color": Color("#59382b"), "face": 2, "wardrobe": 6,
 		"prop": 0, "fabric": coat, "accent": Color("#a9a49a")})
+	add_child(actor)
+	actor.global_position = at
 	return actor
 
 func line(copy: String, speaker := "", seconds := 4.0, show_photo := false) -> void:
@@ -110,7 +114,7 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 	match phase:
 		State.TRAIN:
 			objective("Capitolo 1", "Scendi dal piazzale dei binari e raggiungi il parcheggio.", arrival.global_position)
-			if at.distance_to(arrival.global_position) < 7.0:
+			if on_foot and at.distance_to(arrival.global_position) < 7.0:
 				if checkpoint(State.MOTEL, at):
 					platform.set_train_visible(false)
 		State.MOTEL:
@@ -120,8 +124,30 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 				var close := on_foot and at.distance_to(motel) < 3.0
 				objective("Oasis Motel", "Avvicinati alla donna davanti all’ingresso.", motel, "Mostra la foto" if close else "")
 				if requested and close and checkpoint(State.VAN, at):
-					stranger.look_at_from_position(stranger.global_position, Vector3(at.x, stranger.global_position.y, at.z), Vector3.UP, true)
+					var facing := Vector3(at.x, stranger.global_position.y, at.z)
+					if facing.distance_squared_to(stranger.global_position) > .001:
+						stranger.look_at(facing, Vector3.UP, true)
 					line("Mi spiace. Hai sbagliato persona.", "Donna", 3.5, true)
 		State.VAN:
-			objective("Oasis Motel", "Prosegui dal motel.", motel)
+			advance_van(delta, at)
 	return true
+
+
+func advance_van(delta: float, at: Vector3) -> void:
+	if not van_attempted:
+		van_attempted = true
+		if motel.is_finite():
+			task_van = PursuitVan.new()
+			task_van.name = "ChapterOneTaskForceVan"
+			add_child(task_van)
+			if not task_van.install(world.island, motel):
+				task_van.queue_free()
+				task_van = null
+	if not is_instance_valid(task_van):
+		objective("Task Force", "Il furgone non è disponibile in questa mappa.", motel)
+		return
+	task_van.advance(delta, at)
+	if caption_time == 0.0 and not van_spotted and at.distance_to(task_van.global_position) < PursuitVan.SPOT_RANGE:
+		van_spotted = true
+		line("Il simbolo sul furgone è lo stesso degli agenti nel bosco.")
+	objective("Task Force", "Segui il furgone." if task_van.moving else "Individua il furgone fuori dal motel.", task_van.global_position)

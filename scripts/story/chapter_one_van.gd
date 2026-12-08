@@ -1,0 +1,121 @@
+extends AnimatableBody3D
+## First playable beat of the Task Force encounter. The later rooftop
+## encounter and MaxiCorp impact should own the VAN -> CRASH transition.
+const VAN := preload("res://assets/vehicles/work_van.glb")
+const START_RANGE := 24.0
+const SPOT_RANGE := 42.0
+const LANE_OFFSET := 2.0
+const ROUTE_LENGTH := 62.0
+const MAX_SPEED := 10.0
+
+var route := Curve3D.new()
+var distance := 0.0
+var speed := 0.0
+var moving := false
+var reached_junction := false
+var visual: Node3D
+var roof: Marker3D
+
+func install(island: Node3D, motel: Vector3) -> bool:
+	var start := Vector2(motel.x, motel.z)
+	var choice := choose_road(island.map_features, start)
+	if choice.is_empty():
+		return false
+	var corridor: PackedVector2Array = choice.points
+	var index: int = choice.index
+	var previous := Vector3.INF
+	var length := 0.0
+	route.bake_interval = .2
+	for i in range(index, corridor.size()):
+		var point := corridor[i]
+		var along := corridor[maxi(0, i - 1)].direction_to(corridor[mini(corridor.size() - 1, i + 1)])
+		if along.length_squared() < .5:
+			continue
+		var on_lane := point - along.orthogonal() * LANE_OFFSET
+		var base := Vector3(on_lane.x, island.road_height(on_lane, choice.width), on_lane.y)
+		var below := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 1.8, base - Vector3.UP * 1.6, 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(below)
+		if hit.is_empty():
+			break
+		var ground: Vector3 = hit.position
+		ground.y += .035
+		if previous.is_finite():
+			length += previous.distance_to(ground)
+		route.add_point(ground)
+		previous = ground
+		if length >= ROUTE_LENGTH:
+			break
+	if length < 34.0:
+		return false
+	collision_layer = 1
+	collision_mask = 0
+	sync_to_physics = false
+	var body_shape := CollisionShape3D.new()
+	var hull := BoxShape3D.new()
+	hull.size = Vector3(1.91, 2.10, 4.42)
+	body_shape.shape = hull
+	body_shape.position = Vector3(0, 1.18, -.03)
+	add_child(body_shape)
+	roof = Marker3D.new()
+	roof.name = "BoardingRoof"
+	roof.position = Vector3(0, 2.26, -.4)
+	add_child(roof)
+	visual = VAN.instantiate() as Node3D
+	add_child(visual)
+	for side: int in [-1, 1]:
+		var label := Label3D.new()
+		label.text = "TASK FORCE"
+		label.font_size = 30
+		label.pixel_size = .006
+		label.outline_size = 8
+		label.modulate = Color("#eed6b6")
+		label.position = Vector3(side * 1.02, 1.43, -.35)
+		label.rotation.y = side * PI * .5
+		label.double_sided = false
+		visual.add_child(label)
+	update_pose()
+	return true
+
+static func choose_road(features: Array, from: Vector2) -> Dictionary:
+	var best := INF
+	var choice := {}
+	for feature: Dictionary in features:
+		if feature.get("kind") != "roads":
+			continue
+		var width: float = feature.get("width", 0.0)
+		if width < 9.0:
+			continue
+		var points: PackedVector2Array = feature.get("points", PackedVector2Array())
+		var left := 0.0
+		for i in range(points.size() - 2, -1, -1):
+			left += points[i].distance_to(points[i + 1])
+			if left < ROUTE_LENGTH:
+				continue
+			var distance_squared := from.distance_squared_to(points[i])
+			if distance_squared < best and distance_squared < 30.0 * 30.0:
+				best = distance_squared
+				choice = {"points": points, "index": i, "width": width}
+	return choice
+
+func advance(delta: float, player: Vector3) -> void:
+	if not moving and global_position.distance_to(player) < START_RANGE:
+		moving = true
+	if not moving or reached_junction:
+		return
+	var remain := route.get_baked_length() - distance
+	var separation := global_position.distance_to(player)
+	var pace := 4.0 if separation > 14.0 else MAX_SPEED
+	speed = move_toward(speed, minf(pace, maxf(2.0, remain * 1.15)), delta * 7.0)
+	distance = minf(distance + speed * delta, route.get_baked_length())
+	reached_junction = distance >= route.get_baked_length() - .02
+	update_pose()
+	if reached_junction:
+		speed = 0.0
+
+func update_pose() -> void:
+	global_position = route.sample_baked(distance)
+	var end := route.get_baked_length()
+	var behind := route.sample_baked(maxf(0.0, distance - .55))
+	var ahead := route.sample_baked(minf(end, distance + .55))
+	if ahead.distance_squared_to(behind) > .0001:
+		look_at(global_position + behind.direction_to(ahead), Vector3.UP, true)

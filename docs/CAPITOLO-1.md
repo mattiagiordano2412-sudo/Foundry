@@ -15,3 +15,16 @@ Verifica Godot del capitolo da eseguire. Prossimo passaggio: collegare l’arriv
 Il caricatore della storia attiva il capitolo nell’isola sbloccata. La ripresa avviene sulla piattaforma merci esistente, accanto al vagone. Il percorso a piedi fino al parcheggio salva l’arrivo. La missione individua l’insegna Oasis Motel più vicina allo scalo e mostra la foto nella scena dello scambio di persona. La modalità pratica della rapina resta separata.
 
 Godot ha importato i sorgenti. Replay dell’arrivo in corso. Il checkpoint termina all’uscita dalla gag del motel. Prossimo passaggio: collegare il furgone, il cartellone e il segnale di risoluzione della rapina.
+
+## Punto di ripresa: molo, motel e avvio del furgone
+
+Il personaggio del motel viene configurato prima di entrare nell'albero della scena; evita l'errore del suo rig non ancora inizializzato. Il furgone Task Force ora appare su una strada esistente fuori dall'Oasis Motel, parte quando il giocatore si avvicina e viene tracciato dalla minimappa. La prima tratta usa il manto stradale rilevato con raycast, un collider e un punto di presa sul tetto. Non fa avanzare il capitolo da solo: la salita, il combattimento sul furgone, lo schianto, il cartellone e le scene successive sono ancora da collegare.
+
+Due prove in Godot coprono l'arrivo e il movimento iniziale del furgone nella scena reale, e la lettura/scrittura dei salvataggi per entrambi i valori di fazione. Il test di salvataggio non implica che i due rami siano già giocabili. Eseguire i test con XDG_DATA_HOME isolata, per non usare il salvataggio personale:
+
+```sh
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script res://tests/chapter_one_arrival_test.gd -- --empty
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script res://tests/chapter_one_save_test.gd
+```
+
+Per l'IPA finale non sovrascrivere il mondo della build 130 con quello della 86: la build 130 espone una rapina a Pine Fuel con intro cinematica, mentre questo checkout ospita la prova al Mercato del Ponte. Collegare la progressione usando l'incontro già installato nel mondo di destinazione.

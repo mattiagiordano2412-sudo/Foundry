@@ -9,13 +9,27 @@ enum Chapter { TRAIN, MOTEL, VAN, CRASH, ROBBERY, RETURN, SWAN, DUKE, CHOOSE, BA
 static func read_chapter(path: String = SAVE_PATH) -> Dictionary:
 	var progress := ConfigFile.new()
 	progress.load(path)
-	return {
-		"stage": int(progress.get_value("chapter_one", "stage", Chapter.TRAIN)),
-		"position": progress.get_value("chapter_one", "position", Vector3.INF),
-		"faction": StringName(progress.get_value("chapter_one", "faction", "")),
-	}
+	var raw_stage: Variant = progress.get_value("chapter_one", "stage", Chapter.TRAIN)
+	var raw_position: Variant = progress.get_value("chapter_one", "position", Vector3.INF)
+	var raw_faction: Variant = progress.get_value("chapter_one", "faction", "")
+	var stage: int = raw_stage if raw_stage is int and raw_stage >= Chapter.TRAIN and raw_stage <= Chapter.COMPLETE else Chapter.TRAIN
+	var position: Vector3 = raw_position if raw_position is Vector3 else Vector3.INF
+	var faction := StringName(raw_faction) if raw_faction is String else &""
+	if stage != Chapter.TRAIN and not position.is_finite():
+		return {"stage": Chapter.TRAIN, "position": Vector3.INF, "faction": &""}
+	if stage >= Chapter.BASE and faction not in [&"swan", &"duke"]:
+		stage = Chapter.CHOOSE
+	if stage < Chapter.BASE:
+		faction = &""
+	return {"stage": stage, "position": position, "faction": faction}
 
 static func save_chapter(stage: int, position: Vector3, faction: StringName, path: String = SAVE_PATH) -> Error:
+	if stage < Chapter.TRAIN or stage > Chapter.COMPLETE or not position.is_finite():
+		return ERR_INVALID_PARAMETER
+	if stage >= Chapter.BASE and faction not in [&"swan", &"duke"]:
+		return ERR_INVALID_PARAMETER
+	if stage < Chapter.BASE and faction != &"":
+		return ERR_INVALID_PARAMETER
 	var progress := ConfigFile.new()
 	progress.load(path)
 	progress.set_value("story", "island_unlocked", true)
