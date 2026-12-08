@@ -58,3 +58,5 @@ Il reset normale dell'isola rimuove il furgone consumato e fa ripartire l'incont
 ## Comandi touch del bivio
 
 La scheda di scelta ora gestisce pressioni e rilasci touch direttamente, perché la build non emula il mouse a partire dal tocco. Un trascinamento fuori dal pulsante annulla la scelta, una scheda nascosta non intercetta input, e mouse/tastiera mantengono il comportamento nativo. Il test inietta veri eventi ScreenTouch di Godot per entrambi i pulsanti e per l'annullamento.
+
+Il salvataggio del capitolo ora include anche l'orientamento. Le vecchie partite senza questa informazione conservano l'inquadratura prevista dalla scena. Il punto di ripresa di Pine Fuel orienta il personaggio verso l'ingresso, non verso la strada appena percorsa.

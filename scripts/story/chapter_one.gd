@@ -69,7 +69,10 @@ func install(island_world: Node3D, train: Node3D, arrival_point: Node3D) -> void
 		platform.set_train_visible(true)
 		position = platform.boarding_position() + Vector3.UP * .03
 	world.home = position
-	world.home_yaw = platform.rotation.y - PI * .5 if phase == State.TRAIN else world.home_yaw
+	if phase == State.TRAIN:
+		world.home_yaw = platform.rotation.y - PI * .5
+	elif is_finite(saved.yaw):
+		world.home_yaw = saved.yaw
 	world.hero.reset_at(position)
 	world.hero.rotation.y = world.home_yaw
 	world.camera.reset_shot(position + Vector3.UP * world.camera.target_height, world.home_yaw, -.20)
@@ -160,13 +163,15 @@ func clear_own_objective() -> void:
 		world.hud.set_mission_brief([])
 		world.hud.set_mission_grapple(Vector2(-1, -1))
 
-func checkpoint(next: int, position: Vector3) -> bool:
-	var result := Progress.save_chapter(next, position, faction)
+func checkpoint(next: int, position: Vector3, facing := INF) -> bool:
+	var heading: float = facing if is_finite(facing) else world.hero.rotation.y
+	var result := Progress.save_chapter(next, position, faction, Progress.SAVE_PATH, heading)
 	if result != OK:
 		line("Salvataggio non riuscito. Riprova.")
 		return false
 	phase = next
 	world.home = position
+	world.home_yaw = wrapf(heading, -PI, PI)
 	return true
 
 func objective(title: String, detail: String, position: Vector3, action := "") -> void:
@@ -276,8 +281,12 @@ func advance_robbery(at: Vector3, on_foot: bool, requested: bool) -> bool:
 	if close and requested:
 		# The route from the cartellone can cross the entire map. Save the
 		# shop threshold before the encounter, so a retry never repeats it.
-		if world.home.distance_squared_to(entrance) > .04 and not checkpoint(State.ROBBERY, entrance):
-			return true
+		var inward: Vector3 = entrance.direction_to(encounter.world_point(&"counter"))
+		var heading := atan2(inward.x, inward.z)
+		var orientation_is_saved := absf(wrapf(world.home_yaw - heading, -PI, PI)) < .1
+		if world.home.distance_squared_to(entrance) > .04 or not orientation_is_saved:
+			if not checkpoint(State.ROBBERY, entrance, heading):
+				return true
 		robbery_started = encounter.begin_after_van_crash()
 		# Do not replay the same mission press into the encounter's QTE.
 	return true

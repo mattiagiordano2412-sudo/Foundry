@@ -16,7 +16,7 @@ func run() -> void:
 		quit(failures)
 		return
 	var initial := Vector3(-1918, 1.55, -783)
-	expect(Progress.save_chapter(State.RETURN,initial,&"")==OK, "prepare a real persisted post-robbery checkpoint")
+	expect(Progress.save_chapter(State.RETURN,initial,&"",Progress.SAVE_PATH,1.22)==OK, "prepare a real persisted post-robbery checkpoint")
 	var world: Node = load(Progress.WORLD).instantiate()
 	world.settings = world.settings.duplicate()
 	world.settings.sound = false
@@ -30,6 +30,7 @@ func run() -> void:
 		quit(failures)
 		return
 	expect(chapter.phase == State.RETURN, "reload resumes at return without repeating the encounter")
+	expect(is_equal_approx(float(world.home_yaw),1.22) and is_equal_approx(float(world.hero.rotation.y),1.22), "reload preserves the saved facing direction")
 	chapter.advance(.016,initial,true,false)
 	expect("torna al motel" in chapter.captions.line_label.text.to_lower(), "reload reminds the player of the next story objective")
 	expect(world.minimap.objective == chapter.pin, "reload restores the campaign marker")

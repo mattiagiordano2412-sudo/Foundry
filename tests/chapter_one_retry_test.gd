@@ -60,6 +60,9 @@ func run() -> void:
 	world.reset_player()
 	expect(Progress.read_chapter().stage == State.ROBBERY and not chapter.robbery_started and not encounter.is_engaged(), "reset clears the encounter but not the chapter checkpoint")
 	expect(world.hero.global_position.distance_to(entrance) < .3, "retry respawns at Pine Fuel without repeating the road from the motel")
+	var inward: Vector3 = entrance.direction_to(encounter.world_point(&"counter"))
+	var forward: Vector3 = world.hero.global_basis.z
+	expect(Vector2(inward.x,inward.z).normalized().dot(Vector2(forward.x,forward.z).normalized())>.95, "retry faces the actual shop doorway")
 	expect(not world.control.blocked, "the native controls are not locked after retry")
 	chapter.advance(.016,entrance,true,true)
 	expect(chapter.robbery_started and encounter.is_engaged(), "the robbery can be started again from the same entry")
