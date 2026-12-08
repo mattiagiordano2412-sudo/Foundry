@@ -150,7 +150,7 @@ func board(van: Node3D) -> bool:
 			break
 		if not van.boarding and van.near_rear(world.hero.global_position):
 			press(&"mission")
-		var point := Vector3(0, 0, -1.60 if van.boarding and aligned else -6.06)
+		var point := Vector3(0, 0, -0.90 if van.boarding and aligned else -6.06)
 		if not aligned and not behind:
 			point.x = relative.x
 		drive(van.to_global(point), .11, 1.4 if van.boarding else .36)
@@ -162,4 +162,3 @@ func board(van: Node3D) -> bool:
 			print("VAN APPROACH ", relative, " boarding=",van.boarding," floor=",world.hero.is_on_floor())
 	print("VAN ROOF native support ",van.boarded and van.supported_on_roof(world.hero))
 	return van.boarded
-
