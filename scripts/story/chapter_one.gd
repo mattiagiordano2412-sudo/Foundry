@@ -5,6 +5,7 @@ const State := Progress.Chapter
 const Captions := preload("res://scripts/ui/cemento_subtitles.gd")
 const Civilian := preload("res://scripts/civilians/appearance.gd")
 const PursuitVan := preload("res://scripts/story/chapter_one_van.gd")
+const Choices := preload("res://scripts/story/chapter_one_choices.gd")
 const Robbery := preload("res://scripts/missions/shop_robbery.gd")
 const Photo := preload("res://assets/prologue/joanne_memory.jpg")
 
@@ -25,6 +26,14 @@ var van_spotted := false
 var robbery_started := false
 var robbery_resolved := false
 var return_caption := false
+var chooser: Control
+var was_blocked := false
+var offer_step := -1
+var offer_actor: Node3D
+var offer_actor_role := &""
+var base_actor: Node3D
+var bases := {}
+var base_locations_ready := false
 
 func install(island_world: Node3D, train: Node3D, arrival_point: Node3D) -> void:
 	world = island_world
@@ -143,12 +152,21 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 			return advance_robbery(at, on_foot, requested)
 		State.RETURN:
 			advance_return(at, on_foot, requested)
+		State.SWAN, State.DUKE:
+			advance_offers(at, on_foot, requested)
+		State.CHOOSE:
+			advance_choice(at, on_foot, requested)
+		State.BASE:
+			advance_base(at, on_foot, requested)
 		State.COMPLETE:
 			return false
 	return true
 
 
 func advance_van(delta: float, at: Vector3) -> void:
+	if caption_time == 0.0 and is_instance_valid(stranger):
+		if not stranger.is_queued_for_deletion():
+			stranger.queue_free()
 	if not van_attempted:
 		van_attempted = true
 		if motel.is_finite():
@@ -214,3 +232,124 @@ func advance_return(at: Vector3, on_foot: bool, requested: bool) -> void:
 	objective("Oasis Motel", "Torna al motel dopo la rapina.", motel, "Rientra" if close else "")
 	if close and requested and checkpoint(State.SWAN, at):
 		line("Qualcuno bussa alla porta.", "", 2.4)
+
+
+func advance_offers(at: Vector3, on_foot: bool, requested: bool) -> void:
+	var close := on_foot and at.distance_to(motel) < 3.2
+	var is_swan := phase == State.SWAN
+	var role := &"swan" if is_swan else &"duke"
+	var speaker := "Rod Swan" if is_swan else "Reclutatore di Duke"
+	var offset := Vector3(-1.6, 0, -.25) if is_swan else Vector3(1.7, 0, .55)
+	if motel.is_finite() and at.distance_to(motel) < 25.0 and offer_actor_role != role:
+		if is_instance_valid(offer_actor):
+			offer_actor.queue_free()
+		offer_actor = person(at_grade(motel + offset), 12012 if is_swan else 12013,
+			Color("#253845") if is_swan else Color("#654c3d"), 4 if is_swan else 14)
+		offer_actor_role = role
+	if offer_step >= 0:
+		objective(speaker, "Ascolta l'offerta.", motel)
+		if caption_time > 0.0:
+			return
+		if offer_step == 0:
+			offer_step = 1
+			line("Non devi decidere adesso." if is_swan
+				else "Duke James Jr. ti vuole con noi. Facciamo un accordo: tu ci dai una mano e noi ti copriamo dalla Task Force.", speaker, 4.1)
+		else:
+			if checkpoint(State.DUKE if is_swan else State.CHOOSE, at if close else motel):
+				offer_step = -1
+				if is_instance_valid(offer_actor):
+					offer_actor.queue_free()
+					offer_actor = null
+		return
+	var prompt := "Apri a Rod" if is_swan else "Guarda il filmato"
+	objective(speaker, "Parla al motel." if is_swan else "Qualcuno ti aspetta fuori dal motel.", motel, prompt if close and caption_time == 0.0 else "")
+	if close and requested and caption_time == 0.0:
+		offer_step = 0
+		if is_instance_valid(offer_actor):
+			var look := Vector3(at.x, offer_actor.global_position.y, at.z)
+			if look.distance_squared_to(offer_actor.global_position) > .001:
+				offer_actor.look_at(look, Vector3.UP, true)
+		line("Sono Rod Swan. Dirigo i Servizi Segreti. Lavora con noi e ti teniamo fuori dalle mani di Banero."
+			if is_swan else "Guarda qui. Questo è il video di prima al negozio. Ha già fatto il giro.", speaker, 4.3)
+
+func find_bases() -> void:
+	if base_locations_ready:
+		return
+	base_locations_ready = true
+	for key: StringName in [&"swan", &"duke"]:
+		var named: Node3D = world.stage.find_child("SwanServicesBase" if key == &"swan" else "DukeHoodBase", true, false) as Node3D
+		if not is_instance_valid(named):
+			continue
+		# Both authored headquarters have a central front door on local +Z.
+		# Query below the ceiling so a rooftop is never used as a respawn.
+		var desired := named.to_global(Vector3(0, .22, 5.4))
+		var sample := PhysicsRayQueryParameters3D.create(desired + Vector3.UP * .32, desired - Vector3.UP * 1.1, 1)
+		var floor_hit := get_world_3d().direct_space_state.intersect_ray(sample)
+		if not floor_hit.is_empty():
+			bases[key] = Vector3(floor_hit.position) + Vector3.UP * .04
+
+func advance_choice(at: Vector3, on_foot: bool, requested: bool) -> void:
+	var close := on_foot and at.distance_to(motel) < 3.4
+	objective("Le due offerte", "Decidi a chi chiedere aiuto per trovare Joanne.", motel, "Scegli una fazione" if close else "")
+	if not close or not requested or caption_time > 0.0 or (is_instance_valid(chooser) and chooser.visible):
+		return
+	find_bases()
+	if not is_instance_valid(chooser):
+		chooser = Choices.new()
+		chooser.z_index = 45
+		world.hud.add_child(chooser)
+		chooser.selected.connect(choose_faction)
+		chooser.dismissed.connect(close_choice)
+	was_blocked = world.control.blocked
+	world.hud.release_all()
+	world.control.discard_transient()
+	world.control.blocked = true
+	chooser.present()
+
+func choose_faction(key: StringName) -> void:
+	if phase != State.CHOOSE or key not in [&"swan", &"duke"]:
+		return
+	if not bases.has(key):
+		chooser.show_error("L'ingresso della base non è pronto.")
+		return
+	faction = key
+	if not checkpoint(State.BASE, world.hero.global_position):
+		faction = &""
+		chooser.show_error("Non ho potuto salvare. Riprova.")
+		return
+	close_choice()
+	if key == &"swan":
+		line("Ti aspettiamo al magazzino. Ti diamo una stanza e ci occupiamo di Banero.", "Rod Swan")
+	else:
+		line("Vieni nella Hood. Da oggi dormi da noi. Banero se la vede con Duke.", "Reclutatore di Duke")
+
+func close_choice() -> void:
+	if is_instance_valid(chooser):
+		chooser.hide()
+	world.control.discard_transient()
+	world.control.blocked = was_blocked or world.paused or world.admin
+	if not world.control.blocked:
+		world.control.focus()
+
+func advance_base(at: Vector3, on_foot: bool, requested: bool) -> void:
+	find_bases()
+	if not bases.has(faction):
+		objective("Base della fazione", "Ingresso non disponibile in questa mappa.", Vector3.INF)
+		return
+	var pin_at: Vector3 = bases[faction]
+	var nearby := on_foot and at.distance_to(pin_at) < 3.0
+	var is_swan := faction == &"swan"
+	var contact := "Rod Swan" if is_swan else "Duke"
+	if at.distance_to(pin_at) < 25.0 and not is_instance_valid(base_actor):
+		base_actor = person(pin_at + Vector3(.9, 0, 0), 12014 if is_swan else 12015,
+			Color("#263a48") if is_swan else Color("#3d3831"), 4 if is_swan else 5)
+	objective("Magazzino dei Servizi" if is_swan else "Base di Duke", "Raggiungi la tua nuova base e mostra la foto.", pin_at,
+		"Chiedi di Joanne" if nearby and offer_step < 0 else "")
+	if nearby and requested and caption_time == 0.0 and offer_step < 0:
+		offer_step = 0
+		line("Lasciami la foto un secondo. Controllo con i miei." if is_swan
+			else "Quella della foto? Aspetta. Conosco chi sa dove gira.", contact, 3.5, true)
+	if offer_step >= 0 and caption_time == 0.0 and checkpoint(State.COMPLETE, pin_at):
+		offer_step = -1
+		line("Abbiamo controllato: Joanne è in vacanza." if is_swan
+			else "Mi hanno risposto adesso. Joanne è in vacanza.", contact, 5.0, true)

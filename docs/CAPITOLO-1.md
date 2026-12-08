@@ -36,3 +36,9 @@ La macchina a stati ora è pronta per attivare la rapina dopo il futuro cartello
 Sul pacchetto della build 130, la mappa Archipelago non contiene l'Oasis del checkout precedente: il piccolo sito Oasis è quindi un'aggiunta circoscritta presso lo scalo merci, con marciapiede, segnaletica e parcheggio. Il controller accetta un marker d'arrivo già piazzato e un punto del motel definito dal mondo. In questa versione la rapina installata è Pine Fuel, non il mercato. Non sostituire i sistemi del mondo della 130 con quelli della 86.
 
 I test simulano posizioni e ingressi missione e controllano le risposte vere dei nodi Godot. Non sono un playtest umano o un test su iPhone.
+
+## Bivio e la prima notizia su Joanne
+
+Il ritorno al motel apre due incontri separati: prima Rod Swan, poi il reclutatore di Duke. La scelta, anche touch, usa Cemento Vivo e può essere chiusa senza decidere. Entrambe le fazioni offrono una base e protezione dalla Task Force; la scelta è persistente. I marker interni usano i pavimenti reali della base di Duke e del magazzino di Swan in Archipelago. Il protagonista mostra la foto, la fazione indaga e risponde in modo distinto per ciascuna strada: Joanne è in vacanza. Il capitolo restituisce il controllo alle attività libere.
+
+Il test `tests/chapter_one_factions_test.gd` richiede il pacchetto Archipelago con entrambi i luoghi ed entra dal checkpoint SWAN. Non è sostitutivo di una prova dell'intero episodio. Il checkout editor precedente non contiene queste due basi e non va usato per dichiararle mancanti nella 130. Il riferimento al video è per ora testuale: la sequenza filmata e la differenziazione della regia delle offerte richiedono ancora lavoro. Il blocco principale resta il tratto sul furgone, lo schianto, il cartellone e il collegamento naturale alla rapina.
