@@ -54,3 +54,7 @@ Il furgone attende che finisca lo scambio di persona al motel. Foto e sottotitol
 ## Ripresa dopo una sconfitta
 
 Il reset normale dell'isola rimuove il furgone consumato e fa ripartire l'incontro dal motel senza duplicazioni. Aprendo Pine Fuel si salva subito l'ingresso: se si perde o si ricarica, non si ripercorre la strada dal cartellone. Il reset si appoggia alla chiusura nativa della rapina per liberare telecamera e comandi, e conserva soltanto una risoluzione già ottenuta. Il test copre respawn, nuova attivazione del furgone e due partenze di Pine Fuel nello stesso salvataggio.
+
+## Comandi touch del bivio
+
+La scheda di scelta ora gestisce pressioni e rilasci touch direttamente, perché la build non emula il mouse a partire dal tocco. Un trascinamento fuori dal pulsante annulla la scelta, una scheda nascosta non intercetta input, e mouse/tastiera mantengono il comportamento nativo. Il test inietta veri eventi ScreenTouch di Godot per entrambi i pulsanti e per l'annullamento.
