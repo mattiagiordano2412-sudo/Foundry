@@ -91,6 +91,7 @@ func run() -> void:
 	if not is_instance_valid(van):
 		fail("No van after motel interaction")
 		return
+	var chassis_nodes := van.get_child_count()
 	if not await board(van):
 		fail("Could not reach roof with normal control")
 		return
@@ -111,6 +112,7 @@ func run() -> void:
 	van.impact.connect(func(): contacts[0] += 1)
 	var anticipation_saved := false
 	var dismount_before_impact := "--early-dismount" in OS.get_cmdline_user_args()
+	var side := signf(van.global_basis.x.dot(chapter.billboard.global_basis.x))
 	var require_roof := "--roof-contact" in OS.get_cmdline_user_args()
 	var cleared_tick := -1
 	press(&"claws")
@@ -129,9 +131,10 @@ func run() -> void:
 		if van.cleared and dismount_before_impact:
 			var local: Vector3 = van.to_local(world.hero.global_position)
 			left_early = left_early or (local.y < .55 and world.hero.is_on_floor())
-			anchor = van.to_global(Vector3(2.8, 0, -.4) if left_early else Vector3(0, .1, -5.7))
+			world.control.touch_running = left_early
+			anchor = van.to_global(Vector3(side * 3.1, 0, -.85) if left_early else Vector3(0, .1, -5.7))
 		if captures != "" and van.cleared and remaining < 6.0:
-			aim_at(van.to_global(Vector3(0, 1.9, 2.4)), -.29 if left_early else -.36)
+			aim_at(van.to_global(Vector3(0, 1.9, 2.4)), -.1 if left_early else -.36)
 			if not anticipation_saved and remaining < .65:
 				anticipation_saved = true
 				await capture("01-anticipation")
@@ -164,15 +167,23 @@ func run() -> void:
 		fail("Contact blocked movement")
 		return
 	var effects := van.find_children("*", "AudioStreamPlayer3D", false, false)
+	var burst_nodes := van.get_child_count() - chassis_nodes - effects.size()
+	var budget := 7 if world.settings.low_power else 12
+	if burst_nodes < 1 or burst_nodes > budget:
+		fail("Impact effect count exceeded the profile budget: %d / %d" % [burst_nodes, budget])
+		return
+	print("VAN FX: ", burst_nodes, " transient meshes, budget=", budget)
 	if effects.size() != int(world.settings.sound):
 		fail("Impact sound did not follow campaign settings")
 		return
 	var parked: Transform3D = van.global_transform
 	world.control.stick = Vector2.ZERO
+	world.control.touch_running = false
+	await ticks(5)
 	if captures != "":
-		await ticks(5)
 		await capture("02-impact")
-		await ticks(10)
+	await ticks(10)
+	if captures != "":
 		await capture("03-rebound")
 	if van.global_transform != parked:
 		fail("Visual rebound moved the platform")
@@ -198,7 +209,7 @@ func run() -> void:
 		if world.hero.global_position.distance_to(target) < 2.8:
 			world.control.stick = Vector2.ZERO
 			if captures != "":
-				aim_at(chapter.billboard.panel.global_position, -.18)
+				aim_at(chapter.billboard.panel.global_position, -.01)
 				await ticks(14)
 			press(&"mission")
 			await ticks(3)

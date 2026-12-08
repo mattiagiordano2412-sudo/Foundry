@@ -57,6 +57,15 @@ func impact() -> void:
 		crumple.add_child(torn)
 		box(torn, Vector3.ZERO, Vector3(.69, .14, .07), Color("#6a645e"))
 		box(torn, Vector3(-side * .14, .027, .043), Vector3(.27, .046, .016), Color("#cab49b"))
+	# The lower trim peels away from the face. Keep the portrait and
+	# headline readable when the player walks up to identify Joanne.
+	var torn_edge := Node3D.new()
+	torn_edge.position = Vector3(2.22, -1.26, .14)
+	torn_edge.rotation = Vector3(.28, -.24, -.22)
+	panel.add_child(torn_edge)
+	box(torn_edge, Vector3.ZERO, Vector3(1.65, .25, .085), Supports)
+	box(torn_edge, Vector3(.08, .11, .049), Vector3(1.45, .036, .015), Color("#b2a292"))
+	box(torn_edge, Vector3(.66, -.23, 0), Vector3(.13, .57, .079), Supports)
 	var settled_rotation := Vector3(-.09, .035, -.144)
 	var settled_position := Vector3(0, 3.60, -.16)
 	# Recreated boards restore the damage without replaying the live collision.

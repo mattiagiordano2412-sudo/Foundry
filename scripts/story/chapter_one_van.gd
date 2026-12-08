@@ -226,7 +226,7 @@ func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool
 	reached_junction = distance >= end - .02
 	update_pose()
 	# Only the render mesh braces for the hit. The player stays on the native deck.
-	var warning := smoothstep(2.45, .35, end - distance) if cleared else 0.0
+	var warning := (1.0 - smoothstep(.35, 2.45, end - distance)) if cleared else 0.0
 	visual.rotation = Vector3(.045, 0, -.018) * warning
 	if reached_junction:
 		speed = 0.0
@@ -253,30 +253,30 @@ func play_crash() -> void:
 		thud.play()
 	var low_power: bool = world.settings.low_power
 	var spark := StandardMaterial3D.new()
-	spark.albedo_color = Color("#ffc88a")
+	spark.albedo_color = Color("#ffd19a")
 	spark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var shard := BoxMesh.new()
 	shard.material = spark
-	shard.size = Vector3(.026, .026, .29)
+	shard.size = Vector3(.034, .034, .38)
 	for index in (4 if low_power else 7):
 		var side := -1.0 if index % 2 == 0 else 1.0
-		var fan := Vector3(side * (.42 + index * .13), .42 + (index % 3) * .32, -.34)
+		var fan := Vector3(side * (.84 + index * .13), .52 + (index % 3) * .34, -.62)
 		var streak := MeshInstance3D.new()
 		streak.mesh = shard
 		streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		streak.position = CONTACT_POINT + Vector3(side * (.29 + index * .08), .08, 0)
+		streak.position = CONTACT_POINT + Vector3(side * (.80 + index * .04), .19, -.04)
 		add_child(streak)
 		streak.look_at(to_global(streak.position + fan))
 		var spray := streak.create_tween().set_parallel().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		spray.tween_property(streak, "position", streak.position + fan, .18 + index * .016)
-		spray.tween_property(streak, "scale", Vector3.ONE * .08, .20 + index * .016)
+		spray.tween_property(streak, "position", streak.position + fan, .22 + index * .016)
+		spray.tween_property(streak, "scale", Vector3.ONE * .08, .24 + index * .016)
 		spray.chain().tween_callback(streak.queue_free)
 	var puff := SphereMesh.new()
 	puff.radial_segments = 6
 	puff.rings = 3
 	for index in (3 if low_power else 5):
 		var dust := StandardMaterial3D.new()
-		dust.albedo_color = Color(.72, .62, .49, .43)
+		dust.albedo_color = Color(.78, .68, .55, .50)
 		dust.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		dust.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		var cloud := MeshInstance3D.new()
@@ -284,12 +284,12 @@ func play_crash() -> void:
 		cloud.material_override = dust
 		cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var side := -1.0 if index % 2 == 0 else 1.0
-		cloud.position = Vector3(side * (.35 + index * .17), .26 + index * .09, 2.17)
+		cloud.position = Vector3(side * (.68 + index * .16), .24 + index * .13, 2.08)
 		cloud.scale = Vector3.ONE * .38
 		add_child(cloud)
 		var drift := cloud.create_tween().set_parallel().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		var span := .44 + index * .055
-		drift.tween_property(cloud, "position", cloud.position + Vector3(side * .77, .44, -.45), span)
+		drift.tween_property(cloud, "position", cloud.position + Vector3(side * 1.17, .65, -.73), span)
 		drift.tween_property(cloud, "scale", Vector3(1.08, .64, .79), span)
 		drift.tween_property(dust, "albedo_color:a", 0.0, span)
 		drift.chain().tween_callback(cloud.queue_free)
