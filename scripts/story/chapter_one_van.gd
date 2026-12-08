@@ -5,7 +5,7 @@ const START_RANGE := 24.0
 const SPOT_RANGE := 42.0
 const LANE_OFFSET := 2.0
 const ROUTE_LENGTH := 62.0
-const MAX_SPEED := 10.0
+signal impact
 
 var route := Curve3D.new()
 var distance := 0.0
@@ -17,6 +17,11 @@ var roof: Marker3D
 var boarding := false
 var boarded := false
 var roof_ticks := 0
+var world: Node3D
+var agent: SandboxDummy
+var cleared := false
+var missed := false
+var off_roof_time := 0.0
 
 func install(island: Node3D, motel: Vector3) -> bool:
 	var start := Vector2(motel.x, motel.z)
@@ -59,8 +64,8 @@ func install(island: Node3D, motel: Vector3) -> bool:
 	collision_mask = 0
 	sync_to_physics = false
 	hull(Vector3(0, 1.18, -.03), Vector3(1.91, 2.10, 4.42))
-	hull(Vector3(0, .28, -2.52), Vector3(1.50, .56, .57))
-	hull(Vector3(0, .60, -2.27), Vector3(1.35, 1.20, .52))
+	hull(Vector3(0, .28, -3.22), Vector3(1.50, .56, .76))
+	hull(Vector3(0, .60, -2.66), Vector3(1.35, 1.20, .75))
 	roof = Marker3D.new()
 	roof.name = "BoardingRoof"
 	roof.position = Vector3(0, 2.26, -.4)
@@ -81,9 +86,9 @@ func install(island: Node3D, motel: Vector3) -> bool:
 	for rise: float in [.53, 1.16]:
 		var grip := MeshInstance3D.new()
 		var tread := BoxMesh.new()
-		tread.size = Vector3(1.45, .09, .28)
+		tread.size = Vector3(1.35, .09, .53)
 		grip.mesh = tread
-		grip.position = Vector3(0, rise, -2.50 if rise < 1.0 else -2.39)
+		grip.position = Vector3(0, rise, -3.22 if rise < 1.0 else -2.66)
 		visual.add_child(grip)
 	update_pose()
 	return true
@@ -134,6 +139,13 @@ static func choose_road(features: Array, from: Vector2) -> Dictionary:
 	return choice
 
 func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool, requested: bool) -> void:
+	if reached_junction:
+		return
+	if missed:
+		if not requested or not on_foot or not near_rear(player):
+			return
+		reset_fight()
+		boarding = true
 	if not boarded:
 		if requested and on_foot and near_rear(player):
 			boarding = true
@@ -142,19 +154,51 @@ func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool
 		roof_ticks = roof_ticks + 1 if on_foot and supported_on_roof(hero) else 0
 		if roof_ticks >= 3:
 			boarded = true
+			spawn_agent()
+	else:
+		off_roof_time = 0.0 if on_foot and supported_on_roof(hero) else off_roof_time + delta
+		if off_roof_time > .85 or (is_instance_valid(agent) and not cleared and agent.global_position.y < global_position.y + 1.0):
+			reset_fight()
+			missed = true
+			speed = 0.0
+			return
 	if not moving and global_position.distance_to(player) < START_RANGE:
 		moving = true
 	if not moving or reached_junction:
 		return
-	var remain := route.get_baked_length() - distance
+	var end := route.get_baked_length()
+	var stop_at := end if boarded and cleared else end - 9.0
+	var remain := stop_at - distance
 	var separation := global_position.distance_to(player)
-	var pace := 1.25 if boarding or boarded else (4.0 if separation > 9.0 else 4.8)
+	var pace := 6.2 if cleared else (.90 if boarding or boarded else (4.0 if separation > 9.0 else 4.8))
 	speed = move_toward(speed, minf(pace, maxf(.45, remain * 1.15)), delta * 7.0)
-	distance = minf(distance + speed * delta, route.get_baked_length())
-	reached_junction = distance >= route.get_baked_length() - .02
+	distance = minf(distance + speed * delta, stop_at)
+	reached_junction = distance >= end - .02
 	update_pose()
 	if reached_junction:
 		speed = 0.0
+		visual.rotation.x = .085
+		impact.emit()
+
+func spawn_agent() -> void:
+	var profile: EnemyProfile = world.intelligence.profiles[&"task_standard"]
+	agent = world.spawner.spawn_at(to_global(Vector3(0, 2.26, 1.46)), global_basis.z, profile, &"task_force")
+	agent.physical = false
+	agent.neutralized.connect(agent_down, CONNECT_ONE_SHOT)
+
+func agent_down(_enemy: SandboxDummy) -> void:
+	cleared = true
+
+func reset_fight() -> void:
+	if is_instance_valid(agent):
+		world.spawner.despawn(agent)
+	agent = null
+	cleared = false
+	missed = false
+	boarded = false
+	boarding = false
+	roof_ticks = 0
+	off_roof_time = 0.0
 
 func update_pose() -> void:
 	global_position = route.sample_baked(distance)

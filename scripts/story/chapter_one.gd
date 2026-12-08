@@ -146,11 +146,15 @@ func on_world_respawn() -> void:
 	match phase:
 		State.VAN:
 			if is_instance_valid(task_van):
+				task_van.reset_fight()
 				task_van.name = "RetiredTaskForceVan"
 				task_van.hide()
 				task_van.set_deferred("collision_layer", 0)
 				task_van.queue_free()
 				task_van = null
+			if is_instance_valid(billboard):
+				billboard.queue_free()
+				billboard = null
 			van_attempted = false
 			van_spotted = false
 			motel_departure_delay = false
@@ -248,6 +252,10 @@ func advance_van(delta: float, at: Vector3, on_foot: bool, requested: bool) -> v
 			if not task_van.install(world.island, motel):
 				task_van.queue_free()
 				task_van = null
+			else:
+				task_van.world = world
+				task_van.impact.connect(van_impact)
+				prepare_van_billboard()
 	if not is_instance_valid(task_van):
 		objective("Task Force", "Il furgone non è disponibile in questa mappa.", motel)
 		return
@@ -260,13 +268,39 @@ func advance_van(delta: float, at: Vector3, on_foot: bool, requested: bool) -> v
 	if caption_time == 0.0 and not van_spotted and at.distance_to(task_van.global_position) < PursuitVan.SPOT_RANGE:
 		van_spotted = true
 		line("Il simbolo sul furgone è lo stesso degli agenti nel bosco.")
-	var can_grab: bool = on_foot and task_van.near_rear(at) and not task_van.boarding and not task_van.boarded
+	var can_grab: bool = on_foot and task_van.near_rear(at) and (task_van.missed or (not task_van.boarding and not task_van.boarded))
 	var instruction := "Segui il furgone e raggiungi il predellino dietro."
 	if task_van.boarding:
 		instruction = "Salta sul predellino e da lì sul tetto."
 	if task_van.boarded:
-		instruction = "Resta sul tetto."
-	objective("Task Force", instruction, task_van.global_position, "Agganciati" if can_grab else "")
+		instruction = "Preparati all’urto." if task_van.cleared else "Affronta l’agente sul tetto."
+	if task_van.missed:
+		instruction = "Torna dietro al furgone per riprovare."
+	if task_van.reached_junction:
+		van_impact()
+		return
+	objective("Task Force", instruction, task_van.global_position,
+		("Riprova" if task_van.missed else "Agganciati") if can_grab else "")
+
+func prepare_van_billboard() -> void:
+	var length: float = task_van.route.get_baked_length()
+	var end: Vector3 = task_van.route.sample_baked(length)
+	var behind: Vector3 = task_van.route.sample_baked(length - 1.0)
+	var forward := (end - behind).slide(Vector3.UP).normalized()
+	var board_at := at_grade(end + forward * 2.20)
+	billboard = Billboard.new()
+	billboard.name = "MaxiCorpCrashBillboard"
+	add_child(billboard)
+	billboard.dress(board_at, behind)
+	billboard.box(billboard, Vector3(0, 1.06, 0), Vector3(4.6, .20, .22), Color("#403f43"))
+
+func van_impact() -> void:
+	if phase != State.VAN or not is_instance_valid(billboard):
+		return
+	var spot: Vector3 = billboard.reveal.global_position + billboard.global_basis.x * 2.8
+	if mark_task_force_crash(at_grade(spot)):
+		billboard.impact()
+		line("Il cartellone. Quel volto…", "", 3.2)
 
 
 # Follows the encounter already present in the baseline (Pine Fuel in the

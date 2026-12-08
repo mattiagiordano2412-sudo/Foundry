@@ -64,3 +64,11 @@ Il salvataggio del capitolo ora include anche l'orientamento. Le vecchie partite
 ## Prova separata e verifica della corsia
 
 La prova facoltativa di Pine Fuel resta libera dal capitolo anche se viene aperta nel mondo del salvataggio: il capitolo non si prende i comandi e un successo nella prova non avanza il salvataggio. Si può avviare poi l'intervento della storia normalmente. La corsia già predisposta del furgone, circa 63,5 m sul pacchetto Archipelago, ha superato 65 campioni di ingombro di fiancate e altezza tetto: questa misura verifica gli ostacoli statici, non l'aggancio o il combattimento.
+
+## Tratto del furgone · ramo Codex
+
+Base Dex `e4bd595da153ded525ff76f4b78ade72f1e2ec57`, tree `fccf075f7833c00e06355ec5169108abe248b0ff`. Il ramo `codex/chapter-one-van` conserva il checkpoint `6fb8c46` del predellino e dell’appoggio sul tetto. La salita usa il salto normale e richiede tre tick di appoggio sulla piattaforma nativa. L’interazione vicino al retro rallenta il furgone.
+
+Il checkpoint seguente collega un agente Task Force, la ripresa dopo una caduta e il cartellone. Il furgone si avvicina al cartellone quando l’agente è neutralizzato. L’urto salva il punto di osservazione accanto alla corsia. Il confronto con la foto mantiene il passaggio già previsto verso Pine Fuel. Nel checkout editor l’incontro presente è quello del Mercato del Ponte.
+
+Il replay `tests/chapter_one_van_replay.gd` apre un salvataggio prima dell’interazione al motel e usa movimento, salto, attacco e interazione per i passaggi successivi. Avviarlo con `XDG_DATA_HOME` isolata e `-- --island-mobile --empty`; aggiungere `--touch` per gli eventi touch e `--motel=x,y,z` per il salvataggio iniziale nel pacchetto Archipelago. La prova editor è in corso. Il prossimo passaggio è verificare l’intera sequenza con input e ricarica sull’overlay Archipelago di Dex.
