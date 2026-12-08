@@ -1,24 +1,29 @@
 extends CenterContainer
-## A short reconstruction of the common moment before either outcome.
-## The phone renders only this small set, framed from the encounter's witness.
+## Four seconds from the witness, reconstructed in a small independent set.
 const Actor := preload("res://scripts/missions/shop_robbery_actor.gd")
 const Player := preload("res://assets/characters/player.glb")
+const Finish := preload("res://scripts/graphics/production_finish.gd")
 const Cemento := preload("res://scripts/ui/cemento_theme.gd")
 const LENGTH := 4.0
+const FRAME := Vector2i(480, 270)
+const COUNTER_DEPTH := -4.58
 
 var screen := SubViewport.new()
 var set_root := Node3D.new()
 var camera := Camera3D.new()
 var stamp := Label.new()
+var display := Control.new()
 var hero: Node3D
-var robber: Node3D
-var eye: Vector3
-var counter: Vector3
+var robber: Actor
+var clerk: Actor
+var hero_motion: AnimationPlayer
+var side := 1.0
+var entrance: Vector3
 var approach: Vector3
 var arrival: Vector3
-var clerk_mark: Vector3
 var elapsed := 0.0
 var active := false
+var boxes := {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -26,155 +31,240 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var phone := PanelContainer.new()
 	phone.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	phone.add_theme_stylebox_override("panel", Cemento.plate(Color("#131719"), Color("#495156"), 3, 10.0))
+	phone.add_theme_stylebox_override("panel", Cemento.plate(Color("#14191c"), Color("#5b6568"), 8, 8.0))
 	add_child(phone)
-	var picture := TextureRect.new()
-	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var frame := VBoxContainer.new()
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	phone.add_child(frame)
-	var display := Control.new()
 	display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(display)
+	var picture := TextureRect.new()
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_SCALE
 	display.add_child(picture)
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	stamp.position = Vector2(12, 8)
+	stamp.position = Vector2(12, 9)
 	stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stamp.add_theme_font_size_override("font_size", 14)
-	stamp.add_theme_color_override("font_color", Color("#ffb0aa"))
-	stamp.add_theme_color_override("font_shadow_color", Color("#101518"))
-	stamp.add_theme_constant_override("shadow_offset_y", 2)
+	stamp.add_theme_font_size_override("font_size", 15)
+	stamp.add_theme_color_override("font_color", Color("#ffe4d9"))
+	stamp.add_theme_stylebox_override("normal", Cemento.plate(Color("#161a1bdc"), Color.TRANSPARENT, 4, 6.0))
 	display.add_child(stamp)
 	var label := Label.new()
-	label.text = "Ricostruzione · Ripresa del testimone"
+	label.text = "Ricostruzione"
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_font_size_override("font_size", 16)
 	frame.add_child(label)
-	screen.size = Vector2i(336, 188)
+	screen.size = FRAME
 	screen.own_world_3d = true
+	screen.use_hdr_2d = false
 	screen.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(screen)
 	screen.add_child(set_root)
 	set_root.add_child(camera)
 	picture.texture = screen.get_texture()
-	display.custom_minimum_size = Vector2(504, 282)
-	resized.connect(func():
-		display.custom_minimum_size = Vector2(504, 282) * clampf(minf(size.x / 690.0, size.y / 495.0), .35, 1.0))
+	resized.connect(fit_frame)
+	fit_frame()
 	hide()
+
+func fit_frame() -> void:
+	var width := minf(724.0, minf(size.x - 42.0, size.y * 1.06))
+	display.custom_minimum_size = Vector2(maxf(width, 120.0), maxf(width, 120.0) * 9.0 / 16.0)
+	queue_redraw()
+
+func _draw() -> void:
+	# Keeps touch UI behind the presentation without changing any HUD state or input.
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#101619b5"))
 
 func play(encounter: Node3D) -> void:
 	if not is_instance_valid(encounter):
 		return
 	stop()
-	var mark: Vector3 = encounter.world_point(&"witness")
-	var shop_counter: Vector3 = encounter.world_point(&"counter")
+	var witness: Vector3 = encounter.world_point(&"witness")
+	var counter: Vector3 = encounter.world_point(&"counter")
 	var door: Vector3 = encounter.world_point(&"entry")
-	var inside := Basis.looking_at((shop_counter - mark).slide(Vector3.UP).normalized(), Vector3.UP)
-	eye = Vector3(0, 1.46, 0)
-	counter = inside.inverse() * (shop_counter - mark)
-	counter.y = 0.0
-	clerk_mark = inside.inverse() * (encounter.world_point(&"clerk") - mark)
-	clerk_mark.y = 0.0
-	var door_local := inside.inverse() * (door - mark)
-	var across := signf(door_local.x) if absf(door_local.x) > .3 else 1.0
-	approach = counter + Vector3(across * 3.2, 0, 2.0)
-	arrival = counter + Vector3(across * .95, 0, .86)
-	camera.fov = 52.0
+	var sight := (counter - witness).slide(Vector3.UP).normalized()
+	var door_side := (door - witness).dot(sight.cross(Vector3.UP))
+	side = -1.0 if door_side < 0 else 1.0
+	entrance = Vector3(side * 2.45, 0, -6.7)
+	approach = entrance + Vector3(0, 0, .48)
+	arrival = Vector3(side * .98, 0, -3.27)
+
+	camera.fov = 58.0
 	camera.current = true
 	var light := DirectionalLight3D.new()
-	light.rotation_degrees = Vector3(-48, -22, 0)
-	light.light_energy = 1.1
-	light.shadow_enabled = true
+	light.rotation_degrees = Vector3(-42, -side * 26, 0)
+	light.light_energy = .84
 	set_root.add_child(light)
 	var fill := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#25272b")
+	environment.background_color = Color("#75939e")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#c5d5dc")
-	environment.ambient_light_energy = .66
+	environment.ambient_light_color = Color("#d0d6df")
+	environment.ambient_light_energy = .65
 	fill.environment = environment
 	set_root.add_child(fill)
 	dress(encounter.name == &"FuelShopRobbery")
-	var actor := Actor.new()
-	set_root.add_child(actor)
-	actor.position = counter
-	actor.configure(&"robber")
-	actor.look_at(clerk_mark, Vector3.UP, true)
-	actor.play_role(&"demand")
-	robber = actor
-	var clerk := Actor.new()
-	set_root.add_child(clerk)
-	clerk.position = clerk_mark
-	clerk.configure(&"clerk")
-	clerk.look_at(counter, Vector3.UP, true)
-	clerk.play_role(&"startle")
+
+	clerk = cast(&"clerk", Vector3(-side * 1.40, 0, -5.15))
+	robber = cast(&"robber", Vector3(-side * .62, 0, -3.68))
+	clerk.look_at(robber.position, Vector3.UP, true)
+	clerk.play_role(&"handoff")
+	robber.look_at(clerk.position, Vector3.UP, true)
+	robber.play_role(&"demand")
 	hero = Player.instantiate() as Node3D
 	set_root.add_child(hero)
+	Finish.dress(hero, 0, Color.WHITE)
+	hero_motion = hero.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	hero.position = approach
 	hero.look_at(arrival, Vector3.UP, true)
-	var animation := hero.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	if is_instance_valid(animation) and animation.has_animation(&"walk_cycle"):
-		animation.play(&"walk_cycle")
+	if is_instance_valid(hero_motion):
+		hero_motion.play(&"idle_neutral")
 	active = true
 	set_presented(true)
 	advance(0.0)
 
+func cast(role: StringName, at: Vector3) -> Actor:
+	var actor := Actor.new()
+	set_root.add_child(actor)
+	actor.position = at
+	actor.configure(role)
+	return actor
+
 func dress(fuel: bool) -> void:
-	box(Vector3(0, -.06, -2.0), Vector3(18, .12, 17), Color("#585958"))
-	box(counter + Vector3(0, 1.55, -3.0), Vector3(16, 4.5, .14), Color("#687677") if fuel else Color("#87695d"))
-	box(counter + Vector3(.32, .54, -.67), Vector3(3.2, 1.08, .73), Color("#345250") if fuel else Color("#84624a"))
-	box(counter + Vector3(.32, 1.11, -.67), Vector3(3.35, .066, .85), Color("#cebb9d"))
-	box(counter + Vector3(.66, 1.23, -.75), Vector3(.34, .24, .20), Color("#2a3033"))
-	for i in 3:
-		box(counter + Vector3(1.7, .45 + i * .48, -2.63), Vector3(2.8, .055, .42), Color("#454745"))
-		for j in 6:
-			box(counter + Vector3(.55 + j * .43, .58 + i * .48, -2.58), Vector3(.17, .22, .21),
-				[Color("#caba7c"), Color("#a56d61"), Color("#789a8d")][(i+j)%3])
-	var venue := Label3D.new()
-	venue.text = "PINE FUEL" if fuel else "MERCATO DEL PONTE"
-	venue.font = Cemento.DISPLAY
-	venue.font_size = 60
-	venue.pixel_size = .007
-	venue.position = counter + Vector3(-.4, 2.48, -2.89)
-	set_root.add_child(venue)
+	var cream := Color("#d2cdb4")
+	var paint := Color("#29564d") if fuel else Color("#675046")
+	var stripe := Color("#d8a340")
+	var frame := Color("#283738")
+	var glass := Color("#a3b8b4")
+	box(Vector3(0, -.065, -3.4), Vector3(11, .13, 9), Color("#666b62"))
+	for i in 8:
+		box(Vector3(0, .004, -i - .25), Vector3(11, .007, .019), Color("#4c5752"))
+	for i in range(-5, 6):
+		box(Vector3(i, .006, -3.8), Vector3(.018, .008, 7.8), Color("#4c5752"))
+	box(Vector3(-side * 2.25, 1.40, -6.85), Vector3(6.7, 2.80, .16), cream)
+	box(Vector3(side * 4.36, 1.40, -6.85), Vector3(1.75, 2.80, .16), cream)
+	box(Vector3(0, 2.65, -6.72), Vector3(11, .54, .23), paint)
+	box(Vector3(0, 2.34, -6.58), Vector3(10.9, .063, .034), stripe)
+	box(Vector3(0, 2.92, -3.1), Vector3(11, .13, 8), Color("#777d70"))
+	for x in [-2.4, 1.42]:
+		box(Vector3(x, 2.82, -4.4), Vector3(1.65, .05, .26), Color("#f0e5c4"))
+
+	# Entrance and forecourt are part of the filmed set, never live map geometry.
+	box(entrance + Vector3(0, .015, 0), Vector3(2.4, .04, 1.65), frame)
+	for x in [-1.22, 1.22]:
+		box(entrance + Vector3(x, 1.15, 0), Vector3(.11, 2.3, .15), frame)
+	box(entrance + Vector3(0, 2.24, 0), Vector3(2.52, .12, .15), frame)
+	box(entrance + Vector3(side * .95, 1.0, .11), Vector3(.48, .064, .12), glass)
+	box(entrance + Vector3(0, -.03, -1.36), Vector3(4, .12, 3.9), Color("#8f9690"))
+	box(entrance + Vector3(0, 2.37, -1.67), Vector3(4.5, .28, 1.74), paint)
+	box(entrance + Vector3(0, 2.25, -.83), Vector3(4.6, .08, .10), stripe)
+	if fuel:
+		var pump := entrance + Vector3(side * .57, 0, -1.65)
+		box(pump + Vector3.UP * .68, Vector3(.58, 1.36, .44), paint)
+		box(pump + Vector3(0, 1.01, .23), Vector3(.37, .31, .035), glass)
+		box(pump + Vector3(0, .66, .23), Vector3(.42, .10, .031), stripe)
+		box(pump + Vector3(side * .30, .68, .01), Vector3(.065, .79, .09), frame)
+	lettering("PINE FUEL" if fuel else "MERCATO DEL PONTE",
+		Vector3(-side * .98, 2.62, -6.57), .0082, Color("#f2e7ca"))
+
+	var bar := Vector3(-side * 1.19, 0, COUNTER_DEPTH)
+	box(bar + Vector3.UP * .51, Vector3(2.96, 1.02, .75), paint)
+	box(bar + Vector3(0, .62, .388), Vector3(2.79, .053, .02), stripe)
+	box(bar + Vector3.UP * 1.035, Vector3(3.12, .085, .88), cream)
+	box(bar + Vector3(-side * .72, 1.18, -.07), Vector3(.43, .22, .30), frame)
+	box(bar + Vector3(-side * .72, 1.23, .088), Vector3(.30, .085, .014), glass)
+	box(bar + Vector3(side * .48, 1.115, .15), Vector3(.28, .073, .16), Color("#bd8534"))
+
+	var shelf := Vector3(-side * 2.24, 0, -6.48)
+	box(shelf + Vector3.UP, Vector3(2.81, 2.02, .13), Color("#514f45"))
+	var packages := [Color("#ccad59"), Color("#a45d49"), Color("#718c79"), Color("#d9ccb0")]
+	for row in 3:
+		var tier := shelf + Vector3(0, .50 + row * .54, .24)
+		box(tier, Vector3(2.87, .08, .49), frame)
+		for slot in 7:
+			var height := .19 + .07 * ((slot + row) % 3)
+			box(tier + Vector3(-1.11 + slot * .37, height * .5 + .042, .08),
+				Vector3(.24, height, .23), packages[(slot / 2 + row) % packages.size()])
+
+	# The witness peers around this near shelf, with a sleeve braced on its edge.
+	var rack := Vector3(-side * .99, 0, -1.65)
+	box(rack + Vector3.UP * .71, Vector3(.44, .078, .90), frame)
+	box(rack + Vector3(side * .19, .40, .17), Vector3(.07, .79, .09), frame)
+	box(rack + Vector3(0, .86, -.15), Vector3(.23, .26, .25), packages[1])
+	box(rack + Vector3(side * .02, .80, .20), Vector3(.225, .12, .16), Color("#a15740"))
+	box(rack + Vector3(side * .16, .804, .20), Vector3(.109, .084, .14), Color("#c9a38e"))
+	build_set_meshes()
+
+func lettering(copy: String, at: Vector3, pixels: float, color: Color) -> void:
+	var label := Label3D.new()
+	label.text = copy
+	label.font = Cemento.DISPLAY
+	label.font_size = 66
+	label.pixel_size = pixels
+	label.position = at
+	label.modulate = color
+	label.outline_size = 0
+	label.double_sided = false
+	set_root.add_child(label)
 
 func box(at: Vector3, dimensions: Vector3, color: Color) -> void:
-	var shape := BoxMesh.new()
-	shape.size = dimensions
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = .91
-	shape.material = material
-	var model := MeshInstance3D.new()
-	model.mesh = shape
-	model.position = at
-	set_root.add_child(model)
+	if not boxes.has(color):
+		boxes[color] = []
+	boxes[color].append(Transform3D(Basis.from_scale(dimensions), at))
+
+func build_set_meshes() -> void:
+	# One instanced draw per paint color, without scene lights that cast shadows.
+	for color: Color in boxes:
+		var instances: Array = boxes[color]
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = .92
+		var shape := BoxMesh.new()
+		shape.size = Vector3.ONE
+		shape.material = material
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = shape
+		batch.instance_count = instances.size()
+		for i in instances.size():
+			batch.set_instance_transform(i, instances[i])
+		var model := MultiMeshInstance3D.new()
+		model.multimesh = batch
+		set_root.add_child(model)
+	boxes.clear()
 
 func advance(delta: float) -> void:
 	if not active:
 		return
+	var before := elapsed
 	elapsed += delta
 	if elapsed >= LENGTH:
 		stop()
 		return
-	stamp.text = "●  REC   00:0%d" % int(elapsed)
-	var approach_weight := smoothstep(.60, 2.35, elapsed)
+	stamp.text = "● REC  00:0%d" % int(elapsed)
+	var approach_weight := smoothstep(.60, 2.40, elapsed)
 	hero.position = approach.lerp(arrival, approach_weight)
-	if approach_weight >= 1.0:
-		var animation := hero.find_child("AnimationPlayer", true, false) as AnimationPlayer
-		if is_instance_valid(animation) and animation.has_animation(&"idle_neutral") and animation.current_animation != "idle_neutral":
-			animation.play(&"idle_neutral", .14)
-	var clerk_yaw := atan2(clerk_mark.x - counter.x, clerk_mark.z - counter.z)
-	var hero_yaw := atan2(hero.position.x - counter.x, hero.position.z - counter.z)
-	robber.rotation.y = lerp_angle(clerk_yaw, hero_yaw, smoothstep(1.14, 2.40, elapsed))
-	var bump := sin(elapsed * 12.0) * exp(-elapsed * 1.6)
-	var lens := eye + Vector3(sin(elapsed * 4.3) * .026, bump * .079, 0)
-	camera.look_at_from_position(lens, counter + Vector3(.37 * approach_weight, 1.13, 0), Vector3.UP)
-	camera.rotation.z = .028 * sin(elapsed * 6.1)
+	if is_instance_valid(hero_motion):
+		if before < .60 and elapsed >= .60:
+			hero_motion.play(&"walk_cycle", .12, 1.37)
+		if before < 2.40 and elapsed >= 2.40:
+			hero_motion.play(&"unarmed_combat_idle", .16)
+	if before < 1.70 and elapsed >= 1.70:
+		robber.play_role(&"startle")
+		clerk.play_role(&"startle")
+	var toward_clerk := clerk.position - robber.position
+	var toward_hero := hero.position - robber.position
+	robber.rotation.y = lerp_angle(atan2(toward_clerk.x, toward_clerk.z), atan2(toward_hero.x, toward_hero.z),
+		smoothstep(1.65, 2.33, elapsed))
+	var rise := smoothstep(0.0, .65, elapsed)
+	var lens := Vector3(-side * .13 * (1.0 - rise), lerpf(1.36, 1.54, rise), .05)
+	lens.x += sin(elapsed * 4.3) * .019
+	lens.y += sin(elapsed * 7.3) * .009
+	camera.look_at_from_position(lens, Vector3(side * lerpf(.12, .39, approach_weight), 1.34, -4.46), Vector3.UP)
+	camera.rotation.z = side * lerpf(-.062, -.014, rise) + .008 * sin(elapsed * 5.3)
 
 func set_presented(allowed: bool) -> void:
 	visible = allowed and active
