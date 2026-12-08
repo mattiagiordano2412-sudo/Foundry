@@ -85,12 +85,13 @@ func run() -> void:
 		if not await board(van):
 			fail("Could not board on the second attempt")
 			return
+	press(&"claws")
 	for i in 1250:
 		await physics_frame
 		if chapter.phase == State.CRASH:
 			break
 		if van.missed:
-			fail("Encounter fell below the roof")
+			fail("Encounter lost roof support (%s) at %s, tick %d" % [van.miss_reason, van.to_local(world.hero.global_position), i])
 			return
 		var anchor := van.to_global(Vector3(0, 2.26, -.05))
 		if is_instance_valid(van.agent) and not van.cleared:

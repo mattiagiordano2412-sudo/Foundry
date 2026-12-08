@@ -5,6 +5,7 @@ const START_RANGE := 24.0
 const SPOT_RANGE := 42.0
 const LANE_OFFSET := 2.0
 const ROUTE_LENGTH := 62.0
+const ROOF_AGENT_LAYER := 1 << 28
 signal impact
 
 var route := Curve3D.new()
@@ -22,6 +23,7 @@ var agent: SandboxDummy
 var cleared := false
 var missed := false
 var off_roof_time := 0.0
+var miss_reason := ""
 
 func install(island: Node3D, motel: Vector3) -> bool:
 	var start := Vector2(motel.x, motel.z)
@@ -118,6 +120,18 @@ func install(island: Node3D, motel: Vector3) -> bool:
 		bar.mesh = beam
 		bar.position = edge + Vector3.UP * .17
 		add_child(bar)
+	# Keep the pursuing agent out of the boarding ramp. It uses a
+	# mission-only rail; the player can always walk back down the ladder.
+	var rail := StaticBody3D.new()
+	rail.collision_layer = ROOF_AGENT_LAYER
+	rail.collision_mask = 0
+	var rail_shape := CollisionShape3D.new()
+	var wall := BoxShape3D.new()
+	wall.size = Vector3(1.9, .85, .12)
+	rail_shape.shape = wall
+	rail_shape.position = Vector3(0, 2.64, -1.32)
+	rail.add_child(rail_shape)
+	add_child(rail)
 	update_pose()
 	return true
 
@@ -133,9 +147,11 @@ func near_rear(player: Vector3) -> bool:
 	var local := to_local(player)
 	return absf(local.x) < 2.0 and local.z > -6.70 and local.z < -1.7 and local.y < 1.75
 
-func supported_on_roof(hero: CharacterBody3D) -> bool:
+func supported_on_roof(hero: CharacterBody3D, riding := false) -> bool:
 	var at := to_local(hero.global_position)
-	if not hero.is_on_floor() or at.y < 2.03 or at.y > 2.39 or absf(at.x) > .99 or at.z < -1.85 or at.z > 2.13:
+	if not hero.is_on_floor() or at.y < 2.03 or at.y > (2.90 if riding else 2.39):
+		return false
+	if absf(at.x) > (1.12 if riding else .99) or at.z < (-2.35 if riding else -1.85) or at.z > 2.13:
 		return false
 	var origin := hero.global_position + Vector3.UP * .12
 	var ray := PhysicsRayQueryParameters3D.create(origin, origin - Vector3.UP * .55, 1, [hero.get_rid()])
@@ -184,8 +200,10 @@ func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool
 			boarded = true
 			spawn_agent()
 	else:
-		off_roof_time = 0.0 if on_foot and supported_on_roof(hero) else off_roof_time + delta
-		if off_roof_time > .85 or (is_instance_valid(agent) and not cleared and agent.global_position.y < global_position.y + 1.0):
+		off_roof_time = 0.0 if on_foot and supported_on_roof(hero, true) else off_roof_time + delta
+		var agent_fell := is_instance_valid(agent) and not cleared and to_local(agent.global_position).y < 1.0
+		if off_roof_time > .85 or agent_fell:
+			miss_reason = "agent" if agent_fell else "player"
 			reset_fight()
 			missed = true
 			speed = 0.0
@@ -212,6 +230,7 @@ func spawn_agent() -> void:
 	var profile: EnemyProfile = world.intelligence.profiles[&"task_standard"]
 	agent = world.spawner.spawn_at(to_global(Vector3(0, 2.26, 1.46)), global_basis.z, profile, &"task_force")
 	agent.physical = false
+	agent.collision_mask |= ROOF_AGENT_LAYER
 	agent.neutralized.connect(agent_down, CONNECT_ONE_SHOT)
 
 func agent_down(_enemy: SandboxDummy) -> void:

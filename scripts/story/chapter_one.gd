@@ -279,7 +279,8 @@ func advance_van(delta: float, at: Vector3, on_foot: bool, requested: bool) -> v
 	if task_van.reached_junction:
 		van_impact()
 		return
-	objective("Task Force", instruction, task_van.global_position,
+	var target: Vector3 = task_van.roof.global_position if task_van.boarding or task_van.boarded else task_van.to_global(Vector3(0, 0, -5.7))
+	objective("Task Force", instruction, target,
 		("Riprova" if task_van.missed else "Agganciati") if can_grab else "")
 
 func prepare_van_billboard() -> void:
