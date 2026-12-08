@@ -28,3 +28,11 @@ XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script res://tests/chap
 ```
 
 Per l'IPA finale non sovrascrivere il mondo della build 130 con quello della 86: la build 130 espone una rapina a Pine Fuel con intro cinematica, mentre questo checkout ospita la prova al Mercato del Ponte. Collegare la progressione usando l'incontro già installato nel mondo di destinazione.
+
+## Ponte narrativo della rapina e mappa della build 130
+
+La macchina a stati ora è pronta per attivare la rapina dopo il futuro cartellone. Il capitolo apre il negozio solo con il giocatore a piedi davanti all'ingresso; poi restituisce il controllo all'incontro esistente (intro, comandi contestuali, QTE, reazioni). Entrambi gli esiti salvano il rientro e permettono di raggiungere l'offerta di Swan al motel. Il test di collegamento parte volutamente dal checkpoint ROBBERY, perché il tratto sul tetto del furgone, lo schianto e il cartellone non sono ancora implementati.
+
+Sul pacchetto della build 130, la mappa Archipelago non contiene l'Oasis del checkout precedente: il piccolo sito Oasis è quindi un'aggiunta circoscritta presso lo scalo merci, con marciapiede, segnaletica e parcheggio. Il controller accetta un marker d'arrivo già piazzato e un punto del motel definito dal mondo. In questa versione la rapina installata è Pine Fuel, non il mercato. Non sostituire i sistemi del mondo della 130 con quelli della 86.
+
+I test simulano posizioni e ingressi missione e controllano le risposte vere dei nodi Godot. Non sono un playtest umano o un test su iPhone.

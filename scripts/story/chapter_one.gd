@@ -5,6 +5,7 @@ const State := Progress.Chapter
 const Captions := preload("res://scripts/ui/cemento_subtitles.gd")
 const Civilian := preload("res://scripts/civilians/appearance.gd")
 const PursuitVan := preload("res://scripts/story/chapter_one_van.gd")
+const Robbery := preload("res://scripts/missions/shop_robbery.gd")
 const Photo := preload("res://assets/prologue/joanne_memory.jpg")
 
 var world: Node3D
@@ -21,11 +22,14 @@ var caption_time := 0.0
 var task_van: Node3D
 var van_attempted := false
 var van_spotted := false
+var robbery_started := false
+var robbery_resolved := false
+var return_caption := false
 
-func install(island_world: Node3D, train: Node3D, road_access: Node3D) -> void:
+func install(island_world: Node3D, train: Node3D, arrival_point: Node3D) -> void:
 	world = island_world
 	platform = train
-	arrival = road_access.arrival
+	arrival = arrival_point
 	add_child(pin)
 	world.hud.add_child(captions)
 	world.hud.add_child(photo)
@@ -40,6 +44,8 @@ func install(island_world: Node3D, train: Node3D, road_access: Node3D) -> void:
 	phase = saved.stage
 	faction = saved.faction
 	motel = find_motel()
+	if is_instance_valid(world.shop_robbery):
+		world.shop_robbery.resolved.connect(_on_robbery_resolved)
 	var position: Vector3 = saved.position
 	if phase == State.TRAIN or not position.is_finite():
 		platform.set_train_visible(true)
@@ -56,6 +62,9 @@ func install(island_world: Node3D, train: Node3D, road_access: Node3D) -> void:
 		line("La foto è l’unica cosa che ti porti dietro.", "", 4.0, true)
 
 func find_motel() -> Vector3:
+	var authored: Variant = world.island.get_meta(&"story_motel_entry", Vector3.INF)
+	if authored is Vector3 and authored.is_finite():
+		return authored
 	var found := Vector3.INF
 	var best := INF
 	for sign: Label3D in world.island.find_children("*", "Label3D", true, false):
@@ -130,6 +139,12 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 					line("Mi spiace. Hai sbagliato persona.", "Donna", 3.5, true)
 		State.VAN:
 			advance_van(delta, at)
+		State.ROBBERY:
+			return advance_robbery(at, on_foot, requested)
+		State.RETURN:
+			advance_return(at, on_foot, requested)
+		State.COMPLETE:
+			return false
 	return true
 
 
@@ -151,3 +166,51 @@ func advance_van(delta: float, at: Vector3) -> void:
 		van_spotted = true
 		line("Il simbolo sul furgone è lo stesso degli agenti nel bosco.")
 	objective("Task Force", "Segui il furgone." if task_van.moving else "Individua il furgone fuori dal motel.", task_van.global_position)
+
+
+# Follows the encounter already present in the baseline (Pine Fuel in the
+# shipped build). The normal world owns the cinematic, NPC, QTE and pause.
+func advance_robbery(at: Vector3, on_foot: bool, requested: bool) -> bool:
+	var encounter: Node3D = world.shop_robbery
+	if not is_instance_valid(encounter):
+		objective("Rapina", "Incontro non disponibile in questa mappa.", Vector3.INF)
+		return true
+	var entrance: Vector3 = encounter.world_point(&"entry")
+	if robbery_resolved:
+		if checkpoint(State.RETURN, entrance):
+			robbery_resolved = false
+			return_caption = true
+		return true
+	if robbery_started and encounter.is_engaged():
+		return false
+	if robbery_started and encounter.phase == Robbery.Phase.ESCAPED:
+		robbery_started = false
+		line("Il rapinatore è scappato. Torna all'ingresso per riprovare.")
+	var close := on_foot and at.distance_to(entrance) < 3.2
+	var is_fuel := encounter.name == &"FuelShopRobbery"
+	objective("Pine Fuel" if is_fuel else "Mercato del Ponte",
+		"C'è qualcosa che non va all'interno." if close else "Raggiungi il negozio e controlla cosa succede.",
+		entrance, "Controlla l'ingresso" if close else "")
+	if close and requested:
+		robbery_started = encounter.begin_after_van_crash()
+		# Do not replay the same mission press into the encounter's QTE.
+	return true
+
+func _on_robbery_resolved(_lethal: bool) -> void:
+	if phase != State.ROBBERY or not robbery_started:
+		return
+	# Both outcomes share the return. Leave the existing NPC's film reaction
+	# and the final QTE feedback intact until the next physics update.
+	robbery_resolved = true
+
+func advance_return(at: Vector3, on_foot: bool, requested: bool) -> void:
+	if return_caption:
+		return_caption = false
+		line("Qualcuno ti ha ripreso. Si sentono le sirene: torna al motel.")
+	if not motel.is_finite():
+		objective("Oasis Motel", "Ingresso del motel indisponibile in questa mappa.", Vector3.INF)
+		return
+	var close := on_foot and at.distance_to(motel) < 3.2
+	objective("Oasis Motel", "Torna al motel dopo la rapina.", motel, "Rientra" if close else "")
+	if close and requested and checkpoint(State.SWAN, at):
+		line("Qualcuno bussa alla porta.", "", 2.4)

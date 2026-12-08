@@ -165,7 +165,7 @@ func _ready() -> void:
 		if wants_chapter():
 			chapter = ChapterOne.new()
 			stage.add_child(chapter)
-			chapter.install(self, freight_platform, freight_access)
+			chapter.install(self, freight_platform, freight_access.arrival)
 		if admin_enabled and is_instance_valid(shop_robbery):
 			hud.add_market_shortcut()
 			if get_tree().has_meta(MARKET_PRACTICE_TRANSFER):
