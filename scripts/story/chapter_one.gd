@@ -3,6 +3,7 @@ extends Node3D
 const Progress := preload("res://scripts/story/prologue_progress.gd")
 const State := Progress.Chapter
 const Captions := preload("res://scripts/ui/cemento_subtitles.gd")
+const PoliceArrival := preload("res://scripts/story/chapter_one_police.gd")
 const WitnessFilm := preload("res://scripts/story/chapter_one_witness_film.gd")
 const Civilian := preload("res://scripts/civilians/appearance.gd")
 const PursuitVan := preload("res://scripts/story/chapter_one_van.gd")
@@ -35,6 +36,7 @@ var chooser: Control
 var was_blocked := false
 var offer_step := -1
 var witness_film: WitnessFilm
+var police_arrival: PoliceArrival
 var offer_actor: Node3D
 var offer_actor_role := &""
 var base_actor: Node3D
@@ -135,6 +137,7 @@ func set_story_hud_visible(show_story: bool) -> void:
 # Admin rehearsal remains independent of the campaign, even if it runs inside
 # the story's own world scene rather than from the main menu.
 func enter_debug_rehearsal() -> void:
+	clear_police_arrival()
 	stop_witness_film()
 	if phase == State.DUKE:
 		offer_step = -1
@@ -146,6 +149,7 @@ func enter_debug_rehearsal() -> void:
 # Called after the real world reset, not after every input release.
 # Retain the saved stage; only a transient encounter or dialogue is restarted.
 func on_world_respawn() -> void:
+	clear_police_arrival()
 	stop_witness_film()
 	if is_instance_valid(chooser) and chooser.visible:
 		close_choice()
@@ -324,6 +328,10 @@ func advance_robbery(at: Vector3, on_foot: bool, requested: bool) -> bool:
 		if checkpoint(State.RETURN, entrance):
 			robbery_resolved = false
 			return_caption = true
+			if not encounter.preview:
+				police_arrival = PoliceArrival.new()
+				add_child(police_arrival)
+				police_arrival.arrive(encounter, world.settings.sound)
 		return true
 	if robbery_started and encounter.is_engaged():
 		return false
@@ -358,16 +366,24 @@ func _on_robbery_resolved(_lethal: bool) -> void:
 	# and the final QTE feedback intact until the next physics update.
 	robbery_resolved = true
 
+func clear_police_arrival() -> void:
+	if is_instance_valid(police_arrival):
+		remove_child(police_arrival)
+		police_arrival.queue_free()
+		police_arrival = null
+
 func advance_return(at: Vector3, on_foot: bool, requested: bool) -> void:
 	if return_caption:
 		return_caption = false
-		line("Qualcuno ti ha ripreso. Si sentono le sirene: torna al motel.")
+		line("Qualcuno ti ha ripreso. Arriva la polizia: torna al motel." if is_instance_valid(police_arrival)
+			else "Qualcuno ti ha ripreso. Torna al motel.")
 	if not motel.is_finite():
 		objective("Oasis Motel", "Ingresso del motel indisponibile in questa mappa.", Vector3.INF)
 		return
 	var close := on_foot and at.distance_to(motel) < 3.2
 	objective("Oasis Motel", "Torna al motel dopo la rapina.", motel, "Rientra" if close else "")
 	if close and requested and checkpoint(State.SWAN, at):
+		clear_police_arrival()
 		line("Qualcuno bussa alla porta.", "", 2.4)
 
 

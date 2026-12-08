@@ -156,6 +156,7 @@ func advance(delta: float, origin: Vector3, on_foot:=true, claws_out:=false) -> 
 					suspect.active=true
 					suspect.react()
 					clerk.play_role(&"recover")
+					witness.play_role(&"film")
 					packet.show()
 			else:
 				elapsed=0.0

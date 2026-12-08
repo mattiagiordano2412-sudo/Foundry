@@ -43,6 +43,7 @@ func run() -> void:
 	world.update_heist(.25)
 	var saved:=Progress.read_chapter()
 	expect(saved.stage==State.VAN and saved.position==initial,"rehearsal victory leaves the campaign unchanged")
+	expect(not is_instance_valid(chapter.police_arrival),"admin outcome never starts a police response")
 	expect(chapter.story_hud_visible,"story guidance comes back after the rehearsal")
 	var entrance: Vector3=shop.world_point(&"entry")
 	expect(chapter.checkpoint(State.ROBBERY,entrance),"later story enters Pine Fuel independently")
