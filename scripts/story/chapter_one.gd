@@ -273,7 +273,7 @@ func advance_van(delta: float, at: Vector3, on_foot: bool, requested: bool) -> v
 	if task_van.boarding:
 		instruction = "Salta sul predellino e da lì sul tetto."
 	if task_van.boarded:
-		instruction = "Preparati all’urto." if task_van.cleared else "Affronta l’agente sul tetto."
+		instruction = "Puoi scendere dalla scala prima dell’urto." if task_van.cleared else "Affronta l’agente sul tetto."
 	if task_van.missed:
 		instruction = "Torna dietro al furgone per riprovare."
 	if task_van.reached_junction:

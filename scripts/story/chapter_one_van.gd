@@ -199,11 +199,11 @@ func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool
 		if roof_ticks >= 3:
 			boarded = true
 			spawn_agent()
-	else:
+	elif not cleared:
 		off_roof_time = 0.0 if on_foot and supported_on_roof(hero, true) else off_roof_time + delta
 		var agent_fell := is_instance_valid(agent) and not cleared and to_local(agent.global_position).y < 1.0
 		if off_roof_time > .85 or agent_fell:
-			miss_reason = "agent" if agent_fell else ("player after combat" if cleared else "player")
+			miss_reason = "agent" if agent_fell else "player"
 			reset_fight()
 			missed = true
 			speed = 0.0
@@ -216,8 +216,8 @@ func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool
 	var stop_at := end if boarded and cleared else end - 9.0
 	var remain := stop_at - distance
 	var separation := global_position.distance_to(player)
-	var pace := 3.3 if cleared else (1.05 if boarded else (.55 if boarding else (0.0 if separation > 13.0 else 1.65)))
-	if boarded and off_roof_time > .20:
+	var pace := (3.3 if separation < 16.0 else 0.0) if cleared else (1.05 if boarded else (.55 if boarding else (0.0 if separation > 13.0 else 1.65)))
+	if boarded and not cleared and off_roof_time > .20:
 		pace = 0.0
 	speed = move_toward(speed, pace if cleared else minf(pace, maxf(.45, remain * 1.15)), delta * 7.0)
 	distance = minf(distance + speed * delta, stop_at)

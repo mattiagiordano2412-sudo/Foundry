@@ -86,7 +86,7 @@ func run() -> void:
 			fail("Could not board on the second attempt")
 			return
 	press(&"claws")
-	for i in 1250:
+	for i in 2200:
 		await physics_frame
 		if chapter.phase == State.CRASH:
 			break
@@ -94,6 +94,8 @@ func run() -> void:
 			fail("Encounter lost roof support (%s) at %s, tick %d" % [van.miss_reason, van.to_local(world.hero.global_position), i])
 			return
 		var anchor := van.to_global(Vector3(0, 2.26, -.05))
+		if van.cleared and not van.supported_on_roof(world.hero, true):
+			anchor = van.to_global(Vector3(2.15, 0, -5.9))
 		if is_instance_valid(van.agent) and not van.cleared:
 			var target: Vector3 = van.agent.global_position
 			var heading: Vector3 = (target-world.hero.global_position).slide(Vector3.UP).normalized()
@@ -111,7 +113,7 @@ func run() -> void:
 		await physics_frame
 		var local: Vector3 = van.to_local(world.hero.global_position)
 		var target := van.to_global(Vector3(0, .1, -5.45))
-		if local.z < -5.3 and local.y < .55:
+		if local.y < .55:
 			break
 		drive(target, .10)
 	for i in 360:
