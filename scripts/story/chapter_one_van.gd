@@ -75,6 +75,14 @@ func install(island: Node3D, motel: Vector3) -> bool:
 	ladder.shape = ramp
 	ladder.transform = Transform3D(climb, foot.lerp(top, .5) - climb.y * .043)
 	add_child(ladder)
+	var deck := Vector3(0, 2.23, -1.16)
+	var deck_angle := Basis(Vector3.RIGHT, -atan2(deck.y - top.y, deck.z - top.z))
+	var landing := CollisionShape3D.new()
+	var bridge := BoxShape3D.new()
+	bridge.size = Vector3(1.25, .085, top.distance_to(deck))
+	landing.shape = bridge
+	landing.transform = Transform3D(deck_angle, top.lerp(deck, .5) - deck_angle.y * .043)
+	add_child(landing)
 	roof = Marker3D.new()
 	roof.name = "BoardingRoof"
 	roof.position = Vector3(0, 2.26, -.4)
@@ -98,7 +106,7 @@ func install(island: Node3D, motel: Vector3) -> bool:
 		step.size = Vector3(1.26, .075, .095)
 		rung.mesh = step
 		rung.position = foot.lerp(top, float(i) / 8.)
-		visual.add_child(rung)
+		add_child(rung)
 	# The roof rack gives both fighters a physical edge. The ladder
 	# remains open at the back for an eventual dismount.
 	for edge: Vector3 in [Vector3(-.92, 2.46, 0), Vector3(.92, 2.46, 0), Vector3(0, 2.46, 2.0)]:
@@ -109,7 +117,7 @@ func install(island: Node3D, motel: Vector3) -> bool:
 		beam.size = Vector3(dimensions.x, .075, dimensions.z)
 		bar.mesh = beam
 		bar.position = edge + Vector3.UP * .17
-		visual.add_child(bar)
+		add_child(bar)
 	update_pose()
 	return true
 
@@ -123,7 +131,7 @@ func hull(at: Vector3, dimensions: Vector3) -> void:
 
 func near_rear(player: Vector3) -> bool:
 	var local := to_local(player)
-	return absf(local.x) < 2.0 and local.z > -6.25 and local.z < -1.7 and local.y < 1.75
+	return absf(local.x) < 2.0 and local.z > -6.70 and local.z < -1.7 and local.y < 1.75
 
 func supported_on_roof(hero: CharacterBody3D) -> bool:
 	var at := to_local(hero.global_position)

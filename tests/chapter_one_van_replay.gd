@@ -25,10 +25,10 @@ func press(action: StringName) -> void:
 		event.pressed = down
 		root.push_input(event, true)
 
-func drive(target: Vector3, tolerance: float) -> void:
+func drive(target: Vector3, tolerance: float, ease := 1.4) -> void:
 	var direction: Vector3 = (target - world.hero.global_position).slide(Vector3.UP)
 	var local := direction.rotated(Vector3.UP, -world.hero.camera_yaw)
-	world.control.stick = -Vector2(local.x, local.z).normalized() * clampf(direction.length() / 1.4, .44, 1.0) if direction.length() > tolerance else Vector2.ZERO
+	world.control.stick = -Vector2(local.x, local.z).normalized() * clampf(direction.length() / ease, .44, 1.0) if direction.length() > tolerance else Vector2.ZERO
 
 func fail(message: String) -> void:
 	push_error(message)
@@ -69,30 +69,22 @@ func run() -> void:
 	if not is_instance_valid(van):
 		fail("No van after motel interaction")
 		return
-	var next_jump := 0
-	for i in 1350:
-		await physics_frame
-		var relative := van.to_local(world.hero.global_position)
-		var aligned := absf(relative.x) < .35
-		var behind := relative.z < -5.78
-		if van.boarded:
-			break
-		if not van.boarding and van.near_rear(world.hero.global_position):
-			press(&"mission")
-		var point := Vector3(0, 0, -1.60 if van.boarding and aligned else -6.06)
-		if not aligned and not behind:
-			point.x = relative.x
-		drive(van.to_global(point), .11)
-		if van.boarding and aligned and world.hero.is_on_floor() and i >= next_jump:
-			if relative.z > -5.8 and relative.z < -4.6 and relative.y < .28:
-				press(&"jump")
-				next_jump = i + 25
-		if i % 200 == 0:
-			print("VAN APPROACH ", relative, " boarding=",van.boarding," floor=",world.hero.is_on_floor())
-	if not van.boarded:
+	if not await board(van):
 		fail("Could not reach roof with normal control")
 		return
-	print("VAN ROOF native support ",van.supported_on_roof(world.hero))
+	if "--retry" in OS.get_cmdline_user_args():
+		for i in 540:
+			await physics_frame
+			drive(van.to_global(Vector3(0, 0, -6.04)), .14)
+			if van.missed:
+				break
+		if not van.missed or is_instance_valid(van.agent) or world.control.blocked or chapter.phase != State.VAN:
+			fail("Failed attempt did not clean up and release input")
+			return
+		print("VAN RETRY: failed attempt cleaned up")
+		if not await board(van):
+			fail("Could not board on the second attempt")
+			return
 	for i in 1250:
 		await physics_frame
 		if chapter.phase == State.CRASH:
@@ -130,4 +122,44 @@ func run() -> void:
 			await ticks(3)
 			break
 	print("VAN END ",chapter.phase," blocked ",world.control.blocked)
-	quit(0 if chapter.phase == State.ROBBERY and not world.control.blocked else 1)
+	if chapter.phase != State.ROBBERY or world.control.blocked:
+		fail("Could not inspect the billboard with active input")
+		return
+	if "--reload" in OS.get_cmdline_user_args():
+		change_scene_to_file(Progress.launch_scene())
+		await scene_changed
+		world = current_scene
+		for i in 2400:
+			if is_instance_valid(world.chapter): break
+			await process_frame
+		await ticks(3)
+		if not is_instance_valid(world.chapter) or world.chapter.phase != State.ROBBERY or is_instance_valid(world.chapter.task_van) or world.control.blocked:
+			fail("The crash or reveal was repeated after loading")
+			return
+		print("VAN RELOAD: robbery objective retained")
+	quit(0)
+
+func board(van: Node3D) -> bool:
+	var next_jump := 0
+	for i in 1350:
+		await physics_frame
+		var relative := van.to_local(world.hero.global_position)
+		var aligned := absf(relative.x) < .35
+		var behind := relative.z < -5.78
+		if van.boarded:
+			break
+		if not van.boarding and van.near_rear(world.hero.global_position):
+			press(&"mission")
+		var point := Vector3(0, 0, -1.60 if van.boarding and aligned else -6.06)
+		if not aligned and not behind:
+			point.x = relative.x
+		drive(van.to_global(point), .11, 1.4 if van.boarding else .36)
+		if van.boarding and aligned and world.hero.is_on_floor() and i >= next_jump:
+			if relative.z > -5.8 and relative.z < -4.6 and relative.y < .28:
+				press(&"jump")
+				next_jump = i + 25
+		if i % 200 == 0:
+			print("VAN APPROACH ", relative, " boarding=",van.boarding," floor=",world.hero.is_on_floor())
+	print("VAN ROOF native support ",van.boarded and van.supported_on_roof(world.hero))
+	return van.boarded
+
