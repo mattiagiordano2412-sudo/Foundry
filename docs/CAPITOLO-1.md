@@ -50,3 +50,7 @@ Il cartellone usa la stessa foto di Joanne del prologo. `mark_task_force_crash(i
 ## Ritocchi prima del passaggio a Codex
 
 Il furgone attende che finisca lo scambio di persona al motel. Foto e sottotitoli si nascondono insieme quando si apre la pausa, tornano se la battuta è ancora attiva e vengono rimossi allo scadere. Ricaricando il salvataggio dopo l'intervento a Pine Fuel, rimangono il punto di rientro e il richiamo del motel. Allontanarsi mentre si ascolta un'offerta o si chiede di Joanne non chiude di nascosto la scena; il dialogo si può riprendere. Al termine non rimane un segnaposto della storia sulla minimappa.
+
+## Ripresa dopo una sconfitta
+
+Il reset normale dell'isola rimuove il furgone consumato e fa ripartire l'incontro dal motel senza duplicazioni. Aprendo Pine Fuel si salva subito l'ingresso: se si perde o si ricarica, non si ripercorre la strada dal cartellone. Il reset si appoggia alla chiusura nativa della rapina per liberare telecamera e comandi, e conserva soltanto una risoluzione già ottenuta. Il test copre respawn, nuova attivazione del furgone e due partenze di Pine Fuel nello stesso salvataggio.

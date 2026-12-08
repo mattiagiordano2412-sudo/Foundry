@@ -499,6 +499,8 @@ func reset_player() -> void:
 	if fleet:
 		fleet.leave_to(home)
 	super.reset_player()
+	if is_instance_valid(chapter):
+		chapter.on_world_respawn()
 
 func handle(cmd: String) -> void:
 	if cmd=="practice_market":

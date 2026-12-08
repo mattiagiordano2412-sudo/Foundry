@@ -125,6 +125,34 @@ func set_story_hud_visible(show_story: bool) -> void:
 	if not show_story and is_instance_valid(chooser) and chooser.visible:
 		close_choice()
 
+# Called after the real world reset, not after every input release.
+# Retain the saved stage; only a transient encounter or dialogue is restarted.
+func on_world_respawn() -> void:
+	if is_instance_valid(chooser) and chooser.visible:
+		close_choice()
+	offer_step = -1
+	line("", "", 0.0)
+	match phase:
+		State.VAN:
+			if is_instance_valid(task_van):
+				task_van.name = "RetiredTaskForceVan"
+				task_van.hide()
+				task_van.set_deferred("collision_layer", 0)
+				task_van.queue_free()
+				task_van = null
+			van_attempted = false
+			van_spotted = false
+			motel_departure_delay = false
+			line("Torna sulla strada e segui il furgone.", "", 2.4)
+		State.ROBBERY:
+			if not robbery_resolved:
+				# The world already ran the venue's normal cancel routine,
+				# including release of its intro camera/input lock.
+				robbery_started = false
+				line("Rientra nel negozio per riprendere l'intervento.", "", 2.4)
+		State.RETURN:
+			return_caption = true
+
 func clear_own_objective() -> void:
 	if world.minimap.objective == pin:
 		world.minimap.objective = null
@@ -246,6 +274,10 @@ func advance_robbery(at: Vector3, on_foot: bool, requested: bool) -> bool:
 		"C'è qualcosa che non va all'interno." if close else "Raggiungi il negozio e controlla cosa succede.",
 		entrance, "Controlla l'ingresso" if close else "")
 	if close and requested:
+		# The route from the cartellone can cross the entire map. Save the
+		# shop threshold before the encounter, so a retry never repeats it.
+		if world.home.distance_squared_to(entrance) > .04 and not checkpoint(State.ROBBERY, entrance):
+			return true
 		robbery_started = encounter.begin_after_van_crash()
 		# Do not replay the same mission press into the encounter's QTE.
 	return true
