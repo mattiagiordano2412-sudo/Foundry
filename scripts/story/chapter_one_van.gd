@@ -64,8 +64,17 @@ func install(island: Node3D, motel: Vector3) -> bool:
 	collision_mask = 0
 	sync_to_physics = false
 	hull(Vector3(0, 1.18, -.03), Vector3(1.91, 2.10, 4.42))
-	hull(Vector3(0, .28, -3.22), Vector3(1.50, .56, .76))
-	hull(Vector3(0, .60, -2.66), Vector3(1.35, 1.20, .75))
+	# A sloped collision spans the rear ladder rungs. The bottom is
+	# raised so the player jumps onto it before walking up to the roof.
+	var foot := Vector3(0, .34, -4.92)
+	var top := Vector3(0, 2.53, -1.96)
+	var climb := Basis(Vector3.RIGHT, -atan2(top.y - foot.y, top.z - foot.z))
+	var ladder := CollisionShape3D.new()
+	var ramp := BoxShape3D.new()
+	ramp.size = Vector3(1.25, .085, foot.distance_to(top))
+	ladder.shape = ramp
+	ladder.transform = Transform3D(climb, foot.lerp(top, .5) - climb.y * .043)
+	add_child(ladder)
 	roof = Marker3D.new()
 	roof.name = "BoardingRoof"
 	roof.position = Vector3(0, 2.26, -.4)
@@ -83,13 +92,24 @@ func install(island: Node3D, motel: Vector3) -> bool:
 		label.rotation.y = side * PI * .5
 		label.double_sided = false
 		visual.add_child(label)
-	for rise: float in [.53, 1.16]:
-		var grip := MeshInstance3D.new()
-		var tread := BoxMesh.new()
-		tread.size = Vector3(1.35, .09, .53)
-		grip.mesh = tread
-		grip.position = Vector3(0, rise, -3.22 if rise < 1.0 else -2.66)
-		visual.add_child(grip)
+	for i in 9:
+		var rung := MeshInstance3D.new()
+		var step := BoxMesh.new()
+		step.size = Vector3(1.26, .075, .095)
+		rung.mesh = step
+		rung.position = foot.lerp(top, float(i) / 8.)
+		visual.add_child(rung)
+	# The roof rack gives both fighters a physical edge. The ladder
+	# remains open at the back for an eventual dismount.
+	for edge: Vector3 in [Vector3(-.92, 2.46, 0), Vector3(.92, 2.46, 0), Vector3(0, 2.46, 2.0)]:
+		var dimensions := Vector3(.10, .45, 4.12) if not is_zero_approx(edge.x) else Vector3(1.9, .45, .11)
+		hull(edge, dimensions)
+		var bar := MeshInstance3D.new()
+		var beam := BoxMesh.new()
+		beam.size = Vector3(dimensions.x, .075, dimensions.z)
+		bar.mesh = beam
+		bar.position = edge + Vector3.UP * .17
+		visual.add_child(bar)
 	update_pose()
 	return true
 
@@ -103,11 +123,11 @@ func hull(at: Vector3, dimensions: Vector3) -> void:
 
 func near_rear(player: Vector3) -> bool:
 	var local := to_local(player)
-	return absf(local.x) < 2.0 and local.z > -5.3 and local.z < -1.7 and local.y < 1.75
+	return absf(local.x) < 2.0 and local.z > -6.25 and local.z < -1.7 and local.y < 1.75
 
 func supported_on_roof(hero: CharacterBody3D) -> bool:
 	var at := to_local(hero.global_position)
-	if not hero.is_on_floor() or at.y < 2.03 or at.y > 2.56 or absf(at.x) > .99 or absf(at.z) > 2.17:
+	if not hero.is_on_floor() or at.y < 2.03 or at.y > 2.39 or absf(at.x) > .99 or at.z < -1.85 or at.z > 2.13:
 		return false
 	var origin := hero.global_position + Vector3.UP * .12
 	var ray := PhysicsRayQueryParameters3D.create(origin, origin - Vector3.UP * .55, 1, [hero.get_rid()])
@@ -170,8 +190,8 @@ func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool
 	var stop_at := end if boarded and cleared else end - 9.0
 	var remain := stop_at - distance
 	var separation := global_position.distance_to(player)
-	var pace := 6.2 if cleared else (.90 if boarding or boarded else (4.0 if separation > 9.0 else 4.8))
-	speed = move_toward(speed, minf(pace, maxf(.45, remain * 1.15)), delta * 7.0)
+	var pace := 6.2 if cleared else (1.25 if boarded else (.55 if boarding else (0.0 if separation > 13.0 else 1.65)))
+	speed = move_toward(speed, pace if cleared else minf(pace, maxf(.45, remain * 1.15)), delta * 7.0)
 	distance = minf(distance + speed * delta, stop_at)
 	reached_junction = distance >= end - .02
 	update_pose()

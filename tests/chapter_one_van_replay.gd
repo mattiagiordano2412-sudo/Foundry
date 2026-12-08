@@ -46,7 +46,7 @@ func run() -> void:
 		if arg.begins_with("--motel="):
 			var parts := arg.trim_prefix("--motel=").split_floats(",")
 			motel = Vector3(parts[0], parts[1], parts[2])
-	if Progress.save_chapter(State.MOTEL, motel, &"") != OK:
+	if Progress.save_chapter(State.MOTEL, motel, &"", Progress.SAVE_PATH, 0.0) != OK:
 		fail("Could not save start")
 		return
 	change_scene_to_file(Progress.WORLD)
@@ -69,20 +69,24 @@ func run() -> void:
 	if not is_instance_valid(van):
 		fail("No van after motel interaction")
 		return
-	for i in 1900:
+	var next_jump := 0
+	for i in 1350:
 		await physics_frame
 		var relative := van.to_local(world.hero.global_position)
-		var rear := van.to_global(Vector3(0, 0, -4.25))
+		var aligned := absf(relative.x) < .35
+		var behind := relative.z < -5.78
 		if van.boarded:
 			break
 		if not van.boarding and van.near_rear(world.hero.global_position):
 			press(&"mission")
-		var boot_height := relative.y
-		var next := -4.24 if not van.boarding else (-3.38 if boot_height < .35 else (-2.70 if boot_height < .92 else -1.76))
-		drive(van.to_global(Vector3(0, 0, next)) if van.boarding else rear, .16)
-		if van.boarding and world.hero.is_on_floor() and absf(relative.x) < .93:
-			if relative.z > -4.85 and relative.z < -2.10:
+		var point := Vector3(0, 0, -1.60 if van.boarding and aligned else -6.06)
+		if not aligned and not behind:
+			point.x = relative.x
+		drive(van.to_global(point), .11)
+		if van.boarding and aligned and world.hero.is_on_floor() and i >= next_jump:
+			if relative.z > -5.8 and relative.z < -4.6 and relative.y < .28:
 				press(&"jump")
+				next_jump = i + 25
 		if i % 200 == 0:
 			print("VAN APPROACH ", relative, " boarding=",van.boarding," floor=",world.hero.is_on_floor())
 	if not van.boarded:
@@ -110,6 +114,13 @@ func run() -> void:
 	if chapter.phase != State.CRASH or not is_instance_valid(chapter.billboard):
 		fail("No natural crash after the encounter")
 		return
+	for i in 360:
+		await physics_frame
+		var local: Vector3 = van.to_local(world.hero.global_position)
+		var target := van.to_global(Vector3(0, .1, -5.45))
+		if local.z < -5.3 and local.y < .55:
+			break
+		drive(target, .10)
 	for i in 360:
 		await physics_frame
 		var target: Vector3 = chapter.saved_crash_mark

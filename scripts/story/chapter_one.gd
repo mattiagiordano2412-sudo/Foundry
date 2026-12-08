@@ -494,7 +494,10 @@ func advance_base(at: Vector3, on_foot: bool, requested: bool) -> void:
 func mark_task_force_crash(inspection_position: Vector3) -> bool:
 	if phase != State.VAN or not inspection_position.is_finite():
 		return false
-	if not checkpoint(State.CRASH, inspection_position):
+	var facing := INF
+	if is_instance_valid(task_van) and task_van.reached_junction:
+		facing = task_van.rotation.y
+	if not checkpoint(State.CRASH, inspection_position, facing):
 		return false
 	saved_crash_mark = inspection_position
 	return true
@@ -512,6 +515,10 @@ func advance_crash(at: Vector3, on_foot: bool, requested: bool) -> void:
 			if flat.length_squared() > .5:
 				forward = flat.normalized()
 		var board_at := at_grade(saved_crash_mark + forward * 3.8)
+		var heading: float = Progress.read_chapter().yaw
+		if not is_instance_valid(task_van) and is_finite(heading):
+			var route_basis := Basis(Vector3.UP, heading)
+			board_at = at_grade(saved_crash_mark + route_basis.z * 4.0 + route_basis.x * 2.8)
 		billboard = Billboard.new()
 		billboard.name = "MaxiCorpCrashBillboard"
 		add_child(billboard)
