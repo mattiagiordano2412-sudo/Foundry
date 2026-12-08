@@ -5,6 +5,7 @@ const State := Progress.Chapter
 const Captions := preload("res://scripts/ui/cemento_subtitles.gd")
 const Civilian := preload("res://scripts/civilians/appearance.gd")
 const PursuitVan := preload("res://scripts/story/chapter_one_van.gd")
+const Billboard := preload("res://scripts/story/chapter_one_billboard.gd")
 const Choices := preload("res://scripts/story/chapter_one_choices.gd")
 const Robbery := preload("res://scripts/missions/shop_robbery.gd")
 const Photo := preload("res://assets/prologue/joanne_memory.jpg")
@@ -34,6 +35,8 @@ var offer_actor_role := &""
 var base_actor: Node3D
 var bases := {}
 var base_locations_ready := false
+var billboard: Node3D
+var saved_crash_mark := Vector3.INF
 
 func install(island_world: Node3D, train: Node3D, arrival_point: Node3D) -> void:
 	world = island_world
@@ -56,6 +59,8 @@ func install(island_world: Node3D, train: Node3D, arrival_point: Node3D) -> void
 	if is_instance_valid(world.shop_robbery):
 		world.shop_robbery.resolved.connect(_on_robbery_resolved)
 	var position: Vector3 = saved.position
+	if phase == State.CRASH:
+		saved_crash_mark = position
 	if phase == State.TRAIN or not position.is_finite():
 		platform.set_train_visible(true)
 		position = platform.boarding_position() + Vector3.UP * .03
@@ -148,6 +153,8 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 					line("Mi spiace. Hai sbagliato persona.", "Donna", 3.5, true)
 		State.VAN:
 			advance_van(delta, at)
+		State.CRASH:
+			advance_crash(at, on_foot, requested)
 		State.ROBBERY:
 			return advance_robbery(at, on_foot, requested)
 		State.RETURN:
@@ -353,3 +360,37 @@ func advance_base(at: Vector3, on_foot: bool, requested: bool) -> void:
 		offer_step = -1
 		line("Abbiamo controllato: Joanne è in vacanza." if is_swan
 			else "Mi hanno risposto adesso. Joanne è in vacanza.", contact, 5.0, true)
+
+
+## VAN controller calls this only after the actual rooftop encounter and
+## impact. This keeps the reveal and saved recovery independent of camera cuts.
+func mark_task_force_crash(inspection_position: Vector3) -> bool:
+	if phase != State.VAN or not inspection_position.is_finite():
+		return false
+	if not checkpoint(State.CRASH, inspection_position):
+		return false
+	saved_crash_mark = inspection_position
+	return true
+
+func advance_crash(at: Vector3, on_foot: bool, requested: bool) -> void:
+	if not saved_crash_mark.is_finite():
+		return
+	if not is_instance_valid(billboard):
+		var forward := Vector3.FORWARD
+		if is_instance_valid(task_van) and task_van.reached_junction:
+			forward = task_van.global_basis.z
+		elif motel.is_finite():
+			var flat := saved_crash_mark - motel
+			flat.y = 0.0
+			if flat.length_squared() > .5:
+				forward = flat.normalized()
+		var board_at := at_grade(saved_crash_mark + forward * 3.8)
+		billboard = Billboard.new()
+		billboard.name = "MaxiCorpCrashBillboard"
+		add_child(billboard)
+		billboard.dress(board_at, saved_crash_mark)
+		billboard.impact()
+	var nearby := on_foot and at.distance_to(saved_crash_mark) < 3.1
+	objective("Il cartellone", "Avvicinati e confrontalo con la foto.", saved_crash_mark, "Confronta la foto" if nearby else "")
+	if nearby and requested and checkpoint(State.ROBBERY, saved_crash_mark):
+		line("È la stessa donna. Joanne dirige la MaxiCorp.", "", 4.8, true)
