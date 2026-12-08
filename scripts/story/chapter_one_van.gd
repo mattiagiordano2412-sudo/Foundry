@@ -1,6 +1,8 @@
 extends AnimatableBody3D
 ## Uses a native moving platform for the approach and roof contact.
 const VAN := preload("res://assets/vehicles/work_van.glb")
+const CRASH_CONTACT := preload("res://assets/audio/heavy_contact.wav")
+const CONTACT_POINT := Vector3(0, .98, 2.19)
 const START_RANGE := 24.0
 const SPOT_RANGE := 42.0
 const LANE_OFFSET := 2.0
@@ -223,10 +225,74 @@ func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool
 	distance = minf(distance + speed * delta, stop_at)
 	reached_junction = distance >= end - .02
 	update_pose()
+	# Only the render mesh braces for the hit. The player stays on the native deck.
+	var warning := smoothstep(2.45, .35, end - distance) if cleared else 0.0
+	visual.rotation = Vector3(.045, 0, -.018) * warning
 	if reached_junction:
 		speed = 0.0
-		visual.rotation.x = .085
+		play_crash()
 		impact.emit()
+
+func play_crash() -> void:
+	var recoil := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	recoil.tween_property(visual, "rotation", Vector3(.173, .043, -.056), .075).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	recoil.parallel().tween_property(visual, "position:z", -.14, .075)
+	recoil.tween_property(visual, "rotation", Vector3(-.064, -.021, .034), .19).set_trans(Tween.TRANS_SINE)
+	recoil.parallel().tween_property(visual, "position:z", -.055, .19)
+	recoil.tween_property(visual, "rotation", Vector3(.041, .019, -.016), .42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	recoil.parallel().tween_property(visual, "position:z", -.09, .42)
+	if world.settings.sound:
+		var thud := AudioStreamPlayer3D.new()
+		thud.stream = CRASH_CONTACT
+		thud.position = CONTACT_POINT
+		thud.pitch_scale = .68
+		thud.unit_size = 8.0
+		thud.max_distance = 42.0
+		add_child(thud)
+		thud.finished.connect(thud.queue_free)
+		thud.play()
+	var low_power: bool = world.settings.low_power
+	var spark := StandardMaterial3D.new()
+	spark.albedo_color = Color("#ffc88a")
+	spark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var shard := BoxMesh.new()
+	shard.material = spark
+	shard.size = Vector3(.026, .026, .29)
+	for index in (4 if low_power else 7):
+		var side := -1.0 if index % 2 == 0 else 1.0
+		var fan := Vector3(side * (.42 + index * .13), .42 + (index % 3) * .32, -.34)
+		var streak := MeshInstance3D.new()
+		streak.mesh = shard
+		streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		streak.position = CONTACT_POINT + Vector3(side * (.29 + index * .08), .08, 0)
+		add_child(streak)
+		streak.look_at(to_global(streak.position + fan))
+		var spray := streak.create_tween().set_parallel().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		spray.tween_property(streak, "position", streak.position + fan, .18 + index * .016)
+		spray.tween_property(streak, "scale", Vector3.ONE * .08, .20 + index * .016)
+		spray.chain().tween_callback(streak.queue_free)
+	var puff := SphereMesh.new()
+	puff.radial_segments = 6
+	puff.rings = 3
+	for index in (3 if low_power else 5):
+		var dust := StandardMaterial3D.new()
+		dust.albedo_color = Color(.72, .62, .49, .43)
+		dust.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		dust.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var cloud := MeshInstance3D.new()
+		cloud.mesh = puff
+		cloud.material_override = dust
+		cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var side := -1.0 if index % 2 == 0 else 1.0
+		cloud.position = Vector3(side * (.35 + index * .17), .26 + index * .09, 2.17)
+		cloud.scale = Vector3.ONE * .38
+		add_child(cloud)
+		var drift := cloud.create_tween().set_parallel().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		var span := .44 + index * .055
+		drift.tween_property(cloud, "position", cloud.position + Vector3(side * .77, .44, -.45), span)
+		drift.tween_property(cloud, "scale", Vector3(1.08, .64, .79), span)
+		drift.tween_property(dust, "albedo_color:a", 0.0, span)
+		drift.chain().tween_callback(cloud.queue_free)
 
 func spawn_agent() -> void:
 	var profile: EnemyProfile = world.intelligence.profiles[&"task_standard"]

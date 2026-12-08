@@ -34,6 +34,12 @@ func run() -> void:
 	expect(chapter.mark_task_force_crash(position) and Progress.read_chapter().stage == State.CRASH, "crash checkpoint is separate from recognizing Joanne")
 	chapter.advance(.016, position + Vector3(15,0,0), true, true)
 	expect(chapter.phase == State.CRASH and is_instance_valid(chapter.billboard), "distant input cannot trigger the reveal")
+	var board: Node3D = chapter.billboard
+	var damaged_parts := board.get_child_count()
+	var damaged_panel: Transform3D = board.panel.transform
+	board.impact()
+	expect(board.damaged and board.panel.rotation.z < -.10, "recreated board restores visible damage immediately")
+	expect(board.get_child_count() == damaged_parts and board.panel.transform == damaged_panel, "restoring damage does not animate or duplicate effects")
 	var text_found := false
 	for label: Label3D in chapter.billboard.find_children("*","Label3D",true,false):
 		if label.text == "MAXICORP":

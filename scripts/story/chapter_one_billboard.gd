@@ -8,6 +8,7 @@ const Type := Color("#eff1e4")
 
 var panel: Node3D
 var reveal: Marker3D
+var damaged := false
 
 func dress(at: Vector3, from: Vector3) -> void:
 	global_position = at
@@ -42,11 +43,35 @@ func dress(at: Vector3, from: Vector3) -> void:
 	add_child(reveal)
 
 func impact() -> void:
-	if not is_instance_valid(panel):
+	if not is_instance_valid(panel) or damaged:
 		return
-	panel.rotation.z = -.112
-	panel.rotation.x = .064
-	panel.position.y -= .35
+	damaged = true
+	var crumple := Node3D.new()
+	crumple.position = Vector3(0, 1.06, .14)
+	add_child(crumple)
+	box(crumple, Vector3.ZERO, Vector3(1.02, .22, .09), Color("#241f21"))
+	for side: int in [-1, 1]:
+		var torn := Node3D.new()
+		torn.position = Vector3(side * .32, -.045, .045)
+		torn.rotation = Vector3(-.24, side * .24, side * .41)
+		crumple.add_child(torn)
+		box(torn, Vector3.ZERO, Vector3(.69, .14, .07), Color("#6a645e"))
+		box(torn, Vector3(-side * .14, .027, .043), Vector3(.27, .046, .016), Color("#cab49b"))
+	var settled_rotation := Vector3(-.09, .035, -.144)
+	var settled_position := Vector3(0, 3.60, -.16)
+	# Recreated boards restore the damage without replaying the live collision.
+	var van := get_parent().get_node_or_null("ChapterOneTaskForceVan") as AnimatableBody3D
+	if not is_instance_valid(van):
+		panel.rotation = settled_rotation
+		panel.position = settled_position
+		return
+	var shake := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	shake.tween_property(panel, "rotation", Vector3(-.285, .11, -.23), .105).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	shake.parallel().tween_property(panel, "position", Vector3(.10, 3.58, -.41), .105)
+	shake.tween_property(panel, "rotation", Vector3(.085, -.05, -.062), .205).set_trans(Tween.TRANS_SINE)
+	shake.parallel().tween_property(panel, "position", Vector3(-.08, 3.75, .02), .205)
+	shake.tween_property(panel, "rotation", settled_rotation, .47).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	shake.parallel().tween_property(panel, "position", settled_position, .47)
 
 func box(parent: Node3D, at: Vector3, size: Vector3, color: Color) -> void:
 	var model := MeshInstance3D.new()
