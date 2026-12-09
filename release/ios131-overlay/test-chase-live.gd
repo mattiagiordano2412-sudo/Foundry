@@ -129,18 +129,17 @@ func run() -> void:
 	# Enter the lower lane from the driveway, then chase along the pavement.
 	var intercept: Vector3 = van.route.sample_baked(7.5)
 	expect(await walk(intercept, .48), "touch reaches the initial chase lane")
-	# Let the van open a gap. The real claws command unlocks the existing
-	# quadrupedal sprint, and the next run comes from the HUD as well.
-	var claws: Vector2 = world.hud.buttons[&"claws"][0]
-	touch(claws, true, 10)
-	await physics_frame
-	touch(claws, false, 10)
+	# Double-press the stock Run control to arm the four-contact sprint.
 	await until(func(): return van.distance >= van.shoulder_start - 7.55, 775)
 	var runup: Vector3 = van.to_global(Vector3(0, 0, -35.0))
 	expect(await walk(runup, .47), "walk to an unobstructed native run-up")
 	var run_button: Vector2 = world.hud.buttons[&"run"][0]
 	var jump_button: Vector2 = world.hud.buttons[&"jump"][0]
 	touch(run_button, true, 8)
+	touch(run_button, false, 8)
+	await physics_frame
+	touch(run_button, true, 8)
+	touch(run_button, false, 8)
 	var jump_at := -100
 	for i in 560:
 		var rel: Vector3 = van.to_local(world.hero.global_position)
@@ -150,7 +149,7 @@ func run() -> void:
 		var goal: Vector3 = van.to_global(Vector3(0, 0, behind * 2.0))
 		aim(goal)
 		if i % 20 == 0:
-			print("CHASE ", i, " local=", rel, " quad=", world.hero.graph.quad_mix, " van=", van.distance, " vel=", world.hero.velocity, " claws=", world.hero.claws.state, " charge=", world.hero.sprint_charge)
+			print("CHASE ", i, " local=", rel, " quad=", world.hero.graph.quad_mix, " van=", van.distance, " vel=", world.hero.velocity, " claws=", world.hero.claws.state, " charge=", world.hero.sprint_charge, " input=", world.control.stick, " running=", world.control.touch_running, " yaw=", world.hero.global_basis.z, " clip=", world.hero.graph.current)
 		if jump_at < 0 and rel.z > -behind - .65 and rel.z < -behind + .65 and absf(rel.x) < 1.05 and world.hero.graph.quad_mix > .78:
 			touch(jump_button, true, 9)
 			jump_at = i

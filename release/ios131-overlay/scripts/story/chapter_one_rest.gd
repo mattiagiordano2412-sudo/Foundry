@@ -206,13 +206,13 @@ func advance_shot(delta: float) -> void:
 			var turn := smoothstep(2.0, 2.52, elapsed)
 			var original := atan2(facing.x, facing.z)
 			passerby.rotation.y = original + PI * turn
-			shot.fov = lerpf(51.0, 48.0, turn)
-			eye += facing * (.10 * turn)
+			shot.fov = lerpf(51.0, 56.0, turn)
+			eye -= facing * (.17 * turn)
 			if not passerby.has_meta(&"reaction"):
 				decorate_reaction()
-		shot.look_at_from_position(eye, subject + Vector3.UP * lerpf(1.37, 1.68, smoothstep(2.0, 2.45, elapsed)))
+		shot.look_at_from_position(eye, subject + Vector3.UP * lerpf(1.37, 1.38, smoothstep(2.0, 2.45, elapsed)))
 		var shoulder := subject + Vector3.UP * 1.12 + facing.cross(Vector3.UP) * .18 - facing * .15
-		hand.position = Vector3(-.28, -.216, -.58).lerp(shot.to_local(shoulder), smoothstep(1.40, 1.89, elapsed))
+		hand.position = Vector3(-.34, -.225, -.58).lerp(shot.to_local(shoulder), smoothstep(1.40, 1.89, elapsed))
 		if elapsed >= 3.65:
 			var at: Vector3 = world.hero.global_position
 			cancel_shot()
