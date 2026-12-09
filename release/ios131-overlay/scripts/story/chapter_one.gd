@@ -2,6 +2,7 @@ extends Node3D
 
 const Progress := preload("res://scripts/story/prologue_progress.gd")
 const State := Progress.Chapter
+const Ribalta := preload("res://scripts/story/chapter_one_ribalta.gd")
 const Rest := preload("res://scripts/story/chapter_one_rest.gd")
 const Briefs := preload("res://scripts/story/chapter_one_briefs.gd")
 const SpeakingCast := preload("res://scripts/story/chapter_one_speaking_cast.gd")
@@ -16,6 +17,12 @@ const Choices := preload("res://scripts/story/chapter_one_choices.gd")
 const Robbery := preload("res://scripts/missions/shop_robbery.gd")
 const Photo := preload("res://assets/prologue/joanne_memory.jpg")
 
+signal ribalta_requested(seconds: float, swipes: int)
+signal ribalta_closed
+var qte: Ribalta
+var qte_time := 0.0
+var qte_active := false
+var qte_previous_block := false
 var world: Node3D
 var phase: int
 var faction: StringName
@@ -74,7 +81,7 @@ func install(island_world: Node3D, train: Node3D, arrival_point: Node3D) -> void
 		world.shop_robbery.resolved.connect(_on_robbery_resolved)
 	var position: Vector3 = saved.position
 	return_caption = phase == State.RETURN
-	if phase == State.CRASH:
+	if phase in [State.CRASH, State.VAN_ESCAPE]:
 		saved_crash_mark = position
 	if phase == State.TRAIN or not position.is_finite():
 		platform.set_train_visible(true)
@@ -87,7 +94,7 @@ func install(island_world: Node3D, train: Node3D, arrival_point: Node3D) -> void
 	world.hero.reset_at(position)
 	world.hero.rotation.y = world.home_yaw
 	world.camera.reset_shot(position + Vector3.UP * world.camera.target_height, world.home_yaw, -.20)
-	if phase in [State.TRAIN, State.MOTEL, State.MOTEL_ACCESS, State.MOTEL_REST, State.MOTEL_EXIT]:
+	if phase in [State.TRAIN, State.MOTEL, State.MOTEL_ACCESS, State.MOTEL_REST, State.MOTEL_EXIT, State.VAN_CHASE, State.VAN_ESCAPE]:
 		rest = Rest.new()
 		add_child(rest)
 		rest.setup(self, world.stage.get_node_or_null("OasisStoryMotel"))
@@ -138,6 +145,9 @@ func set_story_hud_visible(show_story: bool) -> void:
 	captions.set_suppressed(not show_story)
 	if is_instance_valid(witness_film):
 		witness_film.set_presented(show_story)
+	if is_instance_valid(qte):
+		qte.visible = show_story
+		qte.set_process_input(show_story)
 	photo.visible = show_story and caption_time > 0.0 and keep_photo
 	if not show_story and is_instance_valid(chooser) and chooser.visible:
 		close_choice()
@@ -145,6 +155,7 @@ func set_story_hud_visible(show_story: bool) -> void:
 # Admin rehearsal remains independent of the campaign, even if it runs inside
 # the story's own world scene rather than from the main menu.
 func enter_debug_rehearsal() -> void:
+	stop_ribalta()
 	if is_instance_valid(rest):
 		rest.cancel_shot()
 		rest.clear_passerby()
@@ -161,6 +172,7 @@ func enter_debug_rehearsal() -> void:
 # Called after the real world reset, not after every input release.
 # Retain the saved stage; only a transient encounter or dialogue is restarted.
 func on_world_respawn() -> void:
+	stop_ribalta()
 	if is_instance_valid(rest):
 		rest.cancel_shot()
 		rest.clear_passerby()
@@ -172,7 +184,7 @@ func on_world_respawn() -> void:
 	offer_step = -1
 	line("", "", 0.0)
 	match phase:
-		State.VAN:
+		State.VAN, State.VAN_CHASE:
 			if is_instance_valid(task_van):
 				task_van.reset_fight()
 				task_van.name = "RetiredTaskForceVan"
@@ -241,8 +253,10 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 					platform.set_train_visible(false)
 		State.MOTEL, State.MOTEL_ACCESS, State.MOTEL_REST, State.MOTEL_EXIT:
 			rest.tick(delta, at, on_foot, requested)
-		State.VAN:
+		State.VAN, State.VAN_CHASE:
 			advance_van(delta, at, on_foot, requested)
+		State.VAN_ESCAPE:
+			advance_van_escape(delta, at, on_foot)
 		State.CRASH:
 			advance_crash(at, on_foot, requested)
 		State.ROBBERY:
@@ -281,6 +295,7 @@ func advance_van(delta: float, at: Vector3, on_foot: bool, requested: bool) -> v
 		if motel.is_finite():
 			task_van = PursuitVan.new()
 			task_van.name = "ChapterOneTaskForceVan"
+			task_van.chase_mode = phase == State.VAN_CHASE and is_instance_valid(world.hero.get("parkour"))
 			add_child(task_van)
 			if not task_van.install(world.island, motel):
 				task_van.queue_free()
@@ -291,6 +306,9 @@ func advance_van(delta: float, at: Vector3, on_foot: bool, requested: bool) -> v
 				prepare_van_billboard()
 	if not is_instance_valid(task_van):
 		objective("Task Force", "Il furgone non è disponibile in questa mappa.", motel)
+		return
+	if task_van.chase_mode:
+		advance_foot_chase(delta, at, on_foot)
 		return
 	# During the exchange, show the next marker without sending the van away.
 	if motel_departure_delay and caption_time > 0.0:
@@ -325,22 +343,172 @@ func advance_van(delta: float, at: Vector3, on_foot: bool, requested: bool) -> v
 	objective("Task Force", instruction, target,
 		("Riprova" if task_van.missed else "Agganciati") if can_grab else "")
 
+func advance_foot_chase(delta: float, at: Vector3, on_foot: bool) -> void:
+	if qte_active:
+		qte_time -= delta
+		if qte_time <= 0.0:
+			resolve_ribalta(false)
+		elif is_instance_valid(qte):
+			qte.advance(delta)
+		return
+	if rest.kind == &"spot":
+		rest.advance_chase_shot(delta)
+		return
+	var separation: float = at.distance_to(task_van.global_position)
+	var driveway := oasis_driveway_cue(at)
+	if not van_spotted:
+		if driveway.is_finite():
+			objective("Task Force", "Esci dal vialetto.", driveway)
+			return
+		if on_foot and separation < 38.0:
+			van_spotted = true
+			rest.chase_shot(&"spot", task_van)
+			return
+		objective("Task Force", "Raggiungi il furgone.", task_van.global_position)
+		return
+	task_van.advance(delta, at, world.hero, on_foot, false)
+	if phase == State.VAN_ESCAPE:
+		return
+	if task_van.boarded and not task_van.cleared:
+		begin_ribalta()
+		return
+	if task_van.cleared:
+		var left: float = task_van.route.get_baked_length() - task_van.distance
+		if rest.kind == &"" and left < 6.0:
+			rest.chase_shot(&"crash", task_van)
+		elif rest.kind == &"crash":
+			rest.advance_chase_shot(delta)
+		if task_van.reached_junction:
+			van_impact()
+		return
+	var relative: Vector3 = task_van.to_local(at)
+	var jump_gap := 21.3 - maxf(0.0, task_van.speed * 1.15)
+	if is_finite(task_van.shoulder_start) and task_van.distance >= task_van.shoulder_start - 7.7:
+		jump_gap = 21.3
+	var aligned := absf(relative.z + jump_gap) < 1.3 and absf(relative.x) < 1.3
+	var sprinting: bool = world.hero.graph.quad_mix > .78
+	objective("Task Force", "Super salto ora." if aligned and sprinting else
+		"Estrai gli artigli, scatta dietro al van e salta.", task_van.global_position)
+
+func begin_ribalta() -> void:
+	qte_previous_block = world.control.blocked
+	world.hud.release_all()
+	world.control.discard_transient()
+	world.control.blocked = true
+	qte_time = 3.4
+	qte_active = true
+	objective("", "", Vector3.INF)
+	if ribalta_requested.has_connections():
+		ribalta_requested.emit(qte_time, 4)
+	else:
+		qte = Ribalta.new()
+		world.hud.add_child(qte)
+		qte.finished.connect(resolve_ribalta)
+		qte.arm(qte_time, 4)
+
+func stop_ribalta() -> void:
+	if not qte_active:
+		return
+	qte_active = false
+	qte_time = 0.0
+	if is_instance_valid(qte):
+		qte.hide()
+		qte.set_process_input(false)
+		qte.queue_free()
+		qte = null
+	ribalta_closed.emit()
+	world.hud.release_all()
+	world.control.discard_transient()
+	world.control.blocked = qte_previous_block or world.paused or world.admin
+	world.control.focus()
+
+func resolve_ribalta(success: bool) -> void:
+	if not qte_active or world.paused or world.admin:
+		return
+	stop_ribalta()
+	if not is_instance_valid(task_van) or not task_van.boarded or task_van.cleared:
+		return
+	if success:
+		task_van.cleared = true
+		return
+	task_van.retry_chase()
+	var space := get_world_3d().direct_space_state
+	for offset: Vector3 in [Vector3(0, .35, -20.0), Vector3(2.2, .35, -18.0), Vector3(-2.2, .35, -18.0)]:
+		var want: Vector3 = task_van.to_global(offset)
+		var floor_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(want + Vector3.UP, want - Vector3.UP * 1.4, 1, [world.hero.get_rid()]))
+		if floor_hit.is_empty() or Vector3(floor_hit.normal).y < .85:
+			continue
+		var place: Vector3 = floor_hit.position + Vector3.UP * .05
+		var shape := CapsuleShape3D.new()
+		shape.radius = .31
+		shape.height = 1.7
+		var test := PhysicsShapeQueryParameters3D.new()
+		test.shape = shape
+		test.transform.origin = place + Vector3.UP * .90
+		test.exclude = [world.hero.get_rid()]
+		test.collision_mask = 1
+		if not space.intersect_shape(test, 1).is_empty():
+			continue
+		world.hero.reset_at(place)
+		world.hero.rotation.y = task_van.rotation.y
+		world.camera.reset_shot(place + Vector3.UP * world.camera.target_height, task_van.rotation.y, -.20)
+		break
+	line("Riprova il salto dalla strada.", "", 2.0)
+
+func advance_van_escape(delta: float, at: Vector3, on_foot: bool) -> void:
+	if rest.kind in [&"crash", &"reveal"]:
+		rest.advance_chase_shot(delta)
+		return
+	if not is_instance_valid(billboard):
+		var yaw: float = Progress.read_chapter().yaw
+		var forward := Basis(Vector3.UP, yaw if is_finite(yaw) else 0.0).z
+		var support := at_grade(saved_crash_mark + forward * 8.0)
+		billboard = Billboard.new()
+		billboard.name = "MaxiCorpCrashBillboard"
+		add_child(billboard)
+		billboard.dress(support, support - forward * 8.0)
+		billboard.scale = Vector3.ONE * 1.46
+		billboard.impact()
+	objective("Allontanati dalla zona", "Mettiti al riparo vicino al cartellone.", saved_crash_mark)
+	var detached := not is_instance_valid(task_van) or at.distance_to(task_van.global_position) > 5.0
+	if detached and on_foot and at.distance_to(saved_crash_mark) < 3.0:
+		rest.chase_shot(&"reveal", billboard)
+
+
 func prepare_van_billboard() -> void:
 	var length: float = task_van.route.get_baked_length()
 	var end: Vector3 = task_van.route.sample_baked(length)
 	var behind: Vector3 = task_van.route.sample_baked(length - 1.0)
 	var forward := (end - behind).slide(Vector3.UP).normalized()
 	var board_at := at_grade(end + forward * 2.20)
+	var facing := behind
+	if task_van.chase_mode:
+		if task_van.billboard_ground.is_finite():
+			forward = Basis(Vector3.UP, task_van.escape_heading).z
+		var shoulder := forward.cross(Vector3.UP)
+		board_at = at_grade(end + forward * 2.50 + shoulder * maxf(5.5, task_van.road_width * .5 + 1.0))
+		if task_van.billboard_ground.is_finite():
+			board_at = task_van.billboard_ground
+		facing = board_at - forward * 8.0
 	billboard = Billboard.new()
 	billboard.name = "MaxiCorpCrashBillboard"
 	add_child(billboard)
-	billboard.dress(board_at, behind)
+	billboard.dress(board_at, facing)
+	if task_van.chase_mode:
+		billboard.scale = Vector3.ONE * 1.46
 	billboard.box(billboard, Vector3(0, 1.06, 0), Vector3(4.6, .20, .22), Color("#403f43"))
 
 func van_impact() -> void:
-	if phase != State.VAN or not is_instance_valid(billboard):
+	if phase not in [State.VAN, State.VAN_CHASE] or not is_instance_valid(billboard):
 		return
 	var spot: Vector3 = billboard.reveal.global_position + billboard.global_basis.x * 2.8
+	if phase == State.VAN_CHASE and task_van.chase_mode:
+		var heading: float = task_van.escape_heading if is_finite(task_van.escape_heading) else task_van.rotation.y
+		var retreat := at_grade(billboard.global_position - Basis(Vector3.UP, heading).z * 8.0)
+		if checkpoint(State.VAN_ESCAPE, retreat, heading):
+			saved_crash_mark = retreat
+			billboard.impact()
+		return
 	if mark_task_force_crash(at_grade(spot)):
 		billboard.impact()
 		line("Il cartellone. Quel volto…", "", 3.2)
@@ -605,7 +773,7 @@ func clear_base_arrival() -> void:
 ## VAN controller calls this only after the actual rooftop encounter and
 ## impact. This keeps the reveal and saved recovery independent of camera cuts.
 func mark_task_force_crash(inspection_position: Vector3) -> bool:
-	if phase != State.VAN or not inspection_position.is_finite():
+	if phase not in [State.VAN, State.VAN_CHASE] or not inspection_position.is_finite():
 		return false
 	var facing := INF
 	if is_instance_valid(task_van) and task_van.reached_junction:

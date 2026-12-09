@@ -9,6 +9,17 @@ const LANE_OFFSET := 2.0
 const ROUTE_LENGTH := 62.0
 const ROOF_AGENT_LAYER := 1 << 28
 signal impact
+var chase_mode := false
+var road_width := 9.0
+var billboard_ground := Vector3.INF
+var escape_ground := Vector3.INF
+var escape_heading := INF
+var shoulder_start := INF
+var seen_launches := -1
+var launched := false
+var chase_age := 0.0
+var dodge := 0.0
+var ladder_art: Array[Node3D] = []
 
 var route := Curve3D.new()
 var distance := 0.0
@@ -32,6 +43,7 @@ func install(island: Node3D, motel: Vector3) -> bool:
 	var choice := choose_road(island.map_features, start)
 	if choice.is_empty():
 		return false
+	road_width = choice.width
 	var corridor: PackedVector2Array = choice.points
 	var previous := Vector3.INF
 	var length := 0.0
@@ -79,6 +91,7 @@ func install(island: Node3D, motel: Vector3) -> bool:
 	ladder.shape = ramp
 	ladder.transform = Transform3D(climb, foot.lerp(top, .5) - climb.y * .043)
 	add_child(ladder)
+	ladder_art.append(ladder)
 	var deck := Vector3(0, 2.23, -1.16)
 	var deck_angle := Basis(Vector3.RIGHT, -atan2(deck.y - top.y, deck.z - top.z))
 	var landing := CollisionShape3D.new()
@@ -87,6 +100,7 @@ func install(island: Node3D, motel: Vector3) -> bool:
 	landing.shape = bridge
 	landing.transform = Transform3D(deck_angle, top.lerp(deck, .5) - deck_angle.y * .043)
 	add_child(landing)
+	ladder_art.append(landing)
 	roof = Marker3D.new()
 	roof.name = "BoardingRoof"
 	roof.position = Vector3(0, 2.26, -.4)
@@ -111,6 +125,7 @@ func install(island: Node3D, motel: Vector3) -> bool:
 		rung.mesh = step
 		rung.position = foot.lerp(top, float(i) / 8.)
 		add_child(rung)
+		ladder_art.append(rung)
 	# The roof rack gives both fighters a physical edge. The ladder
 	# remains open at the back for an eventual dismount.
 	for edge: Vector3 in [Vector3(-.92, 2.46, 0), Vector3(.92, 2.46, 0), Vector3(0, 2.46, 2.0)]:
@@ -135,7 +150,94 @@ func install(island: Node3D, motel: Vector3) -> bool:
 	rail.add_child(rail_shape)
 	add_child(rail)
 	update_pose()
+	if chase_mode:
+		stage_shoulder()
+		for node in ladder_art:
+			remove_child(node)
+			node.queue_free()
+		dress_task_force()
 	return true
+
+# The final turn is a checked part of the chase, away from the driving lane.
+# Keep the existing lane fallback if an older map has no accessible shoulder.
+func stage_shoulder() -> void:
+	var road_end := route.get_baked_length()
+	var end := route.sample_baked(road_end)
+	var forward := (end - route.sample_baked(road_end - 3.0)).slide(Vector3.UP).normalized()
+	var sideways := forward.cross(Vector3.UP)
+	for side: float in [1.0, -1.0]:
+		var pullout := sideways * side * (road_width * .5 + (4.35 if side > 0 else .60))
+		var tail: Array[Vector3] = []
+		var height := end.y
+		for i in range(1, 21):
+			var t := float(i) / 20
+			var sample := end + forward * (12.0 * t) + pullout * smoothstep(0.0, 1.0, t)
+			var ground := check_shoulder(sample, forward)
+			if not ground.is_finite() or absf(ground.y - height) > .27:
+				break
+			height = ground.y
+			tail.append(ground)
+		if tail.size() != 20:
+			continue
+		var board := tail.back() as Vector3
+		var escape := board - forward * 8.0
+		escape = check_shoulder(escape, forward)
+		if not escape.is_finite():
+			continue
+		billboard_ground = board + forward * 2.15
+		escape_ground = escape + forward * 2.15
+		escape_heading = atan2(forward.x, forward.z)
+		shoulder_start = road_end
+		for ground: Vector3 in tail:
+			route.add_point(ground)
+		return
+
+func check_shoulder(sample: Vector3, forward: Vector3) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(sample + Vector3.UP * .62, sample - Vector3.UP * .66, 1, [get_rid()])
+	var hit := space.intersect_ray(ray)
+	if hit.is_empty() or Vector3(hit.normal).y < .85:
+		return Vector3.INF
+	var base: Vector3 = hit.position + Vector3.UP * .035
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.11, 3.95, 4.56)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.transform = Transform3D(Basis(Vector3.UP, atan2(forward.x, forward.z)), base + Vector3.UP * 2.09)
+	query.collision_mask = 1
+	query.exclude = [get_rid()]
+	return base if space.intersect_shape(query, 1).is_empty() else Vector3.INF
+
+func dress_task_force() -> void:
+	for part: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):
+		for index in part.mesh.get_surface_count():
+			var base := part.get_active_material(index) as StandardMaterial3D
+			if base and ("matched enamel" in base.resource_name or "Painted · work_van" in base.resource_name):
+				var coal := base.duplicate() as StandardMaterial3D
+				coal.albedo_color *= Color(.22, .25, .31)
+				part.set_surface_override_material(index, coal)
+	for side: int in [-1, 0, 1]:
+		var badge := Node3D.new()
+		badge.position = Vector3(side * 1.01, 1.79, 0.0 if side else -2.29)
+		badge.rotation.y = side * PI * .5 if side else PI
+		visual.add_child(badge)
+		crest_bar(badge, Vector3.ZERO, Vector3(.82, .41, .016), Color("#151921"), 0.0)
+		crest_bar(badge, Vector3(-.14, 0, .018), Vector3(.153, .28, .012), Color("#e05438"), -.20)
+		crest_bar(badge, Vector3(.025, 0, .018), Vector3(.077, .206, .012), Color("#f4d294"), -.20)
+		crest_bar(badge, Vector3(.143, 0, .018), Vector3(.051, .147, .012), Color("#f4d294"), -.20)
+
+func crest_bar(on: Node3D, at: Vector3, dimensions: Vector3, tint: Color, tilt: float) -> void:
+	var stamp := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size = dimensions
+	var ink := StandardMaterial3D.new()
+	ink.albedo_color = tint
+	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shape.material = ink
+	stamp.mesh = shape
+	stamp.position = at
+	stamp.rotation.z = tilt
+	on.add_child(stamp)
 
 func hull(at: Vector3, dimensions: Vector3) -> void:
 	var collider := CollisionShape3D.new()
@@ -187,6 +289,9 @@ static func choose_road(features: Array, from: Vector2) -> Dictionary:
 func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool, requested: bool) -> void:
 	if reached_junction:
 		return
+	if chase_mode:
+		advance_chase(delta, player, hero, on_foot)
+		return
 	if missed:
 		if not requested or not on_foot or not near_rear(player):
 			return
@@ -232,6 +337,63 @@ func advance(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool
 		speed = 0.0
 		play_crash()
 		impact.emit()
+
+func advance_chase(delta: float, player: Vector3, hero: CharacterBody3D, on_foot: bool) -> void:
+	var traversal: Variant = hero.get("parkour")
+	if is_instance_valid(traversal):
+		var count: int = traversal.launches
+		if seen_launches >= 0 and count > seen_launches:
+			launched = true
+			chase_age = 0.0
+		seen_launches = count
+	if launched:
+		chase_age += delta
+		if chase_age > 2.4:
+			launched = false
+	if not boarded:
+		roof_ticks = roof_ticks + 1 if launched and on_foot and supported_on_roof(hero) else 0
+		if roof_ticks >= 3:
+			boarded = true
+	if boarded and not cleared:
+		speed = 0.0
+		return
+	var end := route.get_baked_length()
+	var stop_at := end if cleared else (shoulder_start - 7.5 if is_finite(shoulder_start) else end - 7.5)
+	var separation := global_position.distance_to(player)
+	var pace := 7.4 if cleared else (4.8 if separation < 34.0 else 0.0)
+	if not cleared and separation < 4.0:
+		pace = 6.4
+	speed = move_toward(speed, pace, delta * 6.0)
+	distance = minf(distance + speed * delta, stop_at)
+	reached_junction = distance >= end - .02
+	update_pose()
+	if not boarded:
+		var local := to_local(player)
+		var avoid := (-.64 if local.x >= 0.0 else .64) if absf(local.x) < 1.0 and local.z > -.4 and local.z < 5.6 else 0.0
+		dodge = move_toward(dodge, avoid, delta * .95)
+		if absf(dodge) > .005 and dodge_clear(dodge):
+			global_position += global_basis.x * dodge
+	if reached_junction:
+		speed = 0.0
+		play_crash()
+		impact.emit()
+
+func dodge_clear(offset: float) -> bool:
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.86, 2.32, 4.34)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(global_basis, to_global(Vector3(offset, 1.30, -.03)))
+	query.exclude = [get_rid()]
+	query.collision_mask = 1
+	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+func retry_chase() -> void:
+	boarded = false
+	cleared = false
+	launched = false
+	roof_ticks = 0
+	speed = 0.0
 
 func play_crash() -> void:
 	var recoil := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)

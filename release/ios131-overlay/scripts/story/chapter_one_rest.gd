@@ -12,16 +12,19 @@ var site: Node3D
 var passerby: Node3D
 var walking := 0.0
 var shot: Camera3D
-var prop: Node3D
+var prop: Node
 var hand: MeshInstance3D
 var kind := &""
 var elapsed := 0.0
 var saved_block := false
 var saved_physics := false
+var saved_hud_ink := Color.WHITE
 var start := Vector3.ZERO
 var subject := Vector3.ZERO
 var tinted := false
 var door_wait := 0.0
+var shot_target: Node3D
+var crash_played := false
 
 func setup(owner: Node3D, oasis: Node3D) -> void:
 	story = owner
@@ -74,7 +77,7 @@ func tick(delta: float, at: Vector3, on_foot: bool, requested: bool) -> void:
 		State.MOTEL_EXIT:
 			story.objective("Esci dal motel", "Torna fuori dalla finestra.", Vector3.INF)
 			if on_foot and site.to_local(at).z > -2.29:
-				story.checkpoint(State.VAN, at)
+				story.checkpoint(State.VAN_CHASE, at)
 
 func walk_by(delta: float, at: Vector3, on_foot: bool) -> void:
 	if not is_instance_valid(passerby):
@@ -84,6 +87,8 @@ func walk_by(delta: float, at: Vector3, on_foot: bool) -> void:
 			"prop": -1, "fabric": Color("#c2c6bc"), "trouser_tone": Color("#333b47"),
 			"accent": Color("#507d79")})
 		add_child(passerby)
+		var crown: Node3D = passerby.head_follow
+		blob(crown, Vector3(0, .027, -.106), Vector3(.465, .429, .366), Color("#e0bc84"))
 		walking = 0.0
 	walking += delta * 1.15
 	var moving_right := fposmod(walking, 10.0) < 5.0
@@ -101,10 +106,13 @@ func begin_shot(beat: StringName) -> void:
 	elapsed = 0.0
 	saved_block = world.control.blocked
 	saved_physics = world.hero.is_physics_processing()
+	saved_hud_ink = world.hud.self_modulate
+	world.hud.self_modulate.a *= .28
 	world.hud.release_all()
 	world.control.discard_transient()
 	world.control.blocked = true
-	world.hero.set_physics_process(false)
+	if kind != &"crash":
+		world.hero.set_physics_process(false)
 	story.objective("", "", Vector3.INF)
 	shot = Camera3D.new()
 	add_child(shot)
@@ -117,18 +125,72 @@ func begin_shot(beat: StringName) -> void:
 		shot.look_at_from_position(start, subject + Vector3.UP * 1.36)
 		var picture := Sprite3D.new()
 		picture.texture = Photo
-		picture.pixel_size = .29 / float(Photo.get_height())
-		picture.position = Vector3(.21, -.18, -.56)
+		picture.pixel_size = .145 / float(Photo.get_height())
+		picture.position = Vector3(-.25, -.115, -.57)
 		picture.rotation.z = -.14
 		picture.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		picture.shaded = false
 		shot.add_child(picture)
 		prop = picture
-		hand = blob(shot, Vector3(.27, -.29, -.62), Vector3(.14, .24, .12), Color("#e1e4dc"))
-	else:
+		hand = blob(shot, Vector3(-.26, -.21, -.58), Vector3(.12, .22, .105), Color("#e1e4dc"))
+	elif kind == &"sleep":
 		subject = site.to_global(Vector3(0, 1.55, -3.2))
 		start = site.to_global(Vector3(0, 2.55, 5.8))
 		shot.look_at_from_position(start, subject)
+
+func chase_shot(beat: StringName, target: Node3D) -> void:
+	begin_shot(beat)
+	shot_target = target
+	if beat == &"reveal":
+		var picture := Sprite3D.new()
+		picture.texture = Photo
+		picture.pixel_size = .25 / float(Photo.get_height())
+		picture.position = Vector3(.14, -.13, -.64)
+		picture.rotation.z = -.08
+		shot.add_child(picture)
+		prop = picture
+		blob(shot, Vector3(.23, -.245, -.66), Vector3(.12, .17, .12), Color("#e1e4dc"))
+	if beat == &"spot":
+		var wash := ColorRect.new()
+		wash.color = Color("#82b3de00")
+		wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		wash.z_index = 33
+		world.hud.add_child(wash)
+		wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		prop = wash
+	advance_chase_shot(0.0)
+
+func advance_chase_shot(delta: float) -> void:
+	elapsed += delta
+	world.control.blocked = true
+	if not is_instance_valid(shot_target):
+		cancel_shot()
+		return
+	match kind:
+		&"spot":
+			var focus: Vector3 = shot_target.to_global(Vector3(0, 1.62, -1.70))
+			shot.fov = lerpf(63.0, 32.0, smoothstep(.16, .86, elapsed))
+			shot.look_at_from_position(start, focus)
+			prop.color.a = .31 * exp(-pow((elapsed - .83) * 11.0, 2)) + .25 * exp(-pow((elapsed - 1.05) * 13.0, 2))
+			if elapsed >= 1.65:
+				cancel_shot()
+		&"crash":
+			var at: Vector3 = shot_target.to_global(Vector3(-5.4, 3.15, -3.7))
+			shot.look_at_from_position(at, shot_target.to_global(Vector3(.5, 1.35, 1.60)))
+			if shot_target.reached_junction and not crash_played:
+				crash_played = true
+				elapsed = 0.0
+			if crash_played and elapsed >= .92:
+				cancel_shot()
+		&"reveal":
+			var vanishing: Vector3 = shot_target.panel.global_position
+			var low := Vector3(vanishing.x, start.y+.15, vanishing.z)
+			shot.look_at_from_position(start, low.lerp(vanishing, smoothstep(.28, 1.38, elapsed)))
+			shot.fov = lerpf(55.0, 48.0, smoothstep(.18, 1.7, elapsed))
+			if elapsed >= 3.1:
+				cancel_shot()
+				if story.checkpoint(State.ROBBERY, story.saved_crash_mark):
+					story.line("È la stessa donna. Joanne dirige la MaxiCorp.", "", 4.8, true)
 
 func advance_shot(delta: float) -> void:
 	elapsed += delta
@@ -138,7 +200,7 @@ func advance_shot(delta: float) -> void:
 		shot.fov = lerpf(69.0, 51.0, smoothstep(0.0, .6, elapsed))
 		var eye := start + facing * (1.48 * run) + Vector3.UP * sin(elapsed * 24.0) * .023 * sin(run * PI)
 		prop.visible = elapsed < 1.43
-		hand.position = Vector3(.26, -.28, -.60).lerp(Vector3(.19, -.04, -.92), smoothstep(1.37, 1.89, elapsed))
+
 		hand.visible = elapsed < 2.14
 		if elapsed >= 2.0:
 			var turn := smoothstep(2.0, 2.52, elapsed)
@@ -148,7 +210,9 @@ func advance_shot(delta: float) -> void:
 			eye += facing * (.10 * turn)
 			if not passerby.has_meta(&"reaction"):
 				decorate_reaction()
-		shot.look_at_from_position(eye, subject + Vector3.UP * lerpf(1.37, 1.53, smoothstep(2.0, 2.45, elapsed)))
+		shot.look_at_from_position(eye, subject + Vector3.UP * lerpf(1.37, 1.68, smoothstep(2.0, 2.45, elapsed)))
+		var shoulder := subject + Vector3.UP * 1.12 + facing.cross(Vector3.UP) * .18 - facing * .15
+		hand.position = Vector3(-.28, -.216, -.58).lerp(shot.to_local(shoulder), smoothstep(1.40, 1.89, elapsed))
 		if elapsed >= 3.65:
 			var at: Vector3 = world.hero.global_position
 			cancel_shot()
@@ -168,17 +232,21 @@ func advance_shot(delta: float) -> void:
 func decorate_reaction() -> void:
 	passerby.set_meta(&"reaction", true)
 	var root: Node3D = passerby.head_follow
-	for point in [Vector3(-.168, -.052, .208), Vector3(.144, -.077, .224),
-		Vector3(.118, -.094, .231), Vector3(-.097, -.118, .225), Vector3(.050, .029, .240)]:
+	blob(root, Vector3(0, -.024, .106), Vector3(.410, .390, .367), Color("#ece3dc"))
+	for point in [Vector3(-.162, -.052, .229), Vector3(.144, -.077, .243),
+		Vector3(.118, -.094, .247), Vector3(-.097, -.118, .252), Vector3(.050, .029, .288)]:
 		blob(root, point, Vector3(.025, .022, .021), Color("#bf8176"))
 	# New eye shapes appear only on the turn and share the round NPC rig.
 	for side: int in [-1, 1]:
 		var y := -.006 if side == -1 else -.028
 		var height := .086 if side == -1 else .051
 		var angle := -.19 if side == -1 else .21
-		blob(root, Vector3(.106 * side, y, .259), Vector3(.128, height, .028), Color("#46414b")).rotation.z = angle
-		blob(root, Vector3(.106 * side, y + .001, .275), Vector3(.113, height - .014, .014), Color("#efe6de")).rotation.z = angle
-		blob(root, Vector3(.106 * side + .019, y - .005, .286), Vector3(.021, .021, .013), Color("#403741"))
+		blob(root, Vector3(.106 * side, y, .288), Vector3(.128, height, .028), Color("#46414b")).rotation.z = angle
+		blob(root, Vector3(.106 * side, y + .001, .301), Vector3(.113, height - .014, .014), Color("#efe6de")).rotation.z = angle
+		blob(root, Vector3(.106 * side + .019, y - .005, .312), Vector3(.021, .021, .013), Color("#403741"))
+	for side: int in [-1, 1]:
+		blob(root, Vector3(side * .033, -.115 + side * .005, .269),
+			Vector3(.078, .015, .020), Color("#48404a")).rotation.z = side * -.14
 	root.scale = Vector3(1.04, .97, 1.055)
 
 func blob(parent: Node3D, at: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
@@ -205,11 +273,17 @@ func cancel_shot() -> void:
 		return
 	var previous := kind
 	kind = &""
+	crash_played = false
+	shot_target = null
+	if is_instance_valid(prop) and prop.get_parent() != shot:
+		prop.queue_free()
+	prop = null
 	if is_instance_valid(shot):
 		shot.queue_free()
 		shot = null
 	world.camera.camera.make_current()
 	world.hero.set_physics_process(saved_physics)
+	world.hud.self_modulate = saved_hud_ink
 	world.hud.release_all()
 	world.control.discard_transient()
 	world.control.blocked = saved_block or world.paused or world.admin

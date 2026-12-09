@@ -152,7 +152,7 @@ func run() -> void:
 	aim(site.to_global(Vector3(.65, .27, -1.96)))
 	await jump()
 	await walk(site.to_global(Vector3(.65, .27, -1.97)))
-	expect(progress.read_chapter().stage == 2, "leaving the real room is the only van unlock")
+	expect(progress.read_chapter().stage == 14, "leaving the real room is the only van unlock")
 	var moved: Node3D
 	for car in world.fleet.parking_cars:
 		if car.has_meta(&"story_relocated_freight_slot"):

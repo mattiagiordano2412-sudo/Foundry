@@ -171,7 +171,7 @@ func run() -> void:
 	physics_frame.connect(func():
 		world.hero.camera_yaw = world.camera.yaw
 		# Stop at VAN so this fixture never needs the full city or route system.
-		if story.phase != State.VAN:
+		if story.phase != State.VAN_CHASE:
 			story.advance(1.0 / 60.0, world.hero.global_position, true, world.control.take(&"mission")))
 	expect(await until(func(): return story.rest.kind == &"mistake", 50), "walking visitor starts the POV gag without a button")
 	expect(world.minimap.objective == null, "exploration and passerby have no public pin")
@@ -213,7 +213,7 @@ func run() -> void:
 	aim(Vector3(.65, .27, -1.96))
 	await jump()
 	await walk(Vector3(.65, .27, -1.97))
-	expect(story.phase == State.VAN and Progress.read_chapter().stage == State.VAN, "the van is unlocked only after climbing back outside")
+	expect(story.phase == State.VAN_CHASE and Progress.read_chapter().stage == State.VAN_CHASE, "the van is unlocked only after climbing back outside")
 	for stage in [State.ROBBERY, State.RETURN, State.BASE, State.COMPLETE, State.MOTEL_ACCESS, State.MOTEL_REST, State.MOTEL_EXIT]:
 		var path := "user://compatibility.cfg"
 		var faction := &"duke" if stage in [State.BASE, State.COMPLETE] else &""
