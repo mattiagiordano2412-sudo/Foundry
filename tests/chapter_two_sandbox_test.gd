@@ -72,10 +72,25 @@ func capture(output: String, shot: String) -> void:
 	expect(root.get_texture().get_image().save_png(path) == OK, "saved " + path)
 	RenderingServer.render_loop_enabled = false
 
+func pause_and_resume() -> void:
+	var pause_point: Vector2 = box_scene.hud.at[&"pause"].get_center()
+	await tap(pause_point)
+	var held_time: float = box_scene.remaining
+	var held_position: Vector3 = box_scene.hero.global_position
+	await ticks(90)
+	expect(box_scene.paused and box_scene.remaining == held_time and box_scene.hero.global_position == held_position,
+		"native touch Pause freezes the timer and player")
+	await tap(pause_point)
+	await ticks(12)
+	expect(not box_scene.paused and not box_scene.control.blocked and box_scene.remaining < held_time,
+		"native touch Pause resumes the timer and releases controls")
+
 func run() -> void:
 	root.size = Vector2i(1280, 720)
 	root.content_scale_size = root.size
 	var args := OS.get_cmdline_user_args()
+	var upper := "--upper" in args
+	var walking := "--walk-only" in args or "--use-shelf" in args
 	var output := ""
 	for arg in args:
 		if arg.begins_with("--capture-dir="):
@@ -120,46 +135,48 @@ func run() -> void:
 	expect(is_zero_approx(box_scene.shutter.position.y), "the shutter reaches its visibly closed pose")
 	await capture(output, "closed-gate")
 
-	if box_scene.duke:
+	await pause_and_resume()
+	# Make the same wrong turn on both routes before choosing a detour.
+	for i in 150:
+		aim(Vector3(0, 0, 3.9))
+		await physics_frame
+	release_stick()
+	expect(box_scene.hero.global_position.z < 1.42, "the shutter physically stops the direct route")
+	if "--timeout" in args:
+		var countdown: float = box_scene.remaining
+		await ticks(ceili((countdown + .25) * 60.0))
+		expect(box_scene.phase == Arena.Phase.RETRY and not box_scene.control.blocked and box_scene.return_gate.collision_layer == 0,
+			"expiry restores the pickup and reopens the gate without blocking controls")
+		await walk(Arena.PICKUP)
+		expect(box_scene.phase == Arena.Phase.RETRY, "coming back on foot does not retry by proximity")
+		await mission()
+		expect(box_scene.phase == Arena.Phase.CARRY and box_scene.return_gate.collision_layer == 1, "retry re-arms the route change")
+
+	if upper:
+		await walk(Vector3(0, 0, -3.50))
 		await walk(Vector3(6.7, 0, -3.51))
 		var launch_z := .65 if "--later-jump" in args else .22
 		await walk(Vector3(6.7, 1.98, launch_z), .10)
 		expect(box_scene.hero.global_position.y > 1.80, "native movement climbs the east ramp")
-		var jump := "--use-shelf" not in args
-		if jump:
+		if not walking:
 			await tap(box_scene.hud.buttons[&"run"][0])
 			aim(Vector3(6.7, 2.0, 4.0))
 			await tap(box_scene.hud.buttons[&"jump"][0])
 		var airborne := false
-		for i in 100:
+		for i in 132:
 			aim(Vector3(6.7, 2.0, 3.40))
 			await physics_frame
 			airborne = airborne or box_scene.hero.global_position.y > 2.20
 			if box_scene.hero.global_position.z >= 2.65 and box_scene.hero.is_on_floor():
 				break
 		release_stick()
-		expect(airborne == jump and box_scene.hero.global_position.z >= 2.65 and box_scene.hero.global_position.y > 1.67,
-			"upper crossing via %s reaches the far deck: %s" % ["jump" if jump else "recovery shelf", box_scene.hero.global_position])
+		expect(airborne == not walking and box_scene.hero.global_position.z >= 2.65 and box_scene.hero.global_position.y > 1.67,
+			"upper crossing via %s reaches the far deck: %s" % ["recovery shelf" if walking else "jump", box_scene.hero.global_position])
 		if box_scene.control.touch_running:
 			await tap(box_scene.hud.buttons[&"run"][0])
 		await capture(output, "upper-crossing")
 		await walk(Vector3(6.7, 0.0, 7.64))
 	else:
-		for i in 150:
-			aim(Vector3(0, 0, 3.9))
-			await physics_frame
-		release_stick()
-		expect(box_scene.hero.global_position.z < 1.42, "the shutter physically stops the direct route")
-		if "--timeout" in args:
-			var countdown: float = box_scene.remaining
-			for i in ceili((countdown + .25) * 60.0):
-				await physics_frame
-			expect(box_scene.phase == Arena.Phase.RETRY and not box_scene.control.blocked and box_scene.return_gate.collision_layer == 0,
-				"expiry restores the pickup and reopens the gate without blocking controls")
-			await walk(Arena.PICKUP)
-			expect(box_scene.phase == Arena.Phase.RETRY, "coming back on foot does not retry by proximity")
-			await mission()
-			expect(box_scene.phase == Arena.Phase.CARRY and box_scene.return_gate.collision_layer == 1, "retry re-arms the route change")
 		await walk(Vector3(0, 0, -1.65))
 		await walk(Vector3(-7.02, 0, -1.65))
 		await walk(Vector3(-7.02, 0, 5.3))
@@ -170,6 +187,10 @@ func run() -> void:
 	expect(box_scene.phase == Arena.Phase.CARRY and not box_scene.hud.mission_brief[2].is_empty(), "the common goal waits for a separate interaction")
 	await mission()
 	expect(box_scene.phase == Arena.Phase.COMPLETE and not box_scene.control.blocked, "delivery completes at the same goal with controls active")
+	print("TIME entry=%s route=%s gait=%s active=%.2fs remaining=%.2fs retry=%s" % [
+		"Duke" if box_scene.duke else "Swan", "upper" if upper else "ground",
+		"walk" if walking or not upper else "run-jump only on upper deck",
+		Arena.WINDOW - box_scene.remaining, box_scene.remaining, "--timeout" in args])
 	await capture(output, "delivered")
 	expect(FileAccess.file_exists(SAVE) == had_save and (not had_save or FileAccess.get_file_as_bytes(SAVE) == before),
 		"the campaign profile is byte-identical")
