@@ -25,9 +25,13 @@ var phase := Phase.ENTRY
 var remaining := 0.0
 var paused := false
 var entrance_gate: StaticBody3D
+var deck_gate: StaticBody3D
 var return_gate: StaticBody3D
+var shutter: Node3D
+var shutter_motion: Tween
 var gate_label: Label3D
 var parcel: Node3D
+var pickup_label: Label3D
 var goal_light: Node3D
 
 func _ready() -> void:
@@ -51,7 +55,9 @@ func _ready() -> void:
 	hud.setup(control, false, tuning.touch_run_toggle, null, tuning.max_enemies)
 	hud.command.connect(func(action: String):
 		if action == "pause":
-			toggle_pause())
+			toggle_pause()
+		elif action == "mission" and not paused:
+			control.push(&"mission"))
 	refresh_brief()
 
 func build_graybox() -> void:
@@ -84,6 +90,7 @@ func build_graybox() -> void:
 	signpost("SWAN · SBLOCCO FRONTALE", Vector3(0, 2.66, -7.63), GROUND)
 	ramp(6.7, -13.0, 0.0, -8.1, 1.15, 3.0, UPPER)
 	deck(6.7, -8.1, -6.17, 1.15, 3.0, WALL)
+	deck_gate = solid(Vector3(6.7, 1.63, -6.12), Vector3(3.0, .96, .18), WALL)
 	ramp(6.7, -6.17, 1.15, -3.8, 0.0, 3.0, UPPER)
 	paint(Vector3(6.7, 1.18, -7.0), Vector3(.55, .06, .48), UPPER)
 	signpost("DUKE · RAMPA / PANNELLO", Vector3(6.7, 2.84, -7.8), UPPER)
@@ -93,25 +100,41 @@ func build_graybox() -> void:
 	solid(Vector3(-3.59, 1.28, 1.6), Vector3(3.78, 2.56, .34), WALL)
 	solid(Vector3(6.55, .79, 1.6), Vector3(9.50, 1.58, .34), WALL)
 	return_gate = solid(Vector3(0, 1.30, 1.6), Vector3(3.6, 2.60, .30), CLOSED)
+	shutter = Node3D.new()
+	return_gate.add_child(shutter)
+	var gate_face := return_gate.get_node("Face")
+	gate_face.reparent(shutter, false)
+	for y in [-.95, -.15, .65]:
+		var slat := block(Vector3(3.61, .095, .036), Color("#863f38"))
+		slat.position = Vector3(0, y, -.163)
+		shutter.add_child(slat)
+	shutter.position.y = 2.85
 	set_gate(false)
-	gate_label = signpost("PASSAGGIO DIRETTO", Vector3(0, 3.04, 1.41), EXIT)
+	gate_label = signpost("PASSAGGIO DIRETTO", Vector3(0, 2.63, 1.38), EXIT)
+	signpost("A TERRA  ›", Vector3(-3.1, 2.53, .15), GROUND)
+	signpost("‹  RAMPA BLU", Vector3(3.1, 2.53, .15), UPPER)
 	# A staggered low barrier sends the ground route around the outside.
 	solid(Vector3(-4.83, .91, -.48), Vector3(3.18, 1.82, .40), WALL)
 	for z in [-3.1, -1.7, -.3, 1.1, 2.5, 3.9, 5.3]:
 		paint(Vector3(-7.02, .014, z), Vector3(.30, .024, .67), GROUND)
-	signpost("A TERRA", Vector3(-7.03, 2.84, 1.34), GROUND)
+	for x in [-2.7, -4.1, -5.5, -6.9]:
+		paint(Vector3(x, .014, -2.96), Vector3(.69, .024, .20), GROUND)
 
 	# Wide ramps and platforms. The divider catches a short jump, giving
 	# a lower foothold and room to recover rather than a pit or fall reset.
 	ramp(6.7, -3.25, 0.0, .02, 1.98, 3.2, UPPER)
-	deck(6.7, .02, .89, 1.98, 3.2, WALL)
-	deck(6.7, 2.30, 4.0, 1.98, 3.2, WALL)
-	ramp(6.7, 4.0, 1.98, 7.32, 0.0, 3.2, UPPER)
-	for z in [.45, 2.69]:
-		paint(Vector3(6.7, 1.995, z), Vector3(3.10, .020, .16), GROUND)
-	signpost("RAMPA / SALTA", Vector3(6.7, 3.15, 1.21), UPPER)
+	deck(6.7, .02, 1.44, 1.98, 3.2, WALL)
+	# If the player steps off too early, this shelf leads back up to the
+	# far deck. A clean jump clears the dip with no change of direction.
+	deck(6.7, 1.36, 1.83, 1.59, 3.2, WALL)
+	ramp(6.7, 1.83, 1.59, 2.14, 1.76, 3.2, UPPER)
+	deck(6.7, 2.14, 4.0, 1.76, 3.2, WALL)
+	ramp(6.7, 4.0, 1.76, 7.32, 0.0, 3.2, UPPER)
+	paint(Vector3(6.7, 1.995, .45), Vector3(3.10, .020, .16), GROUND)
+	paint(Vector3(6.7, 1.775, 2.32), Vector3(3.10, .020, .16), GROUND)
+	signpost("SALTA", Vector3(8.63, 2.53, 1.21), UPPER)
 	parcel = paint(PICKUP + Vector3.UP * .30, Vector3(.68, .60, .54), GROUND)
-	signpost("RITIRO / RIPROVA", PICKUP + Vector3(0, 1.12, .17), GROUND)
+	pickup_label = signpost("RITIRO / RIPROVA", PICKUP + Vector3(0, .87, .17), GROUND)
 	goal_light = paint(GOAL + Vector3.UP * .045, Vector3(2.85, .09, 2.7), EXIT)
 	signpost("CONSEGNA", GOAL + Vector3(0, 1.72, .62), EXIT)
 
@@ -127,6 +150,7 @@ func _physics_process(delta: float) -> void:
 			phase = Phase.RETRY
 			set_gate(false)
 			parcel.show()
+			pickup_label.show()
 	if control.take(&"mission"):
 		interact()
 	refresh_brief()
@@ -139,15 +163,16 @@ func interact() -> void:
 		Phase.ENTRY:
 			if reachable(DECK if duke else FRONT):
 				phase = Phase.PICKUP
-				if not duke:
-					entrance_gate.collision_layer = 0
-					entrance_gate.hide()
+				var entry_gate := deck_gate if duke else entrance_gate
+				entry_gate.collision_layer = 0
+				entry_gate.hide()
 		Phase.PICKUP, Phase.RETRY:
 			if reachable(PICKUP):
 				phase = Phase.CARRY
 				remaining = WINDOW
 				set_gate(true)
 				parcel.hide()
+				pickup_label.hide()
 		Phase.CARRY:
 			if reachable(GOAL):
 				phase = Phase.COMPLETE
@@ -186,7 +211,10 @@ func toggle_pause() -> void:
 
 func set_gate(closed: bool) -> void:
 	return_gate.collision_layer = 1 if closed else 0
-	return_gate.visible = closed
+	if shutter_motion and shutter_motion.is_running():
+		shutter_motion.kill()
+	shutter_motion = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	shutter_motion.tween_property(shutter, "position:y", 0.0 if closed else 2.85, .27)
 	if is_instance_valid(gate_label):
 		gate_label.text = "VARCO CHIUSO" if closed else "PASSAGGIO DIRETTO"
 		gate_label.modulate = CLOSED if closed else EXIT
@@ -221,6 +249,7 @@ func paint(at: Vector3, size: Vector3, tint: Color) -> MeshInstance3D:
 
 func block(size: Vector3, tint: Color) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
+	node.name = "Face"
 	var shape := BoxMesh.new()
 	shape.size = size
 	var material := StandardMaterial3D.new()
@@ -237,7 +266,7 @@ func signpost(copy: String, at: Vector3, tint: Color) -> Label3D:
 	label.text = copy
 	label.font = Cemento.DISPLAY
 	label.font_size = 56
-	label.pixel_size = .008
+	label.pixel_size = .006
 	label.modulate = tint
 	label.outline_size = 6
 	add_child(label)
