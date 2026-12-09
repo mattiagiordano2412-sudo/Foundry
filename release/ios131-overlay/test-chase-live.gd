@@ -129,6 +129,12 @@ func run() -> void:
 	# Enter the lower lane from the driveway, then chase along the pavement.
 	var intercept: Vector3 = van.route.sample_baked(7.5)
 	expect(await walk(intercept, .48), "touch reaches the initial chase lane")
+	# The stock long jump requires extended claws as well as sprint.
+	var claws: Vector2 = world.hud.buttons[&"claws"][0]
+	touch(claws, true, 10)
+	await physics_frame
+	touch(claws, false, 10)
+	expect(await until(func(): return world.hero.claws.state == 2, 95), "extend claws with the native HUD")
 	# Double-press the stock Run control to arm the four-contact sprint.
 	await until(func(): return van.distance >= van.shoulder_start - 7.55, 775)
 	var runup: Vector3 = van.to_global(Vector3(0, 0, -35.0))

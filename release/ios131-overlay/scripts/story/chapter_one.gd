@@ -387,8 +387,10 @@ func advance_foot_chase(delta: float, at: Vector3, on_foot: bool) -> void:
 		jump_gap = 21.3
 	var aligned := absf(relative.z + jump_gap) < 1.3 and absf(relative.x) < 1.3
 	var sprinting: bool = world.hero.graph.quad_mix > .78
-	objective("Task Force", "Tieni premuto Salto ora." if aligned and sprinting else
-		"Attiva lo sprint a quattro zampe e tieni premuto Salto.", task_van.global_position)
+	var prompt := "Estrai gli artigli e attiva lo sprint a quattro zampe."
+	if world.hero.claws.state == ClawRig.State.EXTENDED:
+		prompt = "Tieni premuto Salto ora." if aligned and sprinting else "Scatta dietro al van e tieni premuto Salto."
+	objective("Task Force", prompt, task_van.global_position)
 
 func begin_ribalta() -> void:
 	qte_previous_block = world.control.blocked
