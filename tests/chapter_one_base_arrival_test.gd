@@ -1,5 +1,6 @@
 extends SceneTree
 # Start after the faction choice. Use real HUD touch and campaign save paths.
+const Cast := preload("res://scripts/story/chapter_one_speaking_cast.gd")
 const Progress := preload("res://scripts/story/prologue_progress.gd")
 const State := Progress.Chapter
 var failures := 0
@@ -87,6 +88,8 @@ func run() -> void:
 		expect(false, "arrival cue near the supplied doorway")
 		quit(failures)
 		return
+	var role := &"swan" if is_swan else &"duke"
+	expect(chapter.base_actor.person == Cast.PROFILES[role], "fresh BASE launch casts " + String(role))
 	expect(cue.swan == is_swan and is_instance_valid(cue.sign_pivot) == not is_swan, "chosen faction has its own style and response")
 	expect(cue.find_children("*", "CollisionObject3D", true, false).is_empty(), "cue adds no body, wall or trigger")
 

@@ -1,5 +1,6 @@
 extends SceneTree
 # Start from a saved arrival at the motel. Interact through Godot keyboard/touch.
+const Cast := preload("res://scripts/story/chapter_one_speaking_cast.gd")
 const Progress := preload("res://scripts/story/prologue_progress.gd")
 const State := Progress.Chapter
 const Film := preload("res://scripts/story/chapter_one_witness_film.gd")
@@ -114,7 +115,11 @@ func run() -> void:
 	await physics_frame
 	await press_mission()
 	expect(chapter.phase == State.SWAN and chapter.offer_step >= 0 and not is_instance_valid(chapter.witness_film), "Rod speaks first with no film")
+	expect(is_instance_valid(chapter.offer_actor) and chapter.offer_actor.person == Cast.PROFILES[&"swan"],
+		"motel uses the same Rod profile as the base")
 	expect(await until(func(): return chapter.phase == State.DUKE and world.hud.mission_brief.size() == 3 and not world.hud.mission_brief[2].is_empty(), 660), "Rod's offer unlocks the Duke prompt")
+	expect(is_instance_valid(chapter.offer_actor) and chapter.offer_actor.person == Cast.PROFILES[&"recruiter"],
+		"the motel recruiter is separate from Duke")
 	await tap(world.hud.mission_button().get_center())
 	var viewing := await until(func(): return is_instance_valid(chapter.witness_film) and chapter.witness_film.active, 12)
 	expect(viewing and not world.control.blocked, "Duke's film starts with touch and does not own movement")
