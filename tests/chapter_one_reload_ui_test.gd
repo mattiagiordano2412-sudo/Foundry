@@ -34,6 +34,10 @@ func run() -> void:
 	chapter.advance(.016,initial,true,false)
 	expect("torna al motel" in chapter.captions.line_label.text.to_lower(), "reload reminds the player of the next story objective")
 	expect(world.minimap.objective == chapter.pin, "reload restores the campaign marker")
+	chapter.advance(6.0, initial, true, false)
+	expect(chapter.caption_time == 0.0 and world.hud.mission_brief[0] == "Oasis Motel"
+		and "Intervento filmato. Torna all’Oasis." in world.hud.mission_brief[1],
+		"the return and the recording remain in the brief after the reload subtitle expires")
 	chapter.line("Verifica metti in pausa.", "", 2.0, true)
 	expect(chapter.photo.visible and chapter.captions.visible, "portrait and subtitle appear together")
 	world.paused = true

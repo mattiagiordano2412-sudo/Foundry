@@ -12,8 +12,8 @@ static func robbery(nearby: bool, distance: float, on_foot: bool) -> String:
 	return "Joanne dirige MaxiCorp.\n" + travel(distance, on_foot, "Raggiungi l’ingresso.")
 
 static func motel_return(nearby: bool, distance: float, on_foot: bool) -> String:
-	return "Ti hanno filmato.\n" + (
-		"Rientra all’Oasis." if nearby else travel(distance, on_foot, "Torna all’Oasis."))
+	return "Intervento filmato. Torna all’Oasis.\n" + (
+		"Rientra dall’ingresso." if nearby else travel(distance, on_foot, "Raggiungi l’ingresso."))
 
 static func base(nearby: bool, distance: float, on_foot: bool, waiting: bool) -> String:
 	if waiting:
