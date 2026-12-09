@@ -77,9 +77,11 @@ func pause_and_resume() -> void:
 	await tap(pause_point)
 	var held_time: float = box_scene.remaining
 	var held_position: Vector3 = box_scene.hero.global_position
+	var held_shutter: float = box_scene.shutter.position.y
 	await ticks(90)
 	expect(box_scene.paused and box_scene.remaining == held_time and box_scene.hero.global_position == held_position,
 		"native touch Pause freezes the timer and player")
+	expect(box_scene.shutter.position.y == held_shutter, "native touch Pause freezes the moving shutter")
 	await tap(pause_point)
 	await ticks(12)
 	expect(not box_scene.paused and not box_scene.control.blocked and box_scene.remaining < held_time,
@@ -131,11 +133,16 @@ func run() -> void:
 		"reaching the common pickup alone leaves the direct passage open")
 	await mission()
 	expect(box_scene.phase == Arena.Phase.CARRY and box_scene.return_gate.collision_layer == 1, "pickup closes the direct passage")
+	var pause_during_shutter := "--pause-during-shutter" in args
+	if pause_during_shutter:
+		expect(box_scene.shutter.position.y > 0.0, "pause is tested before the shutter finishes moving")
+		await pause_and_resume()
 	await ticks(18)
 	expect(is_zero_approx(box_scene.shutter.position.y), "the shutter reaches its visibly closed pose")
 	await capture(output, "closed-gate")
 
-	await pause_and_resume()
+	if not pause_during_shutter:
+		await pause_and_resume()
 	# Make the same wrong turn on both routes before choosing a detour.
 	for i in 150:
 		aim(Vector3(0, 0, 3.9))

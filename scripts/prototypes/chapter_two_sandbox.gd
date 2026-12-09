@@ -111,8 +111,10 @@ func build_graybox() -> void:
 	shutter.position.y = 2.85
 	set_gate(false)
 	gate_label = signpost("PASSAGGIO DIRETTO", Vector3(0, 2.63, 1.38), EXIT)
-	signpost("A TERRA  ›", Vector3(-3.1, 2.53, .15), GROUND)
-	signpost("‹  RAMPA BLU", Vector3(3.1, 2.53, .15), UPPER)
+	signpost("A TERRA  ›", Vector3(-3.1, 2.53, .15), Color.WHITE)
+	signpost("‹  IN ALTO", Vector3(3.1, 2.53, .15), Color.WHITE)
+	route_panel(-3.1, false)
+	route_panel(3.1, true)
 	# A staggered low barrier sends the ground route around the outside.
 	solid(Vector3(-4.83, .91, -.48), Vector3(3.18, 1.82, .40), WALL)
 	for z in [-3.1, -1.7, -.3, 1.1, 2.5, 3.9, 5.3]:
@@ -190,7 +192,7 @@ func refresh_brief() -> void:
 			detail = "Raggiungi la cassa al centro del piazzale."
 			action = "Prendi la cassa" if reachable(PICKUP) else ""
 		Phase.CARRY:
-			detail = "Varco chiuso. Rampa blu o via a terra. %02d s" % ceili(remaining)
+			detail = "Varco chiuso. In alto o a terra. %02d s" % ceili(remaining)
 			action = "Consegna" if reachable(GOAL) else ""
 		Phase.RETRY:
 			detail = "Tempo scaduto. Torna al punto di ritiro."
@@ -204,6 +206,11 @@ func toggle_pause() -> void:
 	control.discard_transient()
 	control.blocked = paused
 	hero.set_physics_process(not paused)
+	if shutter_motion and shutter_motion.is_valid():
+		if paused:
+			shutter_motion.pause()
+		else:
+			shutter_motion.play()
 	if paused:
 		hud.set_mission_brief(PackedStringArray(["Pausa", "Premi Pausa o Esc per riprendere.", ""]))
 	else:
@@ -218,6 +225,21 @@ func set_gate(closed: bool) -> void:
 	if is_instance_valid(gate_label):
 		gate_label.text = "VARCO CHIUSO" if closed else "PASSAGGIO DIRETTO"
 		gate_label.modulate = CLOSED if closed else EXIT
+
+func route_panel(x: float, upper: bool) -> void:
+	# Two silhouettes at the shutter, readable even with the route colors
+	# removed. Decorative only, attached to the face of the divider.
+	var center := Vector3(x, 1.17, 1.385)
+	var ink := Color("#edf1ed")
+	paint(center, Vector3(1.48, .74, .080), Color("#263039"))
+	if upper:
+		for i in 3:
+			var height := .16 + float(i) * .15
+			paint(center + Vector3(.35 - .35 * i, -.24 + height * .5, -.055),
+				Vector3(.36, height, .033), ink)
+	else:
+		for y in [-.13, .13]:
+			paint(center + Vector3(0, y, -.055), Vector3(1.03, .088, .033), ink)
 
 func deck(x: float, z0: float, z1: float, top: float, width: float, tint: Color) -> void:
 	solid(Vector3(x, top - .095, (z0 + z1) * .5), Vector3(width, .19, z1 - z0), tint)
