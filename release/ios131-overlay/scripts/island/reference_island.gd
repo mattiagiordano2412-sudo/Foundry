@@ -87,6 +87,8 @@ func free_parking_slots() -> Array[Dictionary]:
   slots.append_array(island.parking_candidates)
   var extra:= DistrictParking.plan(island, slots, fleet.cars)
   slots.append_array(extra)
+  if wants_chapter():
+   fleet.parked_vehicle_added.connect(OasisMotel.relocate_freight_slot.bind(fleet))
   return slots
  return super.free_parking_slots()
 

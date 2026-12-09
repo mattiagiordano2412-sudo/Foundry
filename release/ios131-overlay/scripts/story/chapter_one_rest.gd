@@ -53,6 +53,8 @@ func tick(delta: float, at: Vector3, on_foot: bool, requested: bool) -> void:
 			story.objective("Trova un posto dove stare", "Cerca un riparo nei dintorni.", Vector3.INF)
 			if at.distance_to(story.motel) < 19.0:
 				walk_by(delta, at, on_foot)
+			elif is_instance_valid(passerby):
+				clear_passerby()
 		State.MOTEL_ACCESS:
 			var door: Vector3 = site.door_point()
 			var near_door := on_foot and at.distance_to(door) < 1.65
@@ -65,7 +67,7 @@ func tick(delta: float, at: Vector3, on_foot: bool, requested: bool) -> void:
 			if on_foot and site.in_room(at):
 				story.checkpoint(State.MOTEL_REST, at)
 		State.MOTEL_REST:
-			var near_bed := on_foot and site.in_room(at) and at.distance_to(site.bed_point()) < 1.60
+			var near_bed: bool = on_foot and site.in_room(at) and at.distance_to(site.bed_point()) < 1.60
 			story.objective("Riparati per la notte", "Avvicinati al letto.", site.bed_point(), "Riposa" if near_bed else "")
 			if requested and near_bed:
 				begin_shot(&"sleep")
@@ -133,7 +135,7 @@ func advance_shot(delta: float) -> void:
 		var facing: Vector3 = (subject - start).slide(Vector3.UP).normalized()
 		var run := smoothstep(.60, 1.9, elapsed)
 		shot.fov = lerpf(69.0, 51.0, smoothstep(0.0, .6, elapsed))
-		var eye := start + facing * (1.58 * run) + Vector3.UP * sin(elapsed * 24.0) * .023 * sin(run * PI)
+		var eye := start + facing * (1.48 * run) + Vector3.UP * sin(elapsed * 24.0) * .023 * sin(run * PI)
 		prop.visible = elapsed < 1.43
 		hand.position = Vector3(.26, -.28, -.60).lerp(Vector3(.19, -.04, -.92), smoothstep(1.37, 1.89, elapsed))
 		hand.visible = elapsed < 2.14
@@ -141,11 +143,11 @@ func advance_shot(delta: float) -> void:
 			var turn := smoothstep(2.0, 2.52, elapsed)
 			var original := atan2(facing.x, facing.z)
 			passerby.rotation.y = original + PI * turn
-			shot.fov = lerpf(51.0, 42.0, turn)
-			eye += facing * (.39 * turn)
+			shot.fov = lerpf(51.0, 48.0, turn)
+			eye += facing * (.10 * turn)
 			if not passerby.has_meta(&"reaction"):
 				decorate_reaction()
-		shot.look_at_from_position(eye, subject + Vector3.UP * 1.43)
+		shot.look_at_from_position(eye, subject + Vector3.UP * lerpf(1.37, 1.53, smoothstep(2.0, 2.45, elapsed)))
 		if elapsed >= 3.65:
 			var at: Vector3 = world.hero.global_position
 			cancel_shot()

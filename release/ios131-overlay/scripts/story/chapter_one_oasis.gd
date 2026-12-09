@@ -82,9 +82,9 @@ func build_room() -> void:
 	part(Vector3(0, 1.65, -6.40), Vector3(3.83, 3.13, .14), plaster, true)
 	part(Vector3(-.80, 1.65, -2.86), Vector3(2.22, 3.13, .16), plaster, true)
 	part(Vector3(1.65, 1.65, -2.86), Vector3(.53, 3.13, .16), plaster, true)
-	part(Vector3(.65, .34, -2.86), Vector3(1.42, .68, .19), wood, true)
+	part(Vector3(.65, .27, -2.86), Vector3(1.42, .54, .19), wood, true)
 	part(Vector3(.65, 2.86, -2.86), Vector3(1.42, .70, .16), plaster, true)
-	part(Vector3(.65, .70, -2.86), Vector3(1.48, .065, .31), Color("#9b765b"))
+	part(Vector3(.65, .56, -2.86), Vector3(1.48, .065, .31), Color("#9b765b"))
 	part(Vector3(.65, .23, -2.51), Vector3(1.33, .46, .42), wood, true)
 	part(Vector3(1.30, 1.45, -2.71), Vector3(.11, 1.50, .10), Color("#797262"))
 	part(Vector3(.06, 2.56, -2.68), Vector3(.40, .16, .08), Color("#655646"))
@@ -95,6 +95,12 @@ func build_room() -> void:
 	part(Vector3(-.92, .74, -6.06), Vector3(.67, .12, .34), Color("#aba08c"))
 	part(Vector3(.93, .48, -5.88), Vector3(.59, .43, .46), wood)
 	part(Vector3(.93, .76, -5.88), Vector3(.23, .15, .21), LIGHT, false, true)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(.93, .86, -5.75)
+	lamp.light_color = LIGHT
+	lamp.light_energy = .66
+	lamp.omni_range = 4.5
+	add_child(lamp)
 	part(Vector3(-.7, 2.57, -6.307), Vector3(.46, .38, .035), wood)
 
 func part(at: Vector3, size: Vector3, tint: Color, solid := false, glow := false) -> void:
@@ -131,3 +137,40 @@ func lettering(copy: String, at: Vector3, scale_value: float, point_size: int, t
 	text.outline_size = 3
 	text.double_sided = false
 	add_child(text)
+
+# One identified Archipelago slot. Leave all other queued cars intact.
+static func relocate_freight_slot(car: CharacterBody3D, fleet: Node3D) -> void:
+	const SOURCE := Vector3(-1932.689, 1.725, -817.9855)
+	const BAY := Vector3(-1926.689, 1.48, -814.9855)
+	if car.vehicle_id != &"short_4x4" or car.get_meta(&"parking_lot", "") != "Nuova sosta · Porto":
+		return
+	if car.global_position.distance_to(SOURCE) > .42:
+		return
+	var space := car.get_world_3d().direct_space_state
+	var yaw := car.rotation.y
+	var basis := Basis(Vector3.UP, yaw)
+	for corner: Vector3 in [Vector3(-.84, 0, -1.60), Vector3(.84, 0, -1.60),
+		Vector3(-.84, 0, 1.60), Vector3(.84, 0, 1.60), Vector3.ZERO]:
+		var probe := BAY + basis * corner
+		var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			probe + Vector3.UP * .45, probe - Vector3.UP * .35, 1, [car.get_rid()]))
+		if ground.is_empty() or absf(ground.position.y - BAY.y) > .13:
+			return
+	var volume := BoxShape3D.new()
+	volume.size = Vector3(2.42, 1.92, 4.52)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = volume
+	query.transform = Transform3D(basis, BAY + Vector3.UP * 1.11)
+	query.exclude = [car.get_rid()]
+	query.collision_mask = 0xffffffff
+	if not space.intersect_shape(query, 1).is_empty():
+		return
+	var occupied: Array = fleet.parking_fit.occupied
+	var previous := Vector2(car.global_position.x, car.global_position.z)
+	for i in occupied.size():
+		if previous.distance_to(occupied[i]) < .02:
+			occupied.remove_at(i)
+			break
+	occupied.append(Vector2(BAY.x, BAY.z))
+	car.park_at(BAY + Vector3.UP * .035, yaw)
+	car.set_meta(&"story_relocated_freight_slot", true)
