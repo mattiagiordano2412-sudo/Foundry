@@ -80,8 +80,9 @@ func walk_by(delta: float, at: Vector3, on_foot: bool) -> void:
 	if not is_instance_valid(passerby):
 		passerby = Civilian.new()
 		passerby.fit({"id": 12019, "height": 1.67, "stride": .45, "frame": 3, "cut": 1,
-			"hair": 4, "hair_color": Color("#b38755"), "face": 6, "wardrobe": 4,
-			"prop": -1, "fabric": Color("#6a4643"), "accent": Color("#ae8c76")})
+			"hair": 3, "hair_color": Color("#d5ab73"), "face": 6, "wardrobe": 10,
+			"prop": -1, "fabric": Color("#c2c6bc"), "trouser_tone": Color("#333b47"),
+			"accent": Color("#507d79")})
 		add_child(passerby)
 		walking = 0.0
 	walking += delta * 1.15
@@ -167,10 +168,18 @@ func advance_shot(delta: float) -> void:
 func decorate_reaction() -> void:
 	passerby.set_meta(&"reaction", true)
 	var root: Node3D = passerby.head_follow
-	for point in [Vector3(-.173, -.037, .172), Vector3(.158, -.063, .197),
-		Vector3(.143, -.086, .209), Vector3(-.104, -.121, .219)]:
-		blob(root, point, Vector3(.037, .031, .025), Color("#bb756c"))
-	root.scale = Vector3(1.03, .97, 1.07)
+	for point in [Vector3(-.168, -.052, .208), Vector3(.144, -.077, .224),
+		Vector3(.118, -.094, .231), Vector3(-.097, -.118, .225), Vector3(.050, .029, .240)]:
+		blob(root, point, Vector3(.025, .022, .021), Color("#bf8176"))
+	# New eye shapes appear only on the turn and share the round NPC rig.
+	for side: int in [-1, 1]:
+		var y := -.006 if side == -1 else -.028
+		var height := .086 if side == -1 else .051
+		var angle := -.19 if side == -1 else .21
+		blob(root, Vector3(.106 * side, y, .259), Vector3(.128, height, .028), Color("#46414b")).rotation.z = angle
+		blob(root, Vector3(.106 * side, y + .001, .275), Vector3(.113, height - .014, .014), Color("#efe6de")).rotation.z = angle
+		blob(root, Vector3(.106 * side + .019, y - .005, .286), Vector3(.021, .021, .013), Color("#403741"))
+	root.scale = Vector3(1.04, .97, 1.055)
 
 func blob(parent: Node3D, at: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
 	var shape := SphereMesh.new()
