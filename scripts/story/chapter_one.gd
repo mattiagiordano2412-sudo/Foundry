@@ -143,7 +143,7 @@ func enter_debug_rehearsal() -> void:
 	clear_base_arrival()
 	clear_police_arrival()
 	stop_witness_film()
-	if phase == State.DUKE:
+	if phase in [State.DUKE, State.BASE]:
 		offer_step = -1
 	if not robbery_resolved:
 		robbery_started = false
