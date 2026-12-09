@@ -2,6 +2,7 @@ extends Node3D
 
 const Progress := preload("res://scripts/story/prologue_progress.gd")
 const State := Progress.Chapter
+const Briefs := preload("res://scripts/story/chapter_one_briefs.gd")
 const SpeakingCast := preload("res://scripts/story/chapter_one_speaking_cast.gd")
 const BaseArrival := preload("res://scripts/story/chapter_one_base_arrival.gd")
 const Captions := preload("res://scripts/ui/cemento_subtitles.gd")
@@ -370,7 +371,7 @@ func advance_robbery(at: Vector3, on_foot: bool, requested: bool) -> bool:
 	var close := on_foot and at.distance_to(entrance) < 3.2
 	var is_fuel := encounter.name == &"FuelShopRobbery"
 	objective("Pine Fuel" if is_fuel else "Mercato del Ponte",
-		"C'è qualcosa che non va all'interno." if close else "Raggiungi il negozio e controlla cosa succede.",
+		Briefs.robbery(close, at.distance_to(entrance), on_foot),
 		entrance, "Controlla l'ingresso" if close else "")
 	if close and requested:
 		# The route from the cartellone can cross the entire map. Save the
@@ -425,7 +426,7 @@ func advance_return(at: Vector3, on_foot: bool, requested: bool) -> void:
 		objective("Oasis Motel", "Ingresso del motel indisponibile in questa mappa.", Vector3.INF)
 		return
 	var close := on_foot and at.distance_to(motel) < 3.2
-	objective("Oasis Motel", "Torna al motel dopo la rapina.", motel, "Rientra" if close else "")
+	objective("Oasis Motel", Briefs.motel_return(close, at.distance_to(motel), on_foot), motel, "Rientra" if close else "")
 	if close and requested and checkpoint(State.SWAN, at):
 		clear_police_arrival()
 		line("Qualcuno bussa alla porta.", "", 2.4)
@@ -575,7 +576,7 @@ func advance_base(at: Vector3, on_foot: bool, requested: bool) -> void:
 		line("", "", 0.0)
 		if is_instance_valid(base_arrival):
 			base_arrival.set_engaged(false)
-	objective("Magazzino dei Servizi" if is_swan else "Base di Duke", "Raggiungi la tua nuova base e mostra la foto.", pin_at,
+	objective("Magazzino dei Servizi" if is_swan else "Base di Duke", Briefs.base(nearby, at.distance_to(pin_at), on_foot, offer_step >= 0), pin_at,
 		("Mostra la foto al controllo" if is_swan else "Mostra la foto all’ingresso") if nearby and offer_step < 0 else "")
 	if nearby and requested and caption_time == 0.0 and offer_step < 0:
 		offer_step = 0
@@ -638,6 +639,6 @@ func advance_crash(at: Vector3, on_foot: bool, requested: bool) -> void:
 		billboard.dress(board_at, saved_crash_mark)
 		billboard.impact()
 	var nearby := on_foot and at.distance_to(saved_crash_mark) < 3.1
-	objective("Il cartellone", "Avvicinati e confrontalo con la foto.", saved_crash_mark, "Confronta la foto" if nearby else "")
+	objective("Il cartellone", Briefs.crash(nearby, at.distance_to(saved_crash_mark), on_foot), saved_crash_mark, "Confronta la foto" if nearby else "")
 	if nearby and requested and checkpoint(State.ROBBERY, saved_crash_mark):
 		line("È la stessa donna. Joanne dirige la MaxiCorp.", "", 4.8, true)

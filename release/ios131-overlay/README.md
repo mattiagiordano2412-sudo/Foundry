@@ -21,3 +21,10 @@ godot --headless --main-pack ./chapter_candidate.pck --script ./pine-power-cut.g
 ```
 
 Expected: `RESOLVED ... disk=RETURN`, then `READBACK ... disk=RETURN live=RETURN shop=DORMANT controls_blocked=false`. The pre-fix candidate reported `ROBBERY` at both points. With a fresh profile, `--abandon` must stay at `ROBBERY`. Smoke tests use Godot/Linux with simulated iPhone inputs; device signing, installation and frame rate are not covered.
+
+### Final objective clarity
+Codex checkpoint f9533f5: four existing HUD details, no marker/state/input changes.
+`live-briefs.gd` runs against the assembled versioned pack via isolated profiles. Use
+`--island-mobile -- <crash|robbery|return|base-swan|base-duke>`. It checks actual loaded
+controllers and HUD data at near, distant on-foot and distant in-vehicle inputs.
+The iOS executable/resources are from the shipped base; no on-device certification.
