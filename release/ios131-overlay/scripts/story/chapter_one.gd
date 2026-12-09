@@ -253,6 +253,10 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 			advance_base(at, on_foot, requested)
 		State.COMPLETE:
 			clear_own_objective()
+			# During the live farewell the speaker stays in view. Loading an
+			# already complete save never reconstructs that transient actor.
+			if is_instance_valid(base_actor) and (caption_time <= 0.0 or at.distance_to(base_actor.global_position) > 22.0):
+				clear_base_arrival()
 			return false
 	return true
 
@@ -582,14 +586,19 @@ func advance_base(at: Vector3, on_foot: bool, requested: bool) -> void:
 		offer_step = -1
 		line("Abbiamo controllato: Joanne è in vacanza." if is_swan
 			else "Mi hanno risposto adesso. Joanne è in vacanza.", contact, 5.0, true)
-		clear_base_arrival()
+		clear_base_cue()
+
+func clear_base_cue() -> void:
+	if is_instance_valid(base_arrival):
+		base_arrival.hide()
+		base_arrival.queue_free()
+	base_arrival = null
 
 func clear_base_arrival() -> void:
-	for node: Node3D in [base_arrival, base_actor]:
-		if is_instance_valid(node):
-			node.hide()
-			node.queue_free()
-	base_arrival = null
+	clear_base_cue()
+	if is_instance_valid(base_actor):
+		base_actor.hide()
+		base_actor.queue_free()
 	base_actor = null
 
 
