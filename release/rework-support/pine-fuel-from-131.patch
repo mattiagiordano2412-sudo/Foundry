@@ -1,0 +1,89 @@
+--- a/scripts/island/island.gd
++++ b/scripts/island/island.gd
+@@ -9,6 +9,7 @@
+ const ArcipelagoLinks:= preload("res://scripts/island/arcipelago_links.gd")
+ const IslandLoading:= preload("res://scripts/story/island_loading.gd")
+ const MARKET_PRACTICE_TRANSFER:= &"unhinged_market_practice"
++const ChapterQte:= preload("res://scripts/ui/chapter_qte.gd")
+ const ShopRobbery:= preload("res://scripts/missions/shop_robbery.gd")
+ const ShopClaws:= preload("res://scripts/combat/claws.gd")
+ const HeistRun:= preload("res://scripts/missions/heist_run.gd")
+@@ -93,6 +94,8 @@
+ var fleet: Garage
+ var heist: HeistRun
+ var shop_robbery: ShopRobbery
++var rescue_qte: Control
++var prior_rescue_hud_modulate := Color.WHITE
+ var chapter: ChapterOne
+ var freight_platform: Node3D
+ var freight_arrival: Node3D
+@@ -298,6 +301,38 @@
+  if enabled:
+   hero.combat.clear_intent()
+ 
++func hide_rescue_qte() -> void:
++ if is_instance_valid(rescue_qte) and rescue_qte.visible:
++  rescue_qte.close()
++  hud.modulate = prior_rescue_hud_modulate
++  # Touches reserved for the overlay must not leave the old joystick latched.
++  control.discard_transient()
++
++func sync_rescue_qte() -> bool:
++ var meters := shop_robbery.grapple_display()
++ if meters.x < 0.0:
++  hide_rescue_qte()
++  return false
++ if not is_instance_valid(rescue_qte):
++  var layer := CanvasLayer.new()
++  layer.name = "PineFuelQteLayer"
++  layer.layer = 20
++  add_child(layer)
++  rescue_qte = ChapterQte.new()
++  rescue_qte.name = "PineFuelCinematicQte"
++  layer.add_child(rescue_qte)
++  rescue_qte.action.connect(func(): control.push(&"mission"))
++ if not rescue_qte.visible:
++  control.discard_transient()
++  prior_rescue_hud_modulate = hud.modulate
++  hud.modulate = Color(prior_rescue_hud_modulate, prior_rescue_hud_modulate.a * .27)
++ if is_instance_valid(chapter):
++  chapter.set_story_hud_visible(false)
++ # A modal doesn't repurpose the existing pause hit target.
++ rescue_qte.passthrough = hud.at.get(&"pause", Rect2())
++ rescue_qte.show_rescue(meters.x, meters.y, hud.desktop, maxf(0.0, ShopRobbery.GRAPPLE_TIME - shop_robbery.elapsed))
++ return true
++
+ func update_heist(delta: float) -> void:
+  var requested:= control.take(&"mission")
+  var usable:= not paused and not admin and wave_state == 0 and hero.health > 0.0
+@@ -309,6 +344,8 @@
+   if hero.health <= 0.0:
+    shop_robbery.cancel()
+   set_market_camera_lock(shop_robbery.cinematic_active())
++ if not usable or not is_instance_valid(shop_robbery) or shop_robbery.phase != ShopRobbery.Phase.GRAPPLE:
++  hide_rescue_qte()
+  if not usable:
+   hud.set_mission_grapple(Vector2(-1.0, -1.0))
+   hud.set_mission_brief([])
+@@ -326,6 +363,7 @@
+   var previously_locked:= market_camera_lock
+   set_market_camera_lock(shop_robbery.cinematic_active())
+   if market_camera_lock:
++   hide_rescue_qte()
+    hud.set_mission_grapple(Vector2(-1.0, -1.0))
+    hud.set_mission_brief([])
+    return
+@@ -342,9 +380,11 @@
+      control.cancel_attack()
+    minimap.objective = shop_robbery.objective if shop_robbery.is_engaged() else null
+    minimap.objective_label = shop_robbery.map_label()
+-   hud.set_mission_grapple(shop_robbery.grapple_display())
+-   hud.set_mission_brief(shop_robbery.brief(at, on_foot, armed))
++   var cinematic_qte := sync_rescue_qte()
++   hud.set_mission_grapple(Vector2(-1.0, -1.0))
++   hud.set_mission_brief([] if cinematic_qte else shop_robbery.brief(at, on_foot, armed))
+    return
++ hide_rescue_qte()
+  hud.set_mission_grapple(Vector2(-1.0, -1.0))
+  if is_instance_valid(heist):
+   heist.advance(delta)

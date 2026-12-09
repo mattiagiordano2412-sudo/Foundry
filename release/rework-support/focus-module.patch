@@ -1,0 +1,789 @@
+diff --git a/docs/CHAPTER-ONE-FOCUS-TRAIL.md b/docs/CHAPTER-ONE-FOCUS-TRAIL.md
+new file mode 100644
+index 0000000..6a708f0
+--- /dev/null
++++ b/docs/CHAPTER-ONE-FOCUS-TRAIL.md
+@@ -0,0 +1,56 @@
++# Unhinged — Focus guida di storia
++
++Owns new isolated scripts only. No campaign, settings, save format, minimap or
++ability-effects files were modified.
++
++## Integration into 131 overlay
++
++Copy `scripts/story/chapter_one_focus_trail.gd` and (for the existing longer
++story legs) `scripts/story/chapter_one_focus_roads.gd` into the exact 131 overlay
++mini-project before importing/exporting. Retain generated UID sidecars if the
++project records them. Integrate both `.gd.remap` and `.gdc` paths.
++
++Example chapter hooks:
++- Preload the guide, instantiate a member, then `add_child(guide)` and
++  `guide.install(world)` once from `install`.
++- On the active story objective only, call `guide.set_goal(point, anchors)`.
++  Pass this separately from map-pin visibility so “Trova un posto dove stare”
++  can keep the motel hidden from UI while Focus still guides there. Turning
++  Focus off hides the route without changing the saved objective.
++- Rail arrival can omit anchors; initial shelter should pass the actual arrival
++  marker and `Vector3(-1922,1.48,-810)` (Oasis driveway) before the objective.
++  The latter may be offered under neutral discovery text without pin/title
++  reveal. Looking for the window should target the **standable spot outside**
++  it, not an interior or the window center above playable grade.
++- For old Archipelago long legs, preload `FocusRoads` and cache
++  `to_pine_fuel()`, `to_oasis_after_pine_fuel()`, and
++  `to_base(&"swan")` / `to_base(&"duke")`. Pass the appropriate route only
++  while in that phase of the story. These are geometry specific, not a
++  universal GPS. Confirm positions after the neighborhood redesign.
++- Call `set_guidance_enabled(story_hud_visible)` at HUD changes; block it
++  while subtitles are replaced by an in-engine cutscene or modal.
++  `clear_goal()` whenever no live story objective remains, including debug
++  rehearsal or chapter complete. The guide independently gates pause, admin,
++  blocked control, death, and Focus deactivation.
++
++## Evidence
++
++- `tests/focus_trail_test.gd`: 10 isolated Godot tests, including side route
++  around a physical wall and no guide over absent floor.
++- `tests/probe_campaign_focus.gd`: dynamically loads module on the versioned
++  131-farewell pack, with an isolated home. Validates train/driveway/motel
++  supports and actual ability gate. This is the same level geometry as the
++  shipped baseline, not a final integrated revised build.
++- `tests/probe_campaign_focus_roads.gd`: validates local route solves on
++  256 sample positions across four real road legs. Samples are not an
++  uninterrupted joystick drive, and there is no device FPS certification.
++- `tests/capture_focus_motel.gd`: captures on/off from one same-map camera
++  using the actual world Focus action. Old chapter UI still appears in the
++  captures; do not present these as the new chapter cinematic/progression.
++
++Standalone test:
++
++```bash
++XDG_CACHE_HOME=/tmp/focus-cache XDG_CONFIG_HOME=/tmp/focus-config XDG_DATA_HOME=/tmp/focus-data \
++  godot --headless --path . --fixed-fps 60 --script tests/focus_trail_test.gd
++```
+diff --git a/scripts/story/chapter_one_focus_roads.gd b/scripts/story/chapter_one_focus_roads.gd
+new file mode 100644
+index 0000000..66bc335
+--- /dev/null
++++ b/scripts/story/chapter_one_focus_roads.gd
+@@ -0,0 +1,154 @@
++extends RefCounted
++## Authored long corridors from the actual Archipelago 131 road graph.
++## All listed points sampled on terrain; the visual solver still checks each
++## local section for collision. No dynamic routing guarantee.
++
++const DUKE := [
++	Vector3(-1922.00,1.44,-810.00), Vector3(-1927.75,1.48,-815.21), Vector3(-1913.60,1.48,-819.26), Vector3(-1899.36,1.48,-823.24),
++	Vector3(-1885.12,1.48,-827.21), Vector3(-1870.88,1.48,-831.19), Vector3(-1856.64,1.48,-835.16), Vector3(-1842.37,1.48,-839.30),
++	Vector3(-1828.09,1.48,-843.46), Vector3(-1813.82,1.48,-847.63), Vector3(-1799.55,1.48,-851.79), Vector3(-1785.27,1.48,-855.96),
++	Vector3(-1771.00,1.48,-860.12), Vector3(-1759.74,1.48,-852.57), Vector3(-1748.70,1.48,-842.97), Vector3(-1740.01,1.48,-832.59),
++	Vector3(-1733.53,1.48,-821.17), Vector3(-1729.10,1.48,-808.48), Vector3(-1726.60,1.48,-794.27), Vector3(-1726.00,1.48,-780.94),
++	Vector3(-1727.31,1.48,-768.09), Vector3(-1730.45,1.48,-754.05), Vector3(-1734.61,1.48,-740.31), Vector3(-1739.37,1.48,-726.72),
++	Vector3(-1744.69,1.48,-712.87), Vector3(-1750.00,1.48,-699.01), Vector3(-1755.32,1.48,-685.16), Vector3(-1760.47,1.48,-671.48),
++	Vector3(-1764.76,1.48,-658.65), Vector3(-1768.60,1.48,-645.08), Vector3(-1763.60,1.48,-636.52), Vector3(-1748.81,1.48,-637.99),
++	Vector3(-1734.02,1.48,-639.47), Vector3(-1719.22,1.48,-640.95), Vector3(-1705.05,1.48,-643.10), Vector3(-1691.00,1.48,-645.38),
++	Vector3(-1677.28,1.48,-648.44), Vector3(-1663.56,1.48,-652.46), Vector3(-1650.99,1.48,-656.85), Vector3(-1637.62,1.48,-662.09),
++	Vector3(-1623.73,1.48,-667.73), Vector3(-1609.84,1.48,-673.38), Vector3(-1595.95,1.48,-679.03), Vector3(-1582.51,1.48,-684.37),
++	Vector3(-1569.71,1.48,-689.08), Vector3(-1555.70,1.48,-693.53), Vector3(-1541.86,1.48,-696.71), Vector3(-1527.87,1.48,-698.84),
++	Vector3(-1513.62,1.48,-700.46), Vector3(-1499.36,1.48,-702.08), Vector3(-1485.76,1.48,-703.99), Vector3(-1473.02,1.48,-707.15),
++	Vector3(-1460.08,1.48,-712.74), Vector3(-1446.55,1.48,-717.74), Vector3(-1432.38,1.48,-721.92), Vector3(-1418.20,1.48,-726.10),
++	Vector3(-1404.03,1.48,-730.28), Vector3(-1389.85,1.48,-734.46), Vector3(-1375.90,1.48,-738.37), Vector3(-1362.07,1.48,-742.15),
++	Vector3(-1348.23,1.48,-745.51), Vector3(-1334.10,1.48,-748.70), Vector3(-1319.41,1.48,-751.58), Vector3(-1305.87,1.48,-753.44),
++	Vector3(-1292.46,1.48,-754.73), Vector3(-1278.83,1.48,-755.27), Vector3(-1265.69,1.48,-754.91), Vector3(-1251.55,1.48,-753.94),
++	Vector3(-1237.04,1.48,-752.30), Vector3(-1222.64,1.48,-750.06), Vector3(-1208.25,1.48,-747.30), Vector3(-1193.85,1.48,-744.55),
++	Vector3(-1179.37,1.48,-741.34), Vector3(-1164.88,1.48,-738.13), Vector3(-1150.40,1.48,-734.92), Vector3(-1136.07,1.48,-731.59),
++	Vector3(-1122.06,1.74,-728.02), Vector3(-1107.79,2.94,-723.94), Vector3(-1093.52,4.75,-719.87), Vector3(-1079.27,6.99,-715.65),
++	Vector3(-1065.09,9.45,-711.13), Vector3(-1050.90,11.70,-706.60), Vector3(-1036.71,12.83,-702.08), Vector3(-1022.76,13.90,-697.52),
++	Vector3(-1009.28,14.67,-692.88), Vector3(-995.79,12.00,-688.24), Vector3(-982.13,9.04,-683.02), Vector3(-968.38,6.16,-677.50),
++	Vector3(-954.62,3.71,-671.97), Vector3(-940.87,2.05,-666.45), Vector3(-927.11,1.48,-660.93), Vector3(-913.36,1.48,-655.41),
++	Vector3(-899.94,1.48,-650.23), Vector3(-886.78,1.48,-645.45), Vector3(-873.25,1.48,-640.93), Vector3(-859.22,1.48,-636.64),
++	Vector3(-845.09,1.48,-632.40), Vector3(-830.96,1.48,-628.16), Vector3(-816.83,1.48,-623.91), Vector3(-802.98,1.48,-620.18),
++	Vector3(-789.19,1.48,-616.55), Vector3(-775.39,1.48,-612.92), Vector3(-762.11,1.48,-609.85), Vector3(-748.76,1.48,-606.94),
++	Vector3(-735.34,1.48,-604.18), Vector3(-721.78,1.48,-601.79), Vector3(-708.12,1.48,-599.64), Vector3(-694.36,1.48,-597.74),
++	Vector3(-680.37,1.48,-596.34), Vector3(-666.29,1.48,-595.12), Vector3(-652.11,1.48,-594.09), Vector3(-637.15,1.48,-593.31),
++	Vector3(-622.20,1.48,-592.52), Vector3(-607.25,1.48,-591.74), Vector3(-592.30,1.58,-590.95), Vector3(-577.69,2.44,-589.96),
++	Vector3(-563.25,4.11,-588.86), Vector3(-548.81,6.40,-587.76), Vector3(-534.13,9.11,-586.31), Vector3(-519.32,11.94,-584.68),
++	Vector3(-504.50,12.09,-583.05), Vector3(-489.69,9.11,-581.42), Vector3(-474.88,6.22,-579.79), Vector3(-460.34,3.83,-577.93),
++	Vector3(-445.80,2.14,-576.07), Vector3(-431.26,1.49,-574.20), Vector3(-416.72,1.48,-572.34), Vector3(-402.09,1.48,-570.34),
++	Vector3(-387.28,1.48,-568.06), Vector3(-372.47,1.48,-565.78), Vector3(-358.05,1.48,-562.89), Vector3(-343.70,1.48,-559.88),
++	Vector3(-329.97,1.48,-556.20), Vector3(-316.35,1.48,-552.29), Vector3(-302.67,1.48,-547.84), Vector3(-289.00,1.48,-543.40),
++	Vector3(-293.95,1.48,-529.88), Vector3(-298.90,1.48,-516.35), Vector3(-303.51,1.48,-503.03), Vector3(-307.26,1.48,-490.00),
++	Vector3(-309.67,1.48,-477.64), Vector3(-309.51,1.48,-464.55), Vector3(-307.21,1.48,-452.57), Vector3(-302.89,1.48,-441.24),
++	Vector3(-297.01,1.48,-430.50), Vector3(-289.23,1.48,-420.59), Vector3(-280.00,1.48,-411.44), Vector3(-268.51,1.48,-404.09),
++	Vector3(-256.61,1.48,-398.57), Vector3(-243.06,1.48,-393.40), Vector3(-229.03,1.48,-388.26), Vector3(-215.83,1.48,-383.19),
++	Vector3(-203.83,1.48,-377.09), Vector3(-191.34,1.48,-369.87), Vector3(-178.96,1.48,-362.48), Vector3(-169.07,1.48,-353.51),
++	Vector3(-165.92,1.48,-341.08), Vector3(-163.36,1.48,-327.44), Vector3(-157.70,1.48,-315.18), Vector3(-150.06,1.48,-302.99),
++	Vector3(-141.34,1.48,-291.16), Vector3(-132.47,1.48,-279.42), Vector3(-123.60,1.48,-267.68), Vector3(-115.16,1.48,-255.69),
++	Vector3(-108.14,1.48,-243.81), Vector3(-102.05,1.48,-230.88), Vector3(-96.13,1.48,-217.37), Vector3(-91.12,1.48,-204.28),
++	Vector3(-87.01,1.48,-191.31), Vector3(-83.99,1.48,-178.34), Vector3(-82.25,1.48,-165.24), Vector3(-82.00,1.48,-151.91),
++	Vector3(-84.06,1.48,-138.24), Vector3(-88.11,1.48,-124.37), Vector3(-93.50,1.48,-110.75), Vector3(-99.30,1.48,-97.47),
++	Vector3(-105.11,1.48,-84.18), Vector3(-110.92,1.48,-70.90), Vector3(-115.80,1.48,-57.23), Vector3(-120.60,1.48,-43.43),
++	Vector3(-125.39,1.48,-29.62), Vector3(-130.19,1.48,-15.82), Vector3(-134.01,1.48,-2.81), Vector3(-136.93,1.48,10.38),
++	Vector3(-138.63,1.48,23.89), Vector3(-138.53,1.48,37.71), Vector3(-136.26,1.48,51.71), Vector3(-132.10,1.48,66.06),
++	Vector3(-127.94,1.48,80.40), Vector3(-124.38,1.48,93.73), Vector3(-122.00,1.48,106.16), Vector3(-121.05,1.48,118.83),
++	Vector3(-121.76,1.48,131.76), Vector3(-123.81,1.48,144.99), Vector3(-126.84,1.48,158.49), Vector3(-130.85,1.48,172.24),
++	Vector3(-135.37,1.48,186.11), Vector3(-140.21,1.48,199.70), Vector3(-145.38,1.48,213.01), Vector3(-150.55,1.48,226.32),
++	Vector3(-149.92,1.48,237.68), Vector3(-137.68,1.48,245.15), Vector3(-125.43,1.48,252.62), Vector3(-113.77,1.48,259.98),
++	Vector3(-102.81,1.48,267.49), Vector3(-92.43,1.48,275.46), Vector3(-82.38,1.48,284.60), Vector3(-73.63,1.48,295.54),
++	Vector3(-66.84,1.48,308.36), Vector3(-61.76,1.48,321.73), Vector3(-56.68,1.48,335.10), Vector3(-51.23,1.48,348.36),
++	Vector3(-44.37,1.48,360.51), Vector3(-35.57,1.48,370.10), Vector3(-24.24,1.48,376.78), Vector3(-10.81,1.48,380.94),
++	Vector3(1.77,1.48,383.26), Vector3(14.90,1.48,384.59), Vector3(28.24,1.48,385.14), Vector3(41.95,1.48,385.09),
++	Vector3(55.70,1.48,384.83), Vector3(69.54,1.48,384.17), Vector3(83.32,1.48,382.06), Vector3(96.22,1.48,378.71),
++	Vector3(109.72,1.48,373.88), Vector3(123.34,1.48,368.74), Vector3(136.80,1.48,363.43), Vector3(149.41,1.48,357.07),
++	Vector3(161.76,1.48,349.93), Vector3(170.00,1.48,341.45), Vector3(170.00,1.40,330.89), Vector3(170.00,1.40,322.22),
++	Vector3(170.00,1.40,313.16), Vector3(170.00,1.40,303.87), Vector3(170.00,1.40,294.55), Vector3(170.00,1.40,285.03),
++	Vector3(170.00,1.40,276.30), Vector3(170.00,1.40,267.20), Vector3(170.00,1.40,259.31), Vector3(170.00,1.40,249.87),
++	Vector3(170.00,1.40,239.00), Vector3(170.00,1.40,224.00), Vector3(170.00,1.40,209.00), Vector3(170.00,1.40,194.00),
++	Vector3(170.00,1.40,179.00), Vector3(170.00,1.40,164.00), Vector3(170.00,1.40,150.00), Vector3(167.00,1.40,139.67),
++	Vector3(158.00,1.40,132.17), Vector3(144.62,1.40,130.00), Vector3(130.31,1.40,130.00), Vector3(116.00,1.40,130.00),
++	Vector3(101.57,1.40,130.00), Vector3(86.72,1.40,130.00), Vector3(71.88,1.40,130.00), Vector3(57.03,1.40,130.00),
++	Vector3(42.17,1.40,130.00), Vector3(27.33,1.40,130.00), Vector3(24.80,1.40,141.94), Vector3(24.80,1.40,151.50),
++]
++
++const SWAN := [
++	Vector3(-1922.00,1.44,-810.00), Vector3(-1927.75,1.48,-815.21), Vector3(-1941.73,1.48,-811.01), Vector3(-1955.71,1.48,-806.81),
++	Vector3(-1969.45,1.48,-803.06), Vector3(-1982.83,1.48,-800.22), Vector3(-1996.09,1.48,-798.79), Vector3(-2009.54,1.48,-798.82),
++	Vector3(-2023.24,1.48,-800.18), Vector3(-2036.95,1.48,-802.68), Vector3(-2050.38,1.48,-806.23), Vector3(-2061.10,1.48,-810.01),
++]
++
++const PINE := [
++	Vector3(-1923.09,1.48,-816.61), Vector3(-1908.85,1.48,-820.58), Vector3(-1894.61,1.48,-824.56), Vector3(-1880.37,1.48,-828.54),
++	Vector3(-1866.13,1.48,-832.51), Vector3(-1851.88,1.48,-836.52), Vector3(-1837.61,1.48,-840.69), Vector3(-1823.34,1.48,-844.85),
++	Vector3(-1809.06,1.48,-849.01), Vector3(-1794.79,1.48,-853.18), Vector3(-1780.52,1.48,-857.34), Vector3(-1767.25,1.48,-857.60),
++	Vector3(-1755.94,1.48,-849.40), Vector3(-1745.59,1.48,-839.60), Vector3(-1737.55,1.48,-828.95), Vector3(-1731.67,1.48,-817.21),
++	Vector3(-1728.09,1.48,-803.90), Vector3(-1726.40,1.48,-789.82), Vector3(-1726.44,1.48,-776.66), Vector3(-1728.11,1.48,-763.57),
++	Vector3(-1731.62,1.48,-749.29), Vector3(-1736.11,1.48,-735.83), Vector3(-1741.15,1.48,-722.10), Vector3(-1746.46,1.48,-708.25),
++	Vector3(-1751.78,1.48,-694.40), Vector3(-1757.09,1.48,-680.54), Vector3(-1761.90,1.48,-667.20), Vector3(-1766.20,1.48,-654.38),
++	Vector3(-1769.80,1.48,-640.43), Vector3(-1758.67,1.48,-637.01), Vector3(-1743.88,1.48,-638.49), Vector3(-1729.08,1.48,-639.96),
++	Vector3(-1714.42,1.48,-641.57), Vector3(-1700.37,1.48,-643.86), Vector3(-1686.38,1.48,-646.30), Vector3(-1672.71,1.48,-649.67),
++	Vector3(-1659.22,1.48,-653.89), Vector3(-1646.88,1.48,-658.32), Vector3(-1632.99,1.48,-663.97), Vector3(-1619.10,1.48,-669.62),
++	Vector3(-1605.21,1.48,-675.26), Vector3(-1591.32,1.48,-680.91), Vector3(-1578.32,1.48,-685.94), Vector3(-1565.03,1.48,-690.64),
++	Vector3(-1551.09,1.48,-694.65), Vector3(-1537.22,1.48,-697.46), Vector3(-1523.12,1.48,-699.38), Vector3(-1508.86,1.48,-701.00),
++	Vector3(-1494.61,1.48,-702.63), Vector3(-1481.66,1.48,-704.82), Vector3(-1468.48,1.48,-708.66), Vector3(-1456.00,1.48,-714.96),
++	Vector3(-1441.82,1.48,-719.14), Vector3(-1427.65,1.48,-723.32), Vector3(-1413.47,1.48,-727.49), Vector3(-1399.30,1.48,-731.67),
++	Vector3(-1385.12,1.48,-735.85), Vector3(-1371.29,1.48,-739.63), Vector3(-1357.46,1.48,-743.27), Vector3(-1343.61,1.48,-746.62),
++	Vector3(-1329.20,1.48,-749.66), Vector3(-1314.74,1.48,-752.34), Vector3(-1301.43,1.48,-754.00), Vector3(-1287.91,1.48,-754.91),
++	Vector3(-1274.45,1.48,-755.15), Vector3(-1261.30,1.48,-754.79), Vector3(-1246.68,1.48,-753.51), Vector3(-1232.24,1.48,-751.64),
++	Vector3(-1217.84,1.48,-749.14), Vector3(-1203.45,1.48,-746.38), Vector3(-1189.02,1.48,-743.48), Vector3(-1174.54,1.48,-740.27),
++	Vector3(-1160.05,1.48,-737.06), Vector3(-1145.57,1.48,-733.85), Vector3(-1131.40,1.49,-730.40), Vector3(-1117.30,2.03,-726.66),
++	Vector3(-1103.03,3.48,-722.59), Vector3(-1088.76,5.46,-718.52), Vector3(-1074.54,7.80,-714.14), Vector3(-1060.36,10.29,-709.62),
++	Vector3(-1046.17,12.08,-705.10), Vector3(-1031.99,13.20,-700.57), Vector3(-1018.27,14.27,-695.97), Vector3(-1004.78,13.82,-691.33),
++	Vector3(-991.30,11.03,-686.70), Vector3(-977.55,8.05,-681.18), Vector3(-963.79,5.28,-675.66), Vector3(-950.04,3.05,-670.13),
++	Vector3(-936.28,1.72,-664.61), Vector3(-922.53,1.48,-659.09), Vector3(-908.78,1.48,-653.57), Vector3(-895.57,1.48,-648.62),
++	Vector3(-882.27,1.48,-643.94), Vector3(-868.64,1.48,-639.47), Vector3(-854.51,1.48,-635.23), Vector3(-840.38,1.48,-630.98),
++	Vector3(-826.25,1.48,-626.74), Vector3(-812.18,1.48,-622.60), Vector3(-798.38,1.48,-618.97), Vector3(-784.59,1.48,-615.34),
++	Vector3(-770.96,1.48,-611.90), Vector3(-757.69,1.48,-608.83), Vector3(-744.29,1.48,-606.02), Vector3(-730.82,1.48,-603.38),
++	Vector3(-717.26,1.48,-600.99), Vector3(-703.54,1.48,-599.00), Vector3(-689.70,1.48,-597.27), Vector3(-675.71,1.48,-595.87),
++	Vector3(-661.56,1.48,-594.78), Vector3(-647.12,1.48,-593.83), Vector3(-632.17,1.48,-593.05), Vector3(-617.22,1.48,-592.26),
++	Vector3(-602.26,1.48,-591.48), Vector3(-587.31,1.79,-590.69), Vector3(-572.88,2.90,-589.59), Vector3(-558.44,4.82,-588.49),
++	Vector3(-544.00,7.30,-587.39), Vector3(-529.19,10.06,-585.76), Vector3(-514.38,12.86,-584.13), Vector3(-499.57,11.10,-582.50),
++	Vector3(-484.76,8.13,-580.87), Vector3(-470.04,5.37,-579.17), Vector3(-455.50,3.18,-577.31), Vector3(-440.96,1.80,-575.45),
++	Vector3(-426.42,1.48,-573.58), Vector3(-411.88,1.48,-571.72), Vector3(-397.16,1.48,-569.58), Vector3(-382.34,1.48,-567.30),
++	Vector3(-367.61,1.48,-564.90), Vector3(-353.27,1.48,-561.89), Vector3(-339.04,1.48,-558.75), Vector3(-325.43,1.48,-554.93),
++	Vector3(-311.79,1.48,-550.81), Vector3(-298.12,1.48,-546.36), Vector3(-290.65,1.48,-538.89), Vector3(-295.60,1.48,-525.37),
++	Vector3(-300.55,1.48,-511.84), Vector3(-304.94,1.48,-498.66), Vector3(-308.21,1.48,-485.80), Vector3(-309.84,1.48,-473.13),
++	Vector3(-309.02,1.48,-460.48), Vector3(-305.90,1.48,-448.75), Vector3(-301.19,1.48,-437.56), Vector3(-294.54,1.48,-427.14),
++	Vector3(-286.40,1.48,-417.41), Vector3(-276.13,1.48,-408.73), Vector3(-264.76,1.48,-402.16), Vector3(-252.42,1.48,-396.82),
++	Vector3(-238.39,1.48,-391.69), Vector3(-224.35,1.48,-386.55), Vector3(-211.99,1.48,-381.53), Vector3(-199.67,1.48,-374.69),
++	Vector3(-187.18,1.48,-367.46), Vector3(-175.00,1.48,-359.75), Vector3(-166.84,1.48,-350.06), Vector3(-166.00,1.48,-336.66),
++	Vector3(-161.70,1.48,-323.14), Vector3(-155.37,1.48,-311.15), Vector3(-147.25,1.48,-298.99), Vector3(-138.38,1.48,-287.25),
++	Vector3(-129.52,1.48,-275.51), Vector3(-120.65,1.48,-263.77), Vector3(-112.41,1.48,-251.65), Vector3(-106.00,1.48,-239.88),
++	Vector3(-100.08,1.48,-226.38), Vector3(-94.42,1.48,-213.00), Vector3(-89.66,1.48,-199.95), Vector3(-85.83,1.48,-186.99),
++	Vector3(-83.15,1.48,-174.00), Vector3(-82.02,1.48,-160.82), Vector3(-82.58,1.48,-147.36), Vector3(-85.26,1.48,-133.63),
++	Vector3(-89.77,1.48,-119.72), Vector3(-95.43,1.48,-106.32), Vector3(-101.24,1.48,-93.04), Vector3(-107.05,1.48,-79.75),
++	Vector3(-112.55,1.48,-66.35), Vector3(-117.40,1.48,-52.63), Vector3(-122.19,1.48,-38.83), Vector3(-126.99,1.48,-25.02),
++	Vector3(-131.50,1.48,-11.49), Vector3(-135.09,1.48,1.56), Vector3(-137.69,1.48,14.83), Vector3(-139.00,1.48,28.45),
++	Vector3(-137.98,1.48,42.37), Vector3(-134.87,1.48,56.49), Vector3(-130.71,1.48,70.84), Vector3(-126.55,1.48,85.19),
++	Vector3(-123.39,1.48,97.84), Vector3(-121.40,1.48,110.34), Vector3(-121.02,1.48,123.09), Vector3(-122.27,1.48,136.12),
++	Vector3(-124.67,1.48,149.45), Vector3(-128.00,1.48,163.03), Vector3(-132.35,1.48,176.86), Vector3(-136.87,1.48,190.74),
++	Vector3(-141.93,1.48,204.14), Vector3(-147.11,1.48,217.45), Vector3(-152.28,1.48,230.75), Vector3(-145.84,1.48,240.17),
++	Vector3(-133.60,1.48,247.64), Vector3(-121.35,1.48,255.11), Vector3(-110.07,1.48,262.40), Vector3(-99.20,1.48,270.08),
++	Vector3(-89.11,1.48,278.18), Vector3(-79.00,1.48,287.98), Vector3(-71.20,1.48,299.62), Vector3(-65.14,1.48,312.81),
++	Vector3(-60.06,1.48,326.19), Vector3(-54.98,1.48,339.56), Vector3(-49.16,1.48,352.71), Vector3(-41.86,1.48,364.26),
++	Vector3(-32.05,1.48,372.60), Vector3(-19.69,1.48,378.28), Vector3(-6.65,1.48,381.77), Vector3(6.14,1.48,383.74),
++	Vector3(19.32,1.48,384.81), Vector3(32.81,1.48,385.12), Vector3(46.52,1.48,385.07), Vector3(60.31,1.48,384.61),
++	Vector3(74.18,1.48,383.70), Vector3(87.62,1.48,380.95), Vector3(100.64,1.48,377.30), Vector3(114.26,1.48,372.17),
++	Vector3(127.88,1.48,367.03), Vector3(141.02,1.48,361.37), Vector3(153.53,1.48,354.69), Vector3(165.88,1.48,347.54),
++	Vector3(170.00,1.48,338.26), Vector3(170.00,1.40,327.67), Vector3(170.00,1.40,319.36), Vector3(170.00,1.40,309.76),
++	Vector3(170.00,1.40,300.88), Vector3(170.00,1.40,291.32), Vector3(170.00,1.40,282.07), Vector3(170.00,1.40,273.03),
++	Vector3(170.00,1.40,264.52), Vector3(170.00,1.40,256.40), Vector3(170.00,1.40,246.77), Vector3(170.00,1.40,234.00),
++	Vector3(170.00,1.40,219.00), Vector3(170.00,1.40,204.00), Vector3(170.00,1.40,189.00), Vector3(170.00,1.40,181.50),
++]
++
++static func to_pine_fuel() -> PackedVector3Array:
++	return PackedVector3Array(PINE)
++
++static func to_oasis_after_pine_fuel() -> PackedVector3Array:
++	var reverse := PackedVector3Array(PINE)
++	reverse.reverse()
++	reverse.append(Vector3(-1922,1.44,-810))
++	return reverse
++
++static func to_base(faction: StringName) -> PackedVector3Array:
++	return PackedVector3Array(SWAN if faction == &"swan" else DUKE)
+diff --git a/scripts/story/chapter_one_focus_trail.gd b/scripts/story/chapter_one_focus_trail.gd
+new file mode 100644
+index 0000000..bbff02b
+--- /dev/null
++++ b/scripts/story/chapter_one_focus_trail.gd
+@@ -0,0 +1,278 @@
++extends Node3D
++## Fog/geometry still occlude the trail. Use authored WORLD-space anchors for
++## longer journeys. This is intentionally not an unchecked straight GPS line.
++
++const COLOR := Color("#58f4ef")
++const LOCAL_LIMIT := 64.0
++const GRID := 1.7
++const MAX_EXPANSIONS := 160
++const GUIDE_DISTANCE := 33.0
++const WALK_MASK := 1
++const MAX_STEP := .58
++
++var world: Node3D
++var goal := Vector3.INF
++var anchors := PackedVector3Array()
++var route := PackedVector3Array()
++var streak := MeshInstance3D.new()
++var clock := 0.0
++var refresh_left := 0.0
++var animation_left := 0.0
++var route_origin := Vector3.INF
++var enabled := true
++var water_floor := -INF
++var glow: StandardMaterial3D
++
++func install(island_world: Node3D) -> void:
++	world = island_world
++	if world.has_method("water_level"):
++		water_floor = world.call("water_level")
++	setup_visual()
++
++func setup_visual() -> void:
++	if streak.get_parent() != null:
++		return
++	add_child(streak)
++	streak.top_level = true
++	streak.global_transform = Transform3D.IDENTITY
++	streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
++	glow = StandardMaterial3D.new()
++	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
++	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
++	glow.vertex_color_use_as_albedo = true
++	glow.cull_mode = BaseMaterial3D.CULL_DISABLED
++	glow.render_priority = 110 # Above the existing Focus screen pass (100).
++	streak.material_override = glow
++	streak.hide()
++
++func set_goal(target: Vector3, waypoints := PackedVector3Array()) -> void:
++	if not target.is_finite():
++		clear_goal()
++		return
++	var route_unchanged := anchors == waypoints
++	if goal.is_finite() and goal.distance_squared_to(target) < .20 and route_unchanged:
++		return
++	goal = target
++	anchors = waypoints.duplicate()
++	refresh_left = 0.0
++	route_origin = Vector3.INF
++	route.clear()
++	streak.hide()
++
++func clear_goal() -> void:
++	goal = Vector3.INF
++	anchors.clear()
++	route.clear()
++	refresh_left = 0.0
++	route_origin = Vector3.INF
++	streak.hide()
++
++func set_guidance_enabled(value: bool) -> void:
++	enabled = value
++	if not enabled:
++		streak.hide()
++
++func _physics_process(delta: float) -> void:
++	if not is_instance_valid(world) or not is_instance_valid(world.hero):
++		streak.hide()
++		return
++	var player: Node3D = world.hero
++	if not is_instance_valid(world.abilities):
++		streak.hide()
++		return
++	var at := player.global_position
++	if is_instance_valid(world.fleet) and is_instance_valid(world.fleet.active):
++		at = world.fleet.active.global_position
++	var free: bool = not world.paused and not world.admin and player.health > 0.0 and not world.control.blocked
++	tick_guidance(delta, at, free and world.abilities.focus_active)
++
++## Called on the physics tick, also used by the isolated Godot replay.
++func tick_guidance(delta: float, at: Vector3, focused: bool) -> void:
++	if not enabled or not focused or not goal.is_finite() or not at.is_finite() 			or flat_distance(at, goal) < 1.35:
++		streak.hide()
++		refresh_left = 0.0
++		return
++	clock += delta
++	animation_left -= delta
++	refresh_left -= delta
++	if refresh_left <= 0.0 and (not route_origin.is_finite() or
++			flat_distance(at, route_origin) > 2.5 or route.is_empty()):
++		refresh_left = .48
++		route_origin = at
++		route = solve(get_world_3d().direct_space_state, at)
++		animation_left = 0.0
++	if route.size() < 2:
++		streak.hide()
++		return
++	if animation_left <= 0.0 or not streak.visible:
++		animation_left = .09
++		draw_streak(at)
++
++func flat_distance(a: Vector3, b: Vector3) -> float:
++	return Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
++
++## Anchors stay ordered so a visible bend is not replaced by a shortcut that
++## goes across an unsafe lane; choose the nearest section and move forward.
++func next_target(at: Vector3) -> Vector3:
++	if anchors.is_empty():
++		return goal
++	var chain := anchors.duplicate()
++	chain.append(goal)
++	var best := INF
++	var idx := 0
++	for i in range(chain.size() - 1):
++		var a := Vector2(chain[i].x, chain[i].z)
++		var b := Vector2(chain[i + 1].x, chain[i + 1].z)
++		var q := Vector2(at.x, at.z)
++		var segment := b - a
++		if segment.length_squared() < .001:
++			continue
++		var distance := q.distance_squared_to(Geometry2D.get_closest_point_to_segment(q, a, b))
++		if distance < best:
++			best = distance
++			idx = i if (q-a).dot(segment)<0.0 else i + 1
++	while idx < chain.size() - 1 and flat_distance(at, chain[idx]) < 3.3:
++		idx += 1
++	return chain[idx]
++
++func solve(space: PhysicsDirectSpaceState3D, at: Vector3) -> PackedVector3Array:
++	var target := next_target(at)
++	var d := flat_distance(at, target)
++	if d > LOCAL_LIMIT:
++		if anchors.is_empty():
++			return PackedVector3Array()
++		# This short section is only drawn on a declared route and still passes
++		# every collision/support check. The next update extends the coverage.
++		target = at.lerp(target, LOCAL_LIMIT / d)
++	var start := ground_point(space, at)
++	var finish := ground_point(space, target)
++	if not start.is_finite() or not finish.is_finite():
++		return PackedVector3Array()
++	var direct := aligned_samples(space, start, finish)
++	if not direct.is_empty():
++		return direct
++	return grid_route(space, start, finish)
++
++func ground_point(space: PhysicsDirectSpaceState3D, expected: Vector3) -> Vector3:
++	var query := PhysicsRayQueryParameters3D.create(
++			expected + Vector3.UP * 1.0, expected - Vector3.UP * 1.4, WALK_MASK)
++	var hit := space.intersect_ray(query)
++	if hit.is_empty():
++		return Vector3.INF
++	var p: Vector3 = hit.position
++	var up: Vector3 = hit.normal
++	if up.y < .65 or p.y <= water_floor + .05:
++		return Vector3.INF
++	return p
++
++func clear_step(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> bool:
++	if not b.is_finite() or absf(a.y - b.y) > MAX_STEP:
++		return false
++	var direction := (b - a).slide(Vector3.UP).normalized()
++	var side := Vector3.UP.cross(direction) * .32
++	for offset: Vector3 in [Vector3.ZERO, side, -side]:
++		for height: float in [.41, 1.18]:
++			var arm := offset + Vector3.UP * height
++			var query := PhysicsRayQueryParameters3D.create(a + arm, b + arm, WALK_MASK)
++			if not space.intersect_ray(query).is_empty():
++				return false
++	return true
++
++func aligned_samples(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> PackedVector3Array:
++	var n := maxi(1, ceili(flat_distance(a, b) / 1.15))
++	var result := PackedVector3Array([a])
++	for i in range(1, n + 1):
++		var p := ground_point(space, a.lerp(b, float(i) / float(n)))
++		if not clear_step(space, result[-1], p):
++			return PackedVector3Array()
++		result.append(p)
++	return result
++
++func grid_route(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> PackedVector3Array:
++	var finish := Vector2i(roundi((b.x-a.x)/GRID), roundi((b.z-a.z)/GRID))
++	var open: Array[Vector2i] = [Vector2i.ZERO]
++	var came := {}
++	var scores := {Vector2i.ZERO: 0.0}
++	var locations := {Vector2i.ZERO: a}
++	var examined := {}
++	for _i in range(MAX_EXPANSIONS):
++		if open.is_empty():
++			break
++		var pick := 0
++		var best := INF
++		for i in range(open.size()):
++			var c := open[i]
++			var score: float = scores[c] + Vector2(c).distance_to(Vector2(finish))
++			if score < best:
++				best = score
++				pick = i
++		var cell: Vector2i = open.pop_at(pick)
++		if examined.has(cell):
++			continue
++		examined[cell] = true
++		var p: Vector3 = locations[cell]
++		if flat_distance(p, b) <= 2.15:
++			var end := aligned_samples(space, p, b)
++			if not end.is_empty():
++				var points := PackedVector3Array()
++				var cursor := cell
++				while came.has(cursor):
++					points.insert(0, locations[cursor])
++					cursor = came[cursor]
++				points.insert(0, a)
++				for i in range(1, end.size()):
++					points.append(end[i])
++				return points
++		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
++			var n := cell + step
++			if examined.has(n) or Vector2(n).length() * GRID > LOCAL_LIMIT + 10.0:
++				continue
++			var score: float = scores[cell] + 1.0
++			if score >= float(scores.get(n, INF)):
++				continue
++			var point := ground_point(space, Vector3(a.x + n.x*GRID, p.y, a.z + n.y*GRID))
++			if not clear_step(space, p, point):
++				continue
++			came[n] = cell
++			scores[n] = score
++			locations[n] = point
++			if n not in open:
++				open.append(n)
++	return PackedVector3Array()
++
++func draw_streak(at: Vector3) -> void:
++	var mesh := ImmediateMesh.new()
++	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
++	var length := 0.0
++	var emitted := false
++	for i in range(route.size() - 1):
++		var a := route[i]
++		var b := route[i+1]
++		var d := flat_distance(a,b)
++		if d < .04:
++			continue
++		if length > GUIDE_DISTANCE:
++			break
++		var v := (b - a).slide(Vector3.UP).normalized()
++		var right := Vector3.UP.cross(v)
++		var center := a.lerp(b, .57) + Vector3.UP * .085
++		length += d
++		if flat_distance(at, center) < 1.05:
++			continue
++		var alpha := lerpf(.43, .95, .5 + sin(length * .72 - clock * 7.0) * .5)
++		var front := center + v * minf(.38, d * .30)
++		var rear := center - v * minf(.27, d * .21)
++		# Chevron shape conveys direction even when the colour is muted.
++		var notch := center - v * .055
++		triangle(mesh, front, rear - right * .28, notch, alpha)
++		triangle(mesh, front, notch, rear + right * .28, alpha)
++		emitted = true
++	if emitted:
++		mesh.surface_end()
++	streak.mesh = mesh if emitted else null
++	streak.visible = emitted
++
++func triangle(mesh: ImmediateMesh, a: Vector3, b: Vector3, c: Vector3, alpha: float) -> void:
++	for p: Vector3 in [a, b, c]:
++		mesh.surface_set_color(Color(COLOR, alpha))
++		mesh.surface_add_vertex(p)
+diff --git a/tests/capture_focus_motel.gd b/tests/capture_focus_motel.gd
+new file mode 100644
+index 0000000..41b4f17
+--- /dev/null
++++ b/tests/capture_focus_motel.gd
+@@ -0,0 +1,50 @@
++extends SceneTree
++const Progress := preload("res://scripts/story/prologue_progress.gd")
++func _initialize() -> void: run.call_deferred()
++func run() -> void:
++	var probe := load(OS.get_environment("FOCUS_TRAIL_MODULE"))
++	if not probe is Script or Progress.unlock_island() != OK:
++		quit(1)
++		return
++	var world: Node = load(Progress.WORLD).instantiate()
++	world.settings = world.settings.duplicate()
++	world.settings.sound = false
++	root.add_child(world)
++	current_scene = world
++	for k in 6:
++		await physics_frame
++	var chapter: Node3D = world.chapter
++	var at := Vector3(-1922,1.48,-810)
++	var target: Vector3 = chapter.motel
++	if not target.is_finite() or not chapter.checkpoint(Progress.Chapter.MOTEL, at):
++		quit(2)
++		return
++	world.hero.reset_at(at)
++	var trail: Node3D = probe.new()
++	chapter.add_child(trail)
++	trail.install(world)
++	trail.set_goal(target)
++	chapter.objective("Capitolo 1", "Trova un posto dove stare.", Vector3.INF)
++	var camera := Camera3D.new()
++	world.add_child(camera)
++	camera.fov = 63
++	camera.global_position = at + Vector3(-2,3.8,-7.2)
++	camera.look_at(at + Vector3(1,.7,10),Vector3.UP)
++	camera.make_current()
++	for i in 12:
++		await physics_frame
++	var had: bool = trail.streak.visible
++	var out := OS.get_environment("FOUNDRY_QA_PIC")
++	await RenderingServer.frame_post_draw
++	var pic := root.get_texture().get_image()
++	if pic.save_png(out.path_join("focus-off.png")) != OK:
++		quit(3)
++		return
++	world.control.push(&"focus_ability")
++	for i in 25:
++		await physics_frame
++	await RenderingServer.frame_post_draw
++	pic = root.get_texture().get_image()
++	var result := pic.save_png(out.path_join("focus-on.png"))
++	print("FOCUS VISUAL switch ",had," -> ",trail.streak.visible," actual focus=",world.abilities.focus_active)
++	quit(0 if result == OK and not had and trail.streak.visible and world.abilities.focus_active else 4)
+diff --git a/tests/focus_trail_test.gd b/tests/focus_trail_test.gd
+new file mode 100644
+index 0000000..e72c306
+--- /dev/null
++++ b/tests/focus_trail_test.gd
+@@ -0,0 +1,68 @@
++extends SceneTree
++
++const Trail := preload("res://scripts/story/chapter_one_focus_trail.gd")
++var failures := 0
++func _initialize() -> void: run.call_deferred()
++
++func expect(value: bool, label: String) -> void:
++	print(("PASS " if value else "FAIL "), label)
++	failures += int(not value)
++
++func add_box(pos: Vector3, size: Vector3) -> void:
++	var body := StaticBody3D.new()
++	body.position = pos
++	body.collision_layer = 1
++	var box := CollisionShape3D.new()
++	var shape := BoxShape3D.new()
++	shape.size = size
++	box.shape = shape
++	body.add_child(box)
++	root.add_child(body)
++
++func run() -> void:
++	add_box(Vector3(0,-.5,0), Vector3(80,1,80))
++	add_box(Vector3(0,1.3,1), Vector3(5,2.6,.6))
++	var trail := Trail.new()
++	root.add_child(trail)
++	trail.set_physics_process(false)
++	trail.setup_visual()
++	for i in 3:
++		await physics_frame
++	var player := Vector3(0,.15,-6)
++	var end := Vector3(0,.15,9)
++	trail.set_goal(end)
++	trail.tick_guidance(.016, player, false)
++	expect(not trail.streak.visible, "off without Focus")
++	trail.tick_guidance(.016, player, true)
++	expect(trail.streak.visible and trail.route.size() > 2, "visible reroute to destination during Focus")
++	var bends := false
++	var clear := true
++	for i in range(trail.route.size()-1):
++		var a: Vector3 = trail.route[i]
++		var b: Vector3 = trail.route[i+1]
++		bends = bends or absf(a.x) > 2.8
++		clear = clear and trail.clear_step(root.world_3d.direct_space_state, a,b)
++	expect(bends and clear, "no segment goes through the wall; takes a side route")
++	expect(trail.route[-1].distance_to(Vector3(0,0,9)) < .1, "route reaches actual destination")
++	trail.set_goal(Vector3(2,.2,-10))
++	trail.tick_guidance(.016, player, true)
++	expect(trail.streak.visible and trail.route[-1].z < -9, "updated objective replaces previous route")
++	trail.set_guidance_enabled(false)
++	trail.tick_guidance(.016, player, true)
++	expect(not trail.streak.visible, "camera or HUD lock hides the trail")
++	trail.set_guidance_enabled(true)
++	trail.clear_goal()
++	trail.tick_guidance(.016, player, true)
++	expect(not trail.streak.visible and trail.route.is_empty(), "stage clear leaves no stale trail")
++	trail.set_goal(Vector3(0,.15,46))
++	trail.tick_guidance(.016, player, true)
++	expect(not trail.streak.visible, "will not draw a false line to unsupported terrain")
++	trail.set_goal(Vector3(0,.15,110), PackedVector3Array([Vector3(-8,0,-6), Vector3(-8,0,22)]))
++	trail.tick_guidance(.016, player, true)
++	expect(trail.streak.visible and trail.route[-1].distance_to(Vector3(-8,0,22)) < .1,
++			"authored waypoints support a validated segment of a distant story target")
++	trail.tick_guidance(.016, player, false)
++	expect(not trail.streak.visible, "deactivating Focus immediately hides colored path")
++	trail.queue_free()
++	await process_frame
++	quit(failures)
+diff --git a/tests/probe_campaign_focus.gd b/tests/probe_campaign_focus.gd
+new file mode 100644
+index 0000000..808a37c
+--- /dev/null
++++ b/tests/probe_campaign_focus.gd
+@@ -0,0 +1,47 @@
++extends SceneTree
++const Progress := preload("res://scripts/story/prologue_progress.gd")
++func _initialize() -> void: run.call_deferred()
++func run() -> void:
++	var probe := load(OS.get_environment("FOCUS_TRAIL_MODULE"))
++	if not probe is Script or Progress.unlock_island() != OK:
++		quit(1)
++		return
++	var world: Node = load(Progress.WORLD).instantiate()
++	world.settings = world.settings.duplicate()
++	world.settings.sound = false
++	root.add_child(world)
++	current_scene = world
++	for k in 6:
++		await physics_frame
++	var chapter: Node3D = world.chapter
++	if not is_instance_valid(chapter):
++		quit(2)
++		return
++	var trail: Node3D = probe.new()
++	chapter.add_child(trail)
++	trail.install(world)
++	trail.set_physics_process(false)
++	var arrival: Vector3 = chapter.arrival.global_position
++	var motel: Vector3 = chapter.motel
++	var bay := Vector3(-1922, 1.48, -810)
++	print("GUIDE markers: ", world.hero.global_position, " train / ", arrival, " arrival / ", bay," bay / ",motel," motel")
++	for check: Array in [[world.hero.global_position,arrival], [arrival,motel], [arrival,bay], [bay,motel]]:
++		trail.set_goal(check[1])
++		var begin := Time.get_ticks_usec()
++		trail.tick_guidance(.016, check[0], true)
++		print("GUIDE ",check[0]," to ",check[1]," route points=",trail.route.size()," usec=",Time.get_ticks_usec()-begin)
++	trail.set_goal(motel, PackedVector3Array([arrival,bay]))
++	trail.tick_guidance(.016, arrival, true)
++	if not trail.streak.visible:
++		quit(3)
++		return
++	var before: bool = trail.streak.visible
++	world.abilities.focus_active = false
++	trail._physics_process(.016)
++	var off: bool = not trail.streak.visible
++	world.abilities.focus_active = true
++	world.hero.global_position = bay
++	trail._physics_process(.016)
++	var on: bool = trail.streak.visible
++	print("GUIDE gate true/false/true: ", before, "/", off, "/", on)
++	quit(0 if before and off and on else 4)
+diff --git a/tests/probe_campaign_focus_roads.gd b/tests/probe_campaign_focus_roads.gd
+new file mode 100644
+index 0000000..36ec30c
+--- /dev/null
++++ b/tests/probe_campaign_focus_roads.gd
+@@ -0,0 +1,45 @@
++extends SceneTree
++const Progress := preload("res://scripts/story/prologue_progress.gd")
++func _initialize() -> void: run.call_deferred()
++func run() -> void:
++	var probe := load(OS.get_environment("FOCUS_TRAIL_MODULE"))
++	var roads := load(OS.get_environment("FOCUS_ROADS_MODULE"))
++	if not probe is Script or not roads is Script or Progress.unlock_island() != OK:
++		quit(1)
++		return
++	var world: Node = load(Progress.WORLD).instantiate()
++	world.settings = world.settings.duplicate()
++	world.settings.sound = false
++	root.add_child(world)
++	current_scene = world
++	for k in 6:
++		await physics_frame
++	var chapter: Node3D = world.chapter
++	chapter.find_bases()
++	var trail: Node3D = probe.new()
++	chapter.add_child(trail)
++	trail.install(world)
++	trail.set_physics_process(false)
++	var endpoints := {
++		"pine": [Vector3(-1922,1.48,-810),world.shop_robbery.world_point(&"entry"),roads.to_pine_fuel()],
++		"oasis": [world.shop_robbery.world_point(&"entry"),chapter.motel,roads.to_oasis_after_pine_fuel()],
++		"duke": [chapter.motel,chapter.bases.get(&"duke",Vector3.INF),roads.to_base(&"duke")],
++		"swan": [chapter.motel,chapter.bases.get(&"swan",Vector3.INF),roads.to_base(&"swan")],
++	}
++	var failures := 0
++	for key in endpoints:
++		var e: Array = endpoints[key]
++		trail.set_goal(e[1],e[2])
++		var solved := 0
++		var tested := 0
++		for i in range(-1,e[2].size(),3):
++			var sample: Vector3 = e[0] if i < 0 else e[2][i]
++			var route: PackedVector3Array = trail.solve(world.get_world_3d().direct_space_state, sample + Vector3.UP*.15)
++			var extended := route.size() > 2
++			solved += int(extended)
++			tested += 1
++			if not extended:
++				print("FOCUS_ROADS_MISSED ",key," ",i," ",sample)
++				failures += int(i < 0)
++		print("FOCUS_ROADS_RESULT ",key," ",solved,"/",tested)
++	quit(failures)
+diff --git a/tests/probe_road_elevations.gd b/tests/probe_road_elevations.gd
+new file mode 100644
+index 0000000..573751b
+--- /dev/null
++++ b/tests/probe_road_elevations.gd
+@@ -0,0 +1,43 @@
++extends SceneTree
++const Progress := preload("res://scripts/story/prologue_progress.gd")
++func _initialize() -> void: run.call_deferred()
++func run() -> void:
++	var routes = JSON.parse_string(FileAccess.get_file_as_string(OS.get_environment("FOCUS_TRACES")))
++	if not routes is Dictionary or Progress.unlock_island() != OK:
++		quit(1)
++		return
++	var world: Node = load(Progress.WORLD).instantiate()
++	world.settings = world.settings.duplicate()
++	world.settings.sound = false
++	root.add_child(world)
++	current_scene = world
++	for k in 6:
++		await physics_frame
++	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
++	var result := {}
++	for key in routes:
++		var list := []
++		var short_name := str(key)
++		var prev := Vector3.INF
++		var misses := 0
++		for i in routes[key].size():
++			var coords: Array = routes[key][i]
++			var xy := Vector2(coords[0],coords[1])
++			var nominal: float = world.island.road_height(xy,10.)
++			var pt := Vector3(xy.x,nominal,xy.y)
++			var found := space.intersect_ray(PhysicsRayQueryParameters3D.create(pt+Vector3.UP*2.7,pt-Vector3.UP*1.1,1))
++			if found.is_empty():
++				found = space.intersect_ray(PhysicsRayQueryParameters3D.create(pt+Vector3.UP*26.,pt-Vector3.UP*6.,1))
++			if found.is_empty():
++				misses += 1
++				list.append([pt.x,pt.y,pt.z,false])
++				continue
++			pt = found.position
++			list.append([pt.x,pt.y,pt.z,true])
++			prev = pt
++		result[short_name] = list
++		print("FOCUS_ROADS ",short_name," anchors=",list.size()," ground misses=",misses)
++	var out := FileAccess.open(OS.get_environment("FOCUS_TRACE_OUT"),FileAccess.WRITE)
++	out.store_string(JSON.stringify(result))
++	out.close()
++	quit(0)
