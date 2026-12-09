@@ -2,6 +2,7 @@ extends Node3D
 
 const Progress := preload("res://scripts/story/prologue_progress.gd")
 const State := Progress.Chapter
+const BaseArrival := preload("res://scripts/story/chapter_one_base_arrival.gd")
 const Captions := preload("res://scripts/ui/cemento_subtitles.gd")
 const PoliceArrival := preload("res://scripts/story/chapter_one_police.gd")
 const WitnessFilm := preload("res://scripts/story/chapter_one_witness_film.gd")
@@ -40,6 +41,8 @@ var police_arrival: PoliceArrival
 var offer_actor: Node3D
 var offer_actor_role := &""
 var base_actor: Node3D
+var base_arrival: BaseArrival
+var base_outward := {}
 var bases := {}
 var base_locations_ready := false
 var billboard: Node3D
@@ -137,6 +140,7 @@ func set_story_hud_visible(show_story: bool) -> void:
 # Admin rehearsal remains independent of the campaign, even if it runs inside
 # the story's own world scene rather than from the main menu.
 func enter_debug_rehearsal() -> void:
+	clear_base_arrival()
 	clear_police_arrival()
 	stop_witness_film()
 	if phase == State.DUKE:
@@ -149,6 +153,7 @@ func enter_debug_rehearsal() -> void:
 # Called after the real world reset, not after every input release.
 # Retain the saved stage; only a transient encounter or dialogue is restarted.
 func on_world_respawn() -> void:
+	clear_base_arrival()
 	clear_police_arrival()
 	stop_witness_film()
 	if is_instance_valid(chooser) and chooser.visible:
@@ -457,6 +462,7 @@ func find_bases() -> void:
 		var floor_hit := get_world_3d().direct_space_state.intersect_ray(sample)
 		if not floor_hit.is_empty():
 			bases[key] = Vector3(floor_hit.position) + Vector3.UP * .04
+			base_outward[key] = named.global_basis.z
 
 func advance_choice(at: Vector3, on_foot: bool, requested: bool) -> void:
 	var close := on_foot and at.distance_to(motel) < 3.4
@@ -513,22 +519,44 @@ func advance_base(at: Vector3, on_foot: bool, requested: bool) -> void:
 	var nearby := on_foot and at.distance_to(pin_at) < 3.0
 	var is_swan := faction == &"swan"
 	var contact := "Rod Swan" if is_swan else "Duke"
-	if at.distance_to(pin_at) < 25.0 and not is_instance_valid(base_actor):
-		base_actor = person(pin_at + Vector3(.9, 0, 0), 12014 if is_swan else 12015,
-			Color("#263a48") if is_swan else Color("#3d3831"), 4 if is_swan else 5)
+	if at.distance_to(pin_at) < 22.0:
+		if not is_instance_valid(base_arrival):
+			var heading: Vector3 = base_outward.get(faction, Vector3.BACK)
+			base_arrival = BaseArrival.new()
+			add_child(base_arrival)
+			base_arrival.install(pin_at, heading, faction)
+			var beside := Vector3.UP.cross(heading.slide(Vector3.UP).normalized())
+			base_actor = person(pin_at + beside * (1.08 if is_swan else -1.08) - heading * .25,
+				12014 if is_swan else 12015, Color("#263a48") if is_swan else Color("#3d3831"), 4 if is_swan else 5)
+		if nearby:
+			base_arrival.face_contact(base_actor, at)
+	else:
+		clear_base_arrival()
 	if offer_step >= 0 and not nearby:
 		offer_step = -1
 		line("", "", 0.0)
+		if is_instance_valid(base_arrival):
+			base_arrival.set_engaged(false)
 	objective("Magazzino dei Servizi" if is_swan else "Base di Duke", "Raggiungi la tua nuova base e mostra la foto.", pin_at,
-		"Chiedi di Joanne" if nearby and offer_step < 0 else "")
+		("Mostra la foto al controllo" if is_swan else "Mostra la foto all’ingresso") if nearby and offer_step < 0 else "")
 	if nearby and requested and caption_time == 0.0 and offer_step < 0:
 		offer_step = 0
+		base_arrival.set_engaged(true)
 		line("Lasciami la foto un secondo. Controllo con i miei." if is_swan
 			else "Quella della foto? Aspetta. Conosco chi sa dove gira.", contact, 3.5, true)
 	if offer_step >= 0 and caption_time == 0.0 and checkpoint(State.COMPLETE, pin_at):
 		offer_step = -1
 		line("Abbiamo controllato: Joanne è in vacanza." if is_swan
 			else "Mi hanno risposto adesso. Joanne è in vacanza.", contact, 5.0, true)
+		clear_base_arrival()
+
+func clear_base_arrival() -> void:
+	for node: Node3D in [base_arrival, base_actor]:
+		if is_instance_valid(node):
+			node.hide()
+			node.queue_free()
+	base_arrival = null
+	base_actor = null
 
 
 ## VAN controller calls this only after the actual rooftop encounter and
