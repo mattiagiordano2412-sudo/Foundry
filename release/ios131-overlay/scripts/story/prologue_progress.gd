@@ -4,7 +4,7 @@ const SAVE_PATH := "user://unhinged_story.cfg"
 const WORLD := "res://scenes/island/unhinged.tscn"
 const PROLOGUE := "res://scenes/prologue/prologue.tscn"
 
-enum Chapter { TRAIN, MOTEL, VAN, CRASH, ROBBERY, RETURN, SWAN, DUKE, CHOOSE, BASE, COMPLETE }
+enum Chapter { TRAIN, MOTEL, VAN, CRASH, ROBBERY, RETURN, SWAN, DUKE, CHOOSE, BASE, COMPLETE, MOTEL_ACCESS, MOTEL_REST, MOTEL_EXIT }
 
 static func read_chapter(path: String = SAVE_PATH) -> Dictionary:
 	var progress := ConfigFile.new()
@@ -14,23 +14,23 @@ static func read_chapter(path: String = SAVE_PATH) -> Dictionary:
 	var raw_faction: Variant = progress.get_value("chapter_one", "faction", "")
 	var raw_yaw: Variant = progress.get_value("chapter_one", "yaw", INF)
 	var yaw: float = float(raw_yaw) if raw_yaw is float or raw_yaw is int else INF
-	var stage: int = raw_stage if raw_stage is int and raw_stage >= Chapter.TRAIN and raw_stage <= Chapter.COMPLETE else Chapter.TRAIN
+	var stage: int = raw_stage if raw_stage is int and raw_stage >= Chapter.TRAIN and raw_stage <= Chapter.MOTEL_EXIT else Chapter.TRAIN
 	var position: Vector3 = raw_position if raw_position is Vector3 else Vector3.INF
 	var faction := StringName(raw_faction) if raw_faction is String else &""
 	if stage != Chapter.TRAIN and not position.is_finite():
 		return {"stage": Chapter.TRAIN, "position": Vector3.INF, "faction": &"", "yaw": INF}
-	if stage >= Chapter.BASE and faction not in [&"swan", &"duke"]:
+	if stage in [Chapter.BASE, Chapter.COMPLETE] and faction not in [&"swan", &"duke"]:
 		stage = Chapter.CHOOSE
-	if stage < Chapter.BASE:
+	if stage not in [Chapter.BASE, Chapter.COMPLETE]:
 		faction = &""
 	return {"stage": stage, "position": position, "faction": faction, "yaw": yaw if is_finite(yaw) else INF}
 
 static func save_chapter(stage: int, position: Vector3, faction: StringName, path: String = SAVE_PATH, yaw := INF) -> Error:
-	if stage < Chapter.TRAIN or stage > Chapter.COMPLETE or not position.is_finite():
+	if stage < Chapter.TRAIN or stage > Chapter.MOTEL_EXIT or not position.is_finite():
 		return ERR_INVALID_PARAMETER
-	if stage >= Chapter.BASE and faction not in [&"swan", &"duke"]:
+	if stage in [Chapter.BASE, Chapter.COMPLETE] and faction not in [&"swan", &"duke"]:
 		return ERR_INVALID_PARAMETER
-	if stage < Chapter.BASE and faction != &"":
+	if stage not in [Chapter.BASE, Chapter.COMPLETE] and faction != &"":
 		return ERR_INVALID_PARAMETER
 	var progress := ConfigFile.new()
 	progress.load(path)

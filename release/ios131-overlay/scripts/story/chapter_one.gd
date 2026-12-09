@@ -2,6 +2,7 @@ extends Node3D
 
 const Progress := preload("res://scripts/story/prologue_progress.gd")
 const State := Progress.Chapter
+const Rest := preload("res://scripts/story/chapter_one_rest.gd")
 const Briefs := preload("res://scripts/story/chapter_one_briefs.gd")
 const SpeakingCast := preload("res://scripts/story/chapter_one_speaking_cast.gd")
 const BaseArrival := preload("res://scripts/story/chapter_one_base_arrival.gd")
@@ -24,7 +25,7 @@ var photo := TextureRect.new()
 var platform: Node3D
 var arrival: Node3D
 var motel := Vector3.INF
-var stranger: Node3D
+var rest: Rest
 var caption_time := 0.0
 var keep_photo := false
 var story_hud_visible := true
@@ -86,9 +87,10 @@ func install(island_world: Node3D, train: Node3D, arrival_point: Node3D) -> void
 	world.hero.reset_at(position)
 	world.hero.rotation.y = world.home_yaw
 	world.camera.reset_shot(position + Vector3.UP * world.camera.target_height, world.home_yaw, -.20)
-	if phase <= State.MOTEL and motel.is_finite():
-		stranger = person(motel, 12011, Color("#713d42"), 10)
-		stranger.rotation.y = platform.rotation.y
+	if phase in [State.TRAIN, State.MOTEL, State.MOTEL_ACCESS, State.MOTEL_REST, State.MOTEL_EXIT]:
+		rest = Rest.new()
+		add_child(rest)
+		rest.setup(self, world.stage.get_node_or_null("OasisStoryMotel"))
 	if phase == State.TRAIN:
 		line("La foto è l’unica cosa che ti porti dietro.", "", 4.0, true)
 
@@ -143,6 +145,9 @@ func set_story_hud_visible(show_story: bool) -> void:
 # Admin rehearsal remains independent of the campaign, even if it runs inside
 # the story's own world scene rather than from the main menu.
 func enter_debug_rehearsal() -> void:
+	if is_instance_valid(rest):
+		rest.cancel_shot()
+		rest.clear_passerby()
 	clear_base_arrival()
 	clear_police_arrival()
 	stop_witness_film()
@@ -156,6 +161,9 @@ func enter_debug_rehearsal() -> void:
 # Called after the real world reset, not after every input release.
 # Retain the saved stage; only a transient encounter or dialogue is restarted.
 func on_world_respawn() -> void:
+	if is_instance_valid(rest):
+		rest.cancel_shot()
+		rest.clear_passerby()
 	clear_base_arrival()
 	clear_police_arrival()
 	stop_witness_film()
@@ -187,6 +195,10 @@ func on_world_respawn() -> void:
 				line("Rientra nel negozio per riprendere l'intervento.", "", 2.4)
 		State.RETURN:
 			return_caption = true
+
+# Called by a Focus adapter. This does not publish a minimap pin.
+func rest_focus_target() -> Vector3:
+	return rest.focus_target() if is_instance_valid(rest) else Vector3.INF
 
 func clear_own_objective() -> void:
 	if world.minimap.objective == pin:
@@ -227,18 +239,8 @@ func advance(delta: float, at: Vector3, on_foot: bool, requested: bool) -> bool:
 			if on_foot and at.distance_to(arrival.global_position) < 7.0:
 				if checkpoint(State.MOTEL, at):
 					platform.set_train_visible(false)
-		State.MOTEL:
-			if not motel.is_finite():
-				objective("Oasis Motel", "Ingresso del motel indisponibile in questa mappa.", Vector3.INF)
-			else:
-				var close := on_foot and at.distance_to(motel) < 3.0
-				objective("Oasis Motel", "Avvicinati alla donna davanti all’ingresso.", motel, "Mostra la foto" if close else "")
-				if requested and close and checkpoint(State.VAN, at):
-					var facing := Vector3(at.x, stranger.global_position.y, at.z)
-					if facing.distance_squared_to(stranger.global_position) > .001:
-						stranger.look_at(facing, Vector3.UP, true)
-					line("Mi spiace. Hai sbagliato persona.", "Donna", 3.5, true)
-					motel_departure_delay = true
+		State.MOTEL, State.MOTEL_ACCESS, State.MOTEL_REST, State.MOTEL_EXIT:
+			rest.tick(delta, at, on_foot, requested)
 		State.VAN:
 			advance_van(delta, at, on_foot, requested)
 		State.CRASH:
@@ -274,9 +276,6 @@ func oasis_driveway_cue(at: Vector3) -> Vector3:
 
 
 func advance_van(delta: float, at: Vector3, on_foot: bool, requested: bool) -> void:
-	if caption_time == 0.0 and is_instance_valid(stranger):
-		if not stranger.is_queued_for_deletion():
-			stranger.queue_free()
 	if not van_attempted:
 		van_attempted = true
 		if motel.is_finite():
