@@ -2,6 +2,7 @@ extends Node3D
 
 const Progress := preload("res://scripts/story/prologue_progress.gd")
 const State := Progress.Chapter
+const SpeakingCast := preload("res://scripts/story/chapter_one_speaking_cast.gd")
 const BaseArrival := preload("res://scripts/story/chapter_one_base_arrival.gd")
 const Captions := preload("res://scripts/ui/cemento_subtitles.gd")
 const PoliceArrival := preload("res://scripts/story/chapter_one_police.gd")
@@ -401,8 +402,7 @@ func advance_offers(at: Vector3, on_foot: bool, requested: bool, delta := 0.0) -
 	if motel.is_finite() and at.distance_to(motel) < 25.0 and offer_actor_role != role:
 		if is_instance_valid(offer_actor):
 			offer_actor.queue_free()
-		offer_actor = person(at_grade(motel + offset), 12012 if is_swan else 12013,
-			Color("#253845") if is_swan else Color("#654c3d"), 4 if is_swan else 14)
+		offer_actor = SpeakingCast.spawn(self, at_grade(motel + offset), &"swan" if is_swan else &"recruiter")
 		offer_actor_role = role
 	if offer_step >= 0 and not close:
 		stop_witness_film()
@@ -526,8 +526,8 @@ func advance_base(at: Vector3, on_foot: bool, requested: bool) -> void:
 			add_child(base_arrival)
 			base_arrival.install(pin_at, heading, faction)
 			var beside := Vector3.UP.cross(heading.slide(Vector3.UP).normalized())
-			base_actor = person(pin_at + beside * (1.08 if is_swan else -1.08) - heading * .25,
-				12014 if is_swan else 12015, Color("#263a48") if is_swan else Color("#3d3831"), 4 if is_swan else 5)
+			base_actor = SpeakingCast.spawn(self, pin_at + beside * (1.08 if is_swan else -1.08) - heading * .25,
+				&"swan" if is_swan else &"duke")
 		if nearby:
 			base_arrival.face_contact(base_actor, at)
 	else:
