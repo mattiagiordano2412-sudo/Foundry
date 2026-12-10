@@ -1,0 +1,14 @@
+UNHINGED / DUKE: BASE DI LAVORO SULLA MAPPA VERA
+Il PCK compilato è la 163 (0.11.5), non un checkout editabile.
+Questo file GDScript è modificabile e può aggiungere nodi alla mappa originale in memoria.
+Nessun file della demo è usato. Non è un'IPA nuova né la missione finale.
+
+Prerequisiti: Godot 4.7.2, Python 3, PCK 163 che STORIA ha già usato per il test.
+Il test parte da un salvataggio di prova vicino a Duke; non simula l'intero tragitto dal motel.
+Aprire la mappa vera e completare il test prima di cambiare o muovere qualunque contenuto.
+
+Esecuzione: python3 preflight.py /percorso/Unhinged-163-runtime-Godot.pck
+Video/screenshot: secondo passaggio grafico sulla stessa scena e stesso PCK; mai dalla demo.
+Preservare Hood, camera, HUD Cemento Vivo, personaggi, movimento, controlli, salvataggi.
+Officina esistente: 07_workshop_block a (38.91, 4.601, 118.7); percorribilità tetto e accesso da verificare.
+Non modificare la 163 originale né il ramo pubblico. Lavorare su una copia / ramo dedicato.
