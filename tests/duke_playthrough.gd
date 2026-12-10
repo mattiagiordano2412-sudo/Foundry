@@ -137,7 +137,7 @@ func side_route() -> bool:
 		return false
 	await tap(&"use")
 	expect(world.job.state().side and world.district.gate.collision_layer == 0,"Side interaction opens the physical gate")
-	reached = await way([Vector2(5.88,-22.1),Vector2(2.44,-20.47)])
+	reached = await way([Vector2(5.88,-22.1),Vector2(4.50,-20.05),Vector2(2.44,-20.15)])
 	expect(reached and world.actor.position.y < .10,"The ground route reaches the same bag")
 	print("SIDE_TICKS ",progress_tick-start)
 	return reached
@@ -166,6 +166,12 @@ func return_to_base() -> void:
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	await open_scene()
+	if "--done-check" in args:
+		expect(world.job.phase() == "complete" and not world.district.bag.visible and
+			world.ui.dialogue.is_empty() and not world.ui.target.is_finite(),
+			"Closed mission remains closed after another process restart")
+		finish()
+		return
 	if "--resume" in args:
 		expect(world.job.phase() == "outbound" and world.job.state().checkpoint == "workshop" and
 			world.actor.position.distance_to(Set.FRONT) < .22 and world.ui.dialogue.is_empty(),
@@ -183,7 +189,9 @@ func run() -> void:
 		await way([Vector2(.35,4.65),Vector2(.35,-7.42)])
 	if "--miss" in args:
 		var climbed := await climb()
+		touch(Hud.SPOTS[&"jump"],1,true)
 		var attempted := await walk(Vector2(-4.84,-15.0))
+		touch(Hud.SPOTS[&"jump"],1,false)
 		await frames(55)
 		expect(climbed and attempted and world.actor.position.y < .11 and world.job.phase() == "outbound","A missed jump leaves a recoverable fall with the job active")
 		var back := await way([Vector2(-4.84,-7.42),Vector2(.35,-7.42)])
@@ -192,7 +200,10 @@ func run() -> void:
 		if await side_route():
 			await return_to_base()
 	else:
+		await tap(&"focus")
+		expect(world.ui.guidance, "Focus briefly marks the exterior stairs near the obstacle")
 		if await roof_route():
+			expect(not world.ui.guidance, "Focus guidance fades before collection")
 			await return_to_base()
 	finish()
 
