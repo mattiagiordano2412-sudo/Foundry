@@ -10,14 +10,16 @@ var mission: Node3D
 var failures := 0
 var maximum_height := 0.0
 var ticks := 0
+var recording := false
 
 func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	root.size = Vector2i(1280, 720)
-	root.content_scale_size = root.size
 	var args := OS.get_cmdline_user_args()
+	recording = "--record-scenes" in args
+	root.size = Vector2i(960, 540) if recording else Vector2i(1280, 720)
+	root.content_scale_size = root.size
 	var resume := "--resume" in args
 	if not resume and not "--complete" in args:
 		check(not FileAccess.file_exists(Progress.SAVE_PATH), "isolated campaign profile")
@@ -51,10 +53,16 @@ func run() -> void:
 		check(world.minimap.objective != mission.mission_pin or not is_instance_valid(world.minimap.objective), "optional offer never steals GPS")
 		if mission.action_at_player().is_empty():
 			await walk(Vector2(32.8, 172.7), 120)
+		record_start("01-Il-registro")
 		await interact()
 		if not check(await wait_for(func(): return mission.step == Mission.Step.WORKSHOP, 120), "the existing touch action accepts the job"):
 			quit(failures)
 			return
+		check(mission.scene_name == &"briefing" and world.control.blocked, "the fresh scene starts only after talking to Duke")
+		check(await wait_for(func(): return not mission.delayed_objective, 2100), "the briefing finishes before the street objective")
+		record_end("01-Il-registro")
+		check(not world.control.blocked, "the original camera and input resume after the briefing")
+		check(world.minimap.objective == mission.mission_pin, "the GPS to the workshop starts after the briefing")
 	else:
 		if not check(await wait_for(func(): return mission.active and mission.step == Mission.Step.RETURN, 300),
 				"new Godot process resumes the bag delivery"):
@@ -81,8 +89,10 @@ func run() -> void:
 		maximum_height = actor.global_position.y
 		var reached := false
 		if roof:
-			reached = await route([Vector2(32, 135), Vector2(32, 126), Vector2(32, 121),
-				Vector2(32, 116.8), Vector2(34.5, 116.6), Vector2(35.0, 112.6)])
+			reached = await route([Vector2(32, 135), Vector2(32, 126), Vector2(32, 121), Vector2(32, 116.8)])
+			if reached:
+				record_start("02-La-saracinesca")
+				reached = await route([Vector2(34.5, 116.6), Vector2(35.0, 112.6)])
 		else:
 			if "--miss" in args and not await miss_roof_jump():
 				quit(failures)
@@ -96,9 +106,26 @@ func run() -> void:
 		print("ROUTE roof=", roof, " ticks=", ticks, " max_y=", maximum_height)
 		if not "--miss" in args:
 			check(maximum_height > 7.5 if roof else maximum_height < 5.0, "chosen path crosses actual roof or stays at street level")
-		check(await wait_for(func(): return mission.dialogue_wait <= 0.0, 600), "opening dialogue clears")
+		if not check(await wait_for(func(): return mission.step == Mission.Step.JAMMED and not mission.delayed_objective, 650),
+				"the physical shutter changes the plan on approach"):
+			quit(failures)
+			return
+		check(mission.shutter.position.y < 0.15 and mission.action_at_player() != "Prendi", "the closed shutter prevents pickup")
+		check(world.minimap.objective == mission.mission_pin and mission.mission_pin.global_position.distance_to(Mission.RELEASE_POSITION) < .05,
+			"the GPS sends the player to the manual release after the radio line")
+		if not await route([Vector2(Mission.RELEASE_POSITION.x, Mission.RELEASE_POSITION.z)]):
+			quit(failures)
+			return
+		await interact()
+		if not check(mission.step == Mission.Step.OPEN, "the same touch control works the release"):
+			quit(failures)
+			return
+		check(await wait_for(func(): return mission.shutter.position.y > 1.0, 110), "the shutter physically rises")
+		if not await route([Vector2(Mission.BAG_POSITION.x, Mission.BAG_POSITION.z)]):
+			quit(failures)
+			return
 		check(world.minimap.objective == mission.mission_pin and mission.mission_pin.global_position.distance_to(Mission.BAG_POSITION) < .05,
-			"GPS still targets the bag after walking across the Hood")
+			"GPS returns to the bag after restoring access")
 		check(actor.global_position.distance_to(Mission.BAG_POSITION) < 2.45, "player is genuinely within bag reach")
 		world.paused = true
 		await process_frame
@@ -112,6 +139,7 @@ func run() -> void:
 		if not check(mission.step == Mission.Step.RETURN, "recovers the workshop bag through the existing touch control"):
 			quit(failures)
 			return
+		record_end("02-La-saracinesca")
 		check(world.minimap.objective == mission.mission_pin and mission.mission_pin.global_position.distance_to(mission.contact()) < .05,
 			"collecting the bag retargets GPS to Duke")
 		if "--save" in args:
@@ -121,13 +149,58 @@ func run() -> void:
 	if not await walk_street(street, Vector3(42.4, 2.45, 176.7)) or not await route([Vector2(33, 176.7), Vector2(32.8, 173)]):
 		quit(failures)
 		return
+	record_start("03-Sotto-protezione")
 	await interact()
-	check(mission.step == Mission.Step.COMPLETE, "returns on foot and completes the Duke mission")
-	check(world.minimap.objective != mission.mission_pin, "delivery restores normal navigation")
-	check(not world.chapter.photo.visible, "Duke scene keeps Joanne’s photo private")
+	if not check(mission.step == Mission.Step.COVER and mission.scene_name == &"arrivo", "Duke takes the ledger and calls the player inside"):
+		quit(failures)
+		return
+	check(not world.chapter.photo.visible, "Duke keeps the photo private while the patrol is approaching")
+	check(await wait_for(func(): return not mission.delayed_objective, 800), "Duke hands controls back to reach real cover")
+	if not await route([Vector2(Mission.COVER_POSITION.x, Mission.COVER_POSITION.z)]):
+		quit(failures)
+		return
+	await interact()
+	if not check(mission.step == Mission.Step.TRUST and mission.scene_name == &"copertura", "the shelter starts the Task Force encounter"):
+		quit(failures)
+		return
+	check(is_instance_valid(mission.jeep) and is_instance_valid(mission.officer), "the scene stages the original Task Force Jeep and an officer")
+	check(await wait_for(func(): return not mission.delayed_objective, 1650), "Duke turns the patrol away")
+	check(not is_instance_valid(mission.jeep) and not world.control.blocked, "the patrol leaves and the player regains control")
+	record_end("03-Sotto-protezione")
+	record_start("04-La-foto")
+	await interact()
+	if not check(mission.step == Mission.Step.RESEARCH, "the photo is shown only by choice after trust"):
+		quit(failures)
+		return
+	check(await wait_for(func(): return not mission.delayed_objective, 1100), "Eli asks for time to check")
+	if not await route([Vector2(Mission.LOCKER_POSITION.x, Mission.LOCKER_POSITION.z)]):
+		quit(failures)
+		return
+	await interact()
+	if not check(mission.step == Mission.Step.REPORT, "the player secures the ledger while Eli follows up"):
+		quit(failures)
+		return
+	check(await wait_for(func(): return not mission.delayed_objective, 570), "Eli finishes the call before delivering news")
+	if not await route([Vector2(33.05, 170.4)]):
+		quit(failures)
+		return
+	await interact()
+	check(mission.step == Mission.Step.COMPLETE, "Duke closes the mission after the vacation news")
+	check(await wait_for(func(): return not mission.delayed_objective, 1050), "the last scene returns to free play")
+	record_end("04-La-foto")
+	check(world.minimap.objective != mission.mission_pin and not world.control.blocked, "free play restores normal navigation and input")
 	check(Progress.read_chapter().faction == &"duke", "the native faction choice survives")
-	check(await wait_for(func(): return mission.dialogue_wait <= 0.0 and mission.dialogue.is_empty(), 780), "closing dialogue finishes")
 	quit(failures)
+
+func record_start(label: String) -> void:
+	if recording:
+		RenderingServer.render_loop_enabled = true
+		print("RECORD START ", label, " ", Engine.get_process_frames())
+
+func record_end(label: String) -> void:
+	if recording:
+		print("RECORD END ", label, " ", Engine.get_process_frames())
+		RenderingServer.render_loop_enabled = false
 
 func miss_roof_jump() -> bool:
 	if not await route([Vector2(32, 132), Vector2(32, 129.5)]):
