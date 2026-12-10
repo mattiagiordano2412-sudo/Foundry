@@ -18,9 +18,10 @@ func _initialize() -> void:
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	recording = "--record-scenes" in args
-	root.size = Vector2i(960, 540) if recording else Vector2i(1280, 720)
+	root.size = Vector2i(854, 480) if recording else Vector2i(1280, 720)
 	root.content_scale_size = root.size
-	var resume := "--resume" in args
+	var resume_before := "--resume-before" in args
+	var resume := "--resume" in args or resume_before
 	if not resume and not "--complete" in args:
 		check(not FileAccess.file_exists(Progress.SAVE_PATH), "isolated campaign profile")
 		Progress.save_chapter(Progress.Chapter.BASE, Vector3(33, 3.184, 176), &"duke")
@@ -36,6 +37,12 @@ func run() -> void:
 	world.hud.desktop = false
 	world.control.desktop = false
 	world.hud.layout()
+	if recording:
+		world.camera.camera.far = 135.0
+		world.main_light.directional_shadow_max_distance = 23.0
+		world.main_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		root.msaa_3d = Viewport.MSAA_DISABLED
+		root.scaling_3d_scale = 0.72
 	if "--complete" in args:
 		check(await wait_for(func(): return mission.active, 240), "completion reopens in the packed game")
 		check(mission.step == Mission.Step.COMPLETE, "completed mission is saved")
@@ -64,11 +71,13 @@ func run() -> void:
 		check(not world.control.blocked, "the original camera and input resume after the briefing")
 		check(world.minimap.objective == mission.mission_pin, "the GPS to the workshop starts after the briefing")
 	else:
-		if not check(await wait_for(func(): return mission.active and mission.step == Mission.Step.RETURN, 300),
-				"new Godot process resumes the bag delivery"):
+		var expected := Mission.Step.JAMMED if resume_before else Mission.Step.RETURN
+		if not check(await wait_for(func(): return mission.active and mission.step == expected, 300),
+				"new Godot process resumes the exact workshop stage"):
 			quit(failures)
 			return
-		check(actor.global_position.distance_to(Mission.BAG_POSITION) < 2.0, "resumes at the physical workshop checkpoint")
+		var distance := 4.5 if resume_before else 2.0
+		check(actor.global_position.distance_to(Mission.BAG_POSITION) < distance, "resumes at the physical workshop checkpoint")
 	var duke: Node3D = world.chapter.base_actor
 	if not check(is_instance_valid(duke) and duke.person.id == Mission.DUKE_ACTOR_ID, "uses the original Duke character"):
 		quit(failures)
@@ -106,6 +115,7 @@ func run() -> void:
 		print("ROUTE roof=", roof, " ticks=", ticks, " max_y=", maximum_height)
 		if not "--miss" in args:
 			check(maximum_height > 7.5 if roof else maximum_height < 5.0, "chosen path crosses actual roof or stays at street level")
+	if not resume or resume_before:
 		if not check(await wait_for(func(): return mission.step == Mission.Step.JAMMED and not mission.delayed_objective, 650),
 				"the physical shutter changes the plan on approach"):
 			quit(failures)
@@ -113,6 +123,9 @@ func run() -> void:
 		check(mission.shutter.position.y < 0.15 and mission.action_at_player() != "Prendi", "the closed shutter prevents pickup")
 		check(world.minimap.objective == mission.mission_pin and mission.mission_pin.global_position.distance_to(Mission.RELEASE_POSITION) < .05,
 			"the GPS sends the player to the manual release after the radio line")
+		if "--save-before" in args:
+			quit(failures)
+			return
 		if not await route([Vector2(Mission.RELEASE_POSITION.x, Mission.RELEASE_POSITION.z)]):
 			quit(failures)
 			return

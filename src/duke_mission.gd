@@ -15,6 +15,9 @@ const TITLE := "I nomi del quartiere"
 const RELEASE_POSITION := Vector3(32.4, 1.426, 111.3)
 const COVER_POSITION := Vector3(33.05, 3.184, 169.55)
 const LOCKER_POSITION := Vector3(34.15, 3.184, 168.65)
+const WORKSHOP_SAFE := Vector3(34.0, 1.395, 111.7)
+const ELI_INSIDE := Vector3(34.86, 3.184, 170.8)
+const ELI_DOOR := Vector3(34.05, 3.184, 172.0)
 const DUKE_ACTOR_ID := 14301
 const DUKE_ACTOR_POSITION := Vector3(31.92, 3.184, 171.15)
 const DUKE_ACTOR_COAT := Color8(101, 67, 52)
@@ -49,6 +52,7 @@ var delayed_objective := false
 var checkpoint_before_scene := -1
 var shutter_collision: CollisionShape3D
 var scene_name: StringName
+var scene_age := 0.0
 var jeep: Node3D
 var officer: Node3D
 var patrol_clock := -1.0
@@ -110,6 +114,8 @@ func _physics_process(delta: float) -> void:
 		advance()
 
 func _process(_delta: float) -> void:
+	if is_instance_valid(scene_camera):
+		world.hero.set_camera_visibility(true)
 	sync_presentation()
 
 # The packed world's normal job sets the objective in its physics callback.
@@ -301,6 +307,10 @@ func tick_dialogue(delta: float) -> void:
 		return
 	if not delayed_objective:
 		return
+	scene_age += delta
+	if scene_name == &"briefing" and is_instance_valid(eli) and scene_age < 3.2:
+		var enter := smoothstep(0.65, 3.0, scene_age)
+		move_cast(eli, ELI_INSIDE.lerp(ELI_DOOR, enter), world.hero.global_position, delta)
 	if world.hero.health <= 0.0 and not scene_name.is_empty():
 		finish_scene(false)
 		return
@@ -314,6 +324,7 @@ func tick_dialogue(delta: float) -> void:
 
 func start_scene(label: StringName, copy: Array, focus: Vector3, photo := false) -> void:
 	scene_name = label
+	scene_age = 0.0
 	dialogue.assign(copy)
 	dialogue_wait = 0.62
 	caption_started = not photo
@@ -326,7 +337,10 @@ func start_scene(label: StringName, copy: Array, focus: Vector3, photo := false)
 			chapter.face_visitor(chapter.base_actor, world.hero.global_position)
 		if is_instance_valid(eli):
 			chapter.face_visitor(eli, focus)
-		set_shot(focus + Vector3(2.2, 0.7, 3.75), focus + Vector3.UP * 0.95, 55.0)
+		if label == &"briefing":
+			set_shot(Vector3(31.15, 4.52, 175.15), Vector3(32.96, 4.12, 171.45), 53.0)
+		else:
+			set_shot(focus + Vector3(1.7, 0.74, 3.2), focus + Vector3.UP * 0.95, 55.0)
 
 func speak_next() -> void:
 	var line: String = dialogue.pop_front()
@@ -450,6 +464,7 @@ func set_shot(desired: Vector3, subject: Vector3, fov: float) -> void:
 		scene_camera.name = "DukeSceneCamera"
 		add_child(scene_camera)
 	scene_camera.fov = fov
+	scene_camera.far = 150.0
 	scene_camera.global_position = at
 	scene_camera.look_at(subject)
 	scene_camera.make_current()
@@ -490,7 +505,8 @@ func restore_checkpoint() -> void:
 
 func step_checkpoint(value: int) -> Vector3:
 	match value:
-		Step.RETURN, Step.JAMMED, Step.OPEN: return BAG_POSITION
+		Step.RETURN: return BAG_POSITION
+		Step.JAMMED, Step.OPEN: return WORKSHOP_SAFE
 		Step.COVER, Step.TRUST, Step.RESEARCH, Step.REPORT: return COVER_POSITION
 	return contact()
 
@@ -507,7 +523,7 @@ func save_step(next: int) -> bool:
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(pending), ProjectSettings.globalize_path(SAVE_PATH)) == OK
 
 func install_eli() -> void:
-	eli = chapter.person(Vector3(34.16, 3.184, 171.0), 14308, Color("344b78"), 4)
+	eli = chapter.person(ELI_INSIDE, 14308, Color("344b78"), 4)
 	eli.name = "Eli Mercer"
 	eli.rotation.y = -0.5
 	locker = Node3D.new()

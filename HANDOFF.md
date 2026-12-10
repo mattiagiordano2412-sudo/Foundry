@@ -5,7 +5,7 @@
 - Sorgente iniziale del capitolo preso da `Unhinged-164-Kit-Codex-v2.zip` al commit `526869b`. Il ramo privato è `codex/duke-story-164`.
 - Godot 4.7.2. Gioco originale 0.11.6, PCK 164 con SHA-256 `bc24f17a1ff8f392672db18d57ce8e901e85ae9a9fa95698ffb6f4060b7820cb`.
 - La prima scena nuova si anima dopo che il giocatore preme Parla a conclusione del benvenuto originale. Il modulo lascia montati la Hood, il giocatore, i comandi e l’HUD della 164.
-- Copiare il PCK 164 verificato alla radice come `Unhinged-164.pck`. Per recuperarlo senza il workspace, prendere le due parti del PCK 163 dal Drive di progetto, concatenarle e usare la copia del kit al commit `526869b`. I link sono negli appunti del progetto. La ricostruzione richiede gli script originali di quel commit.
+- Copiare il PCK 164 verificato alla radice come `Unhinged-164.pck`. Per recuperarlo senza il workspace, prendere le due parti del PCK 163 dal Drive di progetto, concatenarle e usare la copia del kit al commit `526869b`. Le parti originali sono sul Drive del progetto. [Parte 00](https://drive.google.com/file/d/1HJeSclxbUqQRejz2_88nKU8GEuLvADlt/view) · [Parte 01](https://drive.google.com/file/d/1HD_nr2waLRCJRaDQ3S30gUeb8KAh9wxd/view) La ricostruzione richiede gli script originali di quel commit.
 - Il launcher del candidato è Godot con `--main-pack`. Il repack aggiorna esclusivamente gli script Duke. I file grandi restano nel PCK di partenza.
 
 ```bash
@@ -17,6 +17,7 @@ python3 repack.py /percorso/Duke-Candidato.pck
 godot --main-pack /percorso/Duke-Candidato.pck -- --island-mobile
 bash qa.sh /percorso/Duke-Candidato.pck roof
 bash qa.sh /percorso/Duke-Candidato.pck miss
+bash qa.sh /percorso/Duke-Candidato.pck jam-reload
 bash qa.sh /percorso/Duke-Candidato.pck reload
 bash qa.sh /percorso/Duke-Candidato.pck life
 ```
@@ -33,5 +34,5 @@ bash qa.sh /percorso/Duke-Candidato.pck life
 ## Stato
 
 - Il primo candidato ha completato il giro del tetto con touch dalla base, incluso il ritorno, la copertura, la foto e la notizia su Joanne.
-- Il successivo candidato aggiunge collisione alla saracinesca e salva le scene solo alla conclusione. Registrazione e collaudo di questo candidato in corso.
+- Il candidato successivo è passato dal salto mancato e dalla riapertura con la saracinesca bloccata. La versione in collaudo ha una nuova inquadratura d’apertura e una posizione di ripresa lontana dal pannello.
 - Il ramo Servizi rimane quello originale. Il nuovo capitolo va ancora verificato contro un salvataggio Swan e su iPhone.

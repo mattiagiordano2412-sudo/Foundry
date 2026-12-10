@@ -17,6 +17,8 @@ case "$selector" in
   roof) play roof playthrough --roof;;
   miss) play miss playthrough --miss;;
   reload) play ground playthrough --save; play ground playthrough --resume; play ground playthrough --complete;;
+  jam-reload) play jam playthrough --save-before; play jam playthrough --resume-before;;
   life) play duke lifecycle; play swan lifecycle --swan;;
   fresh) play fresh fresh;;
+  *) printf "Suite non valida: %s\n" "$selector" >&2; exit 2;;
 esac
