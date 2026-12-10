@@ -60,6 +60,16 @@ func run() -> void:
 				"new Godot process resumes the bag delivery"):
 			quit(failures)
 			return
+		check(actor.global_position.distance_to(Mission.BAG_POSITION) < 2.0, "resumes at the physical workshop checkpoint")
+	var duke: Node3D = world.chapter.base_actor
+	if not check(is_instance_valid(duke) and duke.person.id == Mission.DUKE_ACTOR_ID, "uses the original Duke character"):
+		quit(failures)
+		return
+	var duke_count := 0
+	for child in duke.get_parent().get_children():
+		if child.get_script() == duke.get_script() and child.person.id == Mission.DUKE_ACTOR_ID:
+			duke_count += 1
+	check(duke_count == 1, "Duke is present exactly once")
 	var street := StreetPath.new()
 	street.scan(actor)
 	if not resume:
@@ -72,14 +82,20 @@ func run() -> void:
 		var reached := false
 		if roof:
 			reached = await route([Vector2(32, 135), Vector2(32, 126), Vector2(32, 121),
-				Vector2(32, 116.8), Vector2(32, 107.7), Vector2(35.0, 108.0), Vector2(35.0, 113.0)])
+				Vector2(32, 116.8), Vector2(34.5, 116.6), Vector2(35.0, 112.6)])
 		else:
+			if "--miss" in args and not await miss_roof_jump():
+				quit(failures)
+				return
 			reached = await walk_street(street, Mission.BAG_POSITION)
 		if not reached:
 			quit(failures)
 			return
+		if roof:
+			check(await wait_for(func(): return actor.is_on_floor() and actor.global_position.y < 3.0, 150), "drops safely from the roof into the original courtyard")
 		print("ROUTE roof=", roof, " ticks=", ticks, " max_y=", maximum_height)
-		check(maximum_height > 7.5 if roof else maximum_height < 5.0, "chosen path crosses actual roof or stays at street level")
+		if not "--miss" in args:
+			check(maximum_height > 7.5 if roof else maximum_height < 5.0, "chosen path crosses actual roof or stays at street level")
 		check(await wait_for(func(): return mission.dialogue_wait <= 0.0, 600), "opening dialogue clears")
 		await interact()
 		if not check(mission.step == Mission.Step.RETURN, "recovers the workshop bag through the existing touch control"):
@@ -98,6 +114,28 @@ func run() -> void:
 	check(Progress.read_chapter().faction == &"duke", "the native faction choice survives")
 	check(await wait_for(func(): return mission.dialogue_wait <= 0.0 and mission.dialogue.is_empty(), 780), "closing dialogue finishes")
 	quit(failures)
+
+func miss_roof_jump() -> bool:
+	if not await route([Vector2(32, 132), Vector2(32, 129.5)]):
+		return false
+	var jump := Vector2.INF
+	for y in range(430, 711, 10):
+		for x in range(1000, 1271, 10):
+			var point := Vector2(x, y)
+			if world.hud.button_at(point) == &"jump":
+				jump = point
+				break
+		if jump.is_finite():
+			break
+	if not check(jump.is_finite(), "finds the original touch jump button"):
+		return false
+	touch(jump, true, 8)
+	var left_ramp := await walk(Vector2(35.0, 129.5), 185)
+	touch(jump, false, 8)
+	if not check(left_ramp and await wait_for(func(): return actor.is_on_floor() and actor.global_position.y < 3.0, 180),
+			"missed jump lands on the original street"):
+		return false
+	return check(mission.step == Mission.Step.WORKSHOP, "a missed jump keeps the workshop objective active")
 
 func walk_street(street: RefCounted, destination: Vector3) -> bool:
 	var path: Array[Vector2] = street.find(actor.global_position, destination)

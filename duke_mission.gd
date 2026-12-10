@@ -11,6 +11,10 @@ const SOUTH_ROOF := Vector3(32, 7.79, 122)
 const NORTH_ROOF := Vector3(32, 7.79, 116.3)
 const NORTH_FOOT := Vector3(32, 1.43, 107.4)
 const TITLE := "La borsa dell’officina"
+const DUKE_ACTOR_ID := 14301
+const DUKE_ACTOR_POSITION := Vector3(31.92, 3.184, 171.15)
+const DUKE_ACTOR_COAT := Color8(101, 67, 52)
+const DUKE_ACTOR_HAIR := 9
 
 var world: Node3D
 var chapter: Node3D
@@ -22,6 +26,7 @@ var shown_action := ""
 var brief := PackedStringArray()
 var dialogue: Array[String] = []
 var dialogue_wait := 0.0
+var checkpoint := Vector3.INF
 
 func install(island: Node3D) -> void:
 	world = island
@@ -38,8 +43,11 @@ func _physics_process(delta: float) -> void:
 			push_error("La geometria dell’officina non corrisponde alla build 163.")
 			set_physics_process(false)
 			return
+		restore_contact()
 		step = read_step()
 		active = true
+		if checkpoint.is_finite() and world.hero.global_position.distance_to(checkpoint) > 2.0:
+			world.hero.reset_at(checkpoint + Vector3.UP * 0.04)
 		if step != Step.COMPLETE:
 			install_access()
 			bag = build_bag()
@@ -75,9 +83,15 @@ func _input(event: InputEvent) -> void:
 			world.control.push(&"mission")
 
 func can_start() -> bool:
-	return is_instance_valid(chapter) and chapter.phase == Progress.Chapter.COMPLETE \
+	return is_instance_valid(chapter) and not world.scene_initializing and chapter.phase == Progress.Chapter.COMPLETE \
 		and chapter.faction == &"duke" and Progress.read_chapter().faction == &"duke" \
 		and chapter.caption_time <= 0.01 and chapter.offer_step < 0 and not world.control.blocked
+
+func restore_contact() -> void:
+	if not is_instance_valid(chapter.base_actor):
+		# The packed campaign restores chapter state without recreating the welcome actor.
+		chapter.base_actor = chapter.person(DUKE_ACTOR_POSITION, DUKE_ACTOR_ID, DUKE_ACTOR_COAT, DUKE_ACTOR_HAIR)
+		chapter.base_actor.rotation.y = 0.44
 
 func contact() -> Vector3:
 	if is_instance_valid(chapter.base_actor):
@@ -149,12 +163,19 @@ func read_step() -> int:
 	var stored: Variant = cfg.get_value("mission", "step", 0)
 	if typeof(stored) != TYPE_INT or stored < Step.OFFER or stored > Step.COMPLETE:
 		return Step.OFFER
+	if stored == Step.WORKSHOP or stored == Step.RETURN:
+		var marker := BAG_POSITION if stored == Step.RETURN else contact()
+		var saved: Variant = cfg.get_value("mission", "checkpoint", marker)
+		if typeof(saved) == TYPE_VECTOR3 and saved.is_finite() and saved.distance_to(marker) <= 3.5:
+			checkpoint = saved
 	return stored
 
 func save_step(next: int) -> bool:
 	var cfg := ConfigFile.new()
 	cfg.set_value("mission", "version", 1)
 	cfg.set_value("mission", "step", next)
+	if next == Step.WORKSHOP or next == Step.RETURN:
+		cfg.set_value("mission", "checkpoint", world.hero.global_position)
 	var pending := SAVE_PATH + ".tmp"
 	if cfg.save(pending) != OK:
 		return false
