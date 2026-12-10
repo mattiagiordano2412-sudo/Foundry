@@ -44,11 +44,24 @@ XDG_DATA_HOME="$profile/data" XDG_CACHE_HOME="$profile/cache" XDG_CONFIG_HOME="$
   -- --island-mobile --roof --record-scenes
 ```
 
+Il montaggio da Godot dura 1 minuto e 25,5 secondi, a velocità normale, con sottotitoli e audio di gioco. Le riprese partono dalla base. Il video intervalla gli estratti per passare tra i luoghi già percorsi con l’input touch.
+
+| Tempo | Contenuto controllato |
+| --- | --- |
+| 00:00 | Il registro e l’ingresso di Eli |
+| 00:22 | Discesa al cortile, saracinesca e fermo |
+| 00:33 | Consegna e invito a mettersi al riparo |
+| 00:41 | Ripresa rifatta della pattuglia con Duke visibile sulla soglia |
+| 01:03 | Foto, telefonata e conseguenza finale |
+
+Per ripetere la sconfitta dopo la raccolta in un profilo isolato usare `godot --headless --fixed-fps 60 --main-pack /percorso/Duke-Candidato.pck --script "$PWD/tests/retry.gd" -- --island-mobile`.
+
 ## Stato
 
-- Il candidato ha completato il giro del tetto con touch dalla base, incluso il ritorno, la copertura, la foto e la notizia su Joanne. Le prove degli altri percorsi e delle riaperture sono in corso sullo stesso PCK.
-- Durante la prima revisione è comparso il livello verde ausiliario del protagonista. La camera nuova ora usa la maschera di visibilità nativa. L’inquadratura d’apertura è stata rivista sullo stesso portone.
-- Il ramo Servizi rimane quello originale. Le prove usano Godot Linux e input touch sintetizzati.
+- Sul PCK finale ho completato il giro touch dal tetto e il ritorno fino al gioco libero. Ho verificato la sconfitta dopo la raccolta, il ritorno dei comandi, il GPS e il ripristino di un solo Duke. Un salvataggio dei Servizi mantiene la navigazione originale.
+- Sui candidati precedenti alla correzione della camera e della sconfitta ho completato il passaggio a terra, il recupero dopo il salto mancato, la pausa, le riaperture con la saracinesca bloccata e dopo aver raccolto la borsa. Ho riaperto anche dopo il completamento.
+- Durante la prima revisione è comparso il livello verde ausiliario del protagonista. La camera nuova usa la maschera nativa di visibilità. La ripresa sullo stesso portone mostra il personaggio normale.
+- Le prove usano Godot Linux e input touch sintetizzati. Il collaudo su iPhone è ancora da fare.
 
 - Una prova grafica a 60 Hz ha rilevato un arresto sul labbro della copertura. Il candidato aggiornato collega rampa e tetto con un pianerottolo a quota 7,94 m.
 
