@@ -61,7 +61,7 @@ const JEEP_STOP := Vector3(31.3, 2.4, 179.1)
 const JEEP_EXIT := Vector3(47.0, 1.4, 179.1)
 const OFFICER_START := Vector3(31.25, 2.48, 177.95)
 const OFFICER_STOP := Vector3(32.4, 2.68, 175.5)
-const DUKE_THRESHOLD := Vector3(32.72, 3.13, 172.45)
+const DUKE_THRESHOLD := Vector3(32.72, 3.08, 173.62)
 
 func install(island: Node3D) -> void:
 	world = island
@@ -100,6 +100,11 @@ func _physics_process(delta: float) -> void:
 	tick_dialogue(delta)
 	if not can_present() or delayed_objective:
 		return
+	if not is_instance_valid(chapter.base_actor):
+		restore_contact()
+		refresh_objective()
+	if step != Step.COMPLETE and not is_instance_valid(eli):
+		install_eli()
 	if step == Step.WORKSHOP and world.hero.is_on_floor() and not world.hud.is_driving and world.hero.global_position.distance_to(BAG_POSITION) < 4.1:
 		jam_shutter()
 		return
@@ -387,6 +392,8 @@ func update_patrol(delta: float) -> void:
 	var doorway := smoothstep(0.4, 2.7, t) - smoothstep(18.5, 21.3, t)
 	move_cast(duke, DUKE_ACTOR_POSITION.lerp(DUKE_THRESHOLD, doorway),
 		officer.global_position if t < 18.5 else world.hero.global_position, delta)
+	if before < 4.15 and t >= 4.15:
+		set_shot(Vector3(36.8, 4.76, 177.25), Vector3(32.56, 4.02, 174.35), 53.0)
 	if before < 5.9 and t >= 5.9:
 		chapter.line("Cerchiamo quello che è scappato. L’hanno visto girare qui.", "Task Force", 3.65, false)
 	if before < 9.7 and t >= 9.7:
@@ -527,6 +534,8 @@ func install_eli() -> void:
 	eli = chapter.person(ELI_INSIDE, 14308, Color("344b78"), 4)
 	eli.name = "Eli Mercer"
 	eli.rotation.y = -0.5
+	if is_instance_valid(locker):
+		return
 	locker = Node3D.new()
 	locker.name = "Armadietto del registro"
 	add_child(locker)

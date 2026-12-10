@@ -33,7 +33,7 @@ bash qa.sh /percorso/Duke-Candidato.pck life
 
 ## Candidato e registrazione
 
-Il candidato con il pianerottolo ha SHA-256 `f1fd52d67513555b3977175ea5a3f4d3837ef1c5ceaf0af19e1194b8dd0ff474`. La ripresa delle scene è sul commit `b03e454`, prima del ritocco alla giunzione del tetto. Le sequenze e i dialoghi sono identici. Una registrazione in Godot grafico parte dal checkpoint reale del benvenuto in un profilo isolato con input touch. Il flag di registrazione abilita la cattura delle nuove scene e del gameplay al cortile. Per ricatturarle, usare un display grafico con Godot 4.7.2.
+Il candidato finale ha SHA-256 `e7920c3a464891a092f733868789bf4db1de031346880d41ae22f47fea4bd824`. Le riprese di apertura, officina e foto usano il candidato precedente al pianerottolo. Il confronto con la Task Force è stato ripreso di nuovo con l’inquadratura finale. Una registrazione in Godot grafico parte dal checkpoint reale del benvenuto in un profilo isolato con input touch. Il flag di registrazione abilita la cattura delle nuove scene e del gameplay al cortile. Per ricatturarle, usare un display grafico con Godot 4.7.2.
 
 ```bash
 profile=$(mktemp -d)
@@ -51,3 +51,5 @@ XDG_DATA_HOME="$profile/data" XDG_CACHE_HOME="$profile/cache" XDG_CONFIG_HOME="$
 - Il ramo Servizi rimane quello originale. Le prove usano Godot Linux e input touch sintetizzati.
 
 - Una prova grafica a 60 Hz ha rilevato un arresto sul labbro della copertura. Il candidato aggiornato collega rampa e tetto con un pianerottolo a quota 7,94 m.
+
+- La prima inquadratura della pattuglia faceva vedere la Jeep e l’agente mentre il pilastro copriva Duke. Il secondo campo copre il dialogo tra i due sulla soglia. Il test di sconfitta aveva rilevato che il respawn nativo rimuove il contatto. Il modulo lo ripristina dalla stessa funzione nativa appena tornano i comandi e conserva il registro già raccolto.
