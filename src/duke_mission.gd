@@ -192,13 +192,14 @@ func advance() -> void:
 	match step:
 		Step.WORKSHOP:
 			dialogue.assign([
-				"Hanno calato la serranda con la mia borsa ancora dentro.",
-				"Guarda dietro l’officina. Dal tetto fai prima. Il giro dalla strada è aperto."
+				"All’officina c’è la mia borsa. Dentro ci sono le ricevute delle riparazioni pagate per chi vive qui.",
+				"Ci sono nomi e indirizzi. La Task Force sta facendo domande nel quartiere. Se trova quella borsa, sa a quali porte bussare.",
+				"Il cortile è dietro la serranda. C’è un passaggio sui tetti. A piedi puoi girare dal lato della strada."
 			])
 		Step.COMPLETE:
 			dialogue.assign([
-				"Di solito chi torna qui ha già controllato cosa c’è dentro. Apprezzo che tu me l’abbia riportata.",
-				"Guarda questa ricevuta. MaxiCorp. Anche loro pagano in ritardo, a quanto pare."
+				"Tutti i nomi sono ancora qui. Domani il meccanico può aprire alla solita ora.",
+				"Qui dentro sei sotto la mia responsabilità. Se ti cercano, prima devono parlare con me."
 			])
 	if not dialogue.is_empty():
 		speak_next()
