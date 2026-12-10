@@ -2,6 +2,7 @@ extends SceneTree
 
 const Progress = preload("res://scripts/story/prologue_progress.gd")
 const Mission = preload("../duke_mission.gd")
+const StreetPath = preload("street_path.gd")
 
 var world: Node3D
 var actor: CharacterBody3D
@@ -59,21 +60,22 @@ func run() -> void:
 				"new Godot process resumes the bag delivery"):
 			quit(failures)
 			return
+	var street := StreetPath.new()
+	street.scan(actor)
 	if not resume:
 		var roof := "--roof" in args
-		var common := [Vector2(33, 176.7), Vector2(46, 176.7), Vector2(46, 154), Vector2(42, 137), Vector2(32, 136)]
-		if not await route(common):
+		if not await route([Vector2(33, 176.7), Vector2(42.4, 176.7)]) or not await walk_street(street, Vector3(32, 1.60, 136)):
 			quit(failures)
 			return
 		ticks = 0
 		maximum_height = actor.global_position.y
-		var branch := [
-			Vector2(32, 126), Vector2(32, 121), Vector2(32, 116.8),
-			Vector2(32, 107.7), Vector2(35.0, 108.0), Vector2(35.0, 113.0)
-		] if roof else [
-			Vector2(46, 130), Vector2(46, 114), Vector2(35, 113)
-		]
-		if not await route(branch):
+		var reached := false
+		if roof:
+			reached = await route([Vector2(32, 135), Vector2(32, 126), Vector2(32, 121),
+				Vector2(32, 116.8), Vector2(32, 107.7), Vector2(35.0, 108.0), Vector2(35.0, 113.0)])
+		else:
+			reached = await walk_street(street, Mission.BAG_POSITION)
+		if not reached:
 			quit(failures)
 			return
 		print("ROUTE roof=", roof, " ticks=", ticks, " max_y=", maximum_height)
@@ -87,8 +89,7 @@ func run() -> void:
 			world.remember_location()
 			quit(failures)
 			return
-	if not await route([Vector2(46, 114), Vector2(46, 130), Vector2(40, 145),
-			Vector2(46, 154), Vector2(46, 176.7), Vector2(33, 176.7), Vector2(32.8, 172.7)]):
+	if not await walk_street(street, Vector3(42.4, 2.45, 176.7)) or not await route([Vector2(33, 176.7), Vector2(32.8, 173)]):
 		quit(failures)
 		return
 	await interact()
@@ -97,6 +98,14 @@ func run() -> void:
 	check(Progress.read_chapter().faction == &"duke", "the native faction choice survives")
 	check(await wait_for(func(): return mission.dialogue_wait <= 0.0 and mission.dialogue.is_empty(), 780), "closing dialogue finishes")
 	quit(failures)
+
+func walk_street(street: RefCounted, destination: Vector3) -> bool:
+	var path: Array[Vector2] = street.find(actor.global_position, destination)
+	print("STREET ",actor.global_position," to ",destination,": ",path)
+	if path.is_empty():
+		return check(false, "navigable route to %s" % destination)
+	path.append(Vector2(destination.x, destination.z))
+	return await route(path)
 
 func route(waypoints: Array) -> bool:
 	for waypoint: Vector2 in waypoints:
@@ -111,7 +120,7 @@ func walk(destination: Vector2, budget: int) -> bool:
 	for i in budget:
 		var offset := Vector3(destination.x - actor.global_position.x, 0,
 			destination.y - actor.global_position.z)
-		if offset.length() <= 0.59:
+		if offset.length() <= 0.42:
 			reached = true
 			break
 		offset = offset.rotated(Vector3.UP, -float(world.camera.yaw))

@@ -19,6 +19,7 @@ var step := Step.OFFER
 var active := false
 var bag: Node3D
 var shown_action := ""
+var brief := PackedStringArray()
 var dialogue: Array[String] = []
 var dialogue_wait := 0.0
 
@@ -26,6 +27,7 @@ func install(island: Node3D) -> void:
 	world = island
 	chapter = world.chapter
 	process_physics_priority = world.process_physics_priority - 1
+	process_priority = world.process_priority + 10
 
 func _physics_process(delta: float) -> void:
 	if not active:
@@ -51,19 +53,23 @@ func _physics_process(delta: float) -> void:
 	if step == Step.COMPLETE or world.control.blocked:
 		return
 	var prompt := action_at_player()
-	if prompt != shown_action or world.hud.mission_brief.is_empty():
+	if prompt != shown_action:
 		refresh_objective()
 	if prompt.is_empty() or dialogue_wait > 0.0:
 		return
 	if world.control.take(&"mission"):
 		advance()
 
+func _process(_delta: float) -> void:
+	if active and step != Step.COMPLETE and world.hud.mission_brief != brief:
+		world.hud.set_mission_brief(brief)
+
 func _input(event: InputEvent) -> void:
 	if not active or step == Step.COMPLETE or world.control.blocked or dialogue_wait > 0.0:
 		return
 	if event is InputEventScreenTouch and event.pressed and not action_at_player().is_empty():
 		var hud: Control = world.hud
-		var point := hud.get_global_transform_with_canvas().affine_inverse() * event.position
+		var point: Vector2 = hud.get_global_transform_with_canvas().affine_inverse() * event.position
 		if hud.mission_button().has_point(point):
 			get_viewport().set_input_as_handled()
 			world.control.push(&"mission")
@@ -97,13 +103,18 @@ func refresh_objective() -> void:
 		bag.visible = step == Step.WORKSHOP
 	match step:
 		Step.OFFER:
-			chapter.objective("Base di Duke", "Parla con Duke quando sei pronto.", contact(), shown_action)
+			set_goal("Base di Duke", "Parla con Duke quando sei pronto.", contact())
 		Step.WORKSHOP:
-			chapter.objective(TITLE, "Raggiungi il cortile dietro l’officina. Passa dal tetto o dal lato della strada.", BAG_POSITION, shown_action)
+			set_goal(TITLE, "La borsa è dietro l’officina. Passa dal tetto o dal lato della strada.", BAG_POSITION)
 		Step.RETURN:
-			chapter.objective(TITLE, "Riporta la borsa a Duke.", contact(), shown_action)
+			set_goal(TITLE, "Riporta la borsa a Duke.", contact())
 		Step.COMPLETE:
 			chapter.clear_own_objective()
+			brief.clear()
+
+func set_goal(title: String, description: String, target: Vector3) -> void:
+	brief = PackedStringArray([title, description, shown_action])
+	chapter.objective(title, description, target, shown_action)
 
 func advance() -> void:
 	var next := step + 1
