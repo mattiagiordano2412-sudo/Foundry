@@ -1,0 +1,6 @@
+# Unhinged 164: kit leggero per STORIA
+Usa l'esatto PCK originale della build 163 che STORIA ha già usato per il preflight; non scaricare né ricreare tutta la mappa. Il kit non contiene un PCK e non è il progetto Godot integrale.
+1. Prima di modificare gli script originali: `python3 ricostruisci.py /percorso/al/163.pck` (accetta anche la IPA 163). Verifica la base e ricrea `Unhinged-164.pck` byte per byte. Se non trovi il PCK nella sessione o lo SHA non corrisponde, fermati: non sostituirlo con una build vecchia.
+2. Con Godot 4.7.2 prova `bash qa.sh Unhinged-164.pck roof`. Altre suite: miss, reload, life, fresh. I test usano un profilo isolato e partono dal checkpoint della base; non sono un playthrough completo dal motel.
+3. Il capitolo Duke è già agganciato al gioco originale; estendi `src/duke_mission.gd` e, solo se serve, `src/duke_autoload.gd`. Non usare il ramo prototipo 163 come gioco di partenza. Crea un nuovo candidato con `python3 repack.py candidato.pck`; poi avvia `godot --main-pack candidato.pck` o usa le suite. Gli altri asset, script e scene restano quelli originali della 164.
+4. Se devi cambiare scene base o il resto del gioco serve ancora il progetto completo; non sostituirlo con una demo. Conserva il checkpoint verificato e le modifiche in una destinazione privata accessibile a Dex o a Mappo. Non fare push pubblico di asset o IPA.

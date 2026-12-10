@@ -1,0 +1,3 @@
+*.pck
+*.ipa
+__pycache__/
