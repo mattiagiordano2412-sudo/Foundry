@@ -31,8 +31,23 @@ bash qa.sh /percorso/Duke-Candidato.pck life
 | Sotto protezione | Duke si espone per mandare via la Task Force. | Il giocatore deve raggiungere l’interno. Campo laterale sul portone e sulla Jeep. Duke prende il posto sulla soglia, parla col pattugliatore e lo fa allontanare. Si torna al controllo dentro la base. |
 | La foto | Il protagonista sceglie di affidare la foto a Duke. Eli chiede informazioni prima di dare una risposta. | Inquadratura ravvicinata e foto del gioco originale. Il giocatore ripone il registro, sente un frammento di telefonata, poi può ascoltare la risposta su Joanne e tornare al gioco libero. |
 
+## Candidato e registrazione
+
+Il candidato con il pianerottolo ha SHA-256 `f1fd52d67513555b3977175ea5a3f4d3837ef1c5ceaf0af19e1194b8dd0ff474`. La ripresa delle scene è sul commit `b03e454`, prima del ritocco alla giunzione del tetto. Le sequenze e i dialoghi sono identici. Una registrazione in Godot grafico parte dal checkpoint reale del benvenuto in un profilo isolato con input touch. Il flag di registrazione abilita la cattura delle nuove scene e del gameplay al cortile. Per ricatturarle, usare un display grafico con Godot 4.7.2.
+
+```bash
+profile=$(mktemp -d)
+XDG_DATA_HOME="$profile/data" XDG_CACHE_HOME="$profile/cache" XDG_CONFIG_HOME="$profile/config" \
+  godot --disable-render-loop --disable-vsync --audio-driver Dummy --fixed-fps 12 \
+  --rendering-method gl_compatibility --resolution 854x480 --write-movie "$PWD/Duke-scene.avi" \
+  --main-pack /percorso/Duke-Candidato.pck --script "$PWD/tests/playthrough.gd" \
+  -- --island-mobile --roof --record-scenes
+```
+
 ## Stato
 
-- Il primo candidato ha completato il giro del tetto con touch dalla base, incluso il ritorno, la copertura, la foto e la notizia su Joanne.
-- Il candidato successivo è passato dal salto mancato e dalla riapertura con la saracinesca bloccata. La versione in collaudo ha una nuova inquadratura d’apertura e una posizione di ripresa lontana dal pannello.
-- Il ramo Servizi rimane quello originale. Il nuovo capitolo va ancora verificato contro un salvataggio Swan e su iPhone.
+- Il candidato ha completato il giro del tetto con touch dalla base, incluso il ritorno, la copertura, la foto e la notizia su Joanne. Le prove degli altri percorsi e delle riaperture sono in corso sullo stesso PCK.
+- Durante la prima revisione è comparso il livello verde ausiliario del protagonista. La camera nuova ora usa la maschera di visibilità nativa. L’inquadratura d’apertura è stata rivista sullo stesso portone.
+- Il ramo Servizi rimane quello originale. Le prove usano Godot Linux e input touch sintetizzati.
+
+- Una prova grafica a 60 Hz ha rilevato un arresto sul labbro della copertura. Il candidato aggiornato collega rampa e tetto con un pianerottolo a quota 7,94 m.

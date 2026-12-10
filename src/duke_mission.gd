@@ -8,7 +8,7 @@ const SAVE_PATH := "user://duke_first_job.cfg"
 const WORKSHOP_CENTER := Vector3(38.91, 4.601, 118.7)
 const BAG_POSITION := Vector3(35.0, 1.426, 113.0)
 const SOUTH_FOOT := Vector3(32, 1.60, 135)
-const SOUTH_ROOF := Vector3(32, 7.79, 122)
+const SOUTH_ROOF := Vector3(32, 7.94, 123.0)
 const NORTH_ROOF := Vector3(32, 7.79, 116.3)
 const NORTH_FOOT := Vector3(32, 1.43, 107.4)
 const TITLE := "I nomi del quartiere"
@@ -593,6 +593,17 @@ func play_shutter_sound(stuck: bool) -> void:
 func install_access() -> void:
 	service_ramp("Rampa sud dell’officina", SOUTH_FOOT, SOUTH_ROOF)
 	service_ramp("Rampa nord dell’officina", NORTH_FOOT, NORTH_ROOF)
+	# Bridge the original roof lip so the native controller can walk over it.
+	var landing := StaticBody3D.new()
+	landing.name = "Pianerottolo rampa sud"
+	add_child(landing)
+	landing.global_position = Vector3(32, 7.88, 122.52)
+	var deck := BoxShape3D.new()
+	deck.size = Vector3(1.95, 0.12, 1.68)
+	var collider := CollisionShape3D.new()
+	collider.shape = deck
+	landing.add_child(collider)
+	box(landing, deck.size, Vector3.ZERO, Color("55564e"))
 
 func service_ramp(label: String, foot: Vector3, top: Vector3) -> void:
 	var body := StaticBody3D.new()
