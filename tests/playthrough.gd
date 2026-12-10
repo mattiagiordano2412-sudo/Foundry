@@ -1,0 +1,154 @@
+extends SceneTree
+
+const Progress = preload("res://scripts/story/prologue_progress.gd")
+const Mission = preload("../duke_mission.gd")
+
+var world: Node3D
+var actor: CharacterBody3D
+var mission: Node3D
+var failures := 0
+var maximum_height := 0.0
+var ticks := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	root.size = Vector2i(1280, 720)
+	root.content_scale_size = root.size
+	var args := OS.get_cmdline_user_args()
+	var resume := "--resume" in args
+	if not resume and not "--complete" in args:
+		check(not FileAccess.file_exists(Progress.SAVE_PATH), "isolated campaign profile")
+		Progress.save_chapter(Progress.Chapter.BASE, Vector3(33, 3.184, 176), &"duke")
+	change_scene_to_file(Progress.WORLD)
+	await scene_changed
+	world = current_scene
+	actor = world.hero
+	mission = Mission.new()
+	mission.name = "Incarico di Duke"
+	world.add_child(mission)
+	mission.install(world)
+	for i in 145:
+		await physics_frame
+	world.hud.desktop = false
+	world.control.desktop = false
+	world.hud.layout()
+	if "--complete" in args:
+		check(await wait_for(func(): return mission.active, 240), "completion reopens in the packed game")
+		check(mission.step == Mission.Step.COMPLETE, "completed mission is saved")
+		quit(failures)
+		return
+	if not resume:
+		if not check(await walk(Vector2(33, 173), 140), "touch approaches the original Duke entrance"):
+			quit(failures)
+			return
+		await interact()
+		if not check(await wait_for(func(): return mission.active, 1600), "the real welcome hands off to the optional mission"):
+			quit(failures)
+			return
+		check(mission.step == Mission.Step.OFFER, "proximity and welcome leave the offer optional")
+		if mission.action_at_player().is_empty():
+			await walk(Vector2(32.8, 172.7), 120)
+		await interact()
+		if not check(await wait_for(func(): return mission.step == Mission.Step.WORKSHOP, 120), "the existing touch action accepts the job"):
+			quit(failures)
+			return
+	else:
+		if not check(await wait_for(func(): return mission.active and mission.step == Mission.Step.RETURN, 300),
+				"new Godot process resumes the bag delivery"):
+			quit(failures)
+			return
+	if not resume:
+		var roof := "--roof" in args
+		var common := [Vector2(33, 176.7), Vector2(46, 176.7), Vector2(46, 154), Vector2(42, 137), Vector2(32, 136)]
+		if not await route(common):
+			quit(failures)
+			return
+		ticks = 0
+		maximum_height = actor.global_position.y
+		var branch := [
+			Vector2(32, 126), Vector2(32, 121), Vector2(32, 116.8),
+			Vector2(32, 107.7), Vector2(35.0, 108.0), Vector2(35.0, 113.0)
+		] if roof else [
+			Vector2(46, 130), Vector2(46, 114), Vector2(35, 113)
+		]
+		if not await route(branch):
+			quit(failures)
+			return
+		print("ROUTE roof=", roof, " ticks=", ticks, " max_y=", maximum_height)
+		check(maximum_height > 7.5 if roof else maximum_height < 5.0, "chosen path crosses actual roof or stays at street level")
+		check(await wait_for(func(): return mission.dialogue_wait <= 0.0, 600), "opening dialogue clears")
+		await interact()
+		if not check(mission.step == Mission.Step.RETURN, "recovers the workshop bag through the existing touch control"):
+			quit(failures)
+			return
+		if "--save" in args:
+			world.remember_location()
+			quit(failures)
+			return
+	if not await route([Vector2(46, 114), Vector2(46, 130), Vector2(40, 145),
+			Vector2(46, 154), Vector2(46, 176.7), Vector2(33, 176.7), Vector2(32.8, 172.7)]):
+		quit(failures)
+		return
+	await interact()
+	check(mission.step == Mission.Step.COMPLETE, "returns on foot and completes the Duke mission")
+	check(not world.chapter.photo.visible, "Duke scene keeps Joanne’s photo private")
+	check(Progress.read_chapter().faction == &"duke", "the native faction choice survives")
+	check(await wait_for(func(): return mission.dialogue_wait <= 0.0 and mission.dialogue.is_empty(), 780), "closing dialogue finishes")
+	quit(failures)
+
+func route(waypoints: Array) -> bool:
+	for waypoint: Vector2 in waypoints:
+		if not check(await walk(waypoint, 360), "touch reaches %s from %s" % [waypoint, actor.global_position]):
+			return false
+	return true
+
+func walk(destination: Vector2, budget: int) -> bool:
+	var home: Vector2 = world.hud.joy_home
+	touch(home, true, 3)
+	var reached := false
+	for i in budget:
+		var offset := Vector3(destination.x - actor.global_position.x, 0,
+			destination.y - actor.global_position.z)
+		if offset.length() <= 0.59:
+			reached = true
+			break
+		offset = offset.rotated(Vector3.UP, -float(world.camera.yaw))
+		var drag := InputEventScreenDrag.new()
+		drag.index = 3
+		drag.position = home - Vector2(offset.x, offset.z).normalized() * 55.0
+		root.push_input(drag, true)
+		await physics_frame
+		maximum_height = maxf(maximum_height, actor.global_position.y)
+		ticks += 1
+	touch(home, false, 3)
+	return reached
+
+func interact() -> void:
+	var position: Vector2 = world.hud.mission_button().get_center()
+	print("INTERACT ",world.hud.mission_brief," at ",actor.global_position," :: ",position)
+	touch(position, true, 7)
+	await physics_frame
+	touch(position, false, 7)
+	for i in 4:
+		await physics_frame
+
+func touch(position: Vector2, pressed: bool, pointer: int) -> void:
+	var event := InputEventScreenTouch.new()
+	event.position = position
+	event.pressed = pressed
+	event.index = pointer
+	root.push_input(event, true)
+
+func wait_for(predicate: Callable, frames: int) -> bool:
+	for i in frames:
+		if predicate.call():
+			return true
+		await physics_frame
+	return predicate.call()
+
+func check(ok: bool, detail: String) -> bool:
+	print(("PASS " if ok else "FAIL ") + detail)
+	failures += int(not ok)
+	return ok
