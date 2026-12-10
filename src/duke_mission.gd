@@ -114,8 +114,6 @@ func _physics_process(delta: float) -> void:
 		advance()
 
 func _process(_delta: float) -> void:
-	if is_instance_valid(scene_camera):
-		world.hero.set_camera_visibility(true)
 	sync_presentation()
 
 # The packed world's normal job sets the objective in its physics callback.
@@ -338,7 +336,7 @@ func start_scene(label: StringName, copy: Array, focus: Vector3, photo := false)
 		if is_instance_valid(eli):
 			chapter.face_visitor(eli, focus)
 		if label == &"briefing":
-			set_shot(Vector3(31.15, 4.52, 175.15), Vector3(32.96, 4.12, 171.45), 53.0)
+			set_shot(Vector3(33.9, 4.94, 175.6), Vector3(32.98, 4.1, 171.5), 54.0)
 		else:
 			set_shot(focus + Vector3(1.7, 0.74, 3.2), focus + Vector3.UP * 0.95, 55.0)
 
@@ -462,6 +460,9 @@ func set_shot(desired: Vector3, subject: Vector3, fov: float) -> void:
 		previous_camera = get_viewport().get_camera_3d()
 		scene_camera = Camera3D.new()
 		scene_camera.name = "DukeSceneCamera"
+		if is_instance_valid(previous_camera):
+			# The native orbit camera excludes the auxiliary hero silhouette.
+			scene_camera.cull_mask = previous_camera.cull_mask
 		add_child(scene_camera)
 	scene_camera.fov = fov
 	scene_camera.far = 150.0

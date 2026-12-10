@@ -38,7 +38,8 @@ func run() -> void:
 	world.control.desktop = false
 	world.hud.layout()
 	if recording:
-		world.camera.camera.far = 135.0
+		world.hud.can_admin = false
+		world.camera.camera.far = 108.0
 		world.main_light.directional_shadow_max_distance = 23.0
 		world.main_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		root.msaa_3d = Viewport.MSAA_DISABLED
@@ -66,6 +67,7 @@ func run() -> void:
 			quit(failures)
 			return
 		check(mission.scene_name == &"briefing" and world.control.blocked, "the fresh scene starts only after talking to Duke")
+		check(mission.scene_camera.cull_mask == world.camera.camera.cull_mask, "scene camera keeps the normal visibility layers")
 		check(await wait_for(func(): return not mission.delayed_objective, 2100), "the briefing finishes before the street objective")
 		record_end("01-Il-registro")
 		check(not world.control.blocked, "the original camera and input resume after the briefing")
