@@ -54,6 +54,7 @@ func assemble() -> void:
 	sun.light_energy = 1.05
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 36
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
 	box(Vector3(0,-.30,-10),Vector3(35,.60,53),Color("#58585a"))
 	box(Vector3(-.5,.008,5),Vector3(13,.016,11),CONCRETE,false)
@@ -93,7 +94,7 @@ func make_base() -> void:
 
 func make_workshop() -> void:
 	box(Vector3(3.0,1.35,-14.7),Vector3(8.18,2.7,4.28),WALL)
-	box(Vector3(2.97,2.66,-14.75),Vector3(8.30,.08,4.25),Color("#7b836e"),false)
+	box(Vector3(2.97,2.682,-14.75),Vector3(8.30,.08,4.25),Color("#7b836e"),false)
 	box(Vector3(.0,1.0,-12.48),Vector3(1.62,2.0,.22),Color("#58615b"),false)
 	box(Vector3(6.03,1.08,-12.48),Vector3(1.35,2.16,.22),Color("#58615b"),false)
 	box(Vector3(3.02,1.08,-12.45),Vector3(3.88,2.16,.095),DARK,false)

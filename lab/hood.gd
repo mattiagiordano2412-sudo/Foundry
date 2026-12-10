@@ -226,7 +226,10 @@ func update_camera(delta: float) -> void:
 	var obstruction := get_world_3d().direct_space_state.intersect_ray(query)
 	if not obstruction.is_empty():
 		ideal = Vector3(obstruction.position).move_toward(subject,.22)
-	camera.position = ideal if delta >= 1.0 else camera.position.lerp(ideal,minf(delta*11.,1.0))
+	if delta >= 1.0 or not obstruction.is_empty():
+		camera.position = ideal
+	else:
+		camera.position = camera.position.lerp(ideal,minf(delta*11.,1.0))
 	camera.look_at(subject + Vector3(0,-.22,-.44))
 
 
