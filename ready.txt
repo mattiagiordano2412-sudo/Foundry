@@ -1,0 +1,1 @@
+Foreground-only P114 local audio diagnostic; no firmware writes or AI connection.
