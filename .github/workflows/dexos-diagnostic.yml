@@ -1,14 +1,14 @@
 name: DexOS P114 diagnostics (unsigned iPhone)
 on:
   push:
-    branches: [dexos-p114-diagnostic]
+    branches: [dexos-probe-r6-connected]
     paths: ['dexos-probe/ready.txt']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   ipa:
-    if: github.ref == 'refs/heads/dexos-p114-diagnostic'
+    if: github.ref == 'refs/heads/dexos-probe-r6-connected'
     runs-on: macos-15-intel
     timeout-minutes: 25
     env:
@@ -37,10 +37,10 @@ jobs:
         if: always() && hashFiles('dexos-probe/dist/*.ipa') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: DexOS-P114-Probe-R5-unsigned
+          name: DexOS-P114-Probe-R6-unsigned
           path: |
-            dexos-probe/dist/DexOS-P114-Probe-R5-unsigned.ipa
-            dexos-probe/dist/DexOS-P114-Probe-R5-unsigned.ipa.sha256
+            dexos-probe/dist/DexOS-P114-Probe-R6-unsigned.ipa
+            dexos-probe/dist/DexOS-P114-Probe-R6-unsigned.ipa.sha256
             dexos-probe/dist/pubspec.lock
           if-no-files-found: error
           retention-days: 7
