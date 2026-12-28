@@ -1,0 +1,31 @@
+name: P114 foreground talk diagnostic
+on:
+  push:
+    branches: [dexos-p114-talk-poc]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate source and host contracts
+        run: |
+          python3 test_contract.py
+          bash -n prepare_ios.sh
+      - name: Install Flutter from official stable branch
+        run: |
+          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build unsigned device IPA
+        run: |
+          flutter precache --ios
+          bash prepare_ios.sh "$RUNNER_TEMP/talk-output"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: P114-talk-test
+          path: ${{ runner.temp }}/talk-output/*
+          if-no-files-found: error
+          retention-days: 7

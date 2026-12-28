@@ -1,94 +1,15 @@
-# Alpha 0.5.1 · Survival Waves
+# Closed-device P114 audio proof of concept (source only)
 
-**Ondate:** apri Admin → Avvia / riavvia ondate. Elimina tutti gli avversari per avanzare; composizione, salute e difficoltà crescono. Ferma ondate ripristina la sandbox. Le braccia vengono corrette nella copia temporanea durante l’export iOS. Per provare la stessa mesh nell’editor, eseguire una volta `python3 tools/blender/repair_runtime_arms.py assets/characters/player.glb`. Il file Blender preesistente non è stato rigenerato; i parametri del generatore sono aggiornati.
+**Not Dex, not firmware, not arbitrary watchface tap.** The stock watch's Find Phone menu is repurposed as the trigger while an explicitly opted-in companion is open. The only response is a fixed Italian spoken sentence. Audio samples are measured for amplitude and immediately discarded, no transcription/storage/network. It requires separately paired working P114 Classic Bluetooth HFP mic and speaker. It deliberately refuses any fallback to phone microphone/speaker. Initial user-confirmed association between BLE identity and HFP input/output UIDs is necessary because neither API promises a shared identifier. No claim that P114 exposes an HFP input to iOS apps; test first.
 
-Sprint ferale con continuità del salto, pulsante Pesante e combo L/H. Apri **Admin → IA e fazioni → Spawn** per generare tutti gli archetipi. [Note, misure e confronti](docs/COMBAT-OVERHAUL-2.md)
+## Exact integration (standalone, not applied to R5)
 
-La patch **0.4.1** corregge la piega tra avambraccio e polso e allinea le lame alle traiettorie dei fendenti. [Confronto di profilo](docs/previews/alpha041/braccio-e-lame.jpg)
+- iOS 26+ build target for `.allowBluetoothHFP`; alternatively Apple documents deprecated `.allowBluetooth` for older iOS targets. `AVAudioApplication` requires iOS 17+. Add `NSMicrophoneUsageDescription` explaining foreground P114 talk probe; request permission with `AVAudioApplication.requestRecordPermission` only on explicit foreground permission button. No background modes. UI must show current `Phase` and Cancel. Never arm on app startup or connection.
+- MoYoung published native delegate signature `recevieFindPhone(_ state: Swift.Int)` and Flutter `Stream<FindPhoneBean> get findPhoneEveStm`, `FindPhoneType.find` / `complete`. See official public docs https://pub.dev/documentation/moyoung_ble_plugin/latest/moyoung_ble/MoYoungBle/findPhoneEveStm.html and https://pub.dev/documentation/moyoung_ble_plugin/latest/impl_moyoung_contants/FindPhoneType-class.html. Existing GPL wrapper may forward to Dart; prefer reusing it without overwriting native delegate. Forward only the event of the current selected connection; `find` -> `watchFindPhone()`, `complete` -> `watchFindPhoneComplete()`. Disconnection -> `disconnected()`. Do not send FindPhone commands to watch. Do not bind arbitrary global callbacks.
+- Provide `selectedP114Connected` closure that verifies explicit BLE selected address, name P114, native connected state, current SDK discovery matches selected address. No auto-selecting other watches.
+- A separate explicit foreground route-configuration UI should activate playAndRecord/voiceChat with `.allowBluetoothHFP` briefly (no recording), enumerate HFP inputs, permit user select candidate, select with `setPreferredInput`, then read actual current HFP input/output route. Let user confirm both ports belong to P114; store their exact UIDs only in memory. Deactivate after route verification. Reject missing/ambiguous HFP route. Source `arm(confirmedHFPInputUID:confirmedHFPOutputUID:)` accepts only this explicit enrollment. `AVAudioSession` input and output UIDs need not be equal; Apple documents linked HFP routes, see https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/allowbluetooth?changes=_9 and https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/allowbluetoothhfp .
+- Test: connect P114, confirm HFP pair, grant microphone, arm, tap stock Find Phone. Open phase waits max 2s for matching HFP. Listening phase max 6s, responds after 0.85s silence following amplitude threshold. A local demo TTS must be heard from watch speaker. One-shot, disarms after playback. On cancellation, disconnect, route change, interruption, app resign-active, cancel immediately. No background recording.
+- Source does not request or imply access to Dot identity or an AI endpoint; TTS is deliberately synthetic. Physical verification requires actual iPhone/P114. Swift compiler unavailable here; this is isolated source, not a compiled IPA. Host contract tests are separate model tests, not execution of Apple frameworks.
 
-Sandbox 3D in terza persona per Godot 4.7.2. Include movimento analogico, salto fisico, due moveset con branching, quattro artigli retrattili e bersagli passivi con ragdoll. La corsa passa automaticamente da due a quattro appoggi. La scena si apre con tre bersagli passivi. Per provare gli NPC attivi, apri **Admin → IA e fazioni**. **Due fazioni** genera due gruppi che si affrontano autonomamente. [Revisione Alpha 0.4](docs/ALPHA-04.md) · [Guida IA](docs/ALPHA-03.md)
-
-## Avvio
-
-Apri `project.godot` con Godot 4.7.2, attendi l’importazione e premi **F6** dalla scena `Sandbox` oppure **F5** da qualsiasi scena. Da terminale, nella radice:
-
-```sh
-godot --headless --editor --path . --import
-godot --path .
-```
-
-Per partire con la mappa vuota aggiungi `-- --empty` al comando di avvio.
-
-| Azione | Desktop | Touch |
-| --- | --- | --- |
-| Movimento | WASD | Joystick sinistro |
-| Telecamera | Mouse | Trascinamento nella zona destra libera |
-| Corsa | Shift | Corsa, interruttore predefinito |
-| Sprint a quattro appoggi | Tieni Shift e mantieni una corsa veloce in avanti | Attiva Corsa una volta e mantieni il joystick spinto in avanti |
-| Salto | Spazio | Salto |
-| Attacco | Clic sinistro | Attacco |
-| Attacco pesante | Clic destro | Pesante |
-| Combat Animation Lab | F2 | Admin → Laboratorio combattimento |
-| Damage & Reaction Lab | F1 → IA e fazioni | Admin → IA e fazioni |
-| Estrazione o retrazione | Q | Artigli |
-| Admin | F1 | Admin |
-| Pausa | Esc | Pulsante Ⅱ |
-
-Avvicinati abbastanza perché mano, piede o lama raggiungano il bersaglio. Premi **Attacco** o **Pesante** durante il gesto per mettere in coda il colpo successivo. Su desktop resta disponibile anche la pressione prolungata del clic sinistro. In corsa, nello sprint e in salto i comandi selezionano gli attacchi contestuali. Lo stato degli artigli cambia al termine della transizione. In anteprima web, fai clic sulla superficie di gioco per acquisire il mouse. `touch_run_toggle` in `scripts/tuning.gd` permette di usare Corsa come pulsante da tenere premuto.
-
-## Build mobile
-
-Installa i template di esportazione della **stessa versione di Godot**. Il preset **Android Debug** usa il template APK standard con ABI arm64 e x86_64. Nell'editor imposta i percorsi a JDK e Android SDK in **Editor Settings → Export → Android**. Per questa build sono stati usati OpenJDK 21, Android Build Tools 35.0.1 e i template 4.7.2. Il template dichiara target SDK 36.
-
-```sh
-mkdir -p build
-godot --headless --path . --export-debug "Android Debug" build/alpha-0.5.0-debug.apk
-apksigner verify --verbose build/alpha-0.5.0-debug.apk
-adb install -r build/alpha-0.5.0-debug.apk
-```
-
-Per iOS apri il progetto su macOS con Xcode e i template Godot. Nel preset **iOS** configura il Team ID Apple e un bundle identifier per il team. Esporta il progetto Xcode e usa **Signing & Capabilities** per scegliere team e provisioning. Compila su un dispositivo oppure archivia da Xcode per produrre un IPA firmato. In Cloud è disponibile il preset. La build iOS richiede gli strumenti Apple e un team autorizzato.
-
-## Sorgenti e verifiche
-
-[Guida al combattimento Alpha 0.2](docs/COMBAT-02.md) · [Changelog](CHANGELOG.md) · [Confronto PRIMA/DOPO](docs/previews/combat-before-after.mp4)
-
-[Revisione del profilo e del movimento 0.2.1](docs/PROFILO-021.md) · [Video di profilo PRIMA/DOPO](docs/previews/profile-before-after.mp4)
-
-- Modelli Blender modificabili in [tools/blender/sources](tools/blender/sources). GLB usati a runtime in [assets/characters](assets/characters).
-- [Architettura e animazioni](docs/ARCHITETTURA.md), [validazione e limiti](docs/VALIDAZIONE.md), [risorse e licenze](docs/RISORSE.md).
-- [Revisione del movimento, misure e confronto prima/dopo](docs/MOVIMENTO.md).
-- [Rendering di studio e catture di gioco](docs/previews).
-
-```sh
-godot --headless --editor --path . --import
-godot --headless --path . --fixed-fps 60 --script tests/sandbox_test.gd -- --empty
-godot --headless --path . --fixed-fps 60 --script tests/combat_overhaul_test.gd -- --empty
-godot --headless --path . --fixed-fps 60 --script tests/combat_soak_test.gd -- --empty
-godot --headless --path . --fixed-fps 60 --script tests/enemy_ai_test.gd -- --empty
-godot --headless --path . --fixed-fps 60 --script tests/admin_input_test.gd -- --empty
-godot --headless --path . --fixed-fps 60 --script tests/sprint_jump_test.gd -- --empty
-godot --headless --path . --fixed-fps 60 --script tests/combat_soak_test.gd -- --empty --rivals
-python3 tools/validation/validate_assets.py
-blender -b --python-exit-code 1 --python tools/blender/check_source.py
-blender -b --python-exit-code 1 --python tools/blender/check_profile_weights.py
-```
-
-Per rigenerare i modelli installa i pacchetti in `tools/blender/requirements.txt` in un ambiente Python locale. Blender usa `python3` dal PATH per il campo della mesh, oppure il percorso specificato in `ALPHA_PYTHON`. I file .blend contengono le azioni nel Dope Sheet e i binari GLB contengono le clip campionate. Sul rig modificabile, attiva la collezione **Pose controls** per mostrare i target e i poli. Le proprietà `IK_Foot_*` e `IK_Hand_*` miscelano il controllo FK con quello IK.
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r tools/blender/requirements.txt
-ALPHA_PYTHON="$PWD/.venv/bin/python" blender -b --python-exit-code 1 --python tools/blender/build_character.py
-python3 tools/validation/build_audio.py
-blender -b --python-exit-code 1 --python tools/blender/render_review.py -- --technical
-```
-
-Dopo aver rigenerato i sorgenti base, esegui questi comandi per ricostruire le librerie Alpha 0.4.
-
-```sh
-blender -b --python-exit-code 1 --python tools/blender/build_action_library.py
-blender -b --python-exit-code 1 --python tools/blender/build_action_library.py -- --player
-blender -b --python-exit-code 1 --python tools/blender/build_arcade_blaster.py
-blender -b --python-exit-code 1 --python tools/blender/render_icon.py
-```
+## Actual independent app integration
+`prepare_ios.sh` now copies the R5 source into a distinct Flutter application identifier `it.dexos.dexP114TalkTest`, applies public wrapper patch and Swift source, and exports `DexOS-P114-Talk-Test-unsigned.ipa`. The UI includes route enrollment, explicit HFP identity confirmation, permission request, one-shot opt-in, current state and cancel. Uses public Flutter find-phone stream, forwards only documented find/complete types, rechecks selected P114 identity in native adapter. Uses deprecated `.allowBluetooth` and `AVAudioSession.recordPermission` for older iOS deployment compatibility. No OTA or AI calls added. On macOS with Flutter, Xcode and CocoaPods, run `bash prepare_ios.sh /path/to/output`. Linux cannot compile iOS; no CI submission performed here. Wrapper is GPL; SDK binary license remains applicable. Do not publish private watch data.
