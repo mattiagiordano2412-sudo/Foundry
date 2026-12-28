@@ -175,7 +175,7 @@ class _ProbeScreenState extends State<ProbeScreen> {
         await disconnect(reason: 'Connessione persa');
         return;
       }
-      final data = await diagnostics.invokeMapMethod<String, dynamic>(method).timeout(const Duration(seconds: 10));
+      final data = await diagnostics.invokeMapMethod<String, dynamic>(method, (method == 'dexReadPlatform' || method == 'dexReadUiVersion') ? {'address': id} : null).timeout(const Duration(seconds: 10));
       if (!mounted || token != generation || !connected || closing) return;
       final error = data?['error'];
       String valueLabel = 'Nessuna risposta valida';
@@ -183,6 +183,14 @@ class _ProbeScreenState extends State<ProbeScreen> {
         valueLabel = 'Non confermato (SDK: $error)';
       } else if (error == 0) {
         switch (method) {
+          case 'dexReadPlatform':
+            final rawPlatform = data?['platform'], rawChip = data?['chip'];
+            valueLabel = rawPlatform is int && rawPlatform >= 0 && rawChip is int && rawChip >= 0 ? 'Piattaforma $rawPlatform · chip $rawChip (raw)' : 'Identificativi non confermati';
+            break;
+          case 'dexReadUiVersion':
+            final ui = data?['value'];
+            valueLabel = ui is String && ui.trim().isNotEmpty ? ui.trim() : 'Versione non disponibile';
+            break;
           case 'dexReadDfu':
             final value = data?['value'];
             valueLabel = value is String && value.isNotEmpty ? 'Risposta: $value' : 'Stato sconosciuto';
@@ -269,6 +277,8 @@ class _ProbeScreenState extends State<ProbeScreen> {
         FilledButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('AI nativa', 'dexReadAi'), child: const Text('Verifica AI nativa')),
         OutlinedButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('Schermo', 'dexReadScreen'), child: const Text('Verifica schermo')),
         OutlinedButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('DFU (stato)', 'dexReadDfu'), child: const Text('Verifica DFU')),
+        OutlinedButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('Piattaforma / chip (raw)', 'dexReadPlatform'), child: const Text('Leggi piattaforma / chip')),
+        OutlinedButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('Versione risorse UI', 'dexReadUiVersion'), child: const Text('Leggi versione UI')),
         if (nativeProbeBlocked) const Text('Il test precedente non ha risposto. Disconnetti, poi riconnetti al P114 per proseguire.', style: TextStyle(color: Colors.orangeAccent)),
       ],
       const SizedBox(height: 24),
