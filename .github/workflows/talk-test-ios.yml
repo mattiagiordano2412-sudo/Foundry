@@ -11,6 +11,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Select SDK-compatible Xcode 26.3
+        run: |
+          ls /Applications | grep Xcode
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          swift --version
       - name: Validate source and host contracts
         run: |
           python3 test_contract.py
