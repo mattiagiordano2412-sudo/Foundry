@@ -38,6 +38,20 @@ if 'enable-swift-package-manager:' not in s:
     p.write_text(s)
 PY
 flutter pub get
+# Extend the GPL Flutter adapter only; leave the vendor native framework untouched.
+python3 - <<'PY'
+import json, pathlib, urllib.parse
+cfg=pathlib.Path('.dart_tool/package_config.json').resolve()
+packages=json.loads(cfg.read_text())['packages']
+uri=next(x['rootUri'] for x in packages if x['name']=='moyoung_ble_plugin')
+root=pathlib.Path(urllib.parse.unquote(urllib.parse.urlparse(urllib.parse.urljoin(cfg.as_uri(),uri)).path))
+p=root/'ios/Classes/MYScanPlugin.swift'
+s=p.read_text()
+anchor='        case "queryDeviceOtaStatus":'
+assert s.count(anchor)==1, 'Unexpected adapter source; refuse to patch'
+cases="        // DexOS read-only capability queries. No OTA start, transfer, reset or write calls.\n        case \"dexReadDfu\":\n            guard self.bluetoothState == .poweredOn, self.deviceState == .connected, self.hardWareType.rawValue == 6 else {\n                result(FlutterError(code: \"NOT_CONNECTED\", message: \"P114 not connected\", details: nil)); return\n            }\n            CRPSmartBandSDK.sharedInstance.checkDFUState { value, error in\n                result([\"value\": value, \"error\": error.rawValue])\n            }\n        case \"dexReadScreen\":\n            guard self.bluetoothState == .poweredOn, self.deviceState == .connected, self.hardWareType.rawValue == 6 else {\n                result(FlutterError(code: \"NOT_CONNECTED\", message: \"P114 not connected\", details: nil)); return\n            }\n            CRPSmartBandSDK.sharedInstance.getScreenContent { _, size, _, error in\n                result([\"w\": size.originalWidth, \"h\": size.originalHeight, \"error\": error.rawValue])\n            }\n        case \"dexReadAi\":\n            guard self.bluetoothState == .poweredOn, self.deviceState == .connected, self.hardWareType.rawValue == 6 else {\n                result(FlutterError(code: \"NOT_CONNECTED\", message: \"P114 not connected\", details: nil)); return\n            }\n            CRPSmartBandSDK.sharedInstance.getGPTSupportType { type, stream, error in\n                result([\"type\": type.rawValue, \"stream\": stream, \"error\": error.rawValue])\n            }\n"
+p.write_text(s.replace(anchor,cases+anchor,1))
+PY
 flutter analyze --no-fatal-infos lib
 # Avoid a Swift compiler object rename failure in the HandyJSON 5.0.2
 # dependency (-O whole-module optimization). Use single-file Swift
