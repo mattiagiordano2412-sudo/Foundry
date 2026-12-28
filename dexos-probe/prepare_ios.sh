@@ -52,9 +52,9 @@ XCODE_XCCONFIG_FILE="$BUILD/diagnostic-swift.xcconfig" flutter build ios --relea
 APP="$BUILD/build/ios/iphoneos/Runner.app"
 test -d "$APP"
 EXE="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")"
-xcrun lipo -verify_arch arm64 "$APP/$EXE"
-xcrun lipo -verify_arch arm64 "$APP/Frameworks/App.framework/App"
-xcrun lipo -verify_arch arm64 "$APP/Frameworks/Flutter.framework/Flutter"
+xcrun lipo "$APP/$EXE" -verify_arch arm64
+xcrun lipo "$APP/Frameworks/App.framework/App" -verify_arch arm64
+xcrun lipo "$APP/Frameworks/Flutter.framework/Flutter" -verify_arch arm64
 # Verifies these are device binaries and not simulator artifacts.
 xcrun vtool -show-build "$APP/$EXE" | grep -Eq 'platform IOS$'
 PACK="$BUILD/package"
