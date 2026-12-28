@@ -1,1 +1,1 @@
-DexOS diagnostics R2 - Intel iOS build succeeded; corrected IPA architecture verification syntax.
+DexOS diagnostics R2 - compiled successfully twice; restore App.framework executable mode before IPA packaging and retain artifact.
