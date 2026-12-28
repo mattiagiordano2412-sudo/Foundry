@@ -37,10 +37,10 @@ jobs:
         if: always() && hashFiles('dexos-probe/dist/*.ipa') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: DexOS-P114-Probe-unsigned
+          name: DexOS-P114-Probe-R5-unsigned
           path: |
-            dexos-probe/dist/DexOS-P114-Probe-unsigned.ipa
-            dexos-probe/dist/DexOS-P114-Probe-unsigned.ipa.sha256
+            dexos-probe/dist/DexOS-P114-Probe-R5-unsigned.ipa
+            dexos-probe/dist/DexOS-P114-Probe-R5-unsigned.ipa.sha256
             dexos-probe/dist/pubspec.lock
           if-no-files-found: error
           retention-days: 7
