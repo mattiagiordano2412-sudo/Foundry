@@ -39,7 +39,7 @@ if 'enable-swift-package-manager:' not in s:
 PY
 flutter pub get
 flutter analyze --no-fatal-infos lib
-flutter build ios --release --no-codesign
+flutter build ios --release --no-codesign --verbose
 APP="$BUILD/build/ios/iphoneos/Runner.app"
 test -d "$APP"
 EXE="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")"
