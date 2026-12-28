@@ -1,0 +1,40 @@
+name: Offline public GATT generator verification
+on:
+  push:
+    branches: [dexos-gatt-generator-ci]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch and verify official immutable generator
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://raw.githubusercontent.com/Jieli-Tech/fw-AC63_BT_SDK/fdc018de81629e21e594d677cf05f87d288be0f0/sdk_tools/BLE%20Profile%E5%B7%A5%E5%85%B7/make_gatt_services_v1.2.2.rar'
+          Invoke-WebRequest -Uri $url -OutFile generator.rar
+          if ((Get-FileHash generator.rar -Algorithm SHA256).Hash.ToLowerInvariant() -ne '929eded637c7347079ca0bfe3e3869c55c711773c8879c21191139b8660752e1') { throw 'Archive hash mismatch' }
+          & 7z x generator.rar '-ogenerator' -y
+          if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
+          if ((Get-FileHash generator/gatt_inc_generator.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '78549470f49e2afda5e8574c301026d4c7ab9daaac07e4110e29ce54c3525cc9') { throw 'Executable hash mismatch' }
+          Copy-Item gatt_profile.cfg generator/gatt_profile.cfg -Force
+      - name: Generate the generic profile offline
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location generator
+          $proc = Start-Process cmd.exe -ArgumentList '/d /c "gatt_inc_generator.exe < NUL"' -NoNewWindow -PassThru
+          if (-not $proc.WaitForExit(60000)) { Stop-Process -Id $proc.Id -Force; throw 'Generator timeout' }
+          if (-not (Test-Path gatt_profile_cfg.h)) { throw 'No generated header' }
+          Get-Content gatt_profile_cfg.h
+          Pop-Location
+      - name: Verify generated UUIDs and permission flags
+        shell: pwsh
+        run: |
+          python check_generated_profile.py generator/gatt_profile_cfg.h
+          exit $LASTEXITCODE
