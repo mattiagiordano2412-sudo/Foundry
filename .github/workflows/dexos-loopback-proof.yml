@@ -1,0 +1,67 @@
+name: DexOS iOS local callback proof
+on:
+  push:
+    branches: [dexos-loopback-ios-proof]
+    paths: ['dexos-loopback-proof/**', '.github/workflows/dexos-loopback-proof.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: dexos-loopback-proof
+      - name: Generate project
+        working-directory: dexos-loopback-proof
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+      - name: Compile device app
+        working-directory: dexos-loopback-proof
+        run: xcodebuild -project DexLoopbackProof.xcodeproj -scheme DexLoopbackProof -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/LoopbackProof" CODE_SIGNING_ALLOWED=NO build
+      - name: Package verified unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/LoopbackProof/Build/Products/Debug-iphoneos/DexLoopbackProof.app"
+          STAGE="$RUNNER_TEMP/proof-ipa"
+          mkdir -p "$STAGE/Payload"
+          ditto "$APP" "$STAGE/Payload/DexLoopbackProof.app"
+          cd "$STAGE"
+          EXEC="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' Payload/DexLoopbackProof.app/Info.plist)"
+          test -x "Payload/DexLoopbackProof.app/$EXEC"
+          test ! -e Payload/DexLoopbackProof.app/embedded.mobileprovision
+          test ! -d Payload/DexLoopbackProof.app/_CodeSignature
+          lipo -archs "Payload/DexLoopbackProof.app/$EXEC" | grep -qw arm64
+          zip -qry DexLoopbackProof-unsigned.ipa Payload
+          unzip -t DexLoopbackProof-unsigned.ipa
+          python3 - <<'PY'
+          import zipfile,plistlib
+          p='Payload/DexLoopbackProof.app/'
+          with zipfile.ZipFile('DexLoopbackProof-unsigned.ipa') as z:
+              assert z.testzip() is None
+              assert all(x.startswith('Payload/') for x in z.namelist())
+              d=plistlib.loads(z.read(p+'Info.plist'))
+              assert d['CFBundleIdentifier']=='org.dexos.prototype.loopback'
+              assert p+d['CFBundleExecutable'] in z.namelist()
+              assert 'iPhoneOS' in d['CFBundleSupportedPlatforms']
+          PY
+          shasum -a 256 DexLoopbackProof-unsigned.ipa > DexLoopbackProof-unsigned.ipa.sha256
+          cat DexLoopbackProof-unsigned.ipa.sha256
+          wc -c DexLoopbackProof-unsigned.ipa
+      - name: Upload unsigned proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: DexLoopbackProof-unsigned
+          path: |
+            ${{ runner.temp }}/proof-ipa/DexLoopbackProof-unsigned.ipa
+            ${{ runner.temp }}/proof-ipa/DexLoopbackProof-unsigned.ipa.sha256
+          retention-days: 7
+          if-no-files-found: error
+      - name: Run HTTP parser tests in simulator
+        working-directory: dexos-loopback-proof
+        run: |
+          SIM="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,ds in reversed(list(d.items())) for x in ds if "iPhone" in x["name"] and x.get("isAvailable",True)))')"
+          xcodebuild -project DexLoopbackProof.xcodeproj -scheme DexLoopbackProof -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/LoopbackSim" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
