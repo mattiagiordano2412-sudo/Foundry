@@ -1,1 +1,1 @@
-DexOS P114 diagnostic R2: authorized unsigned iPhone test build. No firmware upload.
+DexOS P114 diagnostics R2 - retry with Xcode 26.3 and verbose Swift diagnostics.
