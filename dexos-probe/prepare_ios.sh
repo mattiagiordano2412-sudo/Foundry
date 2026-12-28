@@ -50,7 +50,30 @@ s=p.read_text()
 anchor='        case "queryDeviceOtaStatus":'
 assert s.count(anchor)==1, 'Unexpected adapter source; refuse to patch'
 cases="        // DexOS read-only capability queries. No OTA start, transfer, reset or write calls.\n        case \"dexReadDfu\":\n            guard self.bluetoothState == .poweredOn, self.deviceState == .connected, self.hardWareType.rawValue == 6 else {\n                result(FlutterError(code: \"NOT_CONNECTED\", message: \"P114 not connected\", details: nil)); return\n            }\n            CRPSmartBandSDK.sharedInstance.checkDFUState { value, error in\n                result([\"value\": value, \"error\": error.rawValue])\n            }\n        case \"dexReadScreen\":\n            guard self.bluetoothState == .poweredOn, self.deviceState == .connected, self.hardWareType.rawValue == 6 else {\n                result(FlutterError(code: \"NOT_CONNECTED\", message: \"P114 not connected\", details: nil)); return\n            }\n            CRPSmartBandSDK.sharedInstance.getScreenContent { _, size, _, error in\n                result([\"w\": size.originalWidth, \"h\": size.originalHeight, \"error\": error.rawValue])\n            }\n        case \"dexReadAi\":\n            guard self.bluetoothState == .poweredOn, self.deviceState == .connected, self.hardWareType.rawValue == 6 else {\n                result(FlutterError(code: \"NOT_CONNECTED\", message: \"P114 not connected\", details: nil)); return\n            }\n            CRPSmartBandSDK.sharedInstance.getGPTSupportType { type, stream, error in\n                result([\"type\": type.rawValue, \"stream\": stream, \"error\": error.rawValue])\n            }\n"
-p.write_text(s.replace(anchor,cases+anchor,1))
+fingerprint_cases = """        case "dexReadPlatform":
+            guard self.bluetoothState == .poweredOn, self.deviceState == .connected, self.hardWareType.rawValue == 6,
+                  let expected = receivedDic["address"] as? String, !expected.isEmpty,
+                  self.myDiscovery.mac == expected,
+                  self.myDiscovery.localName?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "P114",
+                  CRPSmartBandSDK.sharedInstance.currentCRPDiscovery?.mac == expected else {
+                result(FlutterError(code: "NOT_CONNECTED", message: "P114 identity not confirmed", details: nil)); return
+            }
+            CRPSmartBandSDK.sharedInstance.getDevicePlatformInfo { model, error in
+                result(["platform": model.platform.rawValue, "chip": model.chip, "error": error.rawValue])
+            }
+        case "dexReadUiVersion":
+            guard self.bluetoothState == .poweredOn, self.deviceState == .connected, self.hardWareType.rawValue == 6,
+                  let expected = receivedDic["address"] as? String, !expected.isEmpty,
+                  self.myDiscovery.mac == expected,
+                  self.myDiscovery.localName?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "P114",
+                  CRPSmartBandSDK.sharedInstance.currentCRPDiscovery?.mac == expected else {
+                result(FlutterError(code: "NOT_CONNECTED", message: "P114 identity not confirmed", details: nil)); return
+            }
+            CRPSmartBandSDK.sharedInstance.getUIVersion { value, error in
+                result(["value": value, "error": error.rawValue])
+            }
+"""
+p.write_text(s.replace(anchor,cases+fingerprint_cases+anchor,1))
 PY
 flutter analyze --no-fatal-infos lib
 # Avoid a Swift compiler object rename failure in the HandyJSON 5.0.2
@@ -89,7 +112,7 @@ for bundle in [root,*root.glob('Frameworks/*.framework'),*root.glob('PlugIns/*.a
         exe.chmod(exe.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 PY
 chmod +x "$PACK/Payload/Runner.app/$EXE" "$PACK/Payload/Runner.app/Frameworks/App.framework/App" "$PACK/Payload/Runner.app/Frameworks/Flutter.framework/Flutter"
-IPA="$OUT/DexOS-P114-Probe-unsigned.ipa"
+IPA="$OUT/DexOS-P114-Probe-R5-unsigned.ipa"
 TEMP_IPA="$IPA"
 ditto -c -k --keepParent "$PACK/Payload" "$TEMP_IPA"
 shasum -a 256 "$IPA" > "$IPA.sha256"
