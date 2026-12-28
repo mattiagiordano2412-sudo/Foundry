@@ -19,6 +19,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout: dexos-probe
+          sparse-checkout-cone-mode: true
+          fetch-depth: 1
       - name: Install official Flutter SDK
         run: |
           set -euo pipefail
