@@ -1,1 +1,1 @@
-DexOS P114 diagnostics R2 - retry with Xcode 26.3 and verbose Swift diagnostics.
+DexOS diagnostics R2 - retry with single-file Swift compiler mode for dependency HandyJSON.
