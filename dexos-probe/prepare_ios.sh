@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$(uname -s)" != Darwin ]]; then
+  echo 'iOS build requires macOS and Xcode; this is source, not a signed IPA.' >&2
+  exit 1
+fi
+for tool in flutter xcodebuild pod python3 ditto; do
+  command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
+done
+SRC="$(cd "$(dirname "$0")" && pwd)"
+OUT="${1:-$SRC/dist}"
+mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
+BUILD="$(mktemp -d "${TMPDIR:-/tmp}/dex_p114_probe.XXXXXX")"
+# Retain the temporary build on failure for diagnostics; remove only on success.
+trap 'rc=$?; if [[ $rc -eq 0 ]]; then rm -rf "$BUILD"; else echo "Build diagnostics retained: $BUILD" >&2; fi' EXIT
+flutter --version
+xcodebuild -version
+pod --version
+flutter create --no-pub --platforms ios --org it.dexos --project-name dex_p114_probe "$BUILD"
+cp "$SRC/pubspec.yaml" "$BUILD/pubspec.yaml"
+cp "$SRC/lib/main.dart" "$BUILD/lib/main.dart"
+cd "$BUILD"
+python3 - <<'PY'
+import pathlib, plistlib
+p=pathlib.Path('ios/Runner/Info.plist')
+with p.open('rb') as f: d=plistlib.load(f)
+d['CFBundleDisplayName']='DexOS P114'
+d['NSBluetoothAlwaysUsageDescription']='Collega il P114 selezionato per leggere versione e batteria.'
+d['NSBluetoothPeripheralUsageDescription']='Collega il P114 selezionato.'
+with p.open('wb') as f: plistlib.dump(d,f)
+# The vendor plugin exposes a podspec and native vendored frameworks, not SPM.
+# Scope the CocoaPods choice to the generated project.
+p=pathlib.Path('pubspec.yaml')
+s=p.read_text()
+if 'enable-swift-package-manager:' not in s:
+    s=s.replace('\nflutter:\n','\nflutter:\n  config:\n    enable-swift-package-manager: false\n')
+    p.write_text(s)
+PY
+flutter pub get
+flutter analyze --no-fatal-infos lib
+flutter build ios --release --no-codesign
+APP="$BUILD/build/ios/iphoneos/Runner.app"
+test -d "$APP"
+EXE="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")"
+xcrun lipo -verify_arch arm64 "$APP/$EXE"
+xcrun lipo -verify_arch arm64 "$APP/Frameworks/App.framework/App"
+xcrun lipo -verify_arch arm64 "$APP/Frameworks/Flutter.framework/Flutter"
+# Verifies these are device binaries and not simulator artifacts.
+xcrun vtool -show-build "$APP/$EXE" | grep -Eq 'platform IOS$'
+PACK="$BUILD/package"
+mkdir -p "$PACK/Payload"
+ditto "$APP" "$PACK/Payload/Runner.app"
+IPA="$OUT/DexOS-P114-Probe-unsigned.ipa"
+TEMP_IPA="$BUILD/DexOS-P114-Probe-unsigned.ipa"
+ditto -c -k --keepParent "$PACK/Payload" "$TEMP_IPA"
+python3 - "$TEMP_IPA" <<'PY'
+import pathlib, plistlib, stat, sys, zipfile
+p=pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(p) as z:
+    bad=z.testzip()
+    if bad: raise SystemExit(f'Bad ZIP CRC: {bad}')
+    names=set(z.namelist()); base='Payload/Runner.app/'
+    info=plistlib.loads(z.read(base+'Info.plist'))
+    assert info.get('CFBundlePackageType')=='APPL', info
+    assert info.get('CFBundleIdentifier','').startswith('it.dexos.'), info
+    assert 'NSBluetoothAlwaysUsageDescription' in info
+    exe=base+info['CFBundleExecutable']
+    for path in [exe,base+'Frameworks/App.framework/App',base+'Frameworks/Flutter.framework/Flutter']:
+        entry=z.getinfo(path)
+        assert entry.file_size>10000, f'Truncated executable: {path}'
+        assert (entry.external_attr>>16)&stat.S_IXUSR, f'No executable permission: {path}'
+        with z.open(path) as f: assert f.read(4) in (b'\xcf\xfa\xed\xfe',b'\xca\xfe\xba\xbe',b'\xca\xfe\xba\xbf'), f'Not Mach-O: {path}'
+    assert base+'embedded.mobileprovision' not in names, 'Unexpected provisioning profile'
+print(f'Validated device IPA structure: {p.stat().st_size:,} bytes (not device tested, requires signing)')
+PY
+mv -f "$TEMP_IPA" "$IPA"
+# Preserve dependency resolution and the full source alongside the IPA for GPL wrapper compliance.
+cp pubspec.lock "$OUT/pubspec.lock"
+shasum -a 256 "$IPA" > "$IPA.sha256"
+echo "Unsigned IPA: $IPA"
