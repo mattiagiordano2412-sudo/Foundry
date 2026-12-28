@@ -1,0 +1,41 @@
+name: DexOS P114 diagnostics (unsigned iPhone)
+on:
+  push:
+    branches: [dexos-p114-diagnostic]
+    paths: ['dexos-probe/ready.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    if: github.ref == 'refs/heads/dexos-p114-diagnostic'
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install official Flutter SDK
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+          "$RUNNER_TEMP/flutter/bin/flutter" precache --ios
+          command -v pod
+          xcodebuild -version
+      - name: Compile and validate unsigned device IPA
+        run: bash dexos-probe/prepare_ios.sh "$GITHUB_WORKSPACE/dexos-probe/dist"
+      - name: Upload diagnostics IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: DexOS-P114-Probe-unsigned
+          path: |
+            dexos-probe/dist/DexOS-P114-Probe-unsigned.ipa
+            dexos-probe/dist/DexOS-P114-Probe-unsigned.ipa.sha256
+            dexos-probe/dist/pubspec.lock
+          if-no-files-found: error
+          retention-days: 7
