@@ -28,6 +28,7 @@ class _ProbeScreenState extends State<ProbeScreen> {
   String status = 'Pronto';
   String? firmware;
   final capabilities = <String, String>{};
+  bool nativeProbeBlocked = false;
   static const diagnostics = MethodChannel('method_connection');
   int? battery, platform;
   bool busy = false, connected = false, requested = false;
@@ -74,7 +75,7 @@ class _ProbeScreenState extends State<ProbeScreen> {
   Future<void> scan() async {
     if (busy || requested || scanUncertain) return;
     final token = ++generation;
-    setState(() { found.clear(); selected = null; firmware = null; battery = null; platform = null; status = 'Ricerca del P114…'; busy = true; scanning = true; });
+    setState(() { found.clear(); capabilities.clear(); nativeProbeBlocked = false; selected = null; firmware = null; battery = null; platform = null; status = 'Ricerca del P114…'; busy = true; scanning = true; });
     deadline = Timer(const Duration(seconds: 12), () {
       if (mounted && generation == token && scanning) unawaited(stopScan(found.isEmpty ? 'P114 non trovato' : 'Seleziona il tuo P114'));
     });
@@ -88,7 +89,7 @@ class _ProbeScreenState extends State<ProbeScreen> {
     if (entry == null || found.length != 1 || busy || requested || scanUncertain) return;
     deadline?.cancel();
     final token = ++generation;
-    setState(() { requested = true; busy = true; activeAddress = entry.address; platform = entry.platform; firmware = null; battery = null; capabilities.clear(); status = 'Connessione…'; });
+    setState(() { requested = true; busy = true; activeAddress = entry.address; platform = entry.platform; firmware = null; battery = null; nativeProbeBlocked = false; status = 'Connessione…'; });
     deadline = Timer(const Duration(seconds: 15), () {
       if (mounted && generation == token && requested && !connected) unawaited(disconnect(reason: 'Connessione scaduta'));
     });
@@ -164,57 +165,56 @@ class _ProbeScreenState extends State<ProbeScreen> {
       setState(() { busy = false; firmware = version; status = 'MoYoung: collegamento attivo per 20 s'; });
     } catch (_) { if (mounted && token == generation) await disconnect(reason: 'Test di stabilità non riuscito'); }
   }
-  Future<void> readCapabilities() async {
-    if (!connected || !requested || busy || closing || activeAddress == null || platform != 6) return;
+  Future<void> readCapability(String label, String method) async {
+    if (!connected || !requested || busy || closing || nativeProbeBlocked || activeAddress == null || platform != 6) return;
     final token = generation;
     final id = activeAddress!;
-    setState(() { busy = true; capabilities.clear(); status = 'Verifica funzioni native…'; });
-    const steps = {'DFU (stato)': 'dexReadDfu', 'Schermo': 'dexReadScreen', 'AI nativa': 'dexReadAi'};
+    setState(() { busy = true; capabilities.remove(label); status = 'Verifica: $label'; });
     try {
-      for (final entry in steps.entries) {
-        if (!mounted || token != generation || !connected || closing) return;
-        if (!await ble.isConnected(id).timeout(const Duration(seconds: 4))) {
-          await disconnect(reason: 'Connessione persa');
-          return;
-        }
-        try {
-          final data = await diagnostics.invokeMapMethod<String, dynamic>(entry.value).timeout(const Duration(seconds: 12));
-          if (!mounted || token != generation || !connected || closing) return;
-          final error = data?['error'];
-          String label = 'Nessuna risposta valida';
-          if (error is int && error != 0) {
-            label = 'Non confermato (SDK: $error)';
-          } else if (error == 0) {
-            switch (entry.value) {
-              case 'dexReadDfu':
-                final value = data?['value'];
-                label = value is String && value.isNotEmpty ? 'Risposta: $value' : 'Stato sconosciuto';
-                break;
-              case 'dexReadScreen':
-                final w = data?['w'], h = data?['h'];
-                label = w is int && h is int && w > 0 && h > 0 ? '$w × $h px' : 'Dimensioni non confermate';
-                break;
-              case 'dexReadAi':
-                final type = data?['type'];
-                label = switch (type) {0 => 'Non supportata', 1 => 'DaGPT', 2 => 'AI Watch', 3 => 'DaGPT + AI Watch', _ => 'Sconosciuta'};
-                if (type is int && type > 0 && type <= 3) label += data?['stream'] == true ? ' · streaming' : '';
-                break;
-            }
-          }
-          setState(() { capabilities[entry.key] = label; });
-        } on TimeoutException {
-          if (mounted && token == generation) setState(() { capabilities[entry.key] = 'Nessuna risposta (timeout)'; });
-          // Native request may still be outstanding; never overlap the next query.
-          break;
-        } on PlatformException catch (e) {
-          if (mounted && token == generation) setState(() { capabilities[entry.key] = 'Errore: ${e.code}'; });
-          break;
+      if (!await ble.isConnected(id).timeout(const Duration(seconds: 4))) {
+        await disconnect(reason: 'Connessione persa');
+        return;
+      }
+      final data = await diagnostics.invokeMapMethod<String, dynamic>(method).timeout(const Duration(seconds: 10));
+      if (!mounted || token != generation || !connected || closing) return;
+      final error = data?['error'];
+      String valueLabel = 'Nessuna risposta valida';
+      if (error is int && error != 0) {
+        valueLabel = 'Non confermato (SDK: $error)';
+      } else if (error == 0) {
+        switch (method) {
+          case 'dexReadDfu':
+            final value = data?['value'];
+            valueLabel = value is String && value.isNotEmpty ? 'Risposta: $value' : 'Stato sconosciuto';
+            break;
+          case 'dexReadScreen':
+            final w = data?['w'], h = data?['h'];
+            valueLabel = w is int && h is int && w > 0 && h > 0 ? '$w × $h px' : 'Dimensioni non confermate';
+            break;
+          case 'dexReadAi':
+            final type = data?['type'];
+            valueLabel = switch (type) {0 => 'Non supportata', 1 => 'DaGPT', 2 => 'AI Watch', 3 => 'DaGPT + AI Watch', _ => 'Sconosciuta'};
+            if (type is int && type > 0 && type <= 3 && data?['stream'] == true) valueLabel += ' · streaming';
+            break;
         }
       }
+      setState(() { capabilities[label] = valueLabel; status = 'Lettura terminata: $label'; });
+    } on TimeoutException {
+      if (mounted && token == generation && connected) setState(() {
+        capabilities[label] = 'Nessuna risposta (timeout)';
+        nativeProbeBlocked = true;
+        status = 'Disconnetti e riconnetti prima di un altro test';
+      });
+    } on PlatformException catch (e) {
+      if (mounted && token == generation) setState(() {
+        capabilities[label] = 'Errore: ${e.code}';
+        nativeProbeBlocked = true;
+        status = 'Disconnetti e riconnetti prima di un altro test';
+      });
     } catch (_) {
-      if (mounted && token == generation) setState(() { status = 'Verifica interrotta'; });
+      if (mounted && token == generation) setState(() { nativeProbeBlocked = true; status = 'Verifica interrotta: riconnetti'; });
     } finally {
-      if (mounted && token == generation && connected) setState(() { busy = false; status = 'Verifica terminata'; });
+      if (mounted && token == generation && connected) setState(() { busy = false; });
     }
   }
   Future<void> disconnect({String reason = 'Disconnesso'}) async {
@@ -231,7 +231,7 @@ class _ProbeScreenState extends State<ProbeScreen> {
       confirmed = id != null && !await ble.isConnected(id).timeout(const Duration(seconds: 4));
     } catch (_) {}
     closing = false;
-    if (mounted) setState(() { status = confirmed ? reason : 'Disconnessione non verificata: riprova'; busy = false; requested = !confirmed; if (confirmed) activeAddress = null; firmware = null; battery = null; platform = null; capabilities.clear(); });
+    if (mounted) setState(() { status = confirmed ? reason : 'Disconnessione non verificata: riprova'; busy = false; requested = !confirmed; if (confirmed) activeAddress = null; firmware = null; battery = null; platform = null; });
   }
   @override
   void dispose() {
@@ -263,9 +263,14 @@ class _ProbeScreenState extends State<ProbeScreen> {
       OutlinedButton(onPressed: busy || requested || scanUncertain || selected == null || found.length != 1 ? null : connect, child: const Text('Connetti')),
       if (scanUncertain) OutlinedButton(onPressed: busy ? null : () => stopScan('Ricerca terminata'), child: const Text('Ferma ricerca')),
       if (requested) OutlinedButton(onPressed: closing ? null : () => disconnect(), child: const Text('Disconnetti')),
-      if (connected) OutlinedButton(onPressed: busy ? null : readInformation, child: const Text('Rileggi informazioni')),
-      if (connected) FilledButton(onPressed: busy ? null : testLink, child: const Text('Verifica stabilità (20 s)')),
-      if (connected && platform == 6) FilledButton(onPressed: busy ? null : readCapabilities, child: const Text('Verifica funzioni native')),
+      if (connected) OutlinedButton(onPressed: busy || nativeProbeBlocked ? null : readInformation, child: const Text('Rileggi informazioni')),
+      if (connected) FilledButton(onPressed: busy || nativeProbeBlocked ? null : testLink, child: const Text('Verifica stabilità (20 s)')),
+      if (connected && platform == 6) ...[
+        FilledButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('AI nativa', 'dexReadAi'), child: const Text('Verifica AI nativa')),
+        OutlinedButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('Schermo', 'dexReadScreen'), child: const Text('Verifica schermo')),
+        OutlinedButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('DFU (stato)', 'dexReadDfu'), child: const Text('Verifica DFU')),
+        if (nativeProbeBlocked) const Text('Il test precedente non ha risposto. Disconnetti, poi riconnetti al P114 per proseguire.', style: TextStyle(color: Colors.orangeAccent)),
+      ],
       const SizedBox(height: 24),
       ListTile(title: const Text('Firmware'), trailing: Text(firmware ?? '—')),
       ListTile(title: const Text('Piattaforma'), trailing: Text(platform == null ? '—' : platform == 6 ? 'Jieli (6)' : '$platform')),
