@@ -1,1 +1,1 @@
-DexOS diagnostics R2 - Intel runner fallback, same single-file Swift fix.
+DexOS diagnostics R2 - Intel iOS build succeeded; corrected IPA architecture verification syntax.
