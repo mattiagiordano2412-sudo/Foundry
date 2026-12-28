@@ -1,1 +1,1 @@
-DexOS diagnostics R2 - retry with single-file Swift compiler mode for dependency HandyJSON.
+DexOS diagnostics R2 - Intel runner fallback, same single-file Swift fix.
