@@ -1,1 +1,1 @@
-DexOS diagnostics R3 - read-only DFU state, screen dimensions and native AI support probe.
+DexOS Probe R4: independent native capability tests; AI first, reconnect after a timeout.
