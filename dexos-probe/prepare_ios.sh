@@ -60,9 +60,26 @@ xcrun vtool -show-build "$APP/$EXE" | grep -Eq 'platform IOS$'
 PACK="$BUILD/package"
 mkdir -p "$PACK/Payload"
 ditto "$APP" "$PACK/Payload/Runner.app"
+# Restore executable mode on all bundle executable files before zipping.
+python3 - "$PACK/Payload/Runner.app" <<'PY'
+import os, pathlib, plistlib, stat, sys
+root=pathlib.Path(sys.argv[1])
+for bundle in [root,*root.glob('Frameworks/*.framework'),*root.glob('PlugIns/*.appex')]:
+    p=bundle/'Info.plist'
+    if not p.is_file(): continue
+    info=plistlib.loads(p.read_bytes())
+    name=info.get('CFBundleExecutable')
+    if not name: continue
+    exe=bundle/name
+    if exe.is_file():
+        exe.chmod(exe.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+PY
+chmod +x "$PACK/Payload/Runner.app/$EXE" "$PACK/Payload/Runner.app/Frameworks/App.framework/App" "$PACK/Payload/Runner.app/Frameworks/Flutter.framework/Flutter"
 IPA="$OUT/DexOS-P114-Probe-unsigned.ipa"
-TEMP_IPA="$BUILD/DexOS-P114-Probe-unsigned.ipa"
+TEMP_IPA="$IPA"
 ditto -c -k --keepParent "$PACK/Payload" "$TEMP_IPA"
+shasum -a 256 "$IPA" > "$IPA.sha256"
+cp pubspec.lock "$OUT/pubspec.lock"
 python3 - "$TEMP_IPA" <<'PY'
 import pathlib, plistlib, stat, sys, zipfile
 p=pathlib.Path(sys.argv[1])
@@ -83,7 +100,6 @@ with zipfile.ZipFile(p) as z:
     assert base+'embedded.mobileprovision' not in names, 'Unexpected provisioning profile'
 print(f'Validated device IPA structure: {p.stat().st_size:,} bytes (not device tested, requires signing)')
 PY
-mv -f "$TEMP_IPA" "$IPA"
 # Preserve dependency resolution and the full source alongside the IPA for GPL wrapper compliance.
 cp pubspec.lock "$OUT/pubspec.lock"
 shasum -a 256 "$IPA" > "$IPA.sha256"
