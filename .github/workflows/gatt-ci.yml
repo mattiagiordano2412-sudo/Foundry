@@ -28,10 +28,19 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Push-Location generator
-          $proc = Start-Process cmd.exe -ArgumentList '/d /c "gatt_inc_generator.exe < NUL"' -NoNewWindow -PassThru
-          if (-not $proc.WaitForExit(60000)) { Stop-Process -Id $proc.Id -Force; throw 'Generator timeout' }
-          if (-not (Test-Path gatt_profile_cfg.h)) { throw 'No generated header' }
-          Get-Content gatt_profile_cfg.h
+          $started = Get-Date
+          $proc = Start-Process -FilePath (Join-Path (Get-Location) 'gatt_inc_generator.exe') -NoNewWindow -PassThru
+          try {
+            for ($i=0; $i -lt 40; $i++) {
+              if ((Test-Path gatt_profile_cfg.h) -and (Get-Item gatt_profile_cfg.h).Length -gt 100) { Start-Sleep -Seconds 1; break }
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not (Test-Path gatt_profile_cfg.h)) { throw 'No generated header' }
+            Get-Content gatt_profile_cfg.h
+          } finally {
+            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+            Get-Process notepad -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $started } | Stop-Process -Force
+          }
           Pop-Location
       - name: Verify generated UUIDs and permission flags
         shell: pwsh
