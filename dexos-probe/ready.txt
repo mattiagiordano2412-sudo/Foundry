@@ -1,1 +1,1 @@
-DexOS diagnostics R2 - compiled successfully twice; restore App.framework executable mode before IPA packaging and retain artifact.
+DexOS diagnostics R3 - read-only DFU state, screen dimensions and native AI support probe.
