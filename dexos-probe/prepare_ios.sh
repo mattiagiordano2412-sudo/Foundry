@@ -39,7 +39,16 @@ if 'enable-swift-package-manager:' not in s:
 PY
 flutter pub get
 flutter analyze --no-fatal-infos lib
-flutter build ios --release --no-codesign --verbose
+# Avoid a Swift compiler object rename failure in the HandyJSON 5.0.2
+# dependency (-O whole-module optimization). Use single-file Swift
+# compilation without optimization or batch compilation for this diagnostic.
+cat > "$BUILD/diagnostic-swift.xcconfig" <<'XCCONFIG'
+SWIFT_COMPILATION_MODE = singlefile
+SWIFT_OPTIMIZATION_LEVEL = -Onone
+SWIFT_ENABLE_BATCH_MODE = NO
+SWIFT_ENABLE_EXPLICIT_MODULES = NO
+XCCONFIG
+XCODE_XCCONFIG_FILE="$BUILD/diagnostic-swift.xcconfig" flutter build ios --release --no-codesign --verbose
 APP="$BUILD/build/ios/iphoneos/Runner.app"
 test -d "$APP"
 EXE="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")"
