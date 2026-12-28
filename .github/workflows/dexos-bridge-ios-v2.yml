@@ -1,0 +1,24 @@
+name: DexOS bridge Swift validation
+on:
+  push:
+    branches: [dexos-bridge-ios-v2-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: dexos-bridge-ios-v2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      - name: Test protocol and authentication
+        run: swift test -v
+      - name: List package schemes
+        run: xcodebuild -list
+      - name: Compile CoreBluetooth for iOS
+        run: xcodebuild -scheme DexLinkBluetooth -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DexLinkDerived" CODE_SIGNING_ALLOWED=NO build
