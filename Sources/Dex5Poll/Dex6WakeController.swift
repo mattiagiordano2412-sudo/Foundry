@@ -46,7 +46,7 @@ enum Dex5TransportEvent {
 final class Dex6WakeController {
     struct Outgoing { let kind: Dex5PollSession.Kind; let data: Data }
     private enum After {
-        case hello, finish, received(Dex5PollSession.Kind,Data), grant(Int), next(Int), duplicate, retryWindow, idle
+        case hello, finish, received(Dex5PollSession.Kind,Data), grant(Int), next(Int), duplicate, retryWindow, committed(UInt64), idle
     }
     private enum Phase { case fresh, connecting(UInt32), awaitingArm(UInt32), subscribing(UInt32), idle, read(UUID,UInt32), write(UUID,UInt32,After), closed }
     private let transport: Dex5Transport
@@ -58,12 +58,14 @@ final class Dex6WakeController {
     private var leaseStarted:UInt32=0
     private var backgroundAllowed = false
     private var pendingHint = false
+    private var lastHandshakePoll:UInt32=0
     private var phase = Phase.fresh
     private var session: Dex5PollSession?
     private var peer: UUID?
     private var limit = 0
     
     private var windowCount = 0
+    private var windowID:UInt64?
     private var replayedWindow = false
     private var lastSnapshotKind: Dex5PollSession.Kind?
     private(set) var ready = false
@@ -71,9 +73,10 @@ final class Dex6WakeController {
     var onClosed: (() -> Void)?
     var onArmReady: (() -> Void)?
     var onWatchData: ((Dex5PollSession.Kind,Data) -> Void)?
+    var onWindowCommitted: ((UInt64) -> Void)?
     /// Caller supplies exactly count validated, locally authorized outgoing records;
     /// no engine/network/audio execution performed by this controller.
-    var prepareWindow: ((Int,Int,Int) -> [Outgoing]?)?
+    var prepareWindow: ((UInt64,Int,Int,Int) -> [Outgoing]?)?
     init(transport:Dex5Transport,clock:@escaping ()->UInt32,foreground:@escaping ()->Bool,
          beginWakeLease:@escaping ()->Bool,endWakeLease:@escaping ()->Void) {
         self.transport=transport;self.clock=clock;self.foreground=foreground
@@ -99,9 +102,9 @@ final class Dex6WakeController {
     func close() {
         if case .closed=phase { return }
         phase = .closed;ready=false;pendingHint=false
-        session?.close();session=nil;peer=nil;limit=0;windowCount=0;lastSnapshotKind=nil
+        session?.close();session=nil;peer=nil;limit=0;windowCount=0;windowID=nil;lastSnapshotKind=nil
         transport.sink=nil;transport.stop();endLease()
-        prepareWindow=nil;onWatchData=nil;onArmReady=nil
+        prepareWindow=nil;onWatchData=nil;onArmReady=nil;onWindowCommitted=nil
         let callback=onClosed;onClosed=nil;callback?()
     }
     private func live() -> Bool {
@@ -124,6 +127,8 @@ final class Dex6WakeController {
         switch phase {
         case .read(_,let began) where now &- began >= 3_000: close()
         case .write(_,let began,_) where now &- began >= 3_000: close()
+        case .idle where !ready && foreground() && now &- lastHandshakePoll >= 50:
+            startRead()
         default:break
         }
     }
@@ -145,8 +150,8 @@ final class Dex6WakeController {
         let id=UUID();phase = .read(id,clock());transport.read(id:id)
     }
     private func idle() {
-        phase = .idle
-        if pendingHint{startRead()}else{endLease()}
+        phase = .idle;lastHandshakePoll=clock()
+        if ready && pendingHint{startRead()}else{endLease()}
     }
     /// In foreground only, timer checks deadlines; background has no timer.
     /// Lifecycle transition obtains a finite lease only for already in-flight work.
@@ -175,7 +180,7 @@ final class Dex6WakeController {
             switch event {
             case .subscribed:
                 do{try write(s.start(now:now),after:.hello)}catch{close()}
-            case .hint(let b) where b==Data([1]):pendingHint=true
+            case .hint(let b) where b==Data([1]):break
             default:close()
             }
             return
@@ -193,6 +198,9 @@ final class Dex6WakeController {
             case .hint(let bytes):
                 // Opaque hint is never trusted as voice/tap or authorization.
                 guard bytes == Data([1]) else{throw Dex5PollSession.Rejected.invalid}
+                // Watch intentionally suppresses hints during unauthenticated handshake.
+                // Foreground-only polling handles it; no hint is authorization.
+                guard ready else{return}
                 switch phase {
                 case .idle:startRead()
                 case .read,.write:pendingHint=true
@@ -222,18 +230,18 @@ final class Dex6WakeController {
                         guard ready else { throw Dex5PollSession.Rejected.invalid }
                         try write(reply,after:.received(kind,payload))
                     case .turnGrant:
-                        guard ready,let grant=s.grant,let records=prepareWindow?(grant.count,grant.budget,limit),
+                        guard ready,let grant=s.grant,let records=prepareWindow?(grant.id,grant.count,grant.budget,limit),
                             records.count==grant.count else { throw Dex5PollSession.Rejected.invalid }
                         // Bind each actual ciphertext length to qualified profile and aggregate bound.
                         for record in records {
                             guard record.data.count+28 <= limit else { throw Dex5PollSession.Rejected.invalid }
                             try s.offer(record.kind,payload:record.data,now:clock())
                         }
-                        windowCount=grant.count;replayedWindow=false
+                        windowCount=grant.count;windowID=grant.id;replayedWindow=false
                         try write(reply,after:.grant(grant.count))
                     case .rxAck:
-                        guard windowCount>0 else { throw Dex5PollSession.Rejected.invalid }
-                        windowCount=0;try write(reply,after:.idle)
+                        guard windowCount>0,let committedID=windowID else { throw Dex5PollSession.Rejected.invalid }
+                        windowCount=0;windowID=nil;try write(reply,after:.committed(committedID))
                     default: throw Dex5PollSession.Rejected.invalid
                     }
                 }
@@ -241,6 +249,9 @@ final class Dex6WakeController {
                 guard case .write(let expected,_,let after)=phase,id==expected,ensureLease() else { throw Dex5PollSession.Rejected.invalid }
                 switch after {
                 case .hello,.idle,.duplicate: idle()
+                case .committed(let grantID):
+                    onWindowCommitted?(grantID)
+                    if case .write(let current,_,_)=phase,current==id{idle()}
                 case .finish:
                     guard s.ready else { throw Dex5PollSession.Rejected.invalid };ready=true;idle()
                 case .received(let kind,let payload):

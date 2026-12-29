@@ -47,7 +47,7 @@ final class Dex5PollSession {
     }
     var ready: Bool { txKey != nil && rxKey != nil && stage == 4 }
     var active: Bool { txKey != nil && rxKey != nil }
-    var grant: (count:Int,budget:Int)? { window.map { ($0.count,$0.limit) } }
+    var grant: (id:UInt64,count:Int,budget:Int)? { window.map { ($0.grantSeq,$0.count,$0.limit) } }
 
     func close() { txKey = nil; rxKey = nil; lastWire = nil; lastReply = nil; tx = 0; rx = 0; stage = 0; window = nil }
     func tick(_ now: UInt32) -> Bool {

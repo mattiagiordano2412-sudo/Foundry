@@ -265,6 +265,11 @@ extension Dex5PollTests {
     private var v6_data: Data { hex("050500030000000000000002af1bcfec6e3e70f29a3d3e83374d1db8ee1ea6") }
     private var v6_dataAck: Data { hex("0507002800000000000000031a5e4cc2b7f43a7913f998258714d06abc2e1104175a34f9fbf6d21b308a3856ba5ea004fc64bfe676c8b704f86c29e17fe0fab7c0701ae9") }
 
+    private var v6_grant: Data { hex("0509000b0000000000000002ae19ccb4a0a36eff97d432dc3709f321407bcce3cb64db440b3c09") }
+    private var v6_grantAck: Data { hex("0507002800000000000000031a5e4cc2b7f43a796b5fee8716f383cc90b3d96d0b0292b18ce5624bbd9895d1495a4c6fddf80134366703f07eead431c6c28fa8aaf3f894") }
+    private var v6_phone: Data { hex("0505000100000000000000042bf53a4294287d6d8fcf99bda4ddc1d233") }
+    private var v6_receipt: Data { hex("050800330000000000000003ce9d8f5ba881c27fd41ee5dc77492cb54c3a471edf7d6aefb58f0840fb3fb696bd438803ac1309425ea461aab6e987aa56609cf006c8b7c3641b83cb348f0e70f8a90c") }
+    private var v6_receiptAck: Data { hex("05070028000000000000000531932d5fc6b87fa794717aaa23236a593df52ed440804f60868eddb2222b820d25f04a04422925dc87bfc8dabc94bea343c15cec36747241") }
     private func profile6(limit:Int=249,read:Int=249,notifyOnly:Bool=true)->Dex5Profile {
         .init(service:Dex5PollSession.serviceUUID,rx:Dex5PollSession.rxUUID,tx:Dex5PollSession.txUUID,
               wake:Dex5PollSession.wakeUUID,rxWriteOnly:true,txReadOnly:true,wakeNotifyOnly:notifyOnly,
@@ -286,8 +291,11 @@ extension Dex5PollTests {
         f.sink?(.subscribed)
         XCTAssertEqual(f.writes.last?.1,v6_hello)
         if handshake{
-            f.written();f.hint();f.readReply(v6_ack);XCTAssertEqual(f.writes.last?.1,v6_confirm)
-            f.written();f.hint();f.readReply(v6_finish);XCTAssertEqual(f.writes.last?.1,v6_finishAck)
+            f.written();st.now+=49;c.tick();XCTAssertTrue(f.reads.isEmpty)
+            st.now+=1;c.tick();XCTAssertEqual(f.reads.count,1)
+            f.readReply(v6_ack);XCTAssertEqual(f.writes.last?.1,v6_confirm)
+            f.written();st.now+=50;c.tick();XCTAssertEqual(f.reads.count,2)
+            f.readReply(v6_finish);XCTAssertEqual(f.writes.last?.1,v6_finishAck)
             f.written();XCTAssertTrue(c.ready)
         }
         return(c,f,st)
@@ -334,7 +342,7 @@ extension Dex5PollTests {
         let(d,g,t)=try setup6(handshake:false)
         t.foreground=false;d.didEnterBackground();XCTAssertFalse(d.ready);XCTAssertEqual(g.stops,1)
         let(e,h,x)=try setup6();x.foreground=false;e.didEnterBackground()
-        let n=h.reads.count;x.now=120000;h.hint()
+        let n=h.reads.count;x.now += 120000;h.hint()
         XCTAssertFalse(e.ready);XCTAssertEqual(h.reads.count,n)
     }
     func testBadHintAndUnauthenticatedDataNeverDelivered()throws{
@@ -384,5 +392,39 @@ extension Dex5PollTests {
         try d.connect(selected:peer,ownerConfirmed:true,boardQualified:true,backgroundConfirmed:true)
         g.sink?(.discovered(peer,profile6()));st.foreground=false;d.didEnterBackground()
         XCTAssertFalse(d.canArm);XCTAssertEqual(g.subscriptions,0)
+    }
+
+    func testHandshakeForegroundPollWithoutAnyWakeAndNoEstablishedTimerPoll()throws{
+        let(c,f,st)=try setup6()
+        XCTAssertTrue(c.ready);XCTAssertEqual(f.reads.count,2)
+        st.now+=50;c.tick();st.now+=50;c.tick()
+        XCTAssertEqual(f.reads.count,2)
+        f.hint();XCTAssertEqual(f.reads.count,3)
+        f.readReply(Data());st.now+=100;c.tick();XCTAssertEqual(f.reads.count,3)
+        c.close()
+    }
+    func testAuthenticatedGrantIDAndCommitOnlyAfterFinalAckResponse()throws{
+        let(c,f,st)=try setup6()
+        var offeredIDs:[UInt64]=[],commits:[UInt64]=[]
+        c.prepareWindow={id,count,budget,limit in
+            offeredIDs.append(id);XCTAssertEqual(count,1);XCTAssertEqual(budget,29);XCTAssertEqual(limit,249)
+            return [.init(kind:.data,data:Data([66]))]
+        }
+        c.onWindowCommitted={commits.append($0)}
+        st.foreground=false;c.didEnterBackground()
+        f.hint();f.readReply(v6_grant)
+        XCTAssertEqual(offeredIDs,[2]);XCTAssertEqual(f.writes.last?.1,v6_grantAck)
+        f.written();XCTAssertEqual(f.writes.last?.1,v6_phone);f.written()
+        XCTAssertTrue(commits.isEmpty)
+        f.hint();f.readReply(v6_receipt);XCTAssertEqual(f.writes.last?.1,v6_receiptAck)
+        XCTAssertTrue(commits.isEmpty);f.written();XCTAssertEqual(commits,[2])
+        f.hint();f.readReply(v6_receipt);f.written();XCTAssertEqual(commits,[2])
+        XCTAssertEqual(offeredIDs,[2])
+        let(d,g,_)=try setup6()
+        d.prepareWindow={_,_,_,_ in [.init(kind:.data,data:Data([66]))]}
+        d.onWindowCommitted={_ in XCTFail("commit after write failure")}
+        g.hint();g.readReply(v6_grant);g.written();g.written()
+        g.hint();g.readReply(v6_receipt);g.sink?(.revoked)
+        XCTAssertFalse(d.ready)
     }
 }

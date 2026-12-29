@@ -143,7 +143,8 @@ public final class Dex6HeldWakePhone:NSObject {
     public var ready:Bool {controller?.ready == true}
     public var canArm:Bool {controller?.canArm == true}
     public var onWatchData:((UInt8,Data)->Void)?
-    public var prepareLocalWindow:((Int,Int,Int)->[(UInt8,Data)]?)?
+    public var prepareLocalWindow:((UInt64,Int,Int,Int)->[(UInt8,Data)]?)?
+    public var onWindowCommitted:((UInt64)->Void)?
     private func acquireTask()->Bool{
         if task != .invalid{return true}
         let acquired=UIApplication.shared.beginBackgroundTask(withName:"Dex mailbox wake"){[weak self] in self?.controller?.expiration();self?.endTask()}
@@ -164,8 +165,9 @@ public final class Dex6HeldWakePhone:NSObject {
         controller=c;c.onClosed={[weak self] in self?.stop()}
         c.onArmReady={[weak self] in self?.onArmReady?()}
         c.onWatchData={[weak self] kind,data in self?.onWatchData?(kind.rawValue,data)}
-        c.prepareWindow={[weak self] count,budget,limit in
-            guard let raw=self?.prepareLocalWindow?(count,budget,limit),raw.count==count else{return nil}
+        c.onWindowCommitted={[weak self] id in self?.onWindowCommitted?(id)}
+        c.prepareWindow={[weak self] id,count,budget,limit in
+            guard let raw=self?.prepareLocalWindow?(id,count,budget,limit),raw.count==count else{return nil}
             let valid=raw.compactMap{ pair -> Dex6WakeController.Outgoing? in
                 guard let k=Dex5PollSession.Kind(rawValue:pair.0),k == .data || k == .batch else{return nil}
                 return .init(kind:k,data:pair.1)
@@ -201,8 +203,8 @@ public final class Dex6HeldWakePhone:NSObject {
         guard foreground,controller != nil else{return}
         controller?.tick()
         guard controller != nil,timer==nil else{return}
-        // Foreground deadline checks only, never polls.
-        let t=Timer(timeInterval:0.1,repeats:true){[weak self] _ in self?.controller?.tick()}
+        // Foreground bounded handshake poll; established flow is hint-driven.
+        let t=Timer(timeInterval:0.05,repeats:true){[weak self] _ in self?.controller?.tick()}
         timer=t;RunLoop.main.add(t,forMode:.common)
     }
     @objc private func interrupted(){stop()}
@@ -210,7 +212,7 @@ public final class Dex6HeldWakePhone:NSObject {
         dispatchPrecondition(condition:.onQueue(.main));used=true
         timer?.invalidate();timer=nil;NotificationCenter.default.removeObserver(self)
         let c=controller;controller=nil;c?.onClosed=nil;c?.close();endTask()
-        onWatchData=nil;prepareLocalWindow=nil;onArmReady=nil
+        onWatchData=nil;prepareLocalWindow=nil;onArmReady=nil;onWindowCommitted=nil
         let done=onClosed;onClosed=nil;done?()
     }
     deinit{
