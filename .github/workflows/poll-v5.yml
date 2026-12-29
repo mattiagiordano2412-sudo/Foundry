@@ -1,7 +1,7 @@
-name: DexLink v4 grant/ACK interoperability
+name: DexLink v5 held window interoperability
 on:
   push:
-    branches: [dexos-poll-v4-grant-ci]
+    branches: [dexos-poll-v5-ci]
 permissions:
   contents: read
 jobs:
@@ -13,4 +13,4 @@ jobs:
       - name: Run Apple CryptoKit golden vectors and mock polling
         run: swift test
       - name: Compile native iOS library
-        run: xcodebuild -scheme Dex4Poll -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Dex4Poll" CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -scheme Dex5Poll -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Dex4Poll" CODE_SIGNING_ALLOWED=NO build
