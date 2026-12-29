@@ -247,6 +247,8 @@ edit('prompts.c',touch_prompts)
 # PC assets have literal PS button tokens; update both lookup and draw paths.
 from tutorial_mobile import transform as transform_tutorial_mobile
 edit('prompts.c',transform_tutorial_mobile)
+from native_menu_pointer import transform as transform_native_menu_pointer
+edit('shims_user32.c',transform_native_menu_pointer)
 
 # Review fixes: prevent movie fast-forward in background, bounded natural audio drain, no hard crash on decode failure.
 from movie_lifecycle import transform as transform_movie_lifecycle
