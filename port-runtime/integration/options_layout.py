@@ -77,7 +77,8 @@ static void pcopt_text(Ctx*c,uint32_t mgr){
   float sy=LDF32(mgr+48);int32_t t=(int32_t)LD32(sp+12),b=(int32_t)LD32(sp+20);
   if(isfinite(sy)&&sy>0&&sy<32&&b>t){int dy=id==0x1a?(int)lroundf(10*sy):(int)fmaxf(0,(b-t-36*sy)*.5f);ST32(sp+12,(uint32_t)(t+dy));}
  }
- for(unsigned i=32;i<=36;i+=4){float s=LDF32(sp+i);if(isfinite(s)&&s>0&&s<=2.f)STF32(sp+i,s*1.14f);}
+ float scale=(id==7||id==8||id==9)?1.5f:(id==0x14||id==0x15||id==0x1a)?1.35f:1.45f;
+ for(unsigned i=32;i<=36;i+=4){float s=LDF32(sp+i);if(isfinite(s)&&s>0&&s<=2.f)STF32(sp+i,s*scale);}
 }
 '''
 def transform(s):
