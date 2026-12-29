@@ -51,6 +51,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/tes
 simulator-smoke/out/quality-profile-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_sky.c -o simulator-smoke/out/sky-state-test
 simulator-smoke/out/sky-state-test
+cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_panel_scope.c -lm -o simulator-smoke/out/panel-scope-test
+simulator-smoke/out/panel-scope-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/profile_keyboard.c -lm -o simulator-smoke/out/profile-keyboard-test
 simulator-smoke/out/profile-keyboard-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/tutorial_latch.c port-input/pad.c -pthread -lm -o simulator-smoke/out/tutorial-latch-test

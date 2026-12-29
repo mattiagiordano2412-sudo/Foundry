@@ -454,3 +454,8 @@ edit('texmod.h',hd_signs.tex_h)
 edit('texmod.c',hd_signs.tex_c)
 edit('d3d9.h',hd_signs.d3d_h)
 edit('gl.c',hd_signs.gl_c)
+
+# Exact original post-tutorial camera-panel projection transitions, live replay verified.
+import panel_follow_modernization as panel_interactive
+edit('hud_fix.c',panel_interactive.hud)
+edit('d3d9_null.c',panel_interactive.d3d)
