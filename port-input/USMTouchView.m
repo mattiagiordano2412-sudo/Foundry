@@ -7,7 +7,7 @@
 #include <math.h>
 
 typedef struct { int action; CGRect box; } Key;
-typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu,RoleUiTap};
+typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu,RoleUiTap,RoleNativePointer};
 @interface USMTouchToken : NSObject
 @property(nonatomic) uint64_t ident;
 @property(nonatomic) Role role;
@@ -16,12 +16,12 @@ typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu,RoleUiT
 @end
 @implementation USMTouchToken
 @end
-@interface USMTouchView () { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; }
+@interface USMTouchView () { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback; }
 @end
 @implementation USMTouchView
 - (instancetype)initWithFrame:(CGRect)frame {
  if((self=[super initWithFrame:frame])){
-  self.opaque=NO;self.backgroundColor=UIColor.clearColor;self.multipleTouchEnabled=YES;tokens=[NSMapTable strongToStrongObjectsMapTable];nextID=1;feedback=[[UIImpactFeedbackGenerator alloc]initWithStyle:UIImpactFeedbackStyleLight];
+  self.opaque=NO;self.backgroundColor=UIColor.clearColor;self.multipleTouchEnabled=YES;tokens=[NSMapTable strongToStrongObjectsMapTable];nextID=1;guestWidth=1280;guestHeight=720;feedback=[[UIImpactFeedbackGenerator alloc]initWithStyle:UIImpactFeedbackStyleLight];
   NSArray *names=@[@"jump",@"action",@"punch",@"kick",@"zip",@"swing",@"pause",@"map",@"center",@"options"];
   NSMutableArray *loaded=[NSMutableArray arrayWithCapacity:names.count];
   for(NSString *name in names){NSString *path=[NSBundle.mainBundle pathForResource:name ofType:@"png" inDirectory:@"touch-icons"];UIImage *im=path?[UIImage imageWithContentsOfFile:path]:nil;[loaded addObject:im?:NSNull.null];}
@@ -36,6 +36,8 @@ typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu,RoleUiT
 - (void)onInactive:(NSNotification*)note{(void)note;[self resetInput];}
 - (void)didMoveToWindow{[super didMoveToWindow];[modeTimer invalidate];modeTimer=nil;if(!self.window){[self resetInput];return;}__weak USMTouchView *weakSelf=self;modeTimer=[NSTimer scheduledTimerWithTimeInterval:0.033 repeats:YES block:^(NSTimer*t){USMTouchView *v=weakSelf;if(!v){[t invalidate];return;}[v syncMenuMode];}];}
 static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*1000000000ull+(uint64_t)t.tv_nsec;}
+- (void)setGuestCanvasWidth:(int)width height:(int)height {if(width>0&&height>0){guestWidth=width;guestHeight=height;}}
+- (BOOL)nativePointerPoint:(CGPoint)p clamp:(BOOL)clamp x:(float*)x y:(float*)y {CGRect b=self.bounds;return usm_native_map_point(b.origin.x,b.origin.y,b.size.width,b.size.height,guestWidth,guestHeight,p.x,p.y,clamp,x,y);}
 - (BOOL)buttonIsHeld{for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleButton)return YES;return NO;}
 - (void)rebuildKeys {
  CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);keyCount=0;
@@ -66,7 +68,7 @@ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONI
  CGFloat l=CGRectGetMinX(b),r=CGRectGetMaxX(b),t=CGRectGetMinY(b),bot=CGRectGetMaxY(b),w=b.size.width,h=b.size.height;
  radius=MIN(52,MAX(36,h*.14));CGFloat split=l+w*.50;
  moveZone=CGRectMake(l,t+h*.29,split-l,h*.71);cameraZone=CGRectMake(split,t,r-split,h);
- moveAnchor=CGPointMake(l+radius+12,bot-radius-12);[self rebuildKeys];
+ moveAnchor=CGPointMake(l+radius+12,bot-radius-12);nativeFallback=CGRectMake(l+4,bot-68,64,64);[self rebuildKeys];
 }
 static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y=(a.y-p.y)/rad;CGFloat m=hypot(x,y);if(m>1){x/=m;y/=m;}return CGPointMake(x,y);}
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
@@ -79,6 +81,11 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
     v.role=RoleButton;v.action=a;usm_pad_button(v.ident,(USMAction)a,true);
     if(usm_pad_haptics_enabled()&&v.action<=USM_SWING){[feedback impactOccurred];[feedback prepare];}hit=YES;break;
   }
+  if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&!CGRectContainsPoint(nativeFallback,p)){
+    float x=0,y=0;
+    if([self nativePointerPoint:p clamp:NO x:&x y:&y]&&usm_pad_native_pointer_begin(v.ident,x,y,(uint32_t)(touchNow()/1000000ull))){v.role=RoleNativePointer;v.anchor=p;[tokens setObject:v forKey:touch];}
+    continue; // direct native menu touch: never send a gameplay stick on the same finger.
+  }
   if(!hit && !moveOwner && usm_pad_stick_allowed(contextMode,0) && CGRectContainsPoint(moveZone,p)){v.role=RoleMove;v.anchor=p;moveAnchor=p;moveOwner=v.ident;usm_pad_stick(v.ident,0,0,0);hit=YES;}
   if(!hit && !cameraOwner && usm_pad_stick_allowed(contextMode,1) && CGRectContainsPoint(cameraZone,p)){v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;usm_pad_stick(v.ident,1,0,0);hit=YES;}
   if(hit)[tokens setObject:v forKey:touch];
@@ -86,6 +93,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
 }
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
  (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleButton||v.role==RoleMenu||v.role==RoleUiTap)continue;CGPoint p=[touch locationInView:self];
+  if(v.role==RoleNativePointer){float x=0,y=0;if([self nativePointerPoint:p clamp:YES x:&x y:&y])usm_pad_native_pointer_move(v.ident,x,y,(uint32_t)(touchNow()/1000000ull));continue;}
   if(v.role==RoleMove){CGPoint d=vector(p,v.anchor,radius);usm_pad_stick(v.ident,0,d.x,d.y);moveKnob=d;}
   else {CGPoint d=vector(p,v.anchor,22);v.anchor=p;usm_pad_stick(v.ident,1,d.x,d.y);cameraLastMove=touchNow();}
  }[self setNeedsDisplay];
@@ -99,6 +107,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
    int scroll=fabs(dy)>30&&fabs(dy)>fabs(dx)?(int)MAX(-8,MIN(8,lround(-dy/35))):0;
    if(CGRectContainsPoint(c,p)&&(scroll||hypot(dx,dy)<20))usm_pad_menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,scroll);
   }
+  if(v.role==RoleNativePointer){float x=0,y=0;BOOL inside=[self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y];usm_pad_native_pointer_finish(v.ident,x,y,commit&&inside,(uint32_t)(touchNow()/1000000ull));}
   if(v.role==RoleUiTap&&commit){
    CGPoint p=[touch locationInView:self];BOOL inside=NO;
    for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==v.action&&CGRectContainsPoint(keys[i].box,p)){inside=YES;break;}
