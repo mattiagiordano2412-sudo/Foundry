@@ -106,6 +106,7 @@ static __weak USMController *activeController;
  [defaults setInteger:p forKey:@"USMVisualPreset"];
  self.status.hidden=YES;self.surface.hidden=NO;self.touch.hidden=NO;[self.view layoutIfNeeded];
  int rw=0,rh=0;if(!USMRenderConfig(self.surface,save,&rw,&rh,&error)){[self showError:@"Impossibile configurare la risoluzione mobile."];return;}
+ [self.touch setGuestCanvasWidth:rw height:rh];
  usm_ios_gl_set_view(self.surface);usm_ios_gl_set_active(true);
  usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
  BOOL ok=usm_ios_game_start(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
