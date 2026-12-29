@@ -27,3 +27,8 @@ void usm_pad_context_movie(bool movie);
 USMTouchMode usm_pad_context_mode(void);
 bool usm_pad_action_allowed(USMTouchMode mode,USMAction action);
 bool usm_pad_stick_allowed(USMTouchMode mode,unsigned side);
+
+/* A short-lived hint captured only from rendered original tutorial text; never restrict world input. */
+void usm_pad_note_prompt(uint32_t actions,uint64_t now_ns);
+uint32_t usm_pad_prompt_at(uint64_t now_ns);
+

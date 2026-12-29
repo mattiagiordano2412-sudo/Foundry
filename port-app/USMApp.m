@@ -3,11 +3,28 @@
 #import "USMTouchView.h"
 #include "ios_platform_api.h"
 #include "mod_preset.h"
+#include <math.h>
+
+/* Landscape aspect adapted to the actual display, with a conservative scene-pixel budget.
+   This is independent of the native-resolution UIKit controls. */
+static BOOL USMRenderConfig(UIView *surface, NSURL *save, int *outW, int *outH, NSError **err) {
+ CGSize b=surface.bounds.size; if(!isfinite(b.width)||!isfinite(b.height)||b.width<b.height||b.height<90)return NO;
+ double ar=b.width/b.height, native=UIScreen.mainScreen.scale;
+ double hMax=fmin(1080.,fmin(1920./ar,fmin(sqrt(600000./ar),b.height*native)));
+ int h=2*(int)floor(hMax/2),w=2*(int)floor(ar*h/2); if(w<160||h<90)return NO;
+ UIEdgeInsets ins=surface.safeAreaInsets; double safeW=b.width-2*fmax(ins.left,ins.right);
+ double hud=fmax(4./3.,fmin((double)w/h,safeW/b.height));
+ NSString *res=[NSString stringWithFormat:@"%dx%d\n",w,h];
+ NSString *hudText=[NSString stringWithFormat:@"%.6f\n",hud];
+ if(![res writeToURL:[save URLByAppendingPathComponent:@"resolution.txt"] atomically:YES encoding:NSASCIIStringEncoding error:err]||![hudText writeToURL:[save URLByAppendingPathComponent:@"hud_ar.txt"] atomically:YES encoding:NSASCIIStringEncoding error:err])return NO;
+ surface.contentScaleFactor=fmin(2.,native); *outW=w;*outH=h;return YES;
+}
 
 @interface USMController : UIViewController
 @property(nonatomic,strong) USMGLView *surface;
 @property(nonatomic,strong) USMTouchView *touch;
 @property(nonatomic,strong) UILabel *status;
+@property(nonatomic,strong) NSURL *saveURL;
 @property(nonatomic) BOOL appeared;
 @property(nonatomic) BOOL started;
 @property(nonatomic) BOOL ended;
@@ -16,6 +33,7 @@
 -(void)pause;
 -(void)resume;
 -(void)endSession:(NSString *)reason;
+-(void)copyDiagnostics:(UIGestureRecognizer *)gesture;
 @end
 static __weak USMController *activeController;
 @implementation USMController
@@ -34,6 +52,9 @@ static __weak USMController *activeController;
  self.status.font=[UIFont systemFontOfSize:15];
  self.status.textAlignment=NSTextAlignmentCenter;self.status.numberOfLines=0;self.status.hidden=YES;
  self.status.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:self.status];
+ self.status.userInteractionEnabled=YES;
+ [self.status addGestureRecognizer:[[UITapGestureRecognizer alloc]initWithTarget:self action:@selector(copyDiagnostics:)]];
+ UILongPressGestureRecognizer *diag=[[UILongPressGestureRecognizer alloc]initWithTarget:self action:@selector(copyDiagnostics:)];diag.numberOfTouchesRequired=3;diag.minimumPressDuration=1.2;diag.cancelsTouchesInView=NO;[self.view addGestureRecognizer:diag];
  UILayoutGuide *safe=self.view.safeAreaLayoutGuide;
  [NSLayoutConstraint activateConstraints:@[
    [self.status.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
@@ -48,7 +69,24 @@ static __weak USMController *activeController;
 -(void)showError:(NSString *)reason {
  self.ended=YES;[self.touch resetInput];usm_ios_gl_set_active(false);usm_ios_game_set_active(false,0);
  self.touch.hidden=YES;self.surface.hidden=YES;self.status.hidden=NO;
- self.status.text=[NSString stringWithFormat:@"%@\nChiudi e riapri l'app per una nuova sessione.",reason?:@"Sessione terminata."];
+ self.status.text=[NSString stringWithFormat:@"%@\nTocca per copiare il log. Chiudi e riapri l'app per una nuova sessione.",reason?:@"Sessione terminata."];
+}
+-(void)copyDiagnostics:(UIGestureRecognizer *)gesture {
+ if([gesture isKindOfClass:UILongPressGestureRecognizer.class] && gesture.state!=UIGestureRecognizerStateBegan)return;
+ if(!self.saveURL)return;
+ NSMutableString *report=[NSMutableString stringWithString:@"USM mobile diagnostic\n"];
+ for(NSString *name in @[@"diagnostic-stall.txt",@"diagnostic-stall-previous.txt",@"diagnostic.txt",@"diagnostic-previous.txt"]){
+  NSURL *file=[self.saveURL URLByAppendingPathComponent:name];
+  NSString *s=[NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil];
+  if(!s.length)continue;
+  if(s.length>32000)s=[s substringFromIndex:s.length-32000];
+  [report appendFormat:@"\n--- %@ ---\n%@\n",name,s];
+ }
+ if(report.length<=22)return;
+ UIPasteboard.generalPasteboard.string=report;
+ NSString *old=self.status.text;BOOL wasHidden=self.status.hidden;
+ self.status.text=@"Log copiato";self.status.hidden=NO;
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.2*NSEC_PER_SEC)),dispatch_get_main_queue(),^{self.status.text=old;self.status.hidden=self.ended?NO:wasHidden;});
 }
 -(void)startIfReady {
  if(!self.appeared||!self.view.window||self.started||self.ended||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return;
@@ -60,15 +98,17 @@ static __weak USMController *activeController;
  NSError *error=nil;NSURL *base=[fm URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:&error];
  NSURL *save=[base URLByAppendingPathComponent:@"USM" isDirectory:YES];
  if(!base||![fm createDirectoryAtURL:save withIntermediateDirectories:YES attributes:nil error:&error]){[self showError:@"Impossibile creare i salvataggi."];return;}
+ self.saveURL=save;
  NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
  NSInteger p=[defaults objectForKey:@"USMVisualPreset"]?[defaults integerForKey:@"USMVisualPreset"]:USM_VISUAL_RESTORED;
  if(p<USM_VISUAL_ORIGINAL||p>USM_VISUAL_COMIC)p=USM_VISUAL_RESTORED;
  if(!usm_visual_preset_select((USMVisualPreset)p)){[self showError:@"Impossibile selezionare lo stile grafico."];return;}
  [defaults setInteger:p forKey:@"USMVisualPreset"];
  self.status.hidden=YES;self.surface.hidden=NO;self.touch.hidden=NO;[self.view layoutIfNeeded];
+ int rw=0,rh=0;if(!USMRenderConfig(self.surface,save,&rw,&rh,&error)){[self showError:@"Impossibile configurare la risoluzione mobile."];return;}
  usm_ios_gl_set_view(self.surface);usm_ios_gl_set_active(true);
  usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
- BOOL ok=usm_ios_game_start(game.fileSystemRepresentation,save.fileSystemRepresentation,1280,720);
+ BOOL ok=usm_ios_game_start(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
  if(!ok){[self showError:@"Avvio non riuscito."];return;}
  self.started=YES;
 }
@@ -94,3 +134,4 @@ void usm_ios_session_end(const char*reason){
 -(void)applicationDidBecomeActive:(UIApplication*)app {(void)app;[self.controller resume];}
 @end
 int main(int argc,char**argv){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(USMAppDelegate.class));}}
+

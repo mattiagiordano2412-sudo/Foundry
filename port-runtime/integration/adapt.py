@@ -257,3 +257,34 @@ from loader_robustness import transform as transform_loader_robustness
 edit('android_platform.c',transform_loader_robustness)
 from loader_robustness import transform_save
 edit('shims_kernel32.c',transform_save)
+
+# The restored asset pack is independent from an optional full-screen color grade.
+# Default mobile rendering avoids the extra framebuffer copy/post pass.
+def mobile_grade(s):
+ s=exactly(s,'/* the swap interval that paces this frame rate by itself, 0 when it does not divide the refresh rate */', '''static bool ios_grade_enabled(void) {
+    static int enabled=-1;
+    if(enabled<0) enabled=flag_file("color_grade.txt",0)!=0;
+    return enabled && usm_visual_preset_current()!=USM_VISUAL_ORIGINAL;
+}
+/* the swap interval that paces this frame rate by itself, 0 when it does not divide the refresh rate */''')
+ s=exactly(s,'int grade = usm_visual_preset_current()!=USM_VISUAL_ORIGINAL;','int grade = ios_grade_enabled();')
+ return exactly(s,'glUniform1i(s_fl[6], usm_visual_preset_current()!=USM_VISUAL_ORIGINAL);','glUniform1i(s_fl[6], ios_grade_enabled());')
+edit('gl.c',mobile_grade)
+
+from freeze_diagnostic import platform as diagnostic_platform, renderer as diagnostic_renderer
+edit('android_platform.c',diagnostic_platform)
+edit('gl.c',diagnostic_renderer)
+from texture_first_draw import transform as transform_texture_first_draw
+edit('gl.c',transform_texture_first_draw)
+from texture_telemetry import transform as transform_texture_telemetry
+edit('gl.c',transform_texture_telemetry)
+
+# The touch settings view uses a centred 16:9 logical canvas. Preserve its aspect and hit map
+# even when the game itself occupies a wider landscape display.
+def mobile_options_viewport(s):
+ s=exactly(s,'    glViewport(0, 0, g_screen_w, g_screen_h);  /* the real buffer; the layout below stays in screen_w x screen_h (100% size) */','''    int vw=g_screen_w,vh=g_screen_h;
+    if(g_open){if((uint64_t)vw*9>(uint64_t)vh*16)vw=vh*16/9;else vh=vw*9/16;}
+    glViewport((g_screen_w-vw)/2,(g_screen_h-vh)/2,vw,vh);''')
+ return exactly(s,'static void cleanup_gui_gl_state(void) {','static void cleanup_gui_gl_state(void) {\n    glViewport(0,0,g_screen_w,g_screen_h);')
+edit('options_menu.c',mobile_options_viewport)
+
