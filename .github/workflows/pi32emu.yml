@@ -26,6 +26,8 @@ jobs:
           echo 'd7031abc868e86c784852c4888ff7d895c1ee623e4fddc37b2a4f94e79447df6  crates/pi32v2-emu/src/lib.rs' | sha256sum -c -
           python3 ../patch_postinc_store.py
           echo 'a29e68ac57f4516f83921a0a18b721391cd5a7fff603aa60167752e940a4c169  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
+          python3 ../patch_postinc_defect_record.py
+          echo 'c64697cb6412d35bf6448c07dda6d9e88c60f769183f025b99ba05352bbe97c2  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
       - name: Build patched emulator from public Rust source
         working-directory: pi32v2-toolchain-macos-0.4.0
         run: |
@@ -40,11 +42,11 @@ jobs:
         run: |
           mkdir -p ../out
           cp target/release/pi32emu LICENSE.md NOTICE.md ../out/
-          cp ../patch_lb.py ../patch_parallel.py ../patch_parallel_store.py ../patch_postinc_store.py ../out/
+          cp ../patch_lb.py ../patch_parallel.py ../patch_parallel_store.py ../patch_postinc_store.py ../patch_postinc_defect_record.py ../out/
           (cd ../out && sha256sum pi32emu > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: pi32emu-postinc-halfword-fixed
+          name: pi32emu-postinc-halfword-documented
           path: out/
           retention-days: 7
       - name: Upstream emulator tests
