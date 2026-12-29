@@ -251,3 +251,9 @@ edit('prompts.c',transform_tutorial_mobile)
 # Review fixes: prevent movie fast-forward in background, bounded natural audio drain, no hard crash on decode failure.
 from movie_lifecycle import transform as transform_movie_lifecycle
 edit('bink.c',transform_movie_lifecycle)
+
+# Preserve the actual PE headers required by translated startup and report true guest traps on mobile.
+from loader_robustness import transform as transform_loader_robustness
+edit('android_platform.c',transform_loader_robustness)
+from loader_robustness import transform_save
+edit('shims_kernel32.c',transform_save)
