@@ -2,12 +2,13 @@
 #include "pad.h"
 #include "menu_layout.h"
 #include "touch_layout.h"
+#include "profile_keyboard.h"
 #include <time.h>
 #import <QuartzCore/QuartzCore.h>
 #include <math.h>
 
 typedef struct { int action; CGRect box; } Key;
-typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu,RoleUiTap,RoleNativePointer};
+typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu,RoleUiTap,RoleNativePointer,RoleProfileKeyboard};
 @interface USMTouchToken : NSObject
 @property(nonatomic) uint64_t ident;
 @property(nonatomic) Role role;
@@ -16,7 +17,7 @@ typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu,RoleUiT
 @end
 @implementation USMTouchToken
 @end
-@interface USMTouchView () { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback; }
+@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback; }
 @end
 @implementation USMTouchView
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -55,6 +56,7 @@ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONI
   [tokens removeAllObjects];moveOwner=cameraOwner=0;moveKnob=CGPointZero;cameraLastMove=0;
   toolsOpen=NO;promptMask=0;[self rebuildKeys];
  }
+ if(self.isFirstResponder&&!usm_profile_active()){[self resignFirstResponder];usm_profile_clear_keys();}
  uint64_t now=touchNow();
  if(cameraOwner&&cameraLastMove&&now>cameraLastMove&&now-cameraLastMove>50000000ull){usm_pad_stick(cameraOwner,1,0,0);cameraLastMove=0;}
  uint32_t p=usm_pad_prompt_at(now);
@@ -62,7 +64,7 @@ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONI
  if(!menuShown&&p!=promptMask&&![self buttonIsHeld]){promptMask=p;[self rebuildKeys];}
 }
 - (CGRect)menuCanvas{CGFloat w=self.bounds.size.width,h=self.bounds.size.height;CGFloat q=MIN(w/USM_MENU_WIDTH,h/USM_MENU_HEIGHT);return CGRectMake((w-USM_MENU_WIDTH*q)/2,(h-USM_MENU_HEIGHT*q)/2,USM_MENU_WIDTH*q,USM_MENU_HEIGHT*q);}
-- (void)resetInput { [tokens removeAllObjects];moveOwner=cameraOwner=0;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;usm_pad_reset();[self rebuildKeys]; }
+- (void)resetInput { if(self.isFirstResponder)[self resignFirstResponder];usm_profile_clear_keys();[tokens removeAllObjects];moveOwner=cameraOwner=0;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;usm_pad_reset();[self rebuildKeys]; }
 - (void)layoutSubviews {
  [super layoutSubviews];[self resetInput];CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);if(CGRectIsEmpty(b))return;
  CGFloat l=CGRectGetMinX(b),r=CGRectGetMaxX(b),t=CGRectGetMinY(b),bot=CGRectGetMaxY(b),w=b.size.width,h=b.size.height;
@@ -81,6 +83,13 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
     v.role=RoleButton;v.action=a;usm_pad_button(v.ident,(USMAction)a,true);
     if(usm_pad_haptics_enabled()&&v.action<=USM_SWING){[feedback impactOccurred];[feedback prepare];}hit=YES;break;
   }
+  if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&usm_profile_active()){
+    float x=0,y=0;
+    if([self nativePointerPoint:p clamp:NO x:&x y:&y]&&usm_profile_keyboard_hit(x,y)){
+     v.role=RoleProfileKeyboard;v.anchor=p;[tokens setObject:v forKey:touch];continue;
+    }
+    if(self.isFirstResponder)[self resignFirstResponder];
+  }
   if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&!CGRectContainsPoint(nativeFallback,p)){
     float x=0,y=0;
     if([self nativePointerPoint:p clamp:NO x:&x y:&y]&&usm_pad_native_pointer_begin(v.ident,x,y,(uint32_t)(touchNow()/1000000ull))){v.role=RoleNativePointer;v.anchor=p;[tokens setObject:v forKey:touch];}
@@ -92,7 +101,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
  }[self setNeedsDisplay];
 }
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
- (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleButton||v.role==RoleMenu||v.role==RoleUiTap)continue;CGPoint p=[touch locationInView:self];
+ (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleButton||v.role==RoleMenu||v.role==RoleUiTap||v.role==RoleProfileKeyboard)continue;CGPoint p=[touch locationInView:self];
   if(v.role==RoleNativePointer){float x=0,y=0;if([self nativePointerPoint:p clamp:YES x:&x y:&y])usm_pad_native_pointer_move(v.ident,x,y,(uint32_t)(touchNow()/1000000ull));continue;}
   if(v.role==RoleMove){CGPoint d=vector(p,v.anchor,radius);usm_pad_stick(v.ident,0,d.x,d.y);moveKnob=d;}
   else {CGPoint d=vector(p,v.anchor,22);v.anchor=p;usm_pad_stick(v.ident,1,d.x,d.y);cameraLastMove=touchNow();}
@@ -106,6 +115,9 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
    CGRect c=[self menuCanvas];CGPoint p=[touch locationInView:self];CGFloat dy=p.y-v.anchor.y,dx=p.x-v.anchor.x;
    int scroll=fabs(dy)>30&&fabs(dy)>fabs(dx)?(int)MAX(-8,MIN(8,lround(-dy/35))):0;
    if(CGRectContainsPoint(c,p)&&(scroll||hypot(dx,dy)<20))usm_pad_menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,scroll);
+  }
+  if(v.role==RoleProfileKeyboard&&commit&&usm_profile_active()){
+   float x=0,y=0;if([self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y]&&usm_profile_keyboard_hit(x,y))[self becomeFirstResponder];
   }
   if(v.role==RoleNativePointer){float x=0,y=0;BOOL inside=[self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y];usm_pad_native_pointer_finish(v.ident,x,y,commit&&inside,(uint32_t)(touchNow()/1000000ull));}
   if(v.role==RoleUiTap&&commit){
@@ -128,6 +140,25 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
 - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev{(void)ev;[self finish:touches commit:YES];}
 - (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev{(void)ev;[self finish:touches commit:NO];}
 - (void)circle:(CGRect)frame active:(BOOL)active {UIBezierPath *path=[UIBezierPath bezierPathWithOvalInRect:frame];[[UIColor colorWithWhite:active?.65:.10 alpha:active?.65:.35] setFill];[path fill];[[UIColor colorWithWhite:1 alpha:active?.85:.45] setStroke];path.lineWidth=1.5;[path stroke];}
+// The original profile receives real native WM_KEYUP messages. The UIKit keyboard
+// never owns a replacement profile or private name string.
+- (BOOL)canBecomeFirstResponder{return usm_profile_active();}
+- (BOOL)hasText{return YES;}
+- (UIKeyboardType)keyboardType{return UIKeyboardTypeASCIICapable;}
+- (UIReturnKeyType)returnKeyType{return UIReturnKeyDone;}
+- (UITextAutocorrectionType)autocorrectionType{return UITextAutocorrectionTypeNo;}
+- (UITextAutocapitalizationType)autocapitalizationType{return UITextAutocapitalizationTypeAllCharacters;}
+- (UITextSpellCheckingType)spellCheckingType{return UITextSpellCheckingTypeNo;}
+- (void)insertText:(NSString*)text{
+ if(!usm_profile_active())return;
+ NSUInteger n=MIN(text.length,8u);
+ for(NSUInteger i=0;i<n;i++){
+  unichar c=[text characterAtIndex:i];
+  if(c=='\n'||c=='\r'){[self resignFirstResponder];break;}
+  if(usm_profile_key_valid(c))usm_profile_key_enqueue(c);
+ }
+}
+- (void)deleteBackward{if(usm_profile_active())usm_profile_key_enqueue(8);}
 - (void)drawRect:(CGRect)rect {
  (void)rect;if(menuShown)return;
  NSArray *icons=@[@"arrow.up",@"hand.tap.fill",@"hand.raised.fingers.spread.fill",@"figure.kickboxing",@"bolt.fill",@"point.topleft.down.to.point.bottomright.curvepath.fill",@"pause.fill",@"map.fill",@"scope",@"gearshape.fill"];
