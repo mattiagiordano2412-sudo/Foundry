@@ -23,12 +23,18 @@ static unsigned gesture_hint;
 static uint64_t gesture_seen,gesture_start;
 #include "hero_motion.h"
 static int hero_slot=-1;
+static uint64_t pause_resume_actor,pause_resume_seen,pause_resume_owner,pause_resume_touch_actor,pause_resume_down;
+static bool pause_resume_dragged;
+static void pause_resume_cancel_locked(void){pause_resume_owner=pause_resume_touch_actor=pause_resume_down=0;pause_resume_dragged=false;}
+static void pause_resume_clear_locked(void){pause_resume_cancel_locked();pause_resume_actor=pause_resume_seen=0;}
+static bool pause_resume_hit(float x,float y){return usm_native_norm(x,y)&&x>=24.f/640.f&&x<=616.f/640.f&&y>=410.f/480.f&&y<=478.f/480.f;}
+
 static int swing_state=-1;static uint64_t swing_seen;
 static uint64_t clock_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
 static uint64_t held_locked(void){uint64_t b=0;for(unsigned i=0;i<MAX_CONTACTS;i++)b|=contacts[i].active;return b;}
 static void ft_clear_locked(void);
 static void clear_camera_locked(void);
-static void clear_edges_locked(void){swing_state=-1;swing_seen=0;gesture_hint=0;gesture_seen=gesture_start=0;ft_clear_locked();clear_camera_locked();memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
+static void clear_edges_locked(void){pause_resume_clear_locked();swing_state=-1;swing_seen=0;gesture_hint=0;gesture_seen=gesture_start=0;ft_clear_locked();clear_camera_locked();memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
 static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
 static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
 
@@ -102,10 +108,33 @@ static bool menu_open;
 static USMMenuTouch menu_q[MENU_QUEUE];
 static unsigned menu_read,menu_count;
 static bool native_pointer_enabled_locked(void){return touch_mode==USM_TOUCH_NATIVE_MENU&&!menu_open;}
+static bool pause_resume_recent_locked(uint64_t now){return pause_resume_actor&&pause_resume_seen&&now>=pause_resume_seen&&now-pause_resume_seen<UINT64_C(180000000);}
+void usm_pad_pause_resume_seen(uint64_t actor,uint64_t now){if(!actor||!now)return;pthread_mutex_lock(&lock);if(native_pointer_enabled_locked()){
+ if(actor!=pause_resume_actor||!pause_resume_recent_locked(now))pause_resume_cancel_locked();
+ pause_resume_actor=actor;pause_resume_seen=now;
+}pthread_mutex_unlock(&lock);}
+void usm_pad_pause_resume_clear(void){pthread_mutex_lock(&lock);pause_resume_clear_locked();pthread_mutex_unlock(&lock);}
+
 bool usm_pad_native_pointer_enabled(void){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked();pthread_mutex_unlock(&lock);return r;}
-bool usm_pad_native_pointer_begin(uint64_t owner,float x,float y,uint32_t now){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked()&&usm_native_pointer_begin(&native_pointer,owner,x,y,now);pthread_mutex_unlock(&lock);return r;}
-bool usm_pad_native_pointer_move(uint64_t owner,float x,float y,uint32_t now){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked()&&usm_native_pointer_move(&native_pointer,owner,x,y,now);pthread_mutex_unlock(&lock);return r;}
-bool usm_pad_native_pointer_finish(uint64_t owner,float x,float y,bool commit,uint32_t now){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked()&&usm_native_pointer_finish(&native_pointer,owner,x,y,commit,now);pthread_mutex_unlock(&lock);return r;}
+bool usm_pad_native_pointer_begin(uint64_t owner,float x,float y,uint32_t now){pthread_mutex_lock(&lock);bool r=false;uint64_t t=clock_ns();
+ if(native_pointer_enabled_locked()&&!pause_resume_owner){
+  if(owner&&!native_pointer.owner&&!native_pointer.delivered_owner&&!native_pointer.count&&pause_resume_recent_locked(t)&&pause_resume_hit(x,y)){
+   pause_resume_owner=owner;pause_resume_touch_actor=pause_resume_actor;pause_resume_down=t;pause_resume_dragged=false;r=true;
+  }else if(!pause_resume_recent_locked(t)||!pause_resume_hit(x,y))r=usm_native_pointer_begin(&native_pointer,owner,x,y,now);
+ }
+ pthread_mutex_unlock(&lock);return r;}
+bool usm_pad_native_pointer_move(uint64_t owner,float x,float y,uint32_t now){pthread_mutex_lock(&lock);bool r=false;
+ if(owner&&pause_resume_owner==owner){if(!pause_resume_hit(x,y))pause_resume_dragged=true;r=true;}
+ else r=native_pointer_enabled_locked()&&usm_native_pointer_move(&native_pointer,owner,x,y,now);
+ pthread_mutex_unlock(&lock);return r;}
+bool usm_pad_native_pointer_finish(uint64_t owner,float x,float y,bool commit,uint32_t now){pthread_mutex_lock(&lock);bool r=false;
+ if(owner&&pause_resume_owner==owner){uint64_t t=clock_ns();
+  if(commit&&native_pointer_enabled_locked()&&!pause_resume_dragged&&pause_resume_hit(x,y)&&pause_resume_recent_locked(t)&&pause_resume_touch_actor==pause_resume_actor&&t>=pause_resume_down&&t-pause_resume_down<=UINT64_C(1200000000)&&!(held_locked()&BIT(USM_PAUSE))&&!edge_count[USM_PAUSE]){
+   enqueue_locked(USM_PAUSE,owner,t,++edge_order);pause_resume_actor=pause_resume_seen=0;
+  }
+  pause_resume_cancel_locked();r=true;
+ }else r=native_pointer_enabled_locked()&&usm_native_pointer_finish(&native_pointer,owner,x,y,commit,now);
+ pthread_mutex_unlock(&lock);return r;}
 bool usm_pad_native_pointer_peek(USMNativeMsg*out,uint32_t hwnd,uint32_t min,uint32_t max,bool remove){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked()&&usm_native_pointer_peek(&native_pointer,out,hwnd,min,max,remove);pthread_mutex_unlock(&lock);return r;}
 bool usm_pad_native_pointer_cursor(int32_t*x,int32_t*y){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked()&&usm_native_pointer_cursor(&native_pointer,x,y);pthread_mutex_unlock(&lock);return r;}
 
@@ -133,6 +162,7 @@ void usm_pad_cancel(uint64_t owner){
  if(!owner)return;
  pthread_mutex_lock(&lock);
  if(drag.owner==owner)clear_camera_locked();
+ if(pause_resume_owner==owner)pause_resume_cancel_locked();
  uint64_t removed=0;
  for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){removed|=contacts[i].active;contacts[i]=(Contact){0};}
  for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}

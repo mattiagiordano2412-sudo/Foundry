@@ -57,6 +57,8 @@ void usm_pad_tutorial_forget(void);
 
 /* Native PC menu pointer only; the custom mobile options queue remains separate. */
 bool usm_pad_native_pointer_enabled(void);
+void usm_pad_pause_resume_seen(uint64_t actor,uint64_t now);
+void usm_pad_pause_resume_clear(void);
 bool usm_pad_native_pointer_begin(uint64_t owner,float x,float y,uint32_t now_ms);
 bool usm_pad_native_pointer_move(uint64_t owner,float x,float y,uint32_t now_ms);
 bool usm_pad_native_pointer_finish(uint64_t owner,float x,float y,bool commit,uint32_t now_ms);

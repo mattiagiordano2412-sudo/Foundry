@@ -57,6 +57,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/test_hero_motion
 simulator-smoke/out/hero-motion-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/test_pad_swing.c port-input/pad.c -pthread -lm -o simulator-smoke/out/pad-swing-test
 simulator-smoke/out/pad-swing-test
+cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/test_pause_resume.c port-input/pad.c -pthread -lm -o simulator-smoke/out/pause-resume-test
+simulator-smoke/out/pause-resume-test
 for t in test_mode_vars test_session test_paths; do
   cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration "simulator-smoke/$t.c" port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c -lm -o "simulator-smoke/out/$t"
 done

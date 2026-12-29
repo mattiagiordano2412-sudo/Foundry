@@ -475,3 +475,7 @@ edit('hud_fix.c',free_roam.hud_mode)
 edit('shims_kernel32.c',free_roam.kernel_guard)
 edit('hud_fix.c',free_roam.readiness)
 edit('shims_kernel32.c',free_roam.kernel_readiness)
+
+# Verified original pause actor scope and bounded completed Resume touch.
+from pause_mobile_r8_recovery import transform_hud as pause_r8
+edit('hud_fix.c',pause_r8)
