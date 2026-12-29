@@ -7,9 +7,20 @@ static uint32_t tutorial_actor;
 static uint64_t tutorial_seen;
 static _Atomic uint64_t tutorial_public_seen;
 static bool tutorial_valid(uint32_t a){
- if(!title_mem(a,0x10a)||LD32(a)!=0x893e78u||LD32(a+0x9c)!=2u||LD8(a+0x99)||LD8(a+0xa0))return false;
- uint32_t ok=LD32(a+0x8c),panel=LD32(a+0x3c);
+ if(!title_mem(a,0x10a)||LD32(a)!=0x893e78u||LD8(a+0x99)||LD8(a+0xa0))return false;
+ unsigned type=LD32(a+0x9c),offset=type==1?0x48:type==2?0x3c:type==3?0x40:type==4?0x44:0x4c;
+ uint32_t ok=LD32(a+0x8c),panel=LD32(a+offset);
  return title_mem(ok,0x68)&&LD32(ok)==0x879fe0u&&title_panel_name(panel,"tb_big_gradient_hints");
+}
+static void tutorial_gate_log(uint32_t a,const char*stage){
+ if(!title_mem(a,0x10a)||LD32(a)!=0x893e78u){vlog("[TUTORIALGATE] %s actor=%08x not class\n",stage,a);return;}
+ uint32_t type=LD32(a+0x9c),off=type==1?0x48:type==2?0x3c:type==3?0x40:type==4?0x44:0x4c;
+ uint32_t panel=LD32(a+off),ok=LD32(a+0x8c);
+ vlog("[TUTORIALGATE] %s actor=%08x type=%u yes/no=%u scroll=%u hint=%u okvt=%08x valid=%u\n",stage,a,type,LD8(a+0x99),LD8(a+0xa0),(unsigned)title_panel_name(panel,"tb_big_gradient_hints"),title_mem(ok,4)?LD32(ok):0,(unsigned)tutorial_valid(a));
+}
+static void tutorial_quad_gate(Ctx*c){
+ if(!title_mem(c->esp,20)||LD32(c->esp)!=0x6160ccu||LD32(c->esp+16)!=0x60d759u)return;
+ static bool once;if(!once){once=true;tutorial_gate_log(LD32(c->esp+12),"quad");}
 }
 static bool tutorial_recent(void){
  uint64_t n=usm_now_ns();return tutorial_seen&&n>=tutorial_seen&&n-tutorial_seen<180000000ull&&tutorial_valid(tutorial_actor);
@@ -25,7 +36,9 @@ static bool tutorial_ready(uint32_t a){
 }
 static const float tutorial_scale_x=1.85f,tutorial_scale_y=1.65f;
 static bool tutorial_matrix(Ctx*c,uint32_t m){
- if(!title_mem(c->esp,8)||LD32(c->esp)!=0x60d72eu||!title_mem(m,64)||!tutorial_valid(c->esi))return false;
+ if(!title_mem(c->esp,8)||LD32(c->esp)!=0x60d72eu||!title_mem(m,64))return false;
+ static bool once;if(!once){once=true;tutorial_gate_log(c->esi,"matrix");}
+ if(!tutorial_valid(c->esi))return false;
  for(unsigned i=0;i<16;i++)if(!isfinite(LDF32(m+4*i)))return false;
  tutorial_actor=c->esi;tutorial_seen=usm_now_ns();atomic_store(&tutorial_public_seen,tutorial_seen);
  usm_touch_mark_native_menu();
@@ -69,6 +82,8 @@ def transform(s):
  a='&& !pcopt_live() && HUD_BB(h))'
  assert s.count(a)==1
  s=s.replace(a,'&& !pcopt_live() && !tutorial_recent() && HUD_BB(h))',1)
+ a='void f_77afe0(Ctx*c){';assert s.count(a)==1
+ s=s.replace(a,'static void tutorial_quad_gate(Ctx*c);\n'+a+'\n tutorial_quad_gate(c);',1)
  return s+'\n'+CODE
 def transform_user32(s):
  a='if(usm_pad_native_pointer_cursor(&x,&y)&&!usm_pc_options_map_cursor(&x,&y)&&!usm_profile_map_cursor(&x,&y)&&!usm_load_map_cursor(&x,&y))usm_title_map_cursor(&x,&y);'
