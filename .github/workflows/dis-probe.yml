@@ -1,0 +1,58 @@
+name: P114 standard DIS read-only probe
+on:
+  push:
+    branches: [dexos-p114-dis-readonly-ci]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run actual Swift bounded decoder
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          s=Path('P114DISApp.swift').read_text()
+          a=s.index('struct DISValue {')
+          b=s.index('final class DISModel',a)
+          Path('/tmp/main.swift').write_text('import Foundation\n'+s[a:b]+'''
+          precondition(DISValue.decodeFresh(Data("MOY.MA1053.01".utf8)) == "Letto ora: MOY.MA1053.01")
+          for d in [Data(), Data(repeating:65,count:129), Data([0xff]), Data([65,0,66])] {
+            precondition(DISValue.decodeFresh(d) == "Risposta non valida o vuota")
+          }
+          precondition(DISValue.decodeFresh(nil) == "Risposta non valida o vuota")
+          precondition(DISValue.decodeFresh(Data(repeating:65,count:128)).hasPrefix("Letto ora: "))
+          print("PASS 7 Swift decoder fixtures")
+          ''')
+          PYCODE
+          swiftc /tmp/main.swift -o /tmp/dis-tests
+          /tmp/dis-tests
+      - name: Compile foreground-only native app
+        run: |
+          plutil -lint P114DIS.xcodeproj/project.pbxproj
+          xcodebuild -project P114DIS.xcodeproj -scheme P114DIS -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DISBuild" CODE_SIGNING_ALLOWED=NO build
+      - name: Inspect permissions and create unsigned developer IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/DISBuild/Build/Products/Release-iphoneos/P114DIS.app"
+          python3 - "$APP/Info.plist" <<'PYCODE'
+          import sys,plistlib
+          p=plistlib.load(open(sys.argv[1],"rb"))
+          assert p['CFBundleIdentifier']=='dev.dexos.p114.identity'
+          assert p['NSBluetoothAlwaysUsageDescription']
+          for forbidden in ('NSMicrophoneUsageDescription','NSCameraUsageDescription','UIBackgroundModes','NSAppTransportSecurity'):
+              assert forbidden not in p,forbidden
+          PYCODE
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qr P114-DIS-DEVELOPER-UNSIGNED.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: P114-DIS-DEVELOPER-UNSIGNED
+          path: P114-DIS-DEVELOPER-UNSIGNED.ipa
+          retention-days: 7
