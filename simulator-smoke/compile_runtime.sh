@@ -69,7 +69,7 @@ compile_target() {
    xcrun nm -u "$out/libusm_public_runtime.a" "$out/libffbink.a" > "$out/undefined_symbols.txt" || return 1
    xcrun otool -l "$out/libusm_public_runtime.a" "$out/libffbink.a" > "$out/object_platforms.txt" || return 1
    cp upstream/LICENSE "$out/LICENSE" || return 1
-   if [[ "$name" == device ]]; then python3 simulator-smoke/sdk_symbols.py "$sdk" "$out/apple_api_symbols.json" || return 1; fi
+   python3 simulator-smoke/sdk_symbols.py "$sdk" "$out/apple_api_symbols.json" || return 1
  fi
  [[ $failed -eq 0 ]]
 }
