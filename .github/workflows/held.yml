@@ -1,4 +1,4 @@
-name: Build held V6 background wake two-phase controller
+name: Build held V6 DexOS iPhone application
 on:
   push:
     branches: [dexos-v6-wake-held-ci]
@@ -10,10 +10,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Apple XCTest exact wake protocol, two-phase enrollment and expiry
-        run: |
-          swift --version
-          xcodebuild -version
-          swift test
-      - name: Compile real iOS CoreBluetooth wake library
-        run: xcodebuild -scheme Dex5Poll -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+      - name: Apple XCTest V6 exact wake and conversation planner
+        run: swift test
+      - name: Compile held iPhone app and verify unsigned package
+        run: bash PhoneShell/ci.sh

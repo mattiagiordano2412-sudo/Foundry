@@ -1,0 +1,20 @@
+{
+  "commit": "a8923458dc697158c974c8339730a476efee0860",
+  "run": 52434551255,
+  "job": 162202223361,
+  "tests": 23,
+  "failures": 0,
+  "native_ios_build": "success",
+  "scope": "Mock transport, 2-phase foreground handshake, exact receipt commit, finite background lease; no physical BLE, real speech, API or locked device proof.",
+  "log": [
+    "2026-12-29T02:38:40.6227320Z Test Suite 'Dex5ConversationTests' passed at 2026-12-29 02:38:40.495.",
+    "2026-12-29T02:38:40.6227850Z \t Executed 3 tests, with 0 failures (0 unexpected) in 0.014 (0.015) seconds",
+    "2026-12-29T02:38:40.6269420Z Test Suite 'Dex5PollTests' passed at 2026-12-29 02:38:40.560.",
+    "2026-12-29T02:38:40.6270480Z \t Executed 20 tests, with 0 failures (0 unexpected) in 0.062 (0.065) seconds",
+    "2026-12-29T02:38:40.6271160Z Test Suite 'Dex5PollPackageTests.xctest' passed at 2026-12-29 02:38:40.560.",
+    "2026-12-29T02:38:40.6272050Z \t Executed 23 tests, with 0 failures (0 unexpected) in 0.076 (0.080) seconds",
+    "2026-12-29T02:38:40.6273120Z Test Suite 'All tests' passed at 2026-12-29 02:38:40.560.",
+    "2026-12-29T02:38:40.6273630Z \t Executed 23 tests, with 0 failures (0 unexpected) in 0.076 (0.083) seconds",
+    "2026-12-29T02:39:10.6083750Z ** BUILD SUCCEEDED **"
+  ]
+}

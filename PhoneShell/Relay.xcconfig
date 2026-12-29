@@ -1,0 +1,16 @@
+SWIFT_VERSION = 5.0
+PRODUCT_BUNDLE_IDENTIFIER = dev.dexos.p114.wake.held
+PRODUCT_NAME = DexRelay
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+TARGETED_DEVICE_FAMILY = 1
+CURRENT_PROJECT_VERSION = 56
+MARKETING_VERSION = 0.6
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = DexOS V6 Held
+INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = Collega esclusivamente il P114 con DexOS selezionato e autorizzato.
+INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = Trascrive sul dispositivo la voce ricevuta dall'orologio.
+INFOPLIST_KEY_UIBackgroundModes = bluetooth-central
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited)
