@@ -4,4 +4,5 @@
 - (void)resetInput;
 - (NSUInteger)loadedComicIconCount;
 - (NSUInteger)visibleActionCount;
+- (void)setGuestCanvasWidth:(int)width height:(int)height;
 @end
