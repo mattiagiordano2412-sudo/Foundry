@@ -5,19 +5,35 @@
 #include "mod_preset.h"
 #include <math.h>
 
+/* Read the same atomically saved mobile settings before guest memory initialization.
+   Unknown/malformed values retain the validated default; no settings file is mutated here. */
+static NSInteger USMSavedOption(NSURL *save, NSString *key, NSInteger max, NSInteger fallback) {
+ NSString *body=[NSString stringWithContentsOfURL:[save URLByAppendingPathComponent:@"settings.ini"] encoding:NSUTF8StringEncoding error:nil];
+ NSString *prefix=[key stringByAppendingString:@"="];NSInteger result=fallback;
+ for(NSString *line in [body componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]){
+  if(![line hasPrefix:prefix])continue;
+  NSString *value=[[line substringFromIndex:prefix.length] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+  if(!value.length||[value characterAtIndex:0]<'0'||[value characterAtIndex:0]>'9')continue;
+  NSScanner *scanner=[NSScanner scannerWithString:value];NSInteger v=-1;
+  if([scanner scanInteger:&v]&&scanner.isAtEnd&&v>=0&&v<=max)result=v;
+ }return result;
+}
+
 /* Landscape aspect adapted to the actual display, with a conservative scene-pixel budget.
    This is independent of the native-resolution UIKit controls. */
 static BOOL USMRenderConfig(UIView *surface, NSURL *save, int *outW, int *outH, NSError **err) {
  CGSize b=surface.bounds.size; if(!isfinite(b.width)||!isfinite(b.height)||b.width<b.height||b.height<90)return NO;
  double ar=b.width/b.height, native=UIScreen.mainScreen.scale;
- double hMax=fmin(1080.,fmin(1920./ar,fmin(sqrt(600000./ar),b.height*native)));
+ NSInteger quality=USMSavedOption(save,@"mobile_resolution",2,0);
+ const double pixels[]={600000.,1100000.,2073600.};
+ double hMax=fmin(1080.,fmin(1920./ar,fmin(sqrt(pixels[quality]/ar),b.height*native)));
  int h=2*(int)floor(hMax/2),w=2*(int)floor(ar*h/2); if(w<160||h<90)return NO;
  UIEdgeInsets ins=surface.safeAreaInsets; double safeW=b.width-2*fmax(ins.left,ins.right);
  double hud=fmax(4./3.,fmin((double)w/h,safeW/b.height));
  NSString *res=[NSString stringWithFormat:@"%dx%d\n",w,h];
  NSString *hudText=[NSString stringWithFormat:@"%.6f\n",hud];
  if(![res writeToURL:[save URLByAppendingPathComponent:@"resolution.txt"] atomically:YES encoding:NSASCIIStringEncoding error:err]||![hudText writeToURL:[save URLByAppendingPathComponent:@"hud_ar.txt"] atomically:YES encoding:NSASCIIStringEncoding error:err])return NO;
- surface.contentScaleFactor=fmin(2.,native); *outW=w;*outH=h;return YES;
+ surface.contentScaleFactor=quality?native:fmin(2.,native); *outW=w;*outH=h;return YES;
 }
 
 @interface USMController : UIViewController
@@ -100,7 +116,8 @@ static __weak USMController *activeController;
  if(!base||![fm createDirectoryAtURL:save withIntermediateDirectories:YES attributes:nil error:&error]){[self showError:@"Impossibile creare i salvataggi."];return;}
  self.saveURL=save;
  NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
- NSInteger p=[defaults objectForKey:@"USMVisualPreset"]?[defaults integerForKey:@"USMVisualPreset"]:USM_VISUAL_RESTORED;
+ NSInteger prior=[defaults objectForKey:@"USMVisualPreset"]?[defaults integerForKey:@"USMVisualPreset"]:USM_VISUAL_RESTORED;
+ NSInteger p=USMSavedOption(save,@"visual_preset",2,prior);
  if(p<USM_VISUAL_ORIGINAL||p>USM_VISUAL_COMIC)p=USM_VISUAL_RESTORED;
  if(!usm_visual_preset_select((USMVisualPreset)p)){[self showError:@"Impossibile selezionare lo stile grafico."];return;}
  [defaults setInteger:p forKey:@"USMVisualPreset"];
@@ -135,4 +152,5 @@ void usm_ios_session_end(const char*reason){
 -(void)applicationDidBecomeActive:(UIApplication*)app {(void)app;[self.controller resume];}
 @end
 int main(int argc,char**argv){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(USMAppDelegate.class));}}
+
 

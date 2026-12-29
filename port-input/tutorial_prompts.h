@@ -24,3 +24,4 @@ static inline bool usm_touch_prompt_rewrite(const char *in,char *out,size_t cap)
  }
  if(*in){out[0]=0;return false;}out[pos]=0;return changed;
 }
+

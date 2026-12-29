@@ -5,11 +5,21 @@
 typedef enum { USM_JUMP, USM_ACTION, USM_PUNCH, USM_KICK, USM_ZIP, USM_SWING, USM_PAUSE, USM_MAP, USM_CENTER, USM_OPTIONS, USM_UP, USM_DOWN, USM_LEFT, USM_RIGHT, USM_ACTION_COUNT } USMAction;
 typedef struct { uint64_t buttons; int32_t lx,ly,rx,ry; } USMPad;
 void usm_pad_button(uint64_t owner, USMAction action, bool pressed);
+/* Atomically apply independent action bits (including both raw triggers). */
+void usm_pad_buttons(uint64_t owner,uint32_t actions,bool pressed);
+/* Cancellation discards that owner’s undelivered edges; ordinary release retains them. */
+void usm_pad_cancel(uint64_t owner);
 void usm_pad_stick(uint64_t owner, unsigned side, float x, float y);
 void usm_pad_release(uint64_t owner);
 void usm_pad_reset(void);
 void usm_pad_swap_ab(bool swap);
 USMPad usm_pad_snapshot(void);
+/* Only DirectInput reads consume queued edges; rendering advances the observation epoch. */
+USMPad usm_pad_guest_snapshot(uint64_t now_ns,bool observe);
+void usm_pad_guest_frame(void);
+/* HUD slot observation only; never affects control availability. */
+void usm_pad_hero_slot(int slot);
+int usm_pad_hero_slot_get(void);
 /* Thread-safe touch events for the original-font settings overlay. */
 typedef struct { float x,y; int scroll; } USMMenuTouch;
 void usm_pad_menu_set_open(bool open);
@@ -41,3 +51,4 @@ bool usm_pad_native_pointer_move(uint64_t owner,float x,float y,uint32_t now_ms)
 bool usm_pad_native_pointer_finish(uint64_t owner,float x,float y,bool commit,uint32_t now_ms);
 bool usm_pad_native_pointer_peek(USMNativeMsg *out,uint32_t hwnd,uint32_t min,uint32_t max,bool remove);
 bool usm_pad_native_pointer_cursor(int32_t *x,int32_t *y);
+

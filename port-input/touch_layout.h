@@ -23,15 +23,25 @@ static inline size_t usm_ui_layout(USMUIKey *keys,float l,float t,float w,float 
  }
  usm_ui_add(keys,&n,USM_PAUSE,center+30,t+28,48);
  usm_ui_add(keys,&n,USM_UI_TOOLS,center-30,t+28,48);
+ if(mode==USM_TOUCH_NATIVE_MENU){
+  /* Direct menu pointer is primary. Explicit fallback drawer preserves old profile,
+     editor and modal inputs where touch/keyboard support is still unverified. */
+  usm_ui_add(keys,&n,USM_ACTION,rx-step,by,s);
+  usm_ui_add(keys,&n,USM_JUMP,rx,by,s);
+  if(tools){
+   usm_ui_add(keys,&n,USM_MAP,l+28,t+28,48);
+   usm_ui_add(keys,&n,USM_OPTIONS,l+84,t+28,48);
+   usm_ui_add(keys,&n,USM_PUNCH,rx-step,by-step,s);
+   usm_ui_add(keys,&n,USM_KICK,rx,by-step,s);
+   usm_ui_add(keys,&n,USM_ZIP,rx-step,by-2*step,s);
+   usm_ui_add(keys,&n,USM_SWING,rx,by-2*step,s);
+  }
+  return n;
+ }
  if(tools){
   usm_ui_add(keys,&n,USM_MAP,center-60,t+86,48);
   if(mode==USM_TOUCH_WORLD)usm_ui_add(keys,&n,USM_CENTER,center,t+86,48);
   usm_ui_add(keys,&n,USM_OPTIONS,center+60,t+86,48);
- }
- if(mode==USM_TOUCH_NATIVE_MENU){
-  usm_ui_add(keys,&n,USM_ACTION,rx-step,by,s);
-  usm_ui_add(keys,&n,USM_JUMP,rx,by,s);
-  return n;
  }
  /* Primary world actions. The visible bank never disables backend actions.
     Jump and Action remain anchored; required combinations get immediately adjacent controls. */
@@ -51,4 +61,5 @@ static inline size_t usm_ui_layout(USMUIKey *keys,float l,float t,float w,float 
  if(usm_ui_required(prompt,otherattack))usm_ui_add(keys,&n,otherattack,rx-3*step,by-step,s);
  return n;
 }
+
 

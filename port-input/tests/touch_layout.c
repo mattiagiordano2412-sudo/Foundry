@@ -12,6 +12,7 @@ static void verify(float l,float t,float w,float h,USMTouchMode mode,bool bank,b
   for(unsigned a=0;a<6;a++)if(prompt&(1u<<a))assert(has(k,n,(int)a));
   if(!prompt){assert(has(k,n,bank?USM_ZIP:USM_SWING));assert(has(k,n,bank?USM_KICK:USM_PUNCH));assert(n==(tools?10u:7u));}
  }else if(mode==USM_TOUCH_CINEMATIC)assert(n==3);
+ else if(tools){assert(has(k,n,USM_SWING)&&has(k,n,USM_PUNCH)&&has(k,n,USM_ZIP)&&has(k,n,USM_KICK));}
  else assert(!has(k,n,USM_SWING)&&!has(k,n,USM_PUNCH));
  for(size_t i=0;i<n;i++){
   assert(k[i].w>=44&&k[i].h>=44);

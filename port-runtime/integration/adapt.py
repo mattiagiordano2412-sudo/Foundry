@@ -264,9 +264,7 @@ edit('shims_kernel32.c',transform_save)
 # Default mobile rendering avoids the extra framebuffer copy/post pass.
 def mobile_grade(s):
  s=exactly(s,'/* the swap interval that paces this frame rate by itself, 0 when it does not divide the refresh rate */', '''static bool ios_grade_enabled(void) {
-    static int enabled=-1;
-    if(enabled<0) enabled=flag_file("color_grade.txt",0)!=0;
-    return enabled && usm_visual_preset_current()!=USM_VISUAL_ORIGINAL;
+    return options_get_color_grade() && usm_visual_preset_current()!=USM_VISUAL_ORIGINAL;
 }
 /* the swap interval that paces this frame rate by itself, 0 when it does not divide the refresh rate */''')
  s=exactly(s,'int grade = usm_visual_preset_current()!=USM_VISUAL_ORIGINAL;','int grade = ios_grade_enabled();')
@@ -290,3 +288,90 @@ def mobile_options_viewport(s):
  return exactly(s,'static void cleanup_gui_gl_state(void) {','static void cleanup_gui_gl_state(void) {\n    glViewport(0,0,g_screen_w,g_screen_h);')
 edit('options_menu.c',mobile_options_viewport)
 
+
+
+# Edge delivery only on observed DirectInput state; frame boundary separates rapid presses.
+from pad_edge_delivery import transform as pad_edge_transform, frame as pad_edge_frame
+edit('input.c',pad_edge_transform)
+edit('fps60.c',pad_edge_frame)
+
+# R6: renderer ownership and shader/resource failure safety, then observable replacements.
+from shader_lifecycle import transform as transform_shader_lifecycle
+edit('gl.c',transform_shader_lifecycle)
+from asset_trace import transform as transform_asset_trace
+edit('gl.c',transform_asset_trace)
+
+# R6: recoverable writes, bounded I/O errors, save path casing and validated settings.
+import progression_safety as ps
+edit('shims_kernel32.c',ps.kernel32)
+edit('shims_misc.c',ps.misc)
+edit('options_menu.c',ps.options)
+edit('bink.c',ps.movie)
+import mobile_graphics_settings as mg
+edit('options_menu.c',mg.options)
+edit('options_menu.h',mg.header)
+import save_path_language as spl
+edit('util.c',spl.paths)
+edit('shims_misc.c',spl.language)
+
+# Authenticated local menu instrumentation, off in normal builds; no profile text logging.
+from menu_trace import transform as transform_menu_trace
+edit('hud_fix.c',transform_menu_trace)
+from menu_draw_trace import transform as transform_menu_draw_trace
+edit('hud_fix.c',transform_menu_draw_trace)
+
+# R6: native original menu + keyboard, never a replacement profile or launcher.
+from title_mobile import transform as transform_title_mobile,transform_user32 as transform_title_cursor
+edit('hud_fix.c',transform_title_mobile)
+edit('shims_user32.c',transform_title_cursor)
+from profile_mobile import transform as transform_profile_mobile,transform_user32 as transform_profile_cursor
+edit('hud_fix.c',transform_profile_mobile)
+edit('shims_user32.c',transform_profile_cursor)
+
+# Lossless removal of redundant driver state updates; original draws, geometry and timing remain.
+from combat_state_cache import transform as transform_combat_cache,active_samplers
+edit('gl.c',transform_combat_cache)
+edit('gl.c',active_samplers)
+
+# Preserve exact PCM/cursor behavior while removing muted voice sample reads and locked diagnostic I/O.
+from audio_stream_perf import sound as audio_stream_perf
+edit('sound.c',audio_stream_perf)
+
+# Internal command encoding: keep exact GPU draw and dirty-state semantics with smaller packets.
+from combat_command_wire import transform as transform_compact_draw,batch_state
+edit('gl.c',transform_compact_draw)
+edit('gl.c',batch_state)
+
+from audio_stream_perf import filesystem as filesystem_cache
+edit('util.c',filesystem_cache)
+
+# Original Win32 options widgets and save-slot menu events keep the guest authority.
+from options_native import transform as transform_options_native,transform_user32 as transform_options_pointer
+edit('hud_fix.c',transform_options_native)
+edit('shims_user32.c',transform_options_pointer)
+from load_mobile import transform as transform_load_mobile,transform_user32 as transform_load_pointer
+edit('hud_fix.c',transform_load_mobile)
+edit('shims_user32.c',transform_load_pointer)
+
+from texmod_rgba_fast import transform as transform_rgba_fast
+edit('texmod.c',transform_rgba_fast)
+
+# Prompt cache mutex declaration must be explicit on both Apple and Linux SDKs.
+edit("prompts.c",lambda s:exactly(s,"#include <string.h>","#include <string.h>\n#include <pthread.h>"))
+
+# The original title/profile/front-end loop can draw without the world frame hook.
+from menu_context_frontend import transform as transform_frontend_context
+edit('hud_fix.c',transform_frontend_context)
+
+from options_layout import transform as transform_options_layout
+edit('hud_fix.c',transform_options_layout)
+edit('hud_fix.c',lambda s:exactly(s,'if(!pcopt_active(mgr)||!title_mem(c->esp,40)||!title_mem(c->esi,0x54)||LD32(c->esi+0x1c)!=mgr)return;','if(!pcopt_active(mgr)||!title_mem(c->esp,40)||!title_mem(c->esi,0x54)||LD32(c->esi+0x1c)!=mgr)return;\n usm_touch_mark_native_menu();'))
+
+# Direct native movie BGRA only on exact successful movie buffer token and verified GL capability.
+import movie_bgra
+edit('gl.c',movie_bgra.gl)
+edit('bink.c',movie_bgra.bink)
+
+# These exact prelinked source pairs come from the owner's actual private runtime trace.
+from shader_source_warmup import transform as transform_shader_source_warmup
+edit('gl.c',transform_shader_source_warmup)

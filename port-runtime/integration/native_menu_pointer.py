@@ -30,3 +30,4 @@ static void DispatchMessageA_(Ctx* c) {
 }''')
  once('{"DispatchMessageA", Zero_}','{"DispatchMessageA", DispatchMessageA_}')
  return s
+

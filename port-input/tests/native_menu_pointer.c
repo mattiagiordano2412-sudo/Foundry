@@ -28,3 +28,4 @@ int main(void){
  usm_pad_context_movie(true);assert(!usm_pad_native_pointer_enabled());
  puts("Native pointer queue, aspect mapping, filters, cancellation, capacity and context passed.");return 0;
 }
+

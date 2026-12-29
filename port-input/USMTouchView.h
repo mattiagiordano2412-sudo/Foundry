@@ -6,3 +6,4 @@
 - (NSUInteger)visibleActionCount;
 - (void)setGuestCanvasWidth:(int)width height:(int)height;
 @end
+

@@ -2,6 +2,7 @@
 #include <pthread.h>
 #include <math.h>
 #include <string.h>
+#include <time.h>
 #define MAX_CONTACTS 32
 #define BIT(n) (UINT64_C(1) << (n))
 typedef struct { uint64_t owner, active; } Contact;
@@ -9,6 +10,22 @@ static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
 static Contact contacts[MAX_CONTACTS];
 static struct { uint64_t owner; int32_t x,y; } sticks[2];
 static bool swap_ab;
+#define EDGE_CAP 4
+#define EDGE_AGE_NS UINT64_C(250000000)
+typedef struct {uint64_t owner,stamp,order;} Edge;
+static uint64_t edge_order;
+static Edge edges[USM_ACTION_COUNT][EDGE_CAP];
+static unsigned edge_count[USM_ACTION_COUNT];
+static uint64_t frame_bits,prior_bits,frame_stamp;
+static uint64_t pulse_owner[USM_ACTION_COUNT];
+static bool frame_sampled;
+static int hero_slot=-1;
+static uint64_t clock_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
+static uint64_t held_locked(void){uint64_t b=0;for(unsigned i=0;i<MAX_CONTACTS;i++)b|=contacts[i].active;return b;}
+static void clear_edges_locked(void){memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
+static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
+static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
+
 static bool scene_menu,movie_active;
 static USMTouchMode touch_mode=USM_TOUCH_WORLD;
 static USMNativePointer native_pointer;
@@ -18,13 +35,13 @@ uint32_t usm_pad_prompt_at(uint64_t now){pthread_mutex_lock(&lock);uint32_t a=0;
 bool usm_pad_action_allowed(USMTouchMode m,USMAction a){
  if(a<0||a>=USM_ACTION_COUNT)return false;
  if(m==USM_TOUCH_CINEMATIC)return a==USM_ACTION||a==USM_JUMP||a==USM_PAUSE;
- if(m==USM_TOUCH_NATIVE_MENU)return a==USM_ACTION||a==USM_JUMP||a==USM_PAUSE||a==USM_MAP||a==USM_OPTIONS||a>=USM_UP;
+ if(m==USM_TOUCH_NATIVE_MENU)return true; /* profile creation and legacy menu/QTE raw controls remain accessible */
  return true;
 }
 bool usm_pad_stick_allowed(USMTouchMode m,unsigned side){return side<2&&m!=USM_TOUCH_CINEMATIC&&(m!=USM_TOUCH_NATIVE_MENU||side==0);}
 static void update_context_locked(void){
  USMTouchMode next=movie_active?USM_TOUCH_CINEMATIC:scene_menu?USM_TOUCH_NATIVE_MENU:USM_TOUCH_WORLD;
- if(next!=touch_mode){touch_mode=next;usm_native_pointer_clear(&native_pointer);memset(prompt_seen,0,sizeof prompt_seen);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);}
+ if(next!=touch_mode){touch_mode=next;usm_native_pointer_clear(&native_pointer);memset(prompt_seen,0,sizeof prompt_seen);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;}
 }
 void usm_pad_context_scene(bool m,bool c){pthread_mutex_lock(&lock);scene_menu=m && !c;update_context_locked();pthread_mutex_unlock(&lock);}
 void usm_pad_context_movie(bool m){pthread_mutex_lock(&lock);movie_active=m;update_context_locked();pthread_mutex_unlock(&lock);}
@@ -43,29 +60,77 @@ bool usm_pad_native_pointer_peek(USMNativeMsg*out,uint32_t hwnd,uint32_t min,uin
 bool usm_pad_native_pointer_cursor(int32_t*x,int32_t*y){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked()&&usm_native_pointer_cursor(&native_pointer,x,y);pthread_mutex_unlock(&lock);return r;}
 
 static int32_t axis(float f) { if (!isfinite(f)) return 0; if (f>1) f=1; if(f< -1)f=-1; return (int32_t)lroundf(f*32767.f); }
-void usm_pad_button(uint64_t owner, USMAction a, bool pressed) {
- if (!owner || a<0 || a>=USM_ACTION_COUNT) return;
+void usm_pad_buttons(uint64_t owner,uint32_t mask,bool pressed){
+ if(!owner)return;
+ uint64_t actions=mask&((BIT(USM_ACTION_COUNT))-1);if(!actions)return;
  pthread_mutex_lock(&lock);
- if(pressed&&!usm_pad_action_allowed(touch_mode,a)){pthread_mutex_unlock(&lock);return;}
+ if(pressed){for(unsigned a=0;a<USM_ACTION_COUNT;a++)if(!usm_pad_action_allowed(touch_mode,(USMAction)a))actions&=~BIT(a);}
+ if(!actions){pthread_mutex_unlock(&lock);return;}
+ uint64_t before=held_locked();
  Contact *free_slot=0,*s=0;
- for (unsigned i=0;i<MAX_CONTACTS;i++){if(contacts[i].owner==owner){s=&contacts[i];break;}if(!contacts[i].owner&&!free_slot) free_slot=&contacts[i];}
+ for(unsigned i=0;i<MAX_CONTACTS;i++){if(contacts[i].owner==owner){s=&contacts[i];break;}if(!contacts[i].owner&&!free_slot)free_slot=&contacts[i];}
  if(!s&&pressed&&free_slot){s=free_slot;s->owner=owner;}
- if(s){if(pressed)s->active|=BIT(a);else s->active &= ~BIT(a);if(!s->active)s->owner=0;}
+ if(s){if(pressed)s->active|=actions;else s->active&=~actions;if(!s->active)s->owner=0;}
+ uint64_t rise=held_locked()&~before;
+ if(pressed&&rise){uint64_t now=clock_ns(),order=++edge_order;for(unsigned a=0;a<USM_ACTION_COUNT;a++)if(rise&BIT(a))enqueue_locked(a,owner,now,order);}
  pthread_mutex_unlock(&lock);
 }
+void usm_pad_button(uint64_t owner,USMAction a,bool pressed){if(a>=0&&a<USM_ACTION_COUNT)usm_pad_buttons(owner,(uint32_t)BIT(a),pressed);}
 void usm_pad_stick(uint64_t owner,unsigned side,float x,float y){if(!owner||side>1)return; pthread_mutex_lock(&lock);if(!usm_pad_stick_allowed(touch_mode,side)){pthread_mutex_unlock(&lock);return;}if(!sticks[side].owner||sticks[side].owner==owner){if(!sticks[1-side].owner||sticks[1-side].owner!=owner){sticks[side].owner=owner;sticks[side].x=axis(x);sticks[side].y=axis(y);}}pthread_mutex_unlock(&lock);}
-void usm_pad_release(uint64_t owner){if(!owner)return;pthread_mutex_lock(&lock);for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner) contacts[i]=(Contact){0};for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}pthread_mutex_unlock(&lock);}
-void usm_pad_reset(void){pthread_mutex_lock(&lock);if(native_pointer_enabled_locked())usm_native_pointer_cancel_all(&native_pointer,0);else usm_native_pointer_clear(&native_pointer);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);menu_read=menu_count=0;memset(prompt_seen,0,sizeof prompt_seen);pthread_mutex_unlock(&lock);}
+void usm_pad_release(uint64_t owner){if(!owner)return;
+ pthread_mutex_lock(&lock);for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner) contacts[i]=(Contact){0};for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}pthread_mutex_unlock(&lock);}
+void usm_pad_cancel(uint64_t owner){
+ if(!owner)return;
+ pthread_mutex_lock(&lock);
+ uint64_t removed=0;
+ for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){removed|=contacts[i].active;contacts[i]=(Contact){0};}
+ for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}
+ uint64_t held=held_locked();
+ for(unsigned a=0;a<USM_ACTION_COUNT;a++){
+  unsigned n=0;for(unsigned i=0;i<edge_count[a];i++)if(edges[a][i].owner!=owner)edges[a][n++]=edges[a][i];edge_count[a]=n;
+  if((pulse_owner[a]==owner||(removed&BIT(a)))&&!(held&BIT(a))){frame_bits&=~BIT(a);pulse_owner[a]=0;}
+ }
+ pthread_mutex_unlock(&lock);
+}
+void usm_pad_reset(void){pthread_mutex_lock(&lock);if(native_pointer_enabled_locked())usm_native_pointer_cancel_all(&native_pointer,0);else usm_native_pointer_clear(&native_pointer);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;menu_read=menu_count=0;memset(prompt_seen,0,sizeof prompt_seen);pthread_mutex_unlock(&lock);}
 void usm_pad_swap_ab(bool swap){pthread_mutex_lock(&lock);swap_ab=swap;pthread_mutex_unlock(&lock);}
-USMPad usm_pad_snapshot(void){pthread_mutex_lock(&lock);uint64_t actions=0;for(unsigned i=0;i<MAX_CONTACTS;i++)actions|=contacts[i].active;
+static USMPad snapshot_locked(uint64_t actions){
  const uint64_t map[USM_ACTION_COUNT]={swap_ab?BIT(0):BIT(1),swap_ab?BIT(1):BIT(0),BIT(3),BIT(2),BIT(6),BIT(7),BIT(10),BIT(4),BIT(5),BIT(11),BIT(13),BIT(15),BIT(12),BIT(14)};
  USMPad p={0,sticks[0].x,sticks[0].y,sticks[1].x,sticks[1].y};for(unsigned i=0;i<USM_ACTION_COUNT;i++)if(actions&BIT(i))p.buttons|=map[i];
  const int32_t t=16000;if(p.lx< -t)p.buttons|=BIT(16);if(p.ly>t)p.buttons|=BIT(17);if(p.lx>t)p.buttons|=BIT(18);if(p.ly< -t)p.buttons|=BIT(19);if(p.rx< -t)p.buttons|=BIT(20);if(p.ry>t)p.buttons|=BIT(21);if(p.rx>t)p.buttons|=BIT(22);if(p.ry< -t)p.buttons|=BIT(23);
- pthread_mutex_unlock(&lock);return p;}
+ return p;}
+USMPad usm_pad_snapshot(void){pthread_mutex_lock(&lock);USMPad p=snapshot_locked(held_locked());pthread_mutex_unlock(&lock);return p;}
+USMPad usm_pad_guest_snapshot(uint64_t now,bool observe){
+ pthread_mutex_lock(&lock);uint64_t held=held_locked();
+ if(!now)now=clock_ns();
+ if(frame_sampled&&now>=frame_stamp&&now-frame_stamp>EDGE_AGE_NS){frame_bits=held;memset(pulse_owner,0,sizeof pulse_owner);}
+ if(!frame_sampled){
+  uint64_t next=held, oldest=UINT64_MAX, group=0;
+  for(unsigned a=0;a<USM_ACTION_COUNT;a++){
+   while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);
+   if(edge_count[a]&&edges[a][0].order<oldest)oldest=edges[a][0].order;
+  }
+  /* Preserve ordering of quick L/R taps; a simultaneous mask shares exactly one sequence number. */
+  for(unsigned a=0;a<USM_ACTION_COUNT;a++)if(edge_count[a]){
+   next&=~BIT(a);if(edges[a][0].order==oldest)group|=BIT(a);
+  }
+  if(!(prior_bits&group)){
+   next|=group;
+   if(observe)for(unsigned a=0;a<USM_ACTION_COUNT;a++)if(group&BIT(a)){pulse_owner[a]=edges[a][0].owner;discard_edge_locked(a);}
+  }
+  if(observe){frame_bits=next;frame_stamp=now;frame_sampled=true;}
+  USMPad p=snapshot_locked(next);pthread_mutex_unlock(&lock);return p;
+ }
+ USMPad p=snapshot_locked(frame_bits);pthread_mutex_unlock(&lock);return p;
+}
+void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
+void usm_pad_hero_slot(int slot){pthread_mutex_lock(&lock);hero_slot=(slot>=0&&slot<6)?slot:-1;pthread_mutex_unlock(&lock);}
+int usm_pad_hero_slot_get(void){pthread_mutex_lock(&lock);int s=hero_slot;pthread_mutex_unlock(&lock);return s;}
+
 
 void usm_pad_menu_set_open(bool open) {
  pthread_mutex_lock(&lock);
- if(menu_open!=open){menu_open=open;usm_native_pointer_clear(&native_pointer);menu_read=menu_count=0;memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);}
+ if(menu_open!=open){menu_open=open;usm_native_pointer_clear(&native_pointer);menu_read=menu_count=0;memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;}
  pthread_mutex_unlock(&lock);
 }
 bool usm_pad_menu_is_open(void){pthread_mutex_lock(&lock);bool r=menu_open;pthread_mutex_unlock(&lock);return r;}
@@ -85,4 +150,5 @@ bool usm_pad_menu_pop(USMMenuTouch*out){
 static bool haptics_enabled=true;
 void usm_pad_set_haptics(bool enabled){pthread_mutex_lock(&lock);haptics_enabled=enabled;pthread_mutex_unlock(&lock);}
 bool usm_pad_haptics_enabled(void){pthread_mutex_lock(&lock);bool enabled=haptics_enabled;pthread_mutex_unlock(&lock);return enabled;}
+
 

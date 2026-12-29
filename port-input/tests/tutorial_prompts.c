@@ -13,3 +13,4 @@ int main(void){
  assert(usm_touch_prompt_rewrite("~both_lr ~updown",out,sizeof out)&&!strcmp(out,"ZIP / SWING MOVE UP/DOWN"));
  puts("Touch prompts: button tokens, movement, camera, map, Italian labels, format preservation and bounded output PASS");
 }
+

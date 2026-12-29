@@ -30,3 +30,4 @@ int main(void){
  assert(hit(120,119,0,n).kind==USM_HIT_NONE);checks++;
  printf("%d geometry tests, five phone sizes: 44pt+ rows, arrows, tabs, Close; all scroll rows accessible.\n",checks);
 }
+

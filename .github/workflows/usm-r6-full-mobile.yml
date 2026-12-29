@@ -1,0 +1,36 @@
+name: USM R6 mobile runtime validation
+on:
+  push:
+    branches: [usm-r6-full-mobile-source-only]
+permissions:
+  contents: read
+concurrency:
+  group: usm-r6-mobile-runtime-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile:
+    runs-on: macos-15-intel
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
+      - name: Validate touch, rendering regressions and compile actual iOS SDK objects
+        run: bash simulator-smoke/compile_r6_runtime.sh
+      - name: Upload source-only build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: usm-r6-public-runtime
+          path: |
+            simulator-smoke/out/runtime/*.log
+            simulator-smoke/out/runtime/*.json
+            simulator-smoke/out/runtime/*.a
+            simulator-smoke/out/runtime/*.txt
+            simulator-smoke/out/runtime/LICENSE
+            simulator-smoke/out/device/*.log
+            simulator-smoke/out/device/*.json
+            simulator-smoke/out/device/*.a
+            simulator-smoke/out/device/*.txt
+            simulator-smoke/out/device/LICENSE
+          retention-days: 7
+          if-no-files-found: warn

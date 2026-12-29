@@ -27,7 +27,7 @@ int main(void){
   usm_pad_button(8,USM_SWING,true);usm_pad_stick(9,1,1,0);
   usm_pad_context_scene(true,false);assert(usm_pad_context_mode()==USM_TOUCH_NATIVE_MENU);
   p=usm_pad_snapshot();assert(!p.buttons&&!p.rx);
-  usm_pad_button(8,USM_SWING,true);assert(!usm_pad_snapshot().buttons);
+  usm_pad_button(8,USM_SWING,true);assert(usm_pad_snapshot().buttons==(1ull<<7));usm_pad_release(8); // raw profile-entry trigger fallback
   usm_pad_button(9,USM_ACTION,true);assert(usm_pad_snapshot().buttons);
   usm_pad_stick(10,0,1,0);assert(usm_pad_snapshot().lx==32767);
   usm_pad_stick(11,1,1,0);assert(!usm_pad_snapshot().rx);
@@ -41,3 +41,4 @@ int main(void){
   usm_pad_button(15,USM_PUNCH,true);assert(usm_pad_snapshot().buttons);usm_pad_reset();
   puts("menu touch queue, transition clearing, bounds and gameplay multitouch PASS");
 }
+

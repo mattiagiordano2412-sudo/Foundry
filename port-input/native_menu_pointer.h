@@ -104,3 +104,4 @@ static inline bool usm_native_pointer_cursor(const USMNativePointer *p,int32_t *
  if(!p->cursor_valid||!x||!y)return false;
  *x=p->cursor_x;*y=p->cursor_y;return true;
 }
+

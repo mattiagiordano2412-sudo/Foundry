@@ -11,4 +11,4 @@ bool usm_pcm_write(USMPcmRing*r,const int16_t*s,int64_t ns){if(!s||ns<0)return f
  if(!r->active||r->closed){pthread_mutex_unlock(&r->lock);return false;}size_t tail=(r->head+r->count)%USM_RING_GRAINS;memcpy(r->frames[tail],s,sizeof r->frames[0]);r->count++;pthread_mutex_unlock(&r->lock);return true;}
 bool usm_pcm_read(USMPcmRing*r,int16_t*s){if(!s)return false; // Audio callback must not block behind a producer.
  if(pthread_mutex_trylock(&r->lock)){memset(s,0,sizeof r->frames[0]);return false;}
- bool got=r->active&&!r->closed&&r->count;if(got){memcpy(s,r->frames[r->head],sizeof r->frames[0]);memset(r->frames[r->head],0,sizeof r->frames[0]);r->head=(r->head+1)%USM_RING_GRAINS;r->count--;pthread_cond_signal(&r->space);}else memset(s,0,sizeof r->frames[0]);pthread_mutex_unlock(&r->lock);return got;}
+ bool got=r->active&&!r->closed&&r->count;if(got){memcpy(s,r->frames[r->head],sizeof r->frames[0]);r->head=(r->head+1)%USM_RING_GRAINS;r->count--;pthread_cond_signal(&r->space);}else memset(s,0,sizeof r->frames[0]);pthread_mutex_unlock(&r->lock);return got;}
