@@ -5,7 +5,7 @@ import CryptoKit
 /// Held separate physical-entry workflow. Caller must present only in private
 /// foreground setup, never clipboard/analytics/logs/cache/snapshot/persistence.
 /// Do not integrate into visual QR route or offer fallback after failed pairing.
-@MainActor final class DexTypedPhoneSeed {
+final class DexTypedPhoneSeed {
     enum Failure: Error { case rejected }
     private var bytes = Data()
     private var begun: UInt32?
@@ -13,6 +13,7 @@ import CryptoKit
     private var busy = false
 
     func begin(now: UInt32, ownerConfirmed: Bool) throws {
+        dispatchPrecondition(condition: .onQueue(.main))
         guard ownerConfirmed, !spent, !busy, begun == nil else { throw Failure.rejected }
         spent = true
         bytes = Data(count: 16)
@@ -37,6 +38,7 @@ import CryptoKit
     /// permit screenshot/share, or cache in view state. UIKit system rendering
     /// copies cannot be completely erased by Swift; private-display proof needed.
     func present(now: UInt32, renderDigit: (Int, UInt8) -> Bool) -> Bool {
+        dispatchPrecondition(condition: .onQueue(.main))
         guard !busy, live(now: now) else { return false }
         busy = true
         defer { busy = false }
@@ -55,6 +57,7 @@ import CryptoKit
     /// erase before unlocking transport. Returns original Dex3Session; no seed
     /// is sent on BLE, no QR conversion, no second attempt with same code.
     func finish(now: UInt32, ownerConfirmed: Bool, erase: () -> Bool) throws -> Dex3Session {
+        dispatchPrecondition(condition: .onQueue(.main))
         guard !busy, ownerConfirmed, live(now: now) else { wipe(); throw Failure.rejected }
         busy = true
         defer { busy = false; wipe() }
@@ -75,7 +78,7 @@ import CryptoKit
 
     /// Caller must also erase the private view on cancel/background, and stop
     /// the companion's actual transport on lifecycle changes.
-    func cancel() { wipe(); spent = true }
+    func cancel() { dispatchPrecondition(condition: .onQueue(.main)); wipe(); spent = true }
     private func wipe() {
         bytes.resetBytes(in: bytes.startIndex..<bytes.endIndex)
         bytes.removeAll(keepingCapacity: false); begun = nil

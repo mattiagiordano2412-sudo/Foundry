@@ -20,6 +20,11 @@ final class Dex3PacketAdapter {
     private let session: Dex3Session
     init(secret: inout Data, now: UInt32) throws {
         session = try Dex3Session(secret: &secret, now: now)
+        try session.claimTransport(now: now)
+    }
+    init(session: Dex3Session, now: UInt32) throws {
+        try session.claimTransport(now: now)
+        self.session = session
     }
     var ready: Bool { session.ready }
     func close() { session.close() }

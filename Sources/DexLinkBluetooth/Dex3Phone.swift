@@ -38,6 +38,23 @@ public final class Dex3Phone: NSObject, CBCentralManagerDelegate, CBPeripheralDe
         }
         guard phase == .fresh, ownerConfirmed, foreground else { stop(); throw Dex3Session.ProtocolError.rejected }
         do { pipe = try Dex3Pipe(&visualSecret, now: now) } catch { stop(); throw error }
+        try startSelectedPeer(selectedPeer, engine: engine)
+    }
+
+    // Typed route receives the one already-created session, not a second key.
+    // It is internal and only reachable through the qualification-gated enrollment.
+    func beginTyped(selectedPeer: UUID, ownerConfirmed: Bool, session: Dex3Session,
+                    engine: DexAnswerEngine) throws {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard phase == .fresh, ownerConfirmed, foreground, DexTypedEnrollment.transportQualified else {
+            session.close(); stop(); throw Dex3Session.ProtocolError.rejected
+        }
+        do { pipe = try Dex3Pipe(session: session, now: now) } catch { stop(); throw error }
+        try startSelectedPeer(selectedPeer, engine: engine)
+    }
+
+    private func startSelectedPeer(_ selectedPeer: UUID, engine: DexAnswerEngine) throws {
+        guard phase == .fresh, foreground, pipe != nil else { stop(); throw Dex3Session.ProtocolError.rejected }
         selected = selectedPeer
         turn = DexWatchTurn(engine)
         turn?.revoke = { [weak self] in self?.stop() }

@@ -16,6 +16,7 @@ final class Dex3Session {
     private var rxKey: SymmetricKey?
     private var txSeq: UInt64 = 0, rxSeq: UInt64 = 0
     private var stage: UInt8 = 0
+    private var transportClaimed = false
     private let started: UInt32
     private var lastActivity: UInt32
 
@@ -29,6 +30,12 @@ final class Dex3Session {
         rxKey = HKDF<SHA256>.deriveKey(inputKeyMaterial: material, salt: salt,
             info: Data("DexLink-v3 watch-to-phone".utf8), outputByteCount: 32)
         started = now; lastActivity = now
+    }
+
+    // The existing object can be handed to precisely one adapter. Never release the claim.
+    func claimTransport(now: UInt32) throws {
+        guard !transportClaimed, stage == 0, tick(now) else { throw ProtocolError.rejected }
+        transportClaimed = true
     }
 
     var ready: Bool { txKey != nil && rxKey != nil && stage == 4 }

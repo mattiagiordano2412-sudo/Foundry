@@ -16,6 +16,9 @@ final class Dex3Pipe {
     init(_ secret: inout Data, now: UInt32) throws {
         adapter = try Dex3PacketAdapter(secret: &secret, now: now)
     }
+    init(session: Dex3Session, now: UInt32) throws {
+        adapter = try Dex3PacketAdapter(session: session, now: now)
+    }
     func close() { closed = true; pending = nil; early = nil; adapter.close() }
     func tick(_ now: UInt32) -> Bool {
         guard !closed, adapter.tick(now), pending.map({ now &- $0 < 5000 }) ?? true else {
