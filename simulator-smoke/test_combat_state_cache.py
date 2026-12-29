@@ -31,7 +31,7 @@ int main(void){
 }
 '''
 assert "GC_VAO,g_main_vao,0,0,0,glBindVertexArray(g_main_vao)" in s
-assert "if(usm_patch_raster(off,len))" in s
+assert "if(g_gc_state&&usm_patch_raster(off,len))" in s
 assert "if (p->sampler_mask || d->icon || g_gc_off) bind_textures();" in s
 assert "p->sampler_mask = 0;" in s
 with tempfile.TemporaryDirectory() as d:

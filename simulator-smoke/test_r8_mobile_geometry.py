@@ -61,7 +61,7 @@ for evidence in ['"loading_bkg"','"mm_loading_bar_gauge"','0x60c37bu','0x60d435u
 check('r8_loading_extend(c,&h,q,left,right,top,bottom)' in s)
 check('r8_loading_backdrop_mark()' in s)
 u=(out/'port-input/USMTouchView.m').read_text()
-check('if(loadingUI)return;' in u);check('if(menuShown||loadingUI||modalUI||startUI' in u)
+check('if(loadingUI||(modalUI&&contextMode!=USM_TOUCH_NATIVE_MENU))return;' in u);check('if(menuShown||usm_ui_suppress(loadingUI,modalUI,startUI' in u)
 check('usm_mini_hint_active()' in u)
 fps=(out/'ios-runtime-draft/fps60.c').read_text();check('if(normal_world_render)usm_loading_frame_end(loading_epoch)' in fps)
 print(f'{checks} geometry/source assertions passed; runtime render and phone QA remain required')

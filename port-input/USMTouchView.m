@@ -2,7 +2,25 @@
 #include "pad.h"
 #include "menu_layout.h"
 #include "touch_layout.h"
+#include "swing_drag.h"
 #include "profile_keyboard.h"
+#include "native_caption.h"
+extern char g_lang_letter;
+/* Same private original glyph atlas as native settings. Compose once, in UIKit's
+   native render pass, preserving outline, original bearings, and 3x pixels. */
+static UIImage *usmSkipCaption(char lang){
+ static UIImage *cached;static char last;static BOOL attempted;
+ if(attempted&&last==lang)return cached;attempted=YES;last=lang;cached=nil;
+ NSURL *url=[[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"game" isDirectory:YES] URLByAppendingPathComponent:@"native-original-font.bin"];
+ NSData *atlas=[NSData dataWithContentsOfURL:url];int w=0,h=0;
+ uint8_t *rgba=usm_caption_compose(atlas.bytes,atlas.length,usm_skip_caption(lang),&w,&h);
+ if(!rgba)return nil;
+ NSData *pixels=[NSData dataWithBytesNoCopy:rgba length:(NSUInteger)w*h*4 freeWhenDone:YES];
+ CGDataProviderRef data=CGDataProviderCreateWithCFData((__bridge CFDataRef)pixels);CGColorSpaceRef cs=CGColorSpaceCreateDeviceRGB();
+ CGImageRef image=data&&cs?CGImageCreate(w,h,8,32,(size_t)w*4,cs,kCGBitmapByteOrder32Big|kCGImageAlphaPremultipliedLast,data,NULL,true,kCGRenderingIntentDefault):NULL;
+ if(image){cached=[UIImage imageWithCGImage:image scale:3 orientation:UIImageOrientationUp];CGImageRelease(image);}
+ if(cs)CGColorSpaceRelease(cs);if(data)CGDataProviderRelease(data);return cached;
+}
 extern bool usm_direct_menu_active(void);
 extern bool usm_tutorial_pointer_active(void);
 extern bool usm_loading_active(void);
@@ -24,7 +42,7 @@ typedef NS_ENUM(NSInteger, Role){RoleStart,RoleEscape,RoleButton,RoleMove,RoleCa
 @end
 @implementation USMTouchToken
 @end
-@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox; unsigned gestureCue; }
+@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,cameraFromSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox; unsigned gestureCue; }
 @end
 @implementation USMTouchView
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -51,14 +69,12 @@ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONI
 - (BOOL)buttonIsHeld{for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleButton)return YES;return NO;}
 - (void)rebuildKeys {
  CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);keyCount=0;
- if(loadingUI||modalUI||startUI||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
+ if(usm_ui_suppress(loadingUI,modalUI,startUI,contextMode==USM_TOUCH_NATIVE_MENU,directUI,toolsOpen)){[self setNeedsDisplay];return;}
  if(CGRectIsEmpty(b))return;
  USMUIKey layout[USM_UI_MAX_KEYS];
  size_t n=usm_ui_layout(layout,b.origin.x,b.origin.y,b.size.width,b.size.height,contextMode,alternateBank,toolsOpen,promptMask);
  for(size_t i=0;i<n;i++){
-   // Verified original touch menus need no emulator action grid. Keep a discreet
-   // Back/Tools escape route and reveal all raw fallback controls on request.
-   if(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen&&layout[i].action!=USM_PAUSE&&layout[i].action!=USM_UI_TOOLS)continue;
+   // The pure context policy already suppresses the complete confirmed direct menu.
    keys[keyCount++]=(Key){layout[i].action,CGRectMake(layout[i].x,layout[i].y,layout[i].w,layout[i].h)};
  }
  [self setNeedsDisplay];
@@ -70,23 +86,28 @@ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONI
  if(m!=menuShown||c!=contextMode||loading!=loadingUI||modal!=modalUI||start!=startUI){
   menuShown=m;contextMode=c;directUI=direct;loadingUI=loading;modalUI=modal;startUI=start;
   for(USMTouchToken*v in tokens.objectEnumerator)usm_pad_cancel(v.ident);
-  [tokens removeAllObjects];moveOwner=cameraOwner=0;moveKnob=CGPointZero;cameraLastMove=0;
+  [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;
   toolsOpen=NO;promptMask=0;[self rebuildKeys];
  }
- if(direct!=directUI&&tokens.count==0){directUI=direct;[self rebuildKeys];}
+ if(direct!=directUI){
+  // A verified direct screen may arrive while UI is still showing an old controller.
+  // Cancel the prior owner now instead of leaving invisible active hit targets.
+  if(direct){for(USMTouchToken*v in tokens.objectEnumerator)usm_pad_cancel(v.ident);[tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;}
+  if(!tokens.count){directUI=direct;[self rebuildKeys];}
+ }
  if(self.isFirstResponder&&!usm_profile_active()){[self resignFirstResponder];usm_profile_clear_keys();}
  uint64_t now=touchNow();
- float level=0;uint64_t epoch=(!m&&c==USM_TOUCH_WORLD&&!toolsOpen&&[qteIcons[0] isKindOfClass:UIImage.class])?usm_pad_escape_target(&level):0;
+ float level=0;uint64_t epoch=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&[qteIcons[0] isKindOfClass:UIImage.class])?usm_pad_escape_target(&level):0;
  if(epoch!=meterTag||needle!=level){meterTag=epoch;needle=level;[self setNeedsDisplay];}
  if(meterTag)[self setNeedsDisplay];
- unsigned cue=(!m&&c==USM_TOUCH_WORLD&&!toolsOpen&&!meterTag)?usm_pad_gesture_hint_at(now):0;
+ unsigned cue=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&!meterTag)?usm_pad_gesture_hint_at(now):0;
  if(cue!=gestureCue||cue){gestureCue=cue;[self setNeedsDisplay];}
  uint32_t p=usm_pad_prompt_at(now);
  // Never move a hit target beneath a held finger; promote requested actions after releases.
  if(!menuShown&&p!=promptMask&&![self buttonIsHeld]){promptMask=p;[self rebuildKeys];}
 }
 - (CGRect)menuCanvas{CGFloat w=self.bounds.size.width,h=self.bounds.size.height;CGFloat q=MIN(w/USM_MENU_WIDTH,h/USM_MENU_HEIGHT);return CGRectMake((w-USM_MENU_WIDTH*q)/2,(h-USM_MENU_HEIGHT*q)/2,USM_MENU_WIDTH*q,USM_MENU_HEIGHT*q);}
-- (void)resetTouchGeometry { [tokens removeAllObjects];moveOwner=cameraOwner=0;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;usm_pad_reset(); }
+- (void)resetTouchGeometry { [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;usm_pad_reset(); }
 - (void)resetInput { if(self.isFirstResponder)[self resignFirstResponder];usm_profile_clear_keys();[self resetTouchGeometry];[self rebuildKeys]; }
 - (void)layoutSubviews {
  [super layoutSubviews];CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);if(CGRectIsEmpty(b))return;
@@ -113,7 +134,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
 }
 - (BOOL)insideEscape:(CGPoint)p {return meterTag&&!CGRectIsEmpty(meterBox)&&hypot(p.x-CGRectGetMidX(meterBox),p.y-CGRectGetMidY(meterBox))<=40;}
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
- (void)ev;[self syncMenuMode];if(loadingUI)return;for(UITouch *touch in touches){CGPoint p=[touch locationInView:self];USMTouchToken *v=[USMTouchToken new];v.ident=nextID++;BOOL hit=NO;
+ (void)ev;[self syncMenuMode];if(loadingUI||(modalUI&&contextMode!=USM_TOUCH_NATIVE_MENU))return;for(UITouch *touch in touches){CGPoint p=[touch locationInView:self];USMTouchToken *v=[USMTouchToken new];v.ident=nextID++;BOOL hit=NO;
   if(startUI){v.role=RoleStart;v.anchor=p;[tokens setObject:v forKey:touch];continue;}
   if(menuShown){if(CGRectContainsPoint([self menuCanvas],p)){v.role=RoleMenu;v.anchor=p;[tokens setObject:v forKey:touch];}continue;}
   if([self insideEscape:p]){v.role=RoleEscape;v.escapeTag=meterTag;v.anchor=p;[tokens setObject:v forKey:touch];continue;}
@@ -121,7 +142,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
     int a=keys[i].action;
     if(a>=USM_ACTION_COUNT){v.role=RoleUiTap;v.action=a;v.anchor=p;hit=YES;break;}
     if(!usm_pad_action_allowed(contextMode,(USMAction)a))continue;
-    v.role=RoleButton;v.action=a;usm_pad_button(v.ident,(USMAction)a,true);
+    v.role=RoleButton;v.action=a;v.anchor=p;usm_pad_button(v.ident,(USMAction)a,true);
     if(usm_pad_haptics_enabled()&&v.action<=USM_SWING){[feedback impactOccurred];[feedback prepare];}hit=YES;break;
   }
   if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&usm_profile_active()){
@@ -137,12 +158,26 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
     continue; // direct native menu touch: never send a gameplay stick on the same finger.
   }
   if(!hit && !moveOwner && usm_pad_stick_allowed(contextMode,0) && CGRectContainsPoint(moveZone,p)){v.role=RoleMove;v.anchor=p;moveAnchor=p;moveOwner=v.ident;usm_pad_stick(v.ident,0,0,0);hit=YES;}
-  if(!hit && !cameraOwner && usm_pad_stick_allowed(contextMode,1) && CGRectContainsPoint(cameraZone,p)){v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;usm_pad_camera_begin(v.ident);hit=YES;}
+  if(!hit && (!cameraOwner||cameraFromSwing) && usm_pad_stick_allowed(contextMode,1) && CGRectContainsPoint(cameraZone,p)){
+   if(cameraOwner&&cameraFromSwing)usm_pad_camera_end(cameraOwner,false);
+   v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;cameraFromSwing=NO;usm_pad_camera_begin(v.ident);hit=YES;
+  }
   if(hit)[tokens setObject:v forKey:touch];
  }[self setNeedsDisplay];
 }
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
- (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleStart||v.role==RoleButton||v.role==RoleMenu||v.role==RoleUiTap||v.role==RoleProfileKeyboard)continue;CGPoint p=[touch locationInView:self];
+ (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleStart||v.role==RoleMenu||v.role==RoleUiTap||v.role==RoleProfileKeyboard)continue;CGPoint p=[touch locationInView:self];
+  if(v.role==RoleButton){
+   if(v.action==USM_SWING&&contextMode==USM_TOUCH_WORLD&&!menuShown){
+    BOOL owns=cameraOwner==v.ident,busy=cameraOwner&&!owns;float dx=0,dy=0;
+    if(busy){v.anchor=p;continue;}
+    if(usm_swing_drag_delta(p.x-v.anchor.x,v.anchor.y-p.y,owns,busy,&dx,&dy)){
+     if(!owns){cameraOwner=v.ident;cameraFromSwing=YES;usm_pad_camera_begin(v.ident);}
+     v.anchor=p;usm_pad_camera_delta(v.ident,dx,dy,touchNow());
+    }
+   }
+   continue;
+  }
   if(v.role==RoleEscape){if(![self insideEscape:p])v.escapeTag=0;continue;}
   if(v.role==RoleNativePointer){float x=0,y=0;if([self nativePointerPoint:p clamp:YES x:&x y:&y])usm_pad_native_pointer_move(v.ident,x,y,(uint32_t)(touchNow()/1000000ull));continue;}
   if(v.role==RoleMove){CGPoint d=vector(p,v.anchor,radius);usm_pad_stick(v.ident,0,d.x,d.y);moveKnob=d;}
@@ -155,7 +190,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
   USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;
   if(v.role==RoleEscape&&commit&&v.escapeTag==meterTag&&[self insideEscape:[touch locationInView:self]]&&usm_pad_escape_tap(v.escapeTag)){lastTap=touchNow();if(usm_pad_haptics_enabled()){[feedback impactOccurred];[feedback prepare];}}
   if(v.role==RoleStart&&commit&&startUI){CGPoint p=[touch locationInView:self];if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)<30)usm_press_start_request();}
-  if(v.role==RoleCamera){
+  if(v.role==RoleCamera||(v.role==RoleButton&&v.action==USM_SWING&&cameraOwner==v.ident)){
    if(commit){CGPoint p=[touch locationInView:self];usm_pad_camera_delta(v.ident,p.x-v.anchor.x,v.anchor.y-p.y,touchNow());}
    usm_pad_camera_end(v.ident,commit);
   }
@@ -180,7 +215,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
   if(v.role==RoleButton&&(v.action==USM_MAP||v.action==USM_CENTER||v.action==USM_OPTIONS)){toolsOpen=NO;rebuild=YES;}
   if(commit)usm_pad_release(v.ident);else usm_pad_cancel(v.ident);
   if(v.ident==moveOwner){moveOwner=0;moveKnob=CGPointZero;}
-  if(v.ident==cameraOwner){cameraOwner=0;cameraLastMove=0;}
+  if(v.ident==cameraOwner){cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
   [tokens removeObjectForKey:touch];
  }
  if(rebuild)[self rebuildKeys];[self syncMenuMode];[self setNeedsDisplay];
@@ -212,7 +247,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
 - (void)drawGestureCue {
  if(!gestureCue||meterTag||contextMode!=USM_TOUCH_WORLD||menuShown||toolsOpen)return;
  int action=-1;unsigned sprite=0;BOOL lateral=NO;
- switch(gestureCue){case 2:action=USM_JUMP;break;case 3:action=USM_ZIP;break;case 4:action=USM_SWING;break;case 5:lateral=YES;sprite=3;break;case 6:action=USM_PUNCH;sprite=4;break;case 7:action=USM_ACTION;sprite=1;break;default:return;}
+ switch(gestureCue){case 2:action=USM_JUMP;break;case 3:action=USM_ZIP;break;case 4:action=USM_SWING;break;case 5:lateral=YES;sprite=3;break;case 6:return; /* original movement+attack hint remains visible; do not imply a swipe on PUNCH. */case 7:action=USM_ACTION;sprite=1;break;default:return;}
  CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);CGPoint p=CGPointZero;BOOL found=NO;
  if(lateral){p=CGPointMake(CGRectGetMinX(safe)+100,CGRectGetMaxY(safe)-88);found=YES;}
  else for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==action){p=CGPointMake(CGRectGetMinX(keys[i].box)-26,CGRectGetMidY(keys[i].box));found=YES;break;}
@@ -221,8 +256,19 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
  id art=qteIcons[sprite];if([art isKindOfClass:UIImage.class])[(UIImage*)art drawInRect:CGRectMake(p.x-20+shift,p.y-20,40,40) blendMode:kCGBlendModeNormal alpha:opacity];
 }
 - (void)drawRect:(CGRect)rect {
- (void)rect;if(menuShown||loadingUI||modalUI||startUI||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
+ (void)rect;if(menuShown||usm_ui_suppress(loadingUI,modalUI,startUI,contextMode==USM_TOUCH_NATIVE_MENU,directUI,toolsOpen)){meterBox=CGRectZero;return;}
  meterBox=meterTag?[self escapeBox]:CGRectZero;
+ if(contextMode==USM_TOUCH_CINEMATIC){
+  // Actual tested PAUSE input is intentionally presented only as Skip during Bink.
+  // Text is legible even when the approved icon has no movie-specific artwork.
+  for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==USM_PAUSE){
+   CGRect b=keys[i].box;BOOL held=NO;for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleButton&&v.action==USM_PAUSE){held=YES;break;}
+   UIBezierPath* p=[UIBezierPath bezierPathWithRoundedRect:CGRectInset(b,2,2) cornerRadius:14];[[UIColor colorWithWhite:.025 alpha:held?.84:.68] setFill];[p fill];[[UIColor colorWithWhite:1 alpha:.55] setStroke];p.lineWidth=1.25;[p stroke];
+   UIImage *caption=usmSkipCaption(g_lang_letter);
+   if(caption){CGSize z=caption.size;CGFloat f=MIN((b.size.width-14)/z.width,24/z.height);z.width*=f;z.height*=f;[caption drawInRect:CGRectMake(CGRectGetMidX(b)-z.width/2,CGRectGetMidY(b)-z.height/2,z.width,z.height) blendMode:kCGBlendModeNormal alpha:held?1:.94];}
+   else{NSString* label=[NSString stringWithUTF8String:usm_skip_caption(g_lang_letter)];NSDictionary* attr=@{NSFontAttributeName:[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold],NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:held?1:.92]};CGSize z=[label sizeWithAttributes:attr];[label drawAtPoint:CGPointMake(CGRectGetMidX(b)-z.width/2,CGRectGetMidY(b)-z.height/2) withAttributes:attr];}
+  }return;
+ }
  if(!CGRectIsEmpty(meterBox)){
   CGPoint center=CGPointMake(CGRectGetMidX(meterBox),CGRectGetMidY(meterBox));
   UIBezierPath *track=[UIBezierPath bezierPathWithArcCenter:center radius:35 startAngle:-M_PI_2 endAngle:3*M_PI_2 clockwise:YES];
@@ -248,9 +294,10 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
   }
   int a=k.action==USM_UI_TOOLS?USM_OPTIONS:k.action;
   if(a<0||a>=10)continue;
-  BOOL hinted=contextMode==USM_TOUCH_WORLD&&((promptMask&(1u<<a))!=0);
-  CGFloat opacity=active?1:hinted?.96:a>=USM_PAUSE?.62:.72;
-  CGFloat d=k.box.size.width*(a>=USM_PAUSE?.64:.76);
+  BOOL world=contextMode==USM_TOUCH_WORLD,swinging=NO;
+  if(world)for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleButton&&v.action==USM_SWING){swinging=YES;break;}
+  CGFloat opacity=usm_ui_opacity(a,active,world?promptMask:0,world&&meterTag,world&&swinging);
+  CGFloat d=k.box.size.width*(a>=USM_PAUSE?.70:.86);
   CGRect ink=CGRectMake(CGRectGetMidX(k.box)-d/2,CGRectGetMidY(k.box)-d/2,d,d);
   if(active)[self circle:CGRectInset(k.box,5,5) active:YES];
   id custom=comicIcons[a];
@@ -268,6 +315,10 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
   CGRect ring=CGRectMake(inkAnchor.x-radius,inkAnchor.y-radius,2*radius,2*radius);[self circle:ring active:NO];
   CGFloat k=radius*.38;CGPoint pnt=CGPointMake(inkAnchor.x+moveKnob.x*radius*.75,inkAnchor.y-moveKnob.y*radius*.75);
   [self circle:CGRectMake(pnt.x-k,pnt.y-k,2*k,2*k) active:YES];
+ }else if(contextMode==USM_TOUCH_NATIVE_MENU){
+  // Unverified legacy screen: show the exact 64-point fallback controller region.
+  // Confirmed native menus never reach this branch; no invisible menu hit zone.
+  [self circle:nativeFallback active:NO];
  }else{
   // A small idle movement hint; the larger ring appears only under the player's thumb.
   CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);CGPoint p=CGPointMake(CGRectGetMinX(b)+36,CGRectGetMaxY(b)-36);

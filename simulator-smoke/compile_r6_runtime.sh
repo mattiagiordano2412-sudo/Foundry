@@ -36,16 +36,20 @@ simulator-smoke/out/touch-layout-test
 python3 simulator-smoke/r6_regression.py
 python3 simulator-smoke/test_r8_mobile_geometry.py
 python3 simulator-smoke/test_press_start.py
+python3 simulator-smoke/test_mini_exact.py
+python3 simulator-smoke/test_preserve_mips.py
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/native_menu_pointer.c port-input/pad.c -pthread -lm -o simulator-smoke/out/native-pointer-test
 simulator-smoke/out/native-pointer-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/pad_edge_delivery.c port-input/pad.c -pthread -lm -o simulator-smoke/out/pad-edge-test
 simulator-smoke/out/pad-edge-test
-for test in escape relative_camera gesture_hint; do
+for test in escape relative_camera gesture_hint test_qte_visible swing_touch contextual_controls native_caption; do
   cc -std=c11 -Wall -Wextra -Werror -Iport-input "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
   "simulator-smoke/out/$test-test"
 done
 cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_quality.c -lm -o simulator-smoke/out/quality-profile-test
 simulator-smoke/out/quality-profile-test
+cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_sky.c -o simulator-smoke/out/sky-state-test
+simulator-smoke/out/sky-state-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/profile_keyboard.c -lm -o simulator-smoke/out/profile-keyboard-test
 simulator-smoke/out/profile-keyboard-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/tutorial_latch.c port-input/pad.c -pthread -lm -o simulator-smoke/out/tutorial-latch-test

@@ -40,7 +40,7 @@ assert 'g_lang_letter' in s
 assert 'KEY(K_SPACE, usm_press_start_keyboard())' in inp
 assert 'if(v.role==RoleStart&&commit&&startUI)' in ui
 assert 'if(startUI){v.role=RoleStart' in ui
-assert 'v.role==RoleStart||v.role==RoleButton' in ui
-assert 'loadingUI||modalUI||startUI' in ui
+assert 'v.role==RoleStart||v.role==RoleMenu' in ui # Start is still excluded from movement; SWING now handles button motion.
+assert 'usm_ui_suppress(loadingUI,modalUI,startUI' in ui
 print('11 integrated source/language guards passed')
 

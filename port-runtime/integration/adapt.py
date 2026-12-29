@@ -421,3 +421,28 @@ import quality_stability
 edit('options_menu.c',quality_stability.options)
 edit('gl.c',quality_stability.gl)
 edit('input.c',mobile_r8.input_keyboard)
+
+# Verified original animated pre-main title/loading composite and scenery paths.
+from loading_title_exact import transform as transform_loading_title_exact
+edit('hud_fix.c',transform_loading_title_exact)
+
+# Lossless layout memoization and compact internal state spans.
+from r8_perf_exact import transform as transform_perf_exact
+edit('gl.c',transform_perf_exact)
+
+# Verified original mini-panel nested visible quad list (live host reconstruction).
+from mini_exact import transform as transform_mini_exact
+edit('hud_fix.c',transform_mini_exact)
+
+# Correct effective stencil world classification and preserve ordered fog state.
+from sky_stability import transform as transform_sky_stability
+edit('gl.c',transform_sky_stability)
+
+# Verified visible mini tutorial text, exact normalized rendered aliases only.
+import qte_live
+edit('hud_fix.c',qte_live.transform_hud)
+edit('prompts.c',qte_live.transform_prompts)
+
+# Preserve original single-level RGBA sampling, not just the two font atlases.
+from preserve_single_mips import transform as transform_all_single_mips
+edit('gl.c',transform_all_single_mips)

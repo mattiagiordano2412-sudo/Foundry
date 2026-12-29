@@ -5,7 +5,7 @@ root=Path(__file__).resolve().parents[1]
 s=(root/'ios-runtime-draft/gl.c').read_text()
 beg=s.rindex("typedef struct {",0,s.index("} DrawCmd;"));end=s.index('uint64_t g_dt[5]',beg)
 draw=s[beg:end]
-p1=s.index("typedef struct {uint32_t off,len;} PatchSpan;")
+p1=s.index('_Static_assert(sizeof(D3DState)<=UINT16_MAX')
 p2=s.index("static void patch_state(void)",p1)
 producer=s[p1:p2]
 r1=s.index("        case C_PATCH: {")
@@ -21,7 +21,7 @@ code=r'''
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
-typedef struct {uint8_t data[10240];} D3DState;
+typedef struct {uint8_t data[43496];} D3DState;
 static D3DState mainstate,g_sent,g_rst;
 static const D3DState*g_main=&mainstate;
 static int g_gc_state;
@@ -40,6 +40,8 @@ static void consume(void){const CmdHead*h=&header;const uint8_t*q=bytes;switch(h
  default:abort();}}
 static unsigned rand32(void){static uint32_t v=1;return v=v*1664525u+1013904223u;}
 int main(void){
+ memset(&mainstate,0xa5,sizeof mainstate);PatchSpan full={0,sizeof mainstate};send_patches(&full,1);assert(header.size==((8+sizeof mainstate+7)&~7u));consume();assert(!memcmp(&mainstate,&g_rst,sizeof mainstate));
+ PatchSpan tail[2]={{sizeof mainstate-1,1},{sizeof mainstate,0}};mainstate.data[sizeof mainstate-1]=0x19;send_patches(tail,2);consume();assert(g_rst.data[sizeof mainstate-1]==0x19);
  for(unsigned k=0;k<10000;k++){
   memset(&mainstate,0,sizeof mainstate);memset(&g_sent,0,sizeof g_sent);memset(&g_rst,0,sizeof g_rst);
   unsigned n=0;PatchSpan sp[128];D3DState expected={0};g_gc_state=1;int dirty=0;
@@ -56,11 +58,13 @@ int main(void){
   DrawCmd d={0};d.prim=rand32();d.n=rand32();d.base=rand32();d.idx=(int32_t)rand32();d.idx32=rand32()&1;d.nofog=rand32()&1;
   memcpy(push(C_DRAW,DRAW_GPU_BYTES),&d,DRAW_GPU_BYTES);consume();assert(memcmp(&d,&decoded,sizeof d)==0);
  }
- puts("10000 exact state packets and 100000 exact compact GPU draws match old full state; 156 -> 20 actual data bytes");
+ puts("10000 exact state packets, full/last/zero span boundaries, and 100000 compact draw packets match old full state");
  return 0;
 }
 '''
 assert "memcpy(push(C_DRAW,DRAW_GPU_BYTES),d,DRAW_GPU_BYTES);" in s
+for guard in ["uint16_t off,len", "if(left<4)", "len>sizeof g_rst-off", "len>left"]:
+ assert guard in state_decoder
 assert s.count("h->type != C_DRAW || h->size < sizeof(DrawCmd)") == 2
 with tempfile.TemporaryDirectory() as td:
  p=Path(td)/"wire.c";p.write_text(code);exe=Path(td)/"wire"
