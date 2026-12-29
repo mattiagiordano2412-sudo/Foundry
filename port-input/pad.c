@@ -21,12 +21,14 @@ static uint64_t pulse_owner[USM_ACTION_COUNT];
 static bool frame_sampled;
 static unsigned gesture_hint;
 static uint64_t gesture_seen,gesture_start;
+#include "hero_motion.h"
 static int hero_slot=-1;
+static int swing_state=-1;static uint64_t swing_seen;
 static uint64_t clock_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
 static uint64_t held_locked(void){uint64_t b=0;for(unsigned i=0;i<MAX_CONTACTS;i++)b|=contacts[i].active;return b;}
 static void ft_clear_locked(void);
 static void clear_camera_locked(void);
-static void clear_edges_locked(void){gesture_hint=0;gesture_seen=gesture_start=0;ft_clear_locked();clear_camera_locked();memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
+static void clear_edges_locked(void){swing_state=-1;swing_seen=0;gesture_hint=0;gesture_seen=gesture_start=0;ft_clear_locked();clear_camera_locked();memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
 static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
 static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
 
@@ -177,6 +179,18 @@ USMPad usm_pad_guest_snapshot(uint64_t now,bool observe){return usm_pad_guest_sn
 void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);ft_frame_locked();drag.sampled=false;drag.x=drag.y=0;if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
 void usm_pad_hero_slot(int slot){pthread_mutex_lock(&lock);hero_slot=(slot>=0&&slot<6)?slot:-1;pthread_mutex_unlock(&lock);}
 int usm_pad_hero_slot_get(void){pthread_mutex_lock(&lock);int s=hero_slot;pthread_mutex_unlock(&lock);return s;}
+void usm_pad_observe_swing(int state){
+ pthread_mutex_lock(&lock);
+ if(touch_mode==USM_TOUCH_WORLD&&!menu_open&&(state==0||state==1)){swing_state=state;swing_seen=clock_ns();}
+ else{swing_state=-1;swing_seen=0;}
+ pthread_mutex_unlock(&lock);
+}
+bool usm_pad_actual_swing(void){
+ pthread_mutex_lock(&lock);
+ bool actual=touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state==1&&usm_motion_fresh(clock_ns(),swing_seen);
+ pthread_mutex_unlock(&lock);return actual;
+}
+
 
 
 void usm_pad_menu_set_open(bool open) {

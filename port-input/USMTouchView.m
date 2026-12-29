@@ -42,7 +42,7 @@ typedef NS_ENUM(NSInteger, Role){RoleStart,RoleEscape,RoleButton,RoleMove,RoleCa
 @end
 @implementation USMTouchToken
 @end
-@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,cameraFromSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox; unsigned gestureCue; }
+@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox; unsigned gestureCue; }
 @end
 @implementation USMTouchView
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -102,6 +102,8 @@ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONI
  if(meterTag)[self setNeedsDisplay];
  unsigned cue=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&!meterTag)?usm_pad_gesture_hint_at(now):0;
  if(cue!=gestureCue||cue){gestureCue=cue;[self setNeedsDisplay];}
+ BOOL actual=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&usm_pad_actual_swing();
+ if(actual!=actualSwing){actualSwing=actual;[self setNeedsDisplay];}
  uint32_t p=usm_pad_prompt_at(now);
  // Never move a hit target beneath a held finger; promote requested actions after releases.
  if(!menuShown&&p!=promptMask&&![self buttonIsHeld]){promptMask=p;[self rebuildKeys];}
@@ -294,8 +296,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
   }
   int a=k.action==USM_UI_TOOLS?USM_OPTIONS:k.action;
   if(a<0||a>=10)continue;
-  BOOL world=contextMode==USM_TOUCH_WORLD,swinging=NO;
-  if(world)for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleButton&&v.action==USM_SWING){swinging=YES;break;}
+  BOOL world=contextMode==USM_TOUCH_WORLD,swinging=world&&actualSwing;
   CGFloat opacity=usm_ui_opacity(a,active,world?promptMask:0,world&&meterTag,world&&swinging);
   CGFloat d=k.box.size.width*(a>=USM_PAUSE?.70:.86);
   CGRect ink=CGRectMake(CGRectGetMidX(k.box)-d/2,CGRectGetMidY(k.box)-d/2,d,d);

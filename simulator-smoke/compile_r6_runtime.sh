@@ -53,6 +53,18 @@ cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/tes
 simulator-smoke/out/sky-state-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_panel_scope.c -lm -o simulator-smoke/out/panel-scope-test
 simulator-smoke/out/panel-scope-test
+cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/test_hero_motion.c -o simulator-smoke/out/hero-motion-test
+simulator-smoke/out/hero-motion-test
+cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/test_pad_swing.c port-input/pad.c -pthread -lm -o simulator-smoke/out/pad-swing-test
+simulator-smoke/out/pad-swing-test
+for t in test_mode_vars test_session test_paths; do
+  cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration "simulator-smoke/$t.c" port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c -lm -o "simulator-smoke/out/$t"
+done
+simulator-smoke/out/test_mode_vars
+simulator-smoke/out/test_session
+free_test_dir=$(mktemp -d)
+simulator-smoke/out/test_paths "$free_test_dir"
+rm -rf "$free_test_dir"
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/profile_keyboard.c -lm -o simulator-smoke/out/profile-keyboard-test
 simulator-smoke/out/profile-keyboard-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/tutorial_latch.c port-input/pad.c -pthread -lm -o simulator-smoke/out/tutorial-latch-test
@@ -83,7 +95,7 @@ compile_target() {
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done
- for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+ for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done

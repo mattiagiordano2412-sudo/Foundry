@@ -22,6 +22,9 @@ void usm_pad_guest_frame(void);
 /* HUD slot observation only; never affects control availability. */
 void usm_pad_hero_slot(int slot);
 int usm_pad_hero_slot_get(void);
+/* Read-only original traversal state; affects visual emphasis only. */
+void usm_pad_observe_swing(int state);
+bool usm_pad_actual_swing(void);
 /* Thread-safe touch events for the original-font settings overlay. */
 typedef struct { float x,y; int scroll; } USMMenuTouch;
 void usm_pad_menu_set_open(bool open);

@@ -459,3 +459,19 @@ edit('gl.c',hd_signs.gl_c)
 import panel_follow_modernization as panel_interactive
 edit('hud_fix.c',panel_interactive.hud)
 edit('d3d9_null.c',panel_interactive.d3d)
+
+# Verified original hero controller state; visual emphasis only, no input changes.
+import actual_motion
+edit('fps60.c',actual_motion.fps)
+
+# Original named-config Free Roam in a distinct fresh per-session sandbox.
+import freeroam_mode_integration as free_roam
+edit('android_platform.c',free_roam.platform)
+edit('shims_misc.c',free_roam.registry)
+edit('gl.c',free_roam.gl)
+edit('options_menu.c',free_roam.options)
+edit('shims_user32.c',free_roam.user32)
+edit('hud_fix.c',free_roam.hud_mode)
+edit('shims_kernel32.c',free_roam.kernel_guard)
+edit('hud_fix.c',free_roam.readiness)
+edit('shims_kernel32.c',free_roam.kernel_readiness)
