@@ -71,6 +71,12 @@ static void writeResult(NSDictionary *r){
             NSURL *url=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"touch-controls.png"];
             [png writeToURL:url atomically:YES];
         }
+        BOOL contextOK=overlay.visibleActionCount==10;
+        usm_pad_context_scene(true,false);contextOK=contextOK&&overlay.visibleActionCount==5;
+        usm_pad_context_movie(true);contextOK=contextOK&&overlay.visibleActionCount==3;
+        usm_pad_menu_set_open(true);contextOK=contextOK&&overlay.visibleActionCount==0;
+        usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);
+        contextOK=contextOK&&overlay.visibleActionCount==10;
         usm_pad_button(2,USM_SWING,true);
         [delegate applicationWillResignActive:UIApplication.sharedApplication];
         BOOL paused=!active&&usm_pad_snapshot().buttons==0;
@@ -79,7 +85,7 @@ static void writeResult(NSDictionary *r){
         usm_ios_session_end("Synthetic session completed");
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/4),dispatch_get_main_queue(),^{
             BOOL ended=!segments.superview.hidden&&!segments.enabled;
-            writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@((BOOL)(renderOK&&visible)),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"scope":@"actual app shell, synthetic engine fixture only"});
+            writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@((BOOL)(renderOK&&visible)),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"context_visibility":@(contextOK),@"scope":@"actual app shell, synthetic engine fixture only"});
         });
     });
 }

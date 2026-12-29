@@ -14,7 +14,7 @@ typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu};
 @end
 @implementation USMTouchToken
 @end
-@interface USMTouchView () { Key keys[10]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; }
+@interface USMTouchView () { Key keys[10]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; }
 @end
 @implementation USMTouchView
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -29,10 +29,11 @@ typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu};
  return self;
 }
 - (NSUInteger)loadedComicIconCount{NSUInteger n=0;for(id im in comicIcons)if([im isKindOfClass:UIImage.class])n++;return n;}
+- (NSUInteger)visibleActionCount{[self syncMenuMode];if(menuShown)return 0;NSUInteger n=0;for(NSUInteger i=0;i<keyCount;i++)if(usm_pad_action_allowed(contextMode,keys[i].action))n++;return n;}
 - (void)dealloc{[modeTimer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];usm_pad_reset();}
 - (void)onInactive:(NSNotification*)note{(void)note;[self resetInput];}
 - (void)didMoveToWindow{[super didMoveToWindow];[modeTimer invalidate];modeTimer=nil;if(!self.window){[self resetInput];return;}__weak USMTouchView *weakSelf=self;modeTimer=[NSTimer scheduledTimerWithTimeInterval:0.067 repeats:YES block:^(NSTimer*t){USMTouchView *v=weakSelf;if(!v){[t invalidate];return;}[v syncMenuMode];}];}
-- (void)syncMenuMode{BOOL m=usm_pad_menu_is_open();if(m!=menuShown){menuShown=m;[tokens removeAllObjects];moveOwner=cameraOwner=0;moveKnob=CGPointZero;[self setNeedsDisplay];}}
+- (void)syncMenuMode{BOOL m=usm_pad_menu_is_open();USMTouchMode c=usm_pad_context_mode();if(m!=menuShown||c!=contextMode){menuShown=m;contextMode=c;[tokens removeAllObjects];moveOwner=cameraOwner=0;moveKnob=CGPointZero;[self setNeedsDisplay];}}
 - (CGRect)menuCanvas{CGFloat w=self.bounds.size.width,h=self.bounds.size.height;CGFloat q=MIN(w/USM_MENU_WIDTH,h/USM_MENU_HEIGHT);return CGRectMake((w-USM_MENU_WIDTH*q)/2,(h-USM_MENU_HEIGHT*q)/2,USM_MENU_WIDTH*q,USM_MENU_HEIGHT*q);}
 - (void)resetInput { [tokens removeAllObjects]; moveOwner=cameraOwner=0;moveKnob=CGPointZero;usm_pad_reset();[self setNeedsDisplay]; }
 - (void)layoutSubviews {
@@ -51,9 +52,9 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
  (void)ev;[self syncMenuMode];for(UITouch *touch in touches){CGPoint p=[touch locationInView:self];USMTouchToken *v=[USMTouchToken new];v.ident=nextID++;BOOL hit=NO;
   if(menuShown){if(CGRectContainsPoint([self menuCanvas],p)){v.role=RoleMenu;v.anchor=p;[tokens setObject:v forKey:touch];}continue;}
-  for(NSUInteger i=0;i<keyCount;i++)if(CGRectContainsPoint(keys[i].box,p)){v.role=RoleButton;v.action=keys[i].action;usm_pad_button(v.ident,v.action,true);if(usm_pad_haptics_enabled()&&v.action<=USM_SWING){[feedback impactOccurred];[feedback prepare];}hit=YES;break;}
-  if(!hit && !moveOwner && CGRectContainsPoint(moveZone,p)){v.role=RoleMove;v.anchor=p;moveAnchor=p;moveOwner=v.ident;usm_pad_stick(v.ident,0,0,0);hit=YES;}
-  if(!hit && !cameraOwner && CGRectContainsPoint(cameraZone,p)){v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;usm_pad_stick(v.ident,1,0,0);hit=YES;}
+  for(NSUInteger i=0;i<keyCount;i++)if(usm_pad_action_allowed(contextMode,keys[i].action)&&CGRectContainsPoint(keys[i].box,p)){v.role=RoleButton;v.action=keys[i].action;usm_pad_button(v.ident,v.action,true);if(usm_pad_haptics_enabled()&&v.action<=USM_SWING){[feedback impactOccurred];[feedback prepare];}hit=YES;break;}
+  if(!hit && !moveOwner && usm_pad_stick_allowed(contextMode,0) && CGRectContainsPoint(moveZone,p)){v.role=RoleMove;v.anchor=p;moveAnchor=p;moveOwner=v.ident;usm_pad_stick(v.ident,0,0,0);hit=YES;}
+  if(!hit && !cameraOwner && usm_pad_stick_allowed(contextMode,1) && CGRectContainsPoint(cameraZone,p)){v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;usm_pad_stick(v.ident,1,0,0);hit=YES;}
   if(hit)[tokens setObject:v forKey:touch];
  }[self setNeedsDisplay];
 }
@@ -71,10 +72,12 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
  // Generated comic art is cached once; native symbols remain a fallback for incomplete bundles.
  NSArray *icons=@[@"arrow.up",@"hand.tap.fill",@"hand.raised.fingers.spread.fill",@"figure.kickboxing",@"bolt.fill",@"point.topleft.down.to.point.bottomright.curvepath.fill",@"pause.fill",@"map.fill",@"scope",@"gearshape.fill"];
  NSArray *fallback=@[@"↑",@"A",@"P",@"K",@"Z",@"W",@"Ⅱ",@"M",@"◎",@"⚙"];
- for(NSUInteger i=0;i<keyCount;i++){Key k=keys[i];BOOL active=NO;for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleButton&&v.action==k.action){active=YES;break;}[self circle:k.box active:active];
-  id custom=comicIcons[k.action];if([custom isKindOfClass:UIImage.class]){CGFloat d=k.box.size.width*.85;[(UIImage *)custom drawInRect:CGRectMake(CGRectGetMidX(k.box)-d/2,CGRectGetMidY(k.box)-d/2,d,d)];continue;}
+ for(NSUInteger i=0;i<keyCount;i++){Key k=keys[i];if(!usm_pad_action_allowed(contextMode,k.action))continue;BOOL active=NO;for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleButton&&v.action==k.action){active=YES;break;}
+  id custom=comicIcons[k.action];if([custom isKindOfClass:UIImage.class]){CGFloat d=k.box.size.width*.83;if(active)[self circle:k.box active:YES];[(UIImage *)custom drawInRect:CGRectMake(CGRectGetMidX(k.box)-d/2,CGRectGetMidY(k.box)-d/2,d,d) blendMode:kCGBlendModeNormal alpha:active?1:.82];continue;}
+  [self circle:k.box active:active];
   CGFloat isz=k.box.size.width*.47;UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:isz weight:UIImageSymbolWeightSemibold];UIImage *symbol=[[UIImage systemImageNamed:icons[k.action] withConfiguration:cfg] imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];if(symbol){CGSize z=symbol.size;CGFloat fit=MIN(isz/z.width,isz/z.height);z=CGSizeMake(z.width*fit,z.height*fit);[symbol drawInRect:CGRectMake(CGRectGetMidX(k.box)-z.width/2,CGRectGetMidY(k.box)-z.height/2,z.width,z.height)];}
   else {NSString *s=fallback[k.action];NSDictionary*attrs=@{NSFontAttributeName:[UIFont systemFontOfSize:isz weight:UIFontWeightSemibold],NSForegroundColorAttributeName:UIColor.whiteColor};CGSize size=[s sizeWithAttributes:attrs];[s drawAtPoint:CGPointMake(CGRectGetMidX(k.box)-size.width/2,CGRectGetMidY(k.box)-size.height/2) withAttributes:attrs];}}
+ if(!usm_pad_stick_allowed(contextMode,0))return;
  CGRect ring=CGRectMake(moveAnchor.x-radius,moveAnchor.y-radius,2*radius,2*radius);[self circle:ring active:moveOwner!=0];CGFloat k=radius*.42;CGPoint pnt=CGPointMake(moveAnchor.x+moveKnob.x*radius*.75,moveAnchor.y-moveKnob.y*radius*.75);[self circle:CGRectMake(pnt.x-k,pnt.y-k,2*k,2*k) active:moveOwner!=0];
 }
 @end

@@ -3,4 +3,5 @@
 @interface USMTouchView : UIView
 - (void)resetInput;
 - (NSUInteger)loadedComicIconCount;
+- (NSUInteger)visibleActionCount;
 @end

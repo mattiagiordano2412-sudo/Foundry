@@ -211,3 +211,21 @@ print('Native loader draft generated; exact SHA checked before guest PE mapping;
 
 from mobile_menu import transform as mobile_menu_transform
 edit('options_menu.c',mobile_menu_transform)
+
+# Context-aware HUD uses original menu/cutscene/movie signals, independent of graphics quality.
+def hud_context(s):
+ s=exactly(s,'void f_594df0(Ctx* c) {', '#include "pad.h"\n#include <stdatomic.h>\nstatic _Atomic bool usm_touch_menu_seen;\nbool usm_touch_take_menu(void){return atomic_exchange(&usm_touch_menu_seen,false);}\nvoid f_594df0(Ctx* c) {')
+ s=exactly(s,'    uint32_t ra = LD32(c->esp);\n    Hud h;','    uint32_t ra = LD32(c->esp);\n    if(ra==0x6191f3u||ra==0x60c107u)atomic_store(&usm_touch_menu_seen,true);\n    Hud h;')
+ return s
+edit('hud_fix.c',hud_context)
+def frame_context(s):
+ s=exactly(s,'#include "options_menu.h"','#include "options_menu.h"\n#include "pad.h"\nextern bool usm_touch_take_menu(void);')
+ s=exactly(s,'    fo_73ea70(c);','    fo_73ea70(c);\n    usm_pad_context_scene(usm_touch_take_menu(),LD8(0x96feb8+0xe1)||LD8(0x96feb8+0xe2));')
+ return s
+edit('fps60.c',frame_context)
+def movie_context(s):
+ s=exactly(s,'#include "pcm_ring.h"','#include "pcm_ring.h"\n#include "pad.h"')
+ s=exactly(s,'    g_open = 0;','    g_open = 0;\n    usm_pad_context_movie(false);')
+ s=exactly(s,'    g_open = 1;','    g_open = 1;\n    usm_pad_context_movie(true);')
+ return s
+edit('bink.c',movie_context)

@@ -59,5 +59,5 @@ p=Path(sys.argv[1])
 m=json.loads((p/'missing.json').read_text());f=json.loads((p/'fixture.json').read_text())
 print(m,f)
 assert all(m.get(k) is True for k in ('controls','missing_rejected'))
-assert all(f.get(k) is True for k in ('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded'))
+assert all(f.get(k) is True for k in ('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility'))
 PY

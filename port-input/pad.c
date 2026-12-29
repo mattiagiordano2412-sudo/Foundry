@@ -9,6 +9,23 @@ static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
 static Contact contacts[MAX_CONTACTS];
 static struct { uint64_t owner; int32_t x,y; } sticks[2];
 static bool swap_ab;
+static bool scene_menu,scene_cinematic,movie_active;
+static USMTouchMode touch_mode=USM_TOUCH_WORLD;
+bool usm_pad_action_allowed(USMTouchMode m,USMAction a){
+ if(a<0||a>=USM_ACTION_COUNT)return false;
+ if(m==USM_TOUCH_CINEMATIC)return a==USM_ACTION||a==USM_JUMP||a==USM_PAUSE;
+ if(m==USM_TOUCH_NATIVE_MENU)return a==USM_ACTION||a==USM_JUMP||a==USM_PAUSE||a==USM_MAP||a==USM_OPTIONS||a>=USM_UP;
+ return true;
+}
+bool usm_pad_stick_allowed(USMTouchMode m,unsigned side){return side<2&&m!=USM_TOUCH_CINEMATIC&&(m!=USM_TOUCH_NATIVE_MENU||side==0);}
+static void update_context_locked(void){
+ USMTouchMode next=(movie_active||scene_cinematic)?USM_TOUCH_CINEMATIC:scene_menu?USM_TOUCH_NATIVE_MENU:USM_TOUCH_WORLD;
+ if(next!=touch_mode){touch_mode=next;memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);}
+}
+void usm_pad_context_scene(bool m,bool c){pthread_mutex_lock(&lock);scene_menu=m;scene_cinematic=c;update_context_locked();pthread_mutex_unlock(&lock);}
+void usm_pad_context_movie(bool m){pthread_mutex_lock(&lock);movie_active=m;update_context_locked();pthread_mutex_unlock(&lock);}
+USMTouchMode usm_pad_context_mode(void){pthread_mutex_lock(&lock);USMTouchMode m=touch_mode;pthread_mutex_unlock(&lock);return m;}
+
 #define MENU_QUEUE 16
 static bool menu_open;
 static USMMenuTouch menu_q[MENU_QUEUE];
@@ -18,13 +35,14 @@ static int32_t axis(float f) { if (!isfinite(f)) return 0; if (f>1) f=1; if(f< -
 void usm_pad_button(uint64_t owner, USMAction a, bool pressed) {
  if (!owner || a<0 || a>=USM_ACTION_COUNT) return;
  pthread_mutex_lock(&lock);
+ if(pressed&&!usm_pad_action_allowed(touch_mode,a)){pthread_mutex_unlock(&lock);return;}
  Contact *free_slot=0,*s=0;
  for (unsigned i=0;i<MAX_CONTACTS;i++){if(contacts[i].owner==owner){s=&contacts[i];break;}if(!contacts[i].owner&&!free_slot) free_slot=&contacts[i];}
  if(!s&&pressed&&free_slot){s=free_slot;s->owner=owner;}
  if(s){if(pressed)s->active|=BIT(a);else s->active &= ~BIT(a);if(!s->active)s->owner=0;}
  pthread_mutex_unlock(&lock);
 }
-void usm_pad_stick(uint64_t owner,unsigned side,float x,float y){if(!owner||side>1)return; pthread_mutex_lock(&lock);if(!sticks[side].owner||sticks[side].owner==owner){if(!sticks[1-side].owner||sticks[1-side].owner!=owner){sticks[side].owner=owner;sticks[side].x=axis(x);sticks[side].y=axis(y);}}pthread_mutex_unlock(&lock);}
+void usm_pad_stick(uint64_t owner,unsigned side,float x,float y){if(!owner||side>1)return; pthread_mutex_lock(&lock);if(!usm_pad_stick_allowed(touch_mode,side)){pthread_mutex_unlock(&lock);return;}if(!sticks[side].owner||sticks[side].owner==owner){if(!sticks[1-side].owner||sticks[1-side].owner!=owner){sticks[side].owner=owner;sticks[side].x=axis(x);sticks[side].y=axis(y);}}pthread_mutex_unlock(&lock);}
 void usm_pad_release(uint64_t owner){if(!owner)return;pthread_mutex_lock(&lock);for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner) contacts[i]=(Contact){0};for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}pthread_mutex_unlock(&lock);}
 void usm_pad_reset(void){pthread_mutex_lock(&lock);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);menu_read=menu_count=0;pthread_mutex_unlock(&lock);}
 void usm_pad_swap_ab(bool swap){pthread_mutex_lock(&lock);swap_ab=swap;pthread_mutex_unlock(&lock);}

@@ -17,3 +17,11 @@ bool usm_pad_menu_enqueue(float x,float y,int scroll);
 bool usm_pad_menu_pop(USMMenuTouch *out);
 void usm_pad_set_haptics(bool enabled);
 bool usm_pad_haptics_enabled(void);
+
+/* Context comes from verified render/movie hooks. Unknown gameplay remains fully controllable. */
+typedef enum {USM_TOUCH_WORLD,USM_TOUCH_NATIVE_MENU,USM_TOUCH_CINEMATIC} USMTouchMode;
+void usm_pad_context_scene(bool menu,bool cinematic);
+void usm_pad_context_movie(bool movie);
+USMTouchMode usm_pad_context_mode(void);
+bool usm_pad_action_allowed(USMTouchMode mode,USMAction action);
+bool usm_pad_stick_allowed(USMTouchMode mode,unsigned side);
