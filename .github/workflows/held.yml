@@ -1,0 +1,19 @@
+name: Build held DexOS V5 iPhone conversation
+on:
+  push:
+    branches: [dexos-v5-relay-held-ci]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apple XCTest protocol, transport, typed enrollment and planner integration
+        run: |
+          swift --version
+          xcodebuild -version
+          swift test
+      - name: Compile real iOS CoreBluetooth speech and HTTPS relay library
+        run: xcodebuild -scheme Dex5Poll -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build

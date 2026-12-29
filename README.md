@@ -1,0 +1,9 @@
+# DexOS V5 held iPhone conversation shell (R54 source-only)
+
+Actual CoreBluetooth controller + V5 authenticated window protocol + actual C codec/planner + local Apple speech (no phone mic) + explicit injectable answer provider. No native connection is enabled: R50 owner sends up to four frames per capture record and the required 249-byte characteristic value, long read, native task, board and physical recovery are not qualified. The public facade remains hard-held. Generic lower-MTU mock tests remain for transport; this exact R50 combined conversation requires 249.
+
+An authenticated grant includes the exact sequence ID. The planner retains immutable records until cryptographically verified receipt and final local ACK write response; duplicate grant/retry never re-plans or advances app sequence. THINK heartbeat during inference and SPEAK only after *complete* bounded audio, exact padding and final IDLE; no clipped/silent partial response. Actual link timing remains unmeasured; phone requires explicit uncertainty and transaction upper bound, and refuses oversize or insufficient time. Watch real deadline/physical hardware tails still control.
+
+Typed phone enrollment: one-use fresh 16-byte seed, 32 uppercase hex chars displayed locally. V5-specific HMAC derivation verified against native owner task vector. No stored secrets or real API credentials in code. Swift Data and OS speech internals cannot be guaranteed to securely zero every copy; best-effort explicit temporary clearing. Local Italian speech recognition and synthesis, no use of iPhone mic. No fake live AI. Optional original HTTPS answer-engine code requires explicit owner-provided endpoint/token and approval; no live deployment/cost or ChatGPT account impersonation.
+
+Tests use exact synthetic C/Apple protocol vectors, mock radio/speech/inference, no physical board. Separate native source builds must remain held. No OTA, stock service modification, or installable firmware.
