@@ -77,7 +77,7 @@ static bool load_text_reflow(Ctx*c,uint32_t sp){
  float rawx=LDF32(p+0x34),rawy=LDF32(p+0x38),x=LDF32(sp+12),y=LDF32(sp+16),sx=LDF32(sp+28),sy=LDF32(sp+32);
  if(!isfinite(rawx)||!isfinite(rawy)||!isfinite(x)||!isfinite(y)||!isfinite(sx)||!isfinite(sy))return false;
  float f=row<0?1.05f:(row%2?1.08f:1.26f),cy=row<0?25.f:load_row_center((unsigned)row/2)+(row%2?20.f:-20.f);
- STF32(sp+12,title_unx((row<0?320.f:329.f)+(x-rawx)*f));
+ STF32(sp+12,title_unx(row<0?320.f:329.f));
  STF32(sp+16,title_uny(cy+(y-rawy)*f));STF32(sp+28,sx*f);STF32(sp+32,sy*f);
  static bool marked;if(!marked){marked=true;vlog("[LOAD] original 3 save-slot pairs reflowed (no names logged)\n");}
  return true;
