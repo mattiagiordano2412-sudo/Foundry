@@ -43,7 +43,14 @@ static void menu_trace_quad(Ctx*c){
     uint64_t h=menu_trace_mix(1469598103934665603ull,ra);h=menu_trace_mix(h,tex);
     float v[4]={l,t,r,b};for(unsigned i=0;i<4;i++)h=menu_trace_mix(h,(uint32_t)(int32_t)lroundf(v[i]/8.f));
     if(!menu_trace_new(seen,&used,256,h))return;
-    vlog("[MENUDRAW] quad n=%u framehint=%u ra=%08x tex=%08x blend=%u box=%.1f,%.1f,%.1f,%.1f z=%.5f verts=%.1f,%.1f:%.1f,%.1f:%.1f,%.1f:%.1f,%.1f\n",used,menu_draw_trace_hits,ra,tex,blend,(double)l,(double)t,(double)r,(double)b,(double)LDF32(q+0x50),(double)LDF32(q),(double)LDF32(q+4),(double)LDF32(q+20),(double)LDF32(q+24),(double)LDF32(q+40),(double)LDF32(q+44),(double)LDF32(q+60),(double)LDF32(q+64));
+    char panel_name[65]={0};uint32_t panel=c->esi,caller=0;
+    if(ra==0x6160ccu&&menu_trace_range(panel,0x48)&&menu_trace_range(c->esp,20)){
+        caller=LD32(c->esp+16);uint32_t np=LD32(panel+0x44);
+        for(unsigned j=0;j<64&&np&&np<=UINT32_MAX-j&&menu_trace_range(np+j,1);j++){
+            uint8_t ch=LD8(np+j);if(!ch)break;if(ch<32||ch>126){panel_name[0]=0;break;}panel_name[j]=(char)ch;
+        }
+    }
+    vlog("[MENUDRAW] quad n=%u framehint=%u ra=%08x tex=%08x blend=%u box=%.1f,%.1f,%.1f,%.1f z=%.5f panel=%08x caller=%08x name=%s verts=%.1f,%.1f:%.1f,%.1f:%.1f,%.1f:%.1f,%.1f\n",used,menu_draw_trace_hits,ra,tex,blend,(double)l,(double)t,(double)r,(double)b,(double)LDF32(q+0x50),panel,caller,panel_name,(double)LDF32(q),(double)LDF32(q+4),(double)LDF32(q+20),(double)LDF32(q+24),(double)LDF32(q+40),(double)LDF32(q+44),(double)LDF32(q+60),(double)LDF32(q+64));
 }
 static void menu_trace_ngl_text(Ctx*c){
     static uint64_t seen[192];static unsigned used;
@@ -56,7 +63,9 @@ static void menu_trace_ngl_text(Ctx*c){
     if(!menu_draw_trace_title&&ra==0x61774au&&th==0xa1c7698ae138497aull&&fabsf(x-180.f)<3.f&&fabsf(y-237.67f)<3.f&&fabsf(z-901.25f)<.01f){menu_draw_trace_title=menu_draw_trace_hits;vlog("[MENUDRAW] stable title capture begins framehint=%u\n",menu_draw_trace_title);}
     uint64_t h=menu_trace_mix(th,ra);h=menu_trace_mix(h,(uint32_t)(int32_t)lroundf(x/8.f));h=menu_trace_mix(h,(uint32_t)(int32_t)lroundf(y/8.f));
     if(!menu_trace_new(seen,&used,192,h))return;
-    vlog("[MENUDRAW] string framehint=%u ra=%08x font=%08x fingerprint=%016llx n=%u xy=%.2f,%.2f z=%.5f scale=%.4f,%.4f\n",menu_draw_trace_hits,ra,font,(unsigned long long)th,len,(double)x,(double)y,(double)z,(double)sx,(double)sy);
+    uint32_t obj=0,vt=0,caller=0;
+    if(ra==0x61774au&&menu_trace_range(c->esi,0x68)&&menu_trace_range(sp,72)){obj=c->esi;vt=LD32(obj);caller=LD32(sp+68);}
+    vlog("[MENUDRAW] string framehint=%u ra=%08x font=%08x fingerprint=%016llx n=%u xy=%.2f,%.2f z=%.5f scale=%.4f,%.4f obj=%08x vt=%08x caller=%08x\n",menu_draw_trace_hits,ra,font,(unsigned long long)th,len,(double)x,(double)y,(double)z,(double)sx,(double)sy,obj,vt,caller);
 }
 '''
     return s
