@@ -7,6 +7,8 @@ else:
     import mobile_graphics_settings as g
     ns=runpy.run_path(str(Path(__file__).with_name('test_progression.py')))
     s=g.options(ns['o'])
+    import quality_stability as quality
+    s=quality.options(s)
 assert s.index('"Chrome reflections"')<s.index('"Internal resolution"')<s.index('"Visual style"')<s.index('"Color grade"')
 parts=[]
 i=s.index('typedef struct {\n    const char* name;');j=s.index('static MenuRow* s_tab_rows[NUM_TABS]',i);parts.append(s[i:j])
@@ -26,6 +28,7 @@ with tempfile.TemporaryDirectory(prefix='usm-mobile-setting-fixture-') as td:
 #include <errno.h>
 #include <unistd.h>
 #include <stdarg.h>
+#include "quality_profile.h"
 #define USM_DIR "%s/"
 #define CULL_ROW 5
 #define ANIM_ROW 6
@@ -36,8 +39,8 @@ static void vlog(const char*f,...){(void)f;}
 int main(void){
  reset_defaults();
  assert(sizeof(s_graphics_rows)/sizeof(*s_graphics_rows)==13);
- assert(s_graphics_rows[9].cur==0&&s_graphics_rows[10].cur==0&&s_graphics_rows[11].cur==1&&s_graphics_rows[12].cur==0);
- assert(options_startup_mobile_value("mobile_resolution")==0&&options_startup_mobile_value("visual_preset")==1&&options_startup_mobile_value("color_grade")==0);
+ assert(s_graphics_rows[9].cur==0&&s_graphics_rows[10].cur==USM_QUALITY_DEFAULT&&s_graphics_rows[11].cur==1&&s_graphics_rows[12].cur==0);
+ assert(options_startup_mobile_value("mobile_resolution")==USM_QUALITY_DEFAULT&&options_startup_mobile_value("visual_preset")==1&&options_startup_mobile_value("color_grade")==0);
  assert(options_startup_mobile_value("badkey")==-1&&options_startup_mobile_value(NULL)==-1);
  int idx,v;unsigned n=0;
  const char*invalid[]={"mobile_resolution=3","mobile_resolution=-1","mobile_resolution=2x","mobile_resolution=","mobile_resolution=abc","mobile_resolution=99999999999999999999999999999","visual_preset=3","color_grade=2","color_grade=0.1","visual_preset =1","color_grade=1 #junk","other=1"};
@@ -49,8 +52,12 @@ int main(void){
  FILE*f=fopen(USM_DIR "settings.ini","a");assert(f);fputs("\nvisual_preset=2\nvisual_preset=9\nmobile_resolution=1junk\ncolor_grade=3\n",f);assert(!fclose(f));
  reset_defaults();load_settings();assert(s_graphics_rows[10].cur==2&&s_graphics_rows[11].cur==2&&s_graphics_rows[12].cur==1);
  assert(options_startup_mobile_value("visual_preset")==2);
+ FILE *old=fopen(USM_DIR "settings.ini","a");assert(old);fputs("\nfps_cap=2\nframe_gen=1\n",old);assert(!fclose(old));
+ reset_defaults();load_settings();assert(s_perf_rows[0].cur==1&&s_perf_rows[1].cur==0);
+ s_perf_rows[0].cur=2;assert(save_settings());reset_defaults();load_settings();assert(s_perf_rows[0].cur==2);
+ s_perf_rows[0].cur=3;assert(save_settings());reset_defaults();load_settings();assert(s_perf_rows[0].cur==3);
  reset_defaults();assert(save_settings());assert(options_startup_mobile_value("visual_preset")==1&&options_startup_mobile_value("color_grade")==0);assert(options_get_color_grade()==1); /* explicitly saved/restart */
  printf("Appended rows, defaults, %u malformed lines rejected, settings atomic roundtrip, last valid duplicate, reset, cached saved grade PASS\n",n);return 0;
 }
 '''
- src=p/'gfx.c';src.write_text(code);exe=p/'gfx';subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-pthread',str(src),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True,timeout=10)
+ src=p/'gfx.c';src.write_text(code);exe=p/'gfx';subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-pthread','-I',str(Path(__file__).resolve().parents[1]/'port-runtime/integration'),str(src),'-lm','-o',str(exe)],check=True);subprocess.run([str(exe)],check=True,timeout=10)

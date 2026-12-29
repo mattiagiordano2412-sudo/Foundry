@@ -34,16 +34,18 @@ cc -std=c11 -Wall -Wextra -Werror port-input/tests/tutorial_prompts.c -o simulat
 cc -std=c11 -Wall -Wextra -Werror -pthread port-input/pad.c port-input/tests/touch_layout.c -lm -o simulator-smoke/out/touch-layout-test
 simulator-smoke/out/touch-layout-test
 python3 simulator-smoke/r6_regression.py
+python3 simulator-smoke/test_r8_mobile_geometry.py
+python3 simulator-smoke/test_press_start.py
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/native_menu_pointer.c port-input/pad.c -pthread -lm -o simulator-smoke/out/native-pointer-test
 simulator-smoke/out/native-pointer-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/pad_edge_delivery.c port-input/pad.c -pthread -lm -o simulator-smoke/out/pad-edge-test
 simulator-smoke/out/pad-edge-test
-for test in escape relative_camera; do
+for test in escape relative_camera gesture_hint; do
   cc -std=c11 -Wall -Wextra -Werror -Iport-input "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
   "simulator-smoke/out/$test-test"
 done
-cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_native_ui_resolution.c -o simulator-smoke/out/native-ui-size-test
-simulator-smoke/out/native-ui-size-test
+cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_quality.c -lm -o simulator-smoke/out/quality-profile-test
+simulator-smoke/out/quality-profile-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/profile_keyboard.c -lm -o simulator-smoke/out/profile-keyboard-test
 simulator-smoke/out/profile-keyboard-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/tutorial_latch.c port-input/pad.c -pthread -lm -o simulator-smoke/out/tutorial-latch-test

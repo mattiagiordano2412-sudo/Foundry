@@ -403,8 +403,21 @@ edit('shims_user32.c',transform_pause_pointer)
 # R7: exact guarded escape meter and relative camera sampled by original consumer.
 from r7_gesture import input as r7_camera_input,hud as r7_escape_hud
 edit('input.c',r7_camera_input)
+from r7_gesture import camera_stability
+edit('input.c',camera_stability)
 edit('hud_fix.c',r7_escape_hud)
-from native_ui_resolution import transform as transform_native_ui_resolution
-edit('gl.c',transform_native_ui_resolution)
-from world_hud_split import transform as split_world_hud
-edit('gl.c',split_world_hud)
+# R8: one coherent scene target, with only explicit user-selected resolution.
+# Retain the original sampler on verified single-level restored font atlases.
+from font_single_level import transform as preserve_font_single_level
+edit('gl.c',preserve_font_single_level)
+
+# Verified original loading actor, named background, front-end and mini panel.
+import mobile_r8
+edit('hud_fix.c',mobile_r8.hud)
+edit('fps60.c',mobile_r8.fps)
+
+# Stable HD startup profile and monotone, opt-in interpolation only.
+import quality_stability
+edit('options_menu.c',quality_stability.options)
+edit('gl.c',quality_stability.gl)
+edit('input.c',mobile_r8.input_keyboard)

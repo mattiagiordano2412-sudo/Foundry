@@ -16,6 +16,8 @@ void usm_pad_swap_ab(bool swap);
 USMPad usm_pad_snapshot(void);
 /* Only DirectInput reads consume queued edges; rendering advances the observation epoch. */
 USMPad usm_pad_guest_snapshot(uint64_t now_ns,bool observe);
+/* Buttons-only buffered reads must not drain a relative look sample. */
+USMPad usm_pad_guest_snapshot_ex(uint64_t now_ns,bool observe_buttons,bool observe_axes);
 void usm_pad_guest_frame(void);
 /* HUD slot observation only; never affects control availability. */
 void usm_pad_hero_slot(int slot);
@@ -42,6 +44,8 @@ bool usm_pad_stick_allowed(USMTouchMode mode,unsigned side);
 /* A short-lived hint captured only from rendered original tutorial text; never restrict world input. */
 void usm_pad_note_prompt(uint32_t actions,uint64_t now_ns);
 uint32_t usm_pad_prompt_at(uint64_t now_ns);
+void usm_pad_note_gesture_hint(unsigned gesture,uint64_t now_ns);
+unsigned usm_pad_gesture_hint_at(uint64_t now_ns);
 /* Called only by the verified original single-OK tutorial renderer. */
 void usm_pad_tutorial_seen(uint64_t now_ns,bool new_popup);
 void usm_pad_note_tutorial_prompt(uint32_t actions,uint64_t now_ns);

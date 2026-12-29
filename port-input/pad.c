@@ -19,12 +19,14 @@ static unsigned edge_count[USM_ACTION_COUNT];
 static uint64_t frame_bits,prior_bits,frame_stamp;
 static uint64_t pulse_owner[USM_ACTION_COUNT];
 static bool frame_sampled;
+static unsigned gesture_hint;
+static uint64_t gesture_seen,gesture_start;
 static int hero_slot=-1;
 static uint64_t clock_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
 static uint64_t held_locked(void){uint64_t b=0;for(unsigned i=0;i<MAX_CONTACTS;i++)b|=contacts[i].active;return b;}
 static void ft_clear_locked(void);
 static void clear_camera_locked(void);
-static void clear_edges_locked(void){ft_clear_locked();clear_camera_locked();memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
+static void clear_edges_locked(void){gesture_hint=0;gesture_seen=gesture_start=0;ft_clear_locked();clear_camera_locked();memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
 static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
 static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
 
@@ -54,6 +56,15 @@ void usm_pad_note_tutorial_prompt(uint32_t actions,uint64_t now){
 }
 void usm_pad_tutorial_forget(void){pthread_mutex_lock(&lock);forget_tutorial_locked();pthread_mutex_unlock(&lock);}
 void usm_pad_note_prompt(uint32_t actions,uint64_t now){if(!actions||!now)return;pthread_mutex_lock(&lock);if(touch_mode==USM_TOUCH_WORLD)for(unsigned i=0;i<USM_ACTION_COUNT;i++)if(actions&(1u<<i))prompt_seen[i]=now;pthread_mutex_unlock(&lock);}
+void usm_pad_note_gesture_hint(unsigned gesture,uint64_t now){
+ if(!gesture||gesture>7||!now)return;
+ pthread_mutex_lock(&lock);
+ if(touch_mode==USM_TOUCH_WORLD){if(gesture!=gesture_hint||!gesture_seen||now<gesture_seen||now-gesture_seen>650000000ull){gesture_start=now;gesture_hint=gesture;}gesture_seen=now;}
+ pthread_mutex_unlock(&lock);
+}
+unsigned usm_pad_gesture_hint_at(uint64_t now){
+ pthread_mutex_lock(&lock);unsigned k=(touch_mode==USM_TOUCH_WORLD&&gesture_seen&&now>=gesture_seen&&now-gesture_seen<650000000ull&&now>=gesture_start&&now-gesture_start<4000000000ull)?gesture_hint:0;pthread_mutex_unlock(&lock);return k;
+}
 uint32_t usm_pad_prompt_at(uint64_t now){
  pthread_mutex_lock(&lock);uint32_t a=0;
  if(touch_mode==USM_TOUCH_WORLD){
@@ -138,7 +149,7 @@ static USMPad snapshot_locked(uint64_t actions){
  const int32_t t=16000;if(p.lx< -t)p.buttons|=BIT(16);if(p.ly>t)p.buttons|=BIT(17);if(p.lx>t)p.buttons|=BIT(18);if(p.ly< -t)p.buttons|=BIT(19);if(p.rx< -t)p.buttons|=BIT(20);if(p.ry>t)p.buttons|=BIT(21);if(p.rx>t)p.buttons|=BIT(22);if(p.ry< -t)p.buttons|=BIT(23);
  return p;}
 USMPad usm_pad_snapshot(void){pthread_mutex_lock(&lock);USMPad p=snapshot_locked(held_locked());pthread_mutex_unlock(&lock);return p;}
-USMPad usm_pad_guest_snapshot(uint64_t now,bool observe){
+USMPad usm_pad_guest_snapshot_ex(uint64_t now,bool observe,bool axes){
  pthread_mutex_lock(&lock);uint64_t held=held_locked();
  if(!now)now=clock_ns();
  if(frame_sampled&&now>=frame_stamp&&now-frame_stamp>EDGE_AGE_NS){frame_bits=held;memset(pulse_owner,0,sizeof pulse_owner);}
@@ -158,10 +169,11 @@ USMPad usm_pad_guest_snapshot(uint64_t now,bool observe){
   }
   next=ft_sample_locked(next,observe);
   if(observe){frame_bits=next;frame_stamp=now;frame_sampled=true;}
-  USMPad p=snapshot_locked(next);if(!sticks[1].owner)drag_sample_locked(now,observe,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
+  USMPad p=snapshot_locked(next);if(!sticks[1].owner&&axes)drag_sample_locked(now,true,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
  }
- USMPad p=snapshot_locked(frame_bits);if(!sticks[1].owner)drag_sample_locked(now,observe,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
+ USMPad p=snapshot_locked(frame_bits);if(!sticks[1].owner&&axes)drag_sample_locked(now,true,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
 }
+USMPad usm_pad_guest_snapshot(uint64_t now,bool observe){return usm_pad_guest_snapshot_ex(now,observe,observe);}
 void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);ft_frame_locked();drag.sampled=false;drag.x=drag.y=0;if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
 void usm_pad_hero_slot(int slot){pthread_mutex_lock(&lock);hero_slot=(slot>=0&&slot<6)?slot:-1;pthread_mutex_unlock(&lock);}
 int usm_pad_hero_slot_get(void){pthread_mutex_lock(&lock);int s=hero_slot;pthread_mutex_unlock(&lock);return s;}

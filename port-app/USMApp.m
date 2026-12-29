@@ -3,6 +3,7 @@
 #import "USMTouchView.h"
 #include "ios_platform_api.h"
 #include "mod_preset.h"
+#include "quality_profile.h"
 #include <math.h>
 
 /* Read the same atomically saved mobile settings before guest memory initialization.
@@ -23,11 +24,10 @@ static NSInteger USMSavedOption(NSURL *save, NSString *key, NSInteger max, NSInt
    This is independent of the native-resolution UIKit controls. */
 static BOOL USMRenderConfig(UIView *surface, NSURL *save, int *outW, int *outH, NSError **err) {
  CGSize b=surface.bounds.size; if(!isfinite(b.width)||!isfinite(b.height)||b.width<b.height||b.height<90)return NO;
- double ar=b.width/b.height, native=UIScreen.mainScreen.scale;
- NSInteger quality=USMSavedOption(save,@"mobile_resolution",2,0);
- const double pixels[]={600000.,1100000.,2073600.};
- double hMax=fmin(1080.,fmin(1920./ar,fmin(sqrt(pixels[quality]/ar),b.height*native)));
- int h=2*(int)floor(hMax/2),w=2*(int)floor(ar*h/2); if(w<160||h<90)return NO;
+ double native=UIScreen.mainScreen.scale;
+ NSInteger quality=USMSavedOption(save,@"mobile_resolution",2,USM_QUALITY_DEFAULT);
+ USMQualitySize q;if(!usm_quality_config(b.width,b.height,native,(int)quality,&q))return NO;
+ int w=q.w,h=q.h;
  UIEdgeInsets ins=surface.safeAreaInsets; double safeW=b.width-2*fmax(ins.left,ins.right);
  double hud=fmax(4./3.,fmin((double)w/h,safeW/b.height));
  NSString *res=[NSString stringWithFormat:@"%dx%d\n",w,h];
