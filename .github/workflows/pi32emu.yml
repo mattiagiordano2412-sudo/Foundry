@@ -20,6 +20,8 @@ jobs:
           cd pi32v2-toolchain-macos-0.4.0
           python3 ../patch_lb.py
           echo '1d4e83a92696d50a46b5bd61e2ec395ce4140ecdecdc388da62147a54e2b8256  crates/pi32v2-isa/isa/pi32v2.isa.json' | sha256sum -c -
+          python3 ../patch_parallel.py
+          echo '822324099b0a9c918fa1a247287af1aa2452a8cf9c4887c84e57b125b526d6c5  crates/pi32v2-emu/src/lib.rs' | sha256sum -c -
       - name: Build patched emulator from public Rust source
         working-directory: pi32v2-toolchain-macos-0.4.0
         run: |
@@ -34,11 +36,11 @@ jobs:
         run: |
           mkdir -p ../out
           cp target/release/pi32emu LICENSE.md NOTICE.md ../out/
-          cp ../patch_lb.py ../out/
+          cp ../patch_lb.py ../patch_parallel.py ../out/
           (cd ../out && sha256sum pi32emu > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: pi32emu-narrow-lbz-fixed
+          name: pi32emu-lbz-parallel-fixed
           path: out/
           retention-days: 7
       - name: Upstream emulator tests
