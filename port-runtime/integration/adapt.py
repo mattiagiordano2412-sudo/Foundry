@@ -229,3 +229,8 @@ def movie_context(s):
  s=exactly(s,'    g_open = 1;','    g_open = 1;\n    usm_pad_context_movie(true);')
  return s
 edit('bink.c',movie_context)
+
+# Distinguish true successful game-frame presentation from generated intermediates.
+from metrics_overlay import transform_gl,transform_options
+edit('gl.c',transform_gl)
+edit('options_menu.c',transform_options)

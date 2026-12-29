@@ -21,6 +21,8 @@ APPLE
 
 python3 port-runtime/adapt_rt_header.py upstream/src/recomp/rt.h port-runtime/rt.h
 mkdir -p simulator-smoke/out
+cc -std=c11 -Wall -Wextra -Werror perf/frame_metrics.c perf/tests/frame_metrics_test.c -o simulator-smoke/out/frame-metrics-test
+simulator-smoke/out/frame-metrics-test
 cat > simulator-smoke/out/abi.c <<'C'
 #include <stddef.h>
 #include <pthread.h>
