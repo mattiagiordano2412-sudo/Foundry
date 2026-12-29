@@ -234,3 +234,7 @@ edit('bink.c',movie_context)
 from metrics_overlay import transform_gl,transform_options
 edit('gl.c',transform_gl)
 edit('options_menu.c',transform_options)
+
+# Optional compact local movie bridge; original Bink path retained for full-size builds.
+from compact_movie import transform as transform_compact_movie
+edit('bink.c',transform_compact_movie)

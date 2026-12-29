@@ -23,6 +23,8 @@ python3 port-runtime/adapt_rt_header.py upstream/src/recomp/rt.h port-runtime/rt
 mkdir -p simulator-smoke/out
 cc -std=c11 -Wall -Wextra -Werror perf/frame_metrics.c perf/tests/frame_metrics_test.c -o simulator-smoke/out/frame-metrics-test
 simulator-smoke/out/frame-metrics-test
+xcrun --sdk macosx clang -fobjc-arc -Wno-deprecated-declarations -I port-runtime/video port-runtime/video/native_movie.m simulator-smoke/native_movie_test.m -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework AudioToolbox -o simulator-smoke/out/native-movie-test
+simulator-smoke/out/native-movie-test "$PWD/simulator-smoke/out/test-color-clip.mp4"
 cat > simulator-smoke/out/abi.c <<'C'
 #include <stddef.h>
 #include <pthread.h>
@@ -36,7 +38,7 @@ compile_target() {
  local name="$1" sdkname="$2" target="$3" sdk out f p failed=0 ok=0
  sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
  out="simulator-smoke/out/$name"; mkdir -p "$out"
- local flags=(-target "$target" -isysroot "$sdk" -DUSM_IOS=1 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -w -fno-strict-aliasing -fwrapv -funsigned-char -I ios-runtime-draft -I port-runtime -I port-runtime/integration -I port-runtime/sync -I port-runtime/audio -I port-runtime/egl/compat -I upstream/src/recomp -I port-input -I perf -I port-runtime/mods -I upstream/vendor/ffmpeg)
+ local flags=(-target "$target" -isysroot "$sdk" -DUSM_IOS=1 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -w -fno-strict-aliasing -fwrapv -funsigned-char -I ios-runtime-draft -I port-runtime -I port-runtime/integration -I port-runtime/sync -I port-runtime/audio -I port-runtime/video -I port-runtime/egl/compat -I upstream/src/recomp -I port-input -I perf -I port-runtime/mods -I upstream/vendor/ffmpeg)
  for p in ios-runtime-draft/*.c; do
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
@@ -45,7 +47,7 @@ compile_target() {
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done
- for p in port-runtime/egl/ios_egl.m port-runtime/ios/USMGLSurface.m port-runtime/audio/USMAudio.m port-input/USMTouchView.m port-app/USMApp.m; do
+ for p in port-runtime/egl/ios_egl.m port-runtime/ios/USMGLSurface.m port-runtime/audio/USMAudio.m port-runtime/video/native_movie.m port-input/USMTouchView.m port-app/USMApp.m; do
   f=$(basename "$p" .m)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -fobjc-arc -Wno-deprecated-declarations -I port-runtime/ios -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done

@@ -24,7 +24,7 @@ for n in ('libobjc','libz','libc++','libc++abi'):
  if p.exists():
   match=re.search(r"install-name:\s*['\"]?([^'\"\n]+)",p.read_text())
   if match:groups[match.group(1).strip()]=exports(p)
-for n in ('UIKit','Foundation','CoreFoundation','CoreGraphics','QuartzCore','OpenGLES','AudioToolbox','AVFoundation','AVFAudio','CoreAudio','Metal','GameController','Security','Accelerate','ImageIO'):
+for n in ('UIKit','Foundation','CoreFoundation','CoreGraphics','QuartzCore','OpenGLES','AudioToolbox','AVFoundation','AVFAudio','CoreAudio','CoreMedia','CoreVideo','Metal','GameController','Security','Accelerate','ImageIO'):
  p=sdk/'System/Library/Frameworks'/f'{n}.framework'/f'{n}.tbd'
  if p.exists():groups[f'/System/Library/Frameworks/{n}.framework/{n}']=exports(p)
 assert '_malloc' in groups['/usr/lib/libSystem.B.dylib'] and '_pthread_create' in groups['/usr/lib/libSystem.B.dylib'],'SDK symbol extraction incomplete'
