@@ -11,7 +11,7 @@ c='''#include <assert.h>
 #include <stdint.h>
 #include <stddef.h>
 typedef struct {uint8_t rs[1024], gap[3380], scissor[16], viewport[24], material[332], vsc[4096], psc[32];} D3DState;
-static D3DState g_rst;
+D3DState g_rst;
 '''+func+'''
 int main(void){
  assert(offsetof(D3DState,scissor)==4404);

@@ -383,3 +383,19 @@ edit('shims_user32.c',transform_tutorial_pointer)
 
 from direct_menu_overlay import transform as transform_direct_menu_overlay
 edit('hud_fix.c',transform_direct_menu_overlay)
+
+# Verified original hero/boss gauge panels: grouped proportional scale, capped to safe HUD region.
+from health_widget_reflow import transform as transform_health_widgets
+edit('hud_fix.c',transform_health_widgets)
+
+# Original frontend typography, profile editor and named white artwork.
+from frontend_mobile_polish import transform as transform_frontend_polish
+edit('hud_fix.c',transform_frontend_polish)
+
+# Native mobile settings use privately supplied original glyph metrics and centered touch layout.
+from native_settings_polish import transform as transform_native_settings_polish
+edit('options_menu.c',transform_native_settings_polish)
+# Original pause menu: proportional touch grid, native selection and original glyphs.
+from pause_mobile import transform as transform_pause_mobile, transform_user32 as transform_pause_pointer
+edit('hud_fix.c',transform_pause_mobile)
+edit('shims_user32.c',transform_pause_pointer)

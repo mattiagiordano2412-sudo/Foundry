@@ -62,7 +62,12 @@ int main(void){
  path("C:\\USM\\SAVE\\Activision\\Ultimate Spider-Man\\Save\\save0","save:/Save0");
  path("C:\\USM\\SAVE\\activision\\ULTIMATE SPIDER-MAN\\save\\Save*","save:/Activision/Ultimate Spider-Man/Save/Save*");
  file(BASE "/save/Activision/Ultimate Spider-Man/Save/SaveX","x");file(BASE "/save/Activision/Ultimate Spider-Man/Save/SAVEX","X");
- path("save:/Activision/Ultimate Spider-Man/Save/savex","save:/Activision/Ultimate Spider-Man/Save/savex");
+ /* On case-insensitive volumes these are one file, not two ambiguous names. */
+ struct stat physical;
+ if(stat(BASE "/save/Activision/Ultimate Spider-Man/Save/savex",&physical)==0){
+   char b[512];map_path("save:/Activision/Ultimate Spider-Man/Save/savex",b,sizeof b);
+   struct stat got;assert(!stat(mapped(b),&got)&&got.st_dev==physical.st_dev&&got.st_ino==physical.st_ino);
+ }else path("save:/Activision/Ultimate Spider-Man/Save/savex","save:/Activision/Ultimate Spider-Man/Save/savex");
  path("Savefile.dat","romfs:/Savefile.dat");
  strcpy(g_reg[0].path,"HKCU\\Software\\Activision\\Ultimate Spider-Man\\Settings\\Language");g_nreg=1;g_reg[0].type=4;g_reg[0].size=4;g_reg[0].data[0]=4;language_load();assert(g_lang_letter=='e'&&g_reg_dirty&&g_reg[0].data[0]==0);
  file(BASE "/game/Data/usm_lti.usm","synthetic test marker (not a game file)");file(BASE "/save/language.txt","4\n");g_reg_dirty=0;language_load();assert(g_lang_letter=='i'&&g_reg[0].data[0]==4);
