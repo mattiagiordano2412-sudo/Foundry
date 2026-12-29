@@ -30,14 +30,14 @@ n='pub static DEFECTS: &[Defect] = &[\n';assert s.count(n)==1
 s=s.replace(n,n+'''    Defect {
         spec_src: "pi32v2_ins_loadstore.sinc:200",
         witness: "d8 ec 0a 01",
-        spec_says: "lw r0, [r0+r1<<2] (semantics parse shift of sum)",
+        spec_says: "lw r0, [r0+r1<<2]",
         vendor_says: "r0 = [r0+r1<<2]",
         kind: "compiler pointer indexing requires byte address base + (index << 2); the generated p-code shifts the entire sum.",
     },
     Defect {
         spec_src: "pi32v2_ins_loadstore.sinc:596",
         witness: "d8 ec 0b 21",
-        spec_says: "sw r2, [r0+r1<<2] (semantics parse shift of sum)",
+        spec_says: "sw r2, [r0+r1<<2]",
         vendor_says: "[r0+r1<<2] = r2",
         kind: "actual C word store requires base + (index << 2), 4 bytes, preserving neighbours.",
     },
