@@ -23,8 +23,12 @@ python3 port-runtime/adapt_rt_header.py upstream/src/recomp/rt.h port-runtime/rt
 mkdir -p simulator-smoke/out
 cc -std=c11 -Wall -Wextra -Werror perf/frame_metrics.c perf/tests/frame_metrics_test.c -o simulator-smoke/out/frame-metrics-test
 simulator-smoke/out/frame-metrics-test
+cc -std=c11 -Wall -Wextra -Werror port-input/tests/menu_geometry.c -lm -o simulator-smoke/out/menu-geometry-test
+simulator-smoke/out/menu-geometry-test
+cc -std=c11 -Wall -Wextra -Werror port-input/tests/menu_touch.c port-input/pad.c -pthread -lm -o simulator-smoke/out/menu-touch-test
+simulator-smoke/out/menu-touch-test
 xcrun --sdk macosx clang -fobjc-arc -Wno-deprecated-declarations -I port-runtime/video port-runtime/video/native_movie.m simulator-smoke/native_movie_test.m -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework AudioToolbox -o simulator-smoke/out/native-movie-test
-simulator-smoke/out/native-movie-test "$PWD/simulator-smoke/out/test-color-clip.mp4"
+simulator-smoke/out/native-movie-test "$PWD/simulator-smoke/fixtures/synthetic-hevc-alac.mp4"
 cat > simulator-smoke/out/abi.c <<'C'
 #include <stddef.h>
 #include <pthread.h>

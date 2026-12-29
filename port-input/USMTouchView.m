@@ -39,12 +39,12 @@ typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu};
 - (void)layoutSubviews {
  [super layoutSubviews];[self resetInput];CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);if(CGRectIsEmpty(b))return;
  CGFloat l=CGRectGetMinX(b),r=CGRectGetMaxX(b),t=CGRectGetMinY(b),bot=CGRectGetMaxY(b),w=b.size.width,h=b.size.height;
- radius=MIN(60,MAX(36,h*.16));CGFloat s=MIN(62,MAX(43,h*.14)),g=7;
+ radius=MIN(60,MAX(36,h*.16));CGFloat s=MIN(62,MAX(48,h*.14)),g=7;
  void (^put)(USMAction,CGFloat,CGFloat,CGFloat)=^(USMAction a,CGFloat x,CGFloat y,CGFloat d){ if(self->keyCount<10) self->keys[self->keyCount++]=(Key){a,CGRectMake(x-d*.5,y-d*.5,d,d)};};keyCount=0;
  CGFloat right=r-s*.55-9,y=bot-s*.55-9;
  put(USM_JUMP,right,y,s);put(USM_PUNCH,right-s-g,y,s);put(USM_KICK,right,y-s-g,s);put(USM_ACTION,right-s-g,y-s-g,s);
  put(USM_SWING,right-2*(s+g),y,s);put(USM_ZIP,right-2*(s+g),y-s-g,s);
- CGFloat sm=MAX(44,s*.76);put(USM_PAUSE,r-sm*.55-6,t+sm*.60,sm);put(USM_MAP,l+sm*.55+6,t+sm*.60,sm);put(USM_CENTER,r-sm*1.65-12,t+sm*.60,sm);put(USM_OPTIONS,l+sm*1.65+12,t+sm*.60,sm);
+ CGFloat sm=MAX(48,s*.76);put(USM_PAUSE,r-sm*.55-6,t+sm*.60,sm);put(USM_MAP,l+sm*.55+6,t+sm*.60,sm);put(USM_CENTER,r-sm*1.65-12,t+sm*.60,sm);put(USM_OPTIONS,l+sm*1.65+12,t+sm*.60,sm);
  CGFloat split=l+w*.43;moveZone=CGRectMake(l,t+h*.34,split-l,h*.66);cameraZone=CGRectMake(split,t+h*.15,r-split,h*.85);
  moveAnchor=CGPointMake(l+radius+20,bot-radius-20);[self setNeedsDisplay];
 }

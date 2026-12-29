@@ -238,3 +238,8 @@ edit('options_menu.c',transform_options)
 # Optional compact local movie bridge; original Bink path retained for full-size builds.
 from compact_movie import transform as transform_compact_movie
 edit('bink.c',transform_compact_movie)
+
+# Readable touch targets on small iPhones; preserve original bitmap font.
+from mobile_legibility import transform as transform_legibility, prompts as touch_prompts
+edit('options_menu.c',transform_legibility)
+edit('prompts.c',touch_prompts)
