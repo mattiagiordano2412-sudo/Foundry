@@ -20,7 +20,22 @@ static bool title_stable(uint32_t a){
  uint32_t enter=LD32(a+0xe8),exit=LD32(a+0xe4);
  return title_mem(enter,0x2e)&&title_mem(exit,0x2e)&&!LD8(enter+0x2d)&&!LD8(exit+0x2d);
 }
+static bool title_pointer_ready(uint32_t a){
+ if(!title_valid(a))return false;
+ uint32_t exit=LD32(a+0xe4);return title_mem(exit,0x2e)&&!LD8(exit+0x2d);
+}
 static bool title_recent(void){uint64_t t=usm_now_ns();return usm_title_seen&&t>=usm_title_seen&&t-usm_title_seen<180000000ull&&title_valid(usm_title_actor);}
+/* Native title ignores WM_LBUTTONUP while its own selection animation is running (623892).
+   Hold the queued release, not the UI thread, until that real state settles. */
+bool usm_title_defer_up(void){
+ static uint64_t since;
+ if(!title_recent()||!title_pointer_ready(usm_title_actor)){since=0;return false;}
+ uint32_t anim=LD32(usm_title_actor+0xe8);
+ if(!title_mem(anim,0x2e)||!LD8(anim+0x2d)){since=0;return false;}
+ uint64_t now=usm_now_ns();if(!since)since=now;
+ if(now<since||now-since>=1500000000ull){since=0;return false;}
+ return true;
+}
 static float title_row_y(unsigned i){return 87.f+66.f*i;}
 /* Screen logical coordinates, after undoing HUD fit; user sees these same six cells. */
 static int title_hit(int32_t x,int32_t y){
@@ -44,7 +59,7 @@ static void title_remember(uint32_t a){
    original visible/disabled/transition checks and real confirm action. */
 bool usm_title_map_cursor(int32_t*x,int32_t*y){
  if(!x||!y||!title_recent())return false;
- if(!title_stable(usm_title_actor)){*x=-32;*y=-32;return true;}
+ if(!title_pointer_ready(usm_title_actor)){*x=-32;*y=-32;return true;}
  int i=title_hit(*x,*y);if(i<0){*x=-32;*y=-32;return true;}
  uint32_t p=LD32(usm_title_actor+0xec+4*(unsigned)i),g=0;
  if(!title_mem(0x96191cu,4))return false;g=LD32(0x96191cu);
@@ -126,4 +141,12 @@ void f_779c40(Ctx*c){
 def transform_user32(s):
     anchor='    usm_pad_native_pointer_cursor(&x,&y);ST32(out,(uint32_t)x);ST32(out+4,(uint32_t)y);c->eax=1;'
     assert s.count(anchor)==1
-    return s.replace(anchor,'    extern bool usm_title_map_cursor(int32_t*,int32_t*);\n    if(usm_pad_native_pointer_cursor(&x,&y))usm_title_map_cursor(&x,&y);ST32(out,(uint32_t)x);ST32(out+4,(uint32_t)y);c->eax=1;')
+    s=s.replace(anchor,'    extern bool usm_title_map_cursor(int32_t*,int32_t*);\n    if(usm_pad_native_pointer_cursor(&x,&y))usm_title_map_cursor(&x,&y);ST32(out,(uint32_t)x);ST32(out+4,(uint32_t)y);c->eax=1;')
+    anchor='if(!out||!usm_pad_native_pointer_peek(&m,ARG(1),ARG(2),ARG(3),(ARG(4)&1u)!=0)){c->eax=0;return;}'
+    assert s.count(anchor)==1
+    s=s.replace(anchor,'''extern bool usm_title_defer_up(void);
+    bool remove=(ARG(4)&1u)!=0;
+    if(!out||!usm_pad_native_pointer_peek(&m,ARG(1),ARG(2),ARG(3),false)){c->eax=0;return;}
+    if(m.message==USM_WM_LBUTTONUP&&usm_title_defer_up()){c->eax=0;return;}
+    if(remove&&!usm_pad_native_pointer_peek(&m,ARG(1),ARG(2),ARG(3),true)){c->eax=0;return;}''')
+    return s
