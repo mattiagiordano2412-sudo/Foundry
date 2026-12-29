@@ -51,7 +51,7 @@ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONI
  BOOL m=usm_pad_menu_is_open();USMTouchMode c=usm_pad_context_mode();
  if(m!=menuShown||c!=contextMode){
   menuShown=m;contextMode=c;
-  for(USMTouchToken*v in tokens.objectEnumerator)usm_pad_release(v.ident);
+  for(USMTouchToken*v in tokens.objectEnumerator)usm_pad_cancel(v.ident);
   [tokens removeAllObjects];moveOwner=cameraOwner=0;moveKnob=CGPointZero;cameraLastMove=0;
   toolsOpen=NO;promptMask=0;[self rebuildKeys];
  }
@@ -118,7 +118,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
    }
   }
   if(v.role==RoleButton&&(v.action==USM_MAP||v.action==USM_CENTER||v.action==USM_OPTIONS)){toolsOpen=NO;rebuild=YES;}
-  usm_pad_release(v.ident);
+  if(commit)usm_pad_release(v.ident);else usm_pad_cancel(v.ident);
   if(v.ident==moveOwner){moveOwner=0;moveKnob=CGPointZero;}
   if(v.ident==cameraOwner){cameraOwner=0;cameraLastMove=0;}
   [tokens removeObjectForKey:touch];
