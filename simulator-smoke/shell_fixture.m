@@ -52,7 +52,7 @@ static void writeResult(NSDictionary *r){
         if(missing){
             BOOL error=NO;
             for(UIView *v in segments.superview.subviews)if([v isKindOfClass:UILabel.class]&&[((UILabel*)v).text containsString:@"incomplete"])error=YES;
-            writeResult(@{@"controls":@(controls),@"missing_rejected":@(error&&!fixtureStarted),@"scope":@"actual app shell, missing-resource case"});
+            writeResult(@{@"controls":@(controls),@"missing_rejected":@((BOOL)(error&&!fixtureStarted)),@"scope":@"actual app shell, missing-resource case"});
             return;
         }
         BOOL preset=usm_visual_preset_current()==USM_VISUAL_COMIC&&[NSUserDefaults.standardUserDefaults integerForKey:@"USMVisualPreset"]==2;
@@ -65,7 +65,7 @@ static void writeResult(NSDictionary *r){
         usm_ios_session_end("Synthetic session completed");
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/4),dispatch_get_main_queue(),^{
             BOOL ended=!segments.superview.hidden&&!segments.enabled;
-            writeResult(@{@"controls":@(controls),@"fixture_start":@(fixtureStarted&&pathsOK&&dimensionsOK),@"preset":@(preset),@"surface":@(renderOK&&visible),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"scope":@"actual app shell, synthetic engine fixture only"});
+            writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@((BOOL)(renderOK&&visible)),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"scope":@"actual app shell, synthetic engine fixture only"});
         });
     });
 }
