@@ -16,4 +16,4 @@ jobs:
           xcodebuild -version
           swift test
       - name: Compile real iOS CoreBluetooth wake library
-        run: xcodebuild -scheme Dex6Wake -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -scheme Dex5Poll -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
