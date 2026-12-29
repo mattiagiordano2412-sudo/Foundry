@@ -12,6 +12,9 @@ paths=p[p.index('char g_lang_letter'):p.index('/* pread/pwrite:')]
 lang=m[m.index('    /* The owner\'s installed text'):m.index('    /* <save>/resolution.txt')]
 with tempfile.TemporaryDirectory(prefix='usm-savecase-build-') as td:
  p=Path(td);code=r'''
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE 1
+#endif
 #define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <stdio.h>

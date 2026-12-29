@@ -13,6 +13,9 @@ i=s.index('typedef struct {\n    const char* name;');j=s.index('static MenuRow* 
 i=s.index('static void reset_defaults(void)');j=s.index('static void init_gui_gl(void);',i);parts.append(s[i:j])
 with tempfile.TemporaryDirectory(prefix='usm-mobile-setting-fixture-') as td:
  p=Path(td);code=r'''
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE 1
+#endif
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <assert.h>

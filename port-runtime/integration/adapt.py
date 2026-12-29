@@ -375,3 +375,11 @@ edit('bink.c',movie_bgra.bink)
 # These exact prelinked source pairs come from the owner's actual private runtime trace.
 from shader_source_warmup import transform as transform_shader_source_warmup
 edit('gl.c',transform_shader_source_warmup)
+
+# Original single-OK tutorial popup: larger projection and native original handler.
+from tutorial_layout import transform as transform_tutorial_layout,transform_user32 as transform_tutorial_pointer
+edit('hud_fix.c',transform_tutorial_layout)
+edit('shims_user32.c',transform_tutorial_pointer)
+
+from direct_menu_overlay import transform as transform_direct_menu_overlay
+edit('hud_fix.c',transform_direct_menu_overlay)

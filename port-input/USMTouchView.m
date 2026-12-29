@@ -3,6 +3,7 @@
 #include "menu_layout.h"
 #include "touch_layout.h"
 #include "profile_keyboard.h"
+extern bool usm_direct_menu_active(void);
 #include <time.h>
 #import <QuartzCore/QuartzCore.h>
 #include <math.h>
@@ -17,7 +18,7 @@ typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu,RoleUiT
 @end
 @implementation USMTouchToken
 @end
-@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; }
+@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; }
 @end
 @implementation USMTouchView
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -45,17 +46,24 @@ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONI
  if(CGRectIsEmpty(b))return;
  USMUIKey layout[USM_UI_MAX_KEYS];
  size_t n=usm_ui_layout(layout,b.origin.x,b.origin.y,b.size.width,b.size.height,contextMode,alternateBank,toolsOpen,promptMask);
- for(size_t i=0;i<n;i++)keys[keyCount++]=(Key){layout[i].action,CGRectMake(layout[i].x,layout[i].y,layout[i].w,layout[i].h)};
+ for(size_t i=0;i<n;i++){
+   // Verified original touch menus need no emulator action grid. Keep a discreet
+   // Back/Tools escape route and reveal all raw fallback controls on request.
+   if(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen&&layout[i].action!=USM_PAUSE&&layout[i].action!=USM_UI_TOOLS)continue;
+   keys[keyCount++]=(Key){layout[i].action,CGRectMake(layout[i].x,layout[i].y,layout[i].w,layout[i].h)};
+ }
  [self setNeedsDisplay];
 }
 - (void)syncMenuMode{
  BOOL m=usm_pad_menu_is_open();USMTouchMode c=usm_pad_context_mode();
+ BOOL direct=c==USM_TOUCH_NATIVE_MENU&&usm_direct_menu_active();
  if(m!=menuShown||c!=contextMode){
-  menuShown=m;contextMode=c;
+  menuShown=m;contextMode=c;directUI=direct;
   for(USMTouchToken*v in tokens.objectEnumerator)usm_pad_cancel(v.ident);
   [tokens removeAllObjects];moveOwner=cameraOwner=0;moveKnob=CGPointZero;cameraLastMove=0;
   toolsOpen=NO;promptMask=0;[self rebuildKeys];
  }
+ if(direct!=directUI&&tokens.count==0){directUI=direct;[self rebuildKeys];}
  if(self.isFirstResponder&&!usm_profile_active()){[self resignFirstResponder];usm_profile_clear_keys();}
  uint64_t now=touchNow();
  if(cameraOwner&&cameraLastMove&&now>cameraLastMove&&now-cameraLastMove>50000000ull){usm_pad_stick(cameraOwner,1,0,0);cameraLastMove=0;}
@@ -96,7 +104,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
     }
     if(self.isFirstResponder)[self resignFirstResponder];
   }
-  if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&!CGRectContainsPoint(nativeFallback,p)){
+  if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&((directUI&&!toolsOpen)||!CGRectContainsPoint(nativeFallback,p))){
     float x=0,y=0;
     if([self nativePointerPoint:p clamp:NO x:&x y:&y]&&usm_pad_native_pointer_begin(v.ident,x,y,(uint32_t)(touchNow()/1000000ull))){v.role=RoleNativePointer;v.anchor=p;[tokens setObject:v forKey:touch];}
     continue; // direct native menu touch: never send a gameplay stick on the same finger.
@@ -193,7 +201,7 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
   if(sym){[sym drawInRect:ink blendMode:kCGBlendModeNormal alpha:opacity];}
   else {NSString *s=fallback[a];NSDictionary*attrs=@{NSFontAttributeName:[UIFont systemFontOfSize:d*.65 weight:UIFontWeightSemibold],NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:opacity]};CGSize z=[s sizeWithAttributes:attrs];[s drawAtPoint:CGPointMake(CGRectGetMidX(k.box)-z.width/2,CGRectGetMidY(k.box)-z.height/2) withAttributes:attrs];}
  }
- if(!usm_pad_stick_allowed(contextMode,0))return;
+ if(!usm_pad_stick_allowed(contextMode,0)||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
  if(moveOwner){
   CGRect ring=CGRectMake(moveAnchor.x-radius,moveAnchor.y-radius,2*radius,2*radius);[self circle:ring active:NO];
   CGFloat k=radius*.38;CGPoint pnt=CGPointMake(moveAnchor.x+moveKnob.x*radius*.75,moveAnchor.y-moveKnob.y*radius*.75);

@@ -30,8 +30,37 @@ static bool scene_menu,movie_active;
 static USMTouchMode touch_mode=USM_TOUCH_WORLD;
 static USMNativePointer native_pointer;
 static uint64_t prompt_seen[USM_ACTION_COUNT];
+#define TUTORIAL_FRESH_NS UINT64_C(350000000)
+#define TUTORIAL_CARRY_NS UINT64_C(6000000000)
+static uint64_t tutorial_last,tutorial_carry;
+static uint32_t tutorial_mask;
+static void forget_tutorial_locked(void){tutorial_last=tutorial_carry=0;tutorial_mask=0;}
+static bool tutorial_fresh_locked(uint64_t now){return tutorial_last&&now>=tutorial_last&&now-tutorial_last<TUTORIAL_FRESH_NS;}
+void usm_pad_tutorial_seen(uint64_t now,bool new_popup){
+ if(!now)return;
+ pthread_mutex_lock(&lock);
+ if(movie_active){forget_tutorial_locked();pthread_mutex_unlock(&lock);return;}
+ if(new_popup||!tutorial_fresh_locked(now))forget_tutorial_locked();
+ tutorial_last=now;pthread_mutex_unlock(&lock);
+}
+void usm_pad_note_tutorial_prompt(uint32_t actions,uint64_t now){
+ if(!actions||!now)return;
+ pthread_mutex_lock(&lock);
+ if(!movie_active&&touch_mode==USM_TOUCH_NATIVE_MENU&&tutorial_fresh_locked(now))
+  tutorial_mask|=actions&((1u<<USM_ACTION_COUNT)-1u);
+ pthread_mutex_unlock(&lock);
+}
+void usm_pad_tutorial_forget(void){pthread_mutex_lock(&lock);forget_tutorial_locked();pthread_mutex_unlock(&lock);}
 void usm_pad_note_prompt(uint32_t actions,uint64_t now){if(!actions||!now)return;pthread_mutex_lock(&lock);if(touch_mode==USM_TOUCH_WORLD)for(unsigned i=0;i<USM_ACTION_COUNT;i++)if(actions&(1u<<i))prompt_seen[i]=now;pthread_mutex_unlock(&lock);}
-uint32_t usm_pad_prompt_at(uint64_t now){pthread_mutex_lock(&lock);uint32_t a=0;if(touch_mode==USM_TOUCH_WORLD)for(unsigned i=0;i<USM_ACTION_COUNT;i++)if(prompt_seen[i]&&now>=prompt_seen[i]&&now-prompt_seen[i]<650000000ull)a|=1u<<i;pthread_mutex_unlock(&lock);return a;}
+uint32_t usm_pad_prompt_at(uint64_t now){
+ pthread_mutex_lock(&lock);uint32_t a=0;
+ if(touch_mode==USM_TOUCH_WORLD){
+  for(unsigned i=0;i<USM_ACTION_COUNT;i++)if(prompt_seen[i]&&now>=prompt_seen[i]&&now-prompt_seen[i]<650000000ull)a|=1u<<i;
+  if(tutorial_carry&&now>=tutorial_carry&&now-tutorial_carry<TUTORIAL_CARRY_NS)a|=tutorial_mask;
+  else if(tutorial_carry)forget_tutorial_locked();
+ }
+ pthread_mutex_unlock(&lock);return a;
+}
 bool usm_pad_action_allowed(USMTouchMode m,USMAction a){
  if(a<0||a>=USM_ACTION_COUNT)return false;
  if(m==USM_TOUCH_CINEMATIC)return a==USM_ACTION||a==USM_JUMP||a==USM_PAUSE;
@@ -41,10 +70,14 @@ bool usm_pad_action_allowed(USMTouchMode m,USMAction a){
 bool usm_pad_stick_allowed(USMTouchMode m,unsigned side){return side<2&&m!=USM_TOUCH_CINEMATIC&&(m!=USM_TOUCH_NATIVE_MENU||side==0);}
 static void update_context_locked(void){
  USMTouchMode next=movie_active?USM_TOUCH_CINEMATIC:scene_menu?USM_TOUCH_NATIVE_MENU:USM_TOUCH_WORLD;
- if(next!=touch_mode){touch_mode=next;usm_native_pointer_clear(&native_pointer);memset(prompt_seen,0,sizeof prompt_seen);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;}
+ if(next!=touch_mode){
+  uint64_t now=clock_ns();
+  if(next==USM_TOUCH_WORLD&&touch_mode==USM_TOUCH_NATIVE_MENU&&tutorial_mask&&tutorial_fresh_locked(now))tutorial_carry=now;
+  else forget_tutorial_locked();
+  touch_mode=next;usm_native_pointer_clear(&native_pointer);memset(prompt_seen,0,sizeof prompt_seen);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;}
 }
 void usm_pad_context_scene(bool m,bool c){pthread_mutex_lock(&lock);scene_menu=m && !c;update_context_locked();pthread_mutex_unlock(&lock);}
-void usm_pad_context_movie(bool m){pthread_mutex_lock(&lock);movie_active=m;update_context_locked();pthread_mutex_unlock(&lock);}
+void usm_pad_context_movie(bool m){pthread_mutex_lock(&lock);movie_active=m;if(m)forget_tutorial_locked();update_context_locked();pthread_mutex_unlock(&lock);}
 USMTouchMode usm_pad_context_mode(void){pthread_mutex_lock(&lock);USMTouchMode m=touch_mode;pthread_mutex_unlock(&lock);return m;}
 
 #define MENU_QUEUE 16
@@ -92,7 +125,7 @@ void usm_pad_cancel(uint64_t owner){
  }
  pthread_mutex_unlock(&lock);
 }
-void usm_pad_reset(void){pthread_mutex_lock(&lock);if(native_pointer_enabled_locked())usm_native_pointer_cancel_all(&native_pointer,0);else usm_native_pointer_clear(&native_pointer);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;menu_read=menu_count=0;memset(prompt_seen,0,sizeof prompt_seen);pthread_mutex_unlock(&lock);}
+void usm_pad_reset(void){pthread_mutex_lock(&lock);if(native_pointer_enabled_locked())usm_native_pointer_cancel_all(&native_pointer,0);else usm_native_pointer_clear(&native_pointer);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;menu_read=menu_count=0;memset(prompt_seen,0,sizeof prompt_seen);forget_tutorial_locked();pthread_mutex_unlock(&lock);}
 void usm_pad_swap_ab(bool swap){pthread_mutex_lock(&lock);swap_ab=swap;pthread_mutex_unlock(&lock);}
 static USMPad snapshot_locked(uint64_t actions){
  const uint64_t map[USM_ACTION_COUNT]={swap_ab?BIT(0):BIT(1),swap_ab?BIT(1):BIT(0),BIT(3),BIT(2),BIT(6),BIT(7),BIT(10),BIT(4),BIT(5),BIT(11),BIT(13),BIT(15),BIT(12),BIT(14)};
@@ -130,7 +163,7 @@ int usm_pad_hero_slot_get(void){pthread_mutex_lock(&lock);int s=hero_slot;pthrea
 
 void usm_pad_menu_set_open(bool open) {
  pthread_mutex_lock(&lock);
- if(menu_open!=open){menu_open=open;usm_native_pointer_clear(&native_pointer);menu_read=menu_count=0;memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;}
+ if(menu_open!=open){menu_open=open;forget_tutorial_locked();usm_native_pointer_clear(&native_pointer);menu_read=menu_count=0;memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;}
  pthread_mutex_unlock(&lock);
 }
 bool usm_pad_menu_is_open(void){pthread_mutex_lock(&lock);bool r=menu_open;pthread_mutex_unlock(&lock);return r;}

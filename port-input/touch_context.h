@@ -16,3 +16,19 @@ static inline uint32_t usm_touch_prompt_mask(const char *s){
  return mask;
 }
 
+
+/* Original renderer wraps and copies prompt text; lookup pointer identity can be
+   lost. Recover only exact quoted rewritten button names within verified modal
+   body rendering, never arbitrary prose or title/profile/menu labels. */
+static inline uint32_t usm_touch_tutorial_quoted_mask(const char*s){
+ if(!s)return 0;
+ static const struct{const char*name;uint32_t mask;} tags[]={
+  {"\"JUMP\"",1u<<USM_JUMP},{"\"ACTION\"",1u<<USM_ACTION},{"\"PUNCH\"",1u<<USM_PUNCH},{"\"KICK\"",1u<<USM_KICK},
+  {"\"ZIP\"",1u<<USM_ZIP},{"\"SWING\"",1u<<USM_SWING},{"\"ZIP / SWING\"",(1u<<USM_ZIP)|(1u<<USM_SWING)}
+ };
+ uint32_t mask=0;size_t n=0;while(n<1024&&s[n])n++;
+ for(size_t i=0;i<n;i++)if(s[i]=='"')for(unsigned j=0;j<sizeof(tags)/sizeof(tags[0]);j++){
+  size_t len=strlen(tags[j].name);if(len<=n-i&&usm_touch_token(s+i,tags[j].name)){mask|=tags[j].mask;i+=len-1;break;}
+ }
+ return mask;
+}

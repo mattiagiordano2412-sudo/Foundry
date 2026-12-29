@@ -2,9 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Public GPL compatibility code only. No game executable, data or generated game code.
-git clone --depth 1 --filter=blob:none --no-checkout https://github.com/suzuya-akari/Ultimate-Spider-Man.git upstream
+# Fetch one pinned source pack in one Git operation: avoid hundreds of slow lazy-blob requests.
+git init -q upstream
 cd upstream
-git fetch --depth 1 origin 6a400c34d961136130b5cdc5237336f87fc0f2f5
+git remote add origin https://github.com/suzuya-akari/Ultimate-Spider-Man.git
+git fetch --depth 1 --no-tags origin 6a400c34d961136130b5cdc5237336f87fc0f2f5
+test "$(git rev-parse FETCH_HEAD)" = 6a400c34d961136130b5cdc5237336f87fc0f2f5
 git checkout FETCH_HEAD -- src/android src/recomp LICENSE vendor/ffmpeg
 cd ..
 python3 port-runtime/integration/adapt.py
@@ -37,8 +40,13 @@ cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/pad_edge_deliver
 simulator-smoke/out/pad-edge-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/profile_keyboard.c -lm -o simulator-smoke/out/profile-keyboard-test
 simulator-smoke/out/profile-keyboard-test
+cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/tutorial_latch.c port-input/pad.c -pthread -lm -o simulator-smoke/out/tutorial-latch-test
+simulator-smoke/out/tutorial-latch-test
 export PYTHONPATH="$PWD/port-runtime/integration" USM_GENERATED_RUNTIME="$PWD/ios-runtime-draft"
-for test in test_progression test_mobile_graphics test_save_path_language test_combat_state_cache test_combat_wire test_audio_stream_perf test_fs_stream_perf; do python3 "simulator-smoke/$test.py"; done
+test_failed=0
+for test in test_progression test_mobile_graphics test_save_path_language test_combat_state_cache test_combat_wire test_audio_stream_perf test_fs_stream_perf; do
+  python3 "simulator-smoke/$test.py" || test_failed=1
+done
 simulator-smoke/out/tutorial-prompts-test
 xcrun --sdk macosx clang -fobjc-arc -Wno-deprecated-declarations -I port-runtime/video port-runtime/video/native_movie.m simulator-smoke/native_movie_test.m -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework AudioToolbox -o simulator-smoke/out/native-movie-test
 simulator-smoke/out/native-movie-test "$PWD/simulator-smoke/fixtures/synthetic-hevc-alac.mp4" | tee simulator-smoke/out/native-movie-test.log
@@ -80,7 +88,7 @@ compile_target() {
  fi
  [[ $failed -eq 0 ]]
 }
-result=0
+result=$test_failed
 compile_target runtime iphonesimulator "arm64-apple-ios18.0-simulator" || result=1
 compile_target device iphoneos "arm64-apple-ios18.0" || result=1
 exit "$result"

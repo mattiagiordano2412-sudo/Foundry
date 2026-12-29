@@ -32,6 +32,9 @@ startup=k[k.index('static int io_start('):k.index('static void file_ex(')]
 find=k[k.index('typedef struct { DIR* d;'):k.index('static void find_first(')]
 helper=m[m.index('static int config_commit('):m.index('static void reg_save(void) {',m.index('static int config_commit('))]
 head=r'''
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE 1
+#endif
 #define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <stdint.h>
