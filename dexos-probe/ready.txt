@@ -1,1 +1,0 @@
-DexOS Probe R6: owner-selected P114 BLE recovery, exact vendor service UUID lookup, verified SDK identity, no system disconnect/reset.

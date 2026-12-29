@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'r7_held.dart';
 import 'package:moyoung_ble_plugin/moyoung_ble.dart';
 
 void main() => runApp(const DexProbe());
@@ -40,6 +41,9 @@ class _ProbeScreenState extends State<ProbeScreen> {
   bool busy = false, connected = false, requested = false;
   bool scanning = false, closing = false, verifying = false;
   int generation = 0;
+  final fileGate = HeldImportGate();
+  bool get fileInspecting => fileGate.busy;
+  HeldUfwImport? heldFile;
   Completer<int?>? batteryWaiter;
   @override
   void initState() {
@@ -239,9 +243,32 @@ class _ProbeScreenState extends State<ProbeScreen> {
     closing=false;
     if(mounted)setState((){status=confirmed?reason:'Chiusura app non confermata: riprova';busy=false;requested=!confirmed;if(confirmed)activeAddress=null;firmware=null;battery=null;platform=null;});
   }
+  Future<void> inspectUfw() async {
+    final token = fileGate.begin();
+    if (token == null) return;
+    setState(() { heldFile = null; });
+    HeldUfwImport result;
+    try {
+      result = HeldUfwImport.decode(await diagnostics.invokeMethod<Object?>('dexInspectUfw', {'ticket': token}).timeout(const Duration(seconds: 65)));
+    } catch (_) {
+      if (!fileGate.accepts(token)) return;
+      try { await diagnostics.invokeMethod<bool>('dexCancelUfwInspection', {'ticket': token}).timeout(const Duration(seconds: 4)); } catch (_) {}
+      result = const HeldUfwImport('timeout');
+    }
+    if (mounted && fileGate.finish(token)) setState(() { heldFile = result; });
+  }
+  Future<void> cancelFileInspection() async {
+    final origin = fileGate.activeTicket;
+    final token = fileGate.cancelPending();
+    if (token == null) return;
+    try { await diagnostics.invokeMethod<bool>('dexCancelUfwInspection', {'ticket': origin}).timeout(const Duration(seconds: 4)); } catch (_) {}
+    if (mounted && fileGate.finish(token)) setState(() { heldFile = const HeldUfwImport('cancelled'); });
+  }
   @override
   void dispose(){
     generation++;
+    if (fileInspecting) unawaited(diagnostics.invokeMethod<bool>('dexCancelUfwInspection', {'ticket': fileGate.activeTicket}).then<void>((_) {}, onError: (Object _, StackTrace __) {}));
+    fileGate.invalidate();
     final w=batteryWaiter;batteryWaiter=null;if(w!=null&&!w.isCompleted)w.complete(null);
     if(requested)unawaited(diagnostics.invokeMethod<bool>('dexEndP114Session').then<void>((_) {},onError:(Object _,StackTrace __){}));
     for(final s in subscriptions){unawaited(s.cancel());}
@@ -283,6 +310,9 @@ class _ProbeScreenState extends State<ProbeScreen> {
       ListTile(title: const Text('Batteria'), trailing: Text(batteryText)),
       for (final item in capabilities.entries) ListTile(title: Text(item.key), subtitle: Text(item.value)),
       const SizedBox(height: 16),
+      OutlinedButton(onPressed: fileInspecting ? null : inspectUfw, child: const Text('Ispeziona file UFW (sola lettura)')),
+      if (fileInspecting) OutlinedButton(onPressed: cancelFileInspection, child: const Text('Annulla ispezione')),
+      if (heldFile != null) ListTile(title: const Text('File UFW · NON INSTALLABILE'), subtitle: Text(heldFile!.state == 'held' ? '${heldFile!.bytes} byte\nSHA256 ${heldFile!.sha256}\nIn attesa di qualificazione OEM' : 'Ispezione ${heldFile!.state}')),
       const Text('Diagnostica in sola lettura. Non contiene comandi di aggiornamento firmware. La verifica del canale OTA e del recupero del P114 è separata.', style: TextStyle(color: Colors.white60)),
     ])),
   );

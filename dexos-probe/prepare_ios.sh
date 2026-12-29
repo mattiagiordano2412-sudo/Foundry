@@ -20,6 +20,9 @@ pod --version
 flutter create --no-pub --platforms ios --org it.dexos --project-name dex_p114_probe "$BUILD"
 cp "$SRC/pubspec.yaml" "$BUILD/pubspec.yaml"
 cp "$SRC/lib/main.dart" "$BUILD/lib/main.dart"
+cp "$SRC/lib/r7_held.dart" "$BUILD/lib/r7_held.dart"
+mkdir -p "$BUILD/tool"
+cp "$SRC/tool/r7_model_test.dart" "$BUILD/tool/r7_model_test.dart"
 cd "$BUILD"
 python3 - <<'PY'
 import pathlib, plistlib
@@ -83,6 +86,15 @@ root=pathlib.Path(urllib.parse.unquote(urllib.parse.urlparse(urllib.parse.urljoi
 print(root/'ios/Classes/MYScanPlugin.swift')
 PY_R6
 )"
+python3 "$SRC/r7_native.py" "$(python3 - <<'PY_R7'
+import json,pathlib,urllib.parse
+cfg=pathlib.Path('.dart_tool/package_config.json').resolve()
+pkg=next(x for x in json.loads(cfg.read_text())['packages'] if x['name']=='moyoung_ble_plugin')
+root=pathlib.Path(urllib.parse.unquote(urllib.parse.urlparse(urllib.parse.urljoin(cfg.as_uri(),pkg['rootUri'])).path))
+print(root/'ios/Classes/MYScanPlugin.swift')
+PY_R7
+)"
+dart run tool/r7_model_test.dart
 flutter analyze --no-fatal-infos lib
 # Avoid a Swift compiler object rename failure in the HandyJSON 5.0.2
 # dependency (-O whole-module optimization). Use single-file Swift
@@ -120,7 +132,7 @@ for bundle in [root,*root.glob('Frameworks/*.framework'),*root.glob('PlugIns/*.a
         exe.chmod(exe.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 PY
 chmod +x "$PACK/Payload/Runner.app/$EXE" "$PACK/Payload/Runner.app/Frameworks/App.framework/App" "$PACK/Payload/Runner.app/Frameworks/Flutter.framework/Flutter"
-IPA="$OUT/DexOS-P114-Probe-R6-unsigned.ipa"
+IPA="$OUT/DexOS-P114-Probe-R7-unsigned.ipa"
 TEMP_IPA="$IPA"
 ditto -c -k --keepParent "$PACK/Payload" "$TEMP_IPA"
 shasum -a 256 "$IPA" > "$IPA.sha256"

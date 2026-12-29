@@ -1,0 +1,63 @@
+// R7 original read-only file inspection. No SDK transfer API references.
+@available(iOS 13.4, *)
+private final class DexR7FileInspection: NSObject, UIDocumentPickerDelegate {
+    private var completion: FlutterResult?
+    private weak var picker: UIDocumentPickerViewController?
+    private let lock = NSLock()
+    private var stopped = false
+    private let limit = 16 * 1024 * 1024
+    private var finished: (() -> Void)?
+    init(result: @escaping FlutterResult, finished: @escaping () -> Void) {
+        completion = result; self.finished = finished
+    }
+    private func alive() -> Bool { lock.lock(); defer { lock.unlock() }; return !stopped }
+    func show() {
+        precondition(Thread.isMainThread)
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive }.flatMap { $0.windows }.filter { $0.isKeyWindow }
+        guard windows.count == 1, var controller = windows.first?.rootViewController else { finish(["state":"invalid"]); return }
+        while let next = controller.presentedViewController { controller = next }
+        guard !controller.isBeingDismissed else { finish(["state":"invalid"]); return }
+        let p = UIDocumentPickerViewController(documentTypes: ["public.data"], in: .open)
+        p.allowsMultipleSelection = false; p.delegate = self; picker = p
+        controller.present(p, animated: true)
+        DispatchQueue.main.asyncAfter(deadline: .now()+60) { [weak self] in self?.finish(["state":"timeout"]) }
+    }
+    func cancel() { finish(["state":"cancelled"]) }
+    private func finish(_ row: [String:Any]) {
+        precondition(Thread.isMainThread)
+        guard let done = completion else { return }
+        completion = nil; lock.lock(); stopped = true; lock.unlock()
+        if let p = picker, p.presentingViewController != nil { p.dismiss(animated: true) }
+        picker = nil; done(row); finished?(); finished = nil
+    }
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(["state":"cancelled"]) }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard urls.count == 1, let url = urls.first, url.isFileURL, url.pathExtension.lowercased() == "ufw" else { finish(["state":"invalid"]); return }
+        picker = nil
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self, self.alive() else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            var row: [String:Any] = ["state":"invalid"]
+            var coordinationError: NSError?
+            let coord = NSFileCoordinator(filePresenter: nil)
+            coord.coordinate(readingItemAt: url, options: [], error: &coordinationError) { file in
+                guard self.alive(), let values = try? file.resourceValues(forKeys: [.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey]),
+                      values.isRegularFile == true, values.isSymbolicLink != true, let expected = values.fileSize,
+                      expected > 0, expected <= self.limit, let handle = try? FileHandle(forReadingFrom: file) else { return }
+                defer { try? handle.close() }
+                var hash = CryptoKit.SHA256(); var total = 0
+                do {
+                    while self.alive(), let data = try handle.read(upToCount: 65536), !data.isEmpty {
+                        total += data.count; guard total <= self.limit else { return }; hash.update(data: data)
+                    }
+                    guard self.alive(), total == expected else { return }
+                    row = ["state":"held", "bytes":total, "sha256":hash.finalize().map { String(format:"%02x", $0) }.joined()]
+                } catch { return }
+            }
+            let final = coordinationError == nil ? row : ["state":"invalid"]
+            DispatchQueue.main.async { [weak self] in self?.finish(final) }
+        }
+    }
+}
