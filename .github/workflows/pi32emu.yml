@@ -1,0 +1,44 @@
+name: Build narrow public Pi32 emulator correction
+on:
+  push:
+    branches: [dexos-pi32-emulator-ci]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch exact public source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 2 https://github.com/ParkWardRR/pi32v2-toolchain-macos/archive/refs/tags/v0.4.0.tar.gz -o source.tar.gz
+          echo '3df08df4fdf0399fbc0188661644992869ff22648ee1f4fc0451bba3fdb02aa2  source.tar.gz' | sha256sum -c -
+          tar -xzf source.tar.gz
+          cd pi32v2-toolchain-macos-0.4.0
+          python3 ../patch_lb.py
+          echo '1d4e83a92696d50a46b5bd61e2ec395ce4140ecdecdc388da62147a54e2b8256  crates/pi32v2-isa/isa/pi32v2.isa.json' | sha256sum -c -
+      - name: Build patched emulator from public Rust source
+        working-directory: pi32v2-toolchain-macos-0.4.0
+        run: |
+          rustc --version
+          cargo --version
+          cargo build --locked --release -p pi32v2-emu-cli
+          target/release/pi32emu --version
+      - name: Package with upstream notices (no firmware)
+        working-directory: pi32v2-toolchain-macos-0.4.0
+        run: |
+          mkdir -p ../out
+          cp target/release/pi32emu LICENSE.md NOTICE.md ../out/
+          cp ../patch_lb.py ../out/
+          (cd ../out && sha256sum pi32emu > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi32emu-narrow-lbz-fixed
+          path: out/
+          retention-days: 7
+      - name: Upstream emulator tests
+        working-directory: pi32v2-toolchain-macos-0.4.0
+        run: cargo test --locked --release -p pi32v2-isa -p pi32v2-emu
