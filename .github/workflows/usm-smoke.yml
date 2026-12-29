@@ -1,0 +1,27 @@
+name: USM iOS synthetic simulator smoke
+on:
+  push:
+    branches: [usm-ios-smoke-only]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode and verify simulator
+        run: xcodebuild -version && xcrun simctl list devices available
+      - name: Build and launch synthetic smoke app
+        run: bash simulator-smoke/smoke.sh
+      - name: Upload smoke evidence (no game content)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-ios-smoke-evidence
+          path: |
+            simulator-smoke/out/smoke.json
+            simulator-smoke/out/smoke.png
+          retention-days: 2
+          if-no-files-found: warn

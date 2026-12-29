@@ -1,0 +1,30 @@
+#include "pad.h"
+#include <pthread.h>
+#include <math.h>
+#include <string.h>
+#define MAX_CONTACTS 32
+#define BIT(n) (UINT64_C(1) << (n))
+typedef struct { uint64_t owner, active; } Contact;
+static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
+static Contact contacts[MAX_CONTACTS];
+static struct { uint64_t owner; int32_t x,y; } sticks[2];
+static bool swap_ab;
+static int32_t axis(float f) { if (!isfinite(f)) return 0; if (f>1) f=1; if(f< -1)f=-1; return (int32_t)lroundf(f*32767.f); }
+void usm_pad_button(uint64_t owner, USMAction a, bool pressed) {
+ if (!owner || a<0 || a>=USM_ACTION_COUNT) return;
+ pthread_mutex_lock(&lock);
+ Contact *free_slot=0,*s=0;
+ for (unsigned i=0;i<MAX_CONTACTS;i++){if(contacts[i].owner==owner){s=&contacts[i];break;}if(!contacts[i].owner&&!free_slot) free_slot=&contacts[i];}
+ if(!s&&pressed&&free_slot){s=free_slot;s->owner=owner;}
+ if(s){if(pressed)s->active|=BIT(a);else s->active &= ~BIT(a);if(!s->active)s->owner=0;}
+ pthread_mutex_unlock(&lock);
+}
+void usm_pad_stick(uint64_t owner,unsigned side,float x,float y){if(!owner||side>1)return; pthread_mutex_lock(&lock);if(!sticks[side].owner||sticks[side].owner==owner){if(!sticks[1-side].owner||sticks[1-side].owner!=owner){sticks[side].owner=owner;sticks[side].x=axis(x);sticks[side].y=axis(y);}}pthread_mutex_unlock(&lock);}
+void usm_pad_release(uint64_t owner){if(!owner)return;pthread_mutex_lock(&lock);for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner) contacts[i]=(Contact){0};for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}pthread_mutex_unlock(&lock);}
+void usm_pad_reset(void){pthread_mutex_lock(&lock);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);pthread_mutex_unlock(&lock);}
+void usm_pad_swap_ab(bool swap){pthread_mutex_lock(&lock);swap_ab=swap;pthread_mutex_unlock(&lock);}
+USMPad usm_pad_snapshot(void){pthread_mutex_lock(&lock);uint64_t actions=0;for(unsigned i=0;i<MAX_CONTACTS;i++)actions|=contacts[i].active;
+ const uint64_t map[USM_ACTION_COUNT]={swap_ab?BIT(0):BIT(1),swap_ab?BIT(1):BIT(0),BIT(3),BIT(2),BIT(6),BIT(7),BIT(10),BIT(4),BIT(5),BIT(11),BIT(13),BIT(15),BIT(12),BIT(14)};
+ USMPad p={0,sticks[0].x,sticks[0].y,sticks[1].x,sticks[1].y};for(unsigned i=0;i<USM_ACTION_COUNT;i++)if(actions&BIT(i))p.buttons|=map[i];
+ const int32_t t=16000;if(p.lx< -t)p.buttons|=BIT(16);if(p.ly>t)p.buttons|=BIT(17);if(p.lx>t)p.buttons|=BIT(18);if(p.ly< -t)p.buttons|=BIT(19);if(p.rx< -t)p.buttons|=BIT(20);if(p.ry>t)p.buttons|=BIT(21);if(p.rx>t)p.buttons|=BIT(22);if(p.ry< -t)p.buttons|=BIT(23);
+ pthread_mutex_unlock(&lock);return p;}
