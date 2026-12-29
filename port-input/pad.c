@@ -22,7 +22,9 @@ static bool frame_sampled;
 static int hero_slot=-1;
 static uint64_t clock_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
 static uint64_t held_locked(void){uint64_t b=0;for(unsigned i=0;i<MAX_CONTACTS;i++)b|=contacts[i].active;return b;}
-static void clear_edges_locked(void){memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
+static void ft_clear_locked(void);
+static void clear_camera_locked(void);
+static void clear_edges_locked(void){ft_clear_locked();clear_camera_locked();memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
 static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
 static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
 
@@ -82,6 +84,8 @@ USMTouchMode usm_pad_context_mode(void){pthread_mutex_lock(&lock);USMTouchMode m
 
 #define MENU_QUEUE 16
 static bool menu_open;
+#include "escape_meter.inc"
+#include "relative_drag.inc"
 static USMMenuTouch menu_q[MENU_QUEUE];
 static unsigned menu_read,menu_count;
 static bool native_pointer_enabled_locked(void){return touch_mode==USM_TOUCH_NATIVE_MENU&&!menu_open;}
@@ -115,6 +119,7 @@ void usm_pad_release(uint64_t owner){if(!owner)return;
 void usm_pad_cancel(uint64_t owner){
  if(!owner)return;
  pthread_mutex_lock(&lock);
+ if(drag.owner==owner)clear_camera_locked();
  uint64_t removed=0;
  for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){removed|=contacts[i].active;contacts[i]=(Contact){0};}
  for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}
@@ -151,12 +156,13 @@ USMPad usm_pad_guest_snapshot(uint64_t now,bool observe){
    next|=group;
    if(observe)for(unsigned a=0;a<USM_ACTION_COUNT;a++)if(group&BIT(a)){pulse_owner[a]=edges[a][0].owner;discard_edge_locked(a);}
   }
+  next=ft_sample_locked(next,observe);
   if(observe){frame_bits=next;frame_stamp=now;frame_sampled=true;}
-  USMPad p=snapshot_locked(next);pthread_mutex_unlock(&lock);return p;
+  USMPad p=snapshot_locked(next);if(!sticks[1].owner)drag_sample_locked(now,observe,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
  }
- USMPad p=snapshot_locked(frame_bits);pthread_mutex_unlock(&lock);return p;
+ USMPad p=snapshot_locked(frame_bits);if(!sticks[1].owner)drag_sample_locked(now,observe,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
 }
-void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
+void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);ft_frame_locked();drag.sampled=false;drag.x=drag.y=0;if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
 void usm_pad_hero_slot(int slot){pthread_mutex_lock(&lock);hero_slot=(slot>=0&&slot<6)?slot:-1;pthread_mutex_unlock(&lock);}
 int usm_pad_hero_slot_get(void){pthread_mutex_lock(&lock);int s=hero_slot;pthread_mutex_unlock(&lock);return s;}
 

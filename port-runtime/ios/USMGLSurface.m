@@ -13,6 +13,7 @@ static USMGLView *activeView;static bool isActive;static uint64_t generation=1;
 static EAGLContext *ctx;static uint64_t drawableGen;
 static GLuint drawableFBO,drawableColor,sceneFBO,sceneColor,sceneDepth;
 static GLint drawableW,drawableH;static int sceneW,sceneH;
+bool usm_ios_gl_drawable_size(int *w,int *h){if(!w||!h||drawableW<=0||drawableH<=0)return false;*w=drawableW;*h=drawableH;return true;}
 void usm_ios_gl_set_view(USMGLView *v){pthread_mutex_lock(&stateLock);activeView=v;generation++;pthread_mutex_unlock(&stateLock);}
 void usm_ios_gl_set_active(bool active){pthread_mutex_lock(&stateLock);isActive=active;generation++;pthread_mutex_unlock(&stateLock);}
 static void free_drawable(void){if(drawableFBO)glDeleteFramebuffers(1,&drawableFBO);if(drawableColor)glDeleteRenderbuffers(1,&drawableColor);drawableFBO=drawableColor=0;drawableW=drawableH=0;}

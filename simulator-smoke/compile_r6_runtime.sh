@@ -38,6 +38,12 @@ cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/native_menu_poin
 simulator-smoke/out/native-pointer-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/pad_edge_delivery.c port-input/pad.c -pthread -lm -o simulator-smoke/out/pad-edge-test
 simulator-smoke/out/pad-edge-test
+for test in escape relative_camera; do
+  cc -std=c11 -Wall -Wextra -Werror -Iport-input "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
+  "simulator-smoke/out/$test-test"
+done
+cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_native_ui_resolution.c -o simulator-smoke/out/native-ui-size-test
+simulator-smoke/out/native-ui-size-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/profile_keyboard.c -lm -o simulator-smoke/out/profile-keyboard-test
 simulator-smoke/out/profile-keyboard-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/tutorial_latch.c port-input/pad.c -pthread -lm -o simulator-smoke/out/tutorial-latch-test

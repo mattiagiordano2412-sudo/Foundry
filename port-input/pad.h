@@ -56,3 +56,12 @@ bool usm_pad_native_pointer_finish(uint64_t owner,float x,float y,bool commit,ui
 bool usm_pad_native_pointer_peek(USMNativeMsg *out,uint32_t hwnd,uint32_t min,uint32_t max,bool remove);
 bool usm_pad_native_pointer_cursor(int32_t *x,int32_t *y);
 
+
+/* Real, guarded game meter and relative look gestures. */
+void usm_pad_escape_reader(uint32_t actor,unsigned previous);
+void usm_pad_escape_draw(uint32_t meter,float value);
+uint64_t usm_pad_escape_target(float *needle);
+bool usm_pad_escape_tap(uint64_t tag);
+void usm_pad_camera_begin(uint64_t owner);
+void usm_pad_camera_delta(uint64_t owner,float dx,float dy,uint64_t now);
+void usm_pad_camera_end(uint64_t owner,bool commit);

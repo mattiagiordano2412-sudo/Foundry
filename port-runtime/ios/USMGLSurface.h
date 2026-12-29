@@ -12,3 +12,5 @@ bool usm_ios_gl_open(int width,int height);
 bool usm_ios_gl_present(void);
 void usm_ios_gl_close(void);
 unsigned usm_ios_gl_backbuffer(void);
+
+bool usm_ios_gl_drawable_size(int *w,int *h);

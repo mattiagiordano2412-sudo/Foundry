@@ -33,7 +33,7 @@ static BOOL USMRenderConfig(UIView *surface, NSURL *save, int *outW, int *outH, 
  NSString *res=[NSString stringWithFormat:@"%dx%d\n",w,h];
  NSString *hudText=[NSString stringWithFormat:@"%.6f\n",hud];
  if(![res writeToURL:[save URLByAppendingPathComponent:@"resolution.txt"] atomically:YES encoding:NSASCIIStringEncoding error:err]||![hudText writeToURL:[save URLByAppendingPathComponent:@"hud_ar.txt"] atomically:YES encoding:NSASCIIStringEncoding error:err])return NO;
- surface.contentScaleFactor=quality?native:fmin(2.,native); *outW=w;*outH=h;return YES;
+ surface.contentScaleFactor=native; *outW=w;*outH=h;return YES;
 }
 
 @interface USMController : UIViewController

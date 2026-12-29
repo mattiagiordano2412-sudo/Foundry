@@ -399,3 +399,12 @@ edit('options_menu.c',transform_native_settings_polish)
 from pause_mobile import transform as transform_pause_mobile, transform_user32 as transform_pause_pointer
 edit('hud_fix.c',transform_pause_mobile)
 edit('shims_user32.c',transform_pause_pointer)
+
+# R7: exact guarded escape meter and relative camera sampled by original consumer.
+from r7_gesture import input as r7_camera_input,hud as r7_escape_hud
+edit('input.c',r7_camera_input)
+edit('hud_fix.c',r7_escape_hud)
+from native_ui_resolution import transform as transform_native_ui_resolution
+edit('gl.c',transform_native_ui_resolution)
+from world_hud_split import transform as split_world_hud
+edit('gl.c',split_world_hud)

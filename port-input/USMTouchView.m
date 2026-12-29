@@ -9,16 +9,16 @@ extern bool usm_direct_menu_active(void);
 #include <math.h>
 
 typedef struct { int action; CGRect box; } Key;
-typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu,RoleUiTap,RoleNativePointer,RoleProfileKeyboard};
+typedef NS_ENUM(NSInteger, Role){RoleEscape,RoleButton,RoleMove,RoleCamera,RoleMenu,RoleUiTap,RoleNativePointer,RoleProfileKeyboard};
 @interface USMTouchToken : NSObject
-@property(nonatomic) uint64_t ident;
+@property(nonatomic) uint64_t ident,escapeTag;
 @property(nonatomic) Role role;
 @property(nonatomic) int action;
 @property(nonatomic) CGPoint anchor;
 @end
 @implementation USMTouchToken
 @end
-@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; }
+@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox; }
 @end
 @implementation USMTouchView
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -28,6 +28,8 @@ typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu,RoleUiT
   NSMutableArray *loaded=[NSMutableArray arrayWithCapacity:names.count];
   for(NSString *name in names){NSString *path=[NSBundle.mainBundle pathForResource:name ofType:@"png" inDirectory:@"touch-icons"];UIImage *im=path?[UIImage imageWithContentsOfFile:path]:nil;[loaded addObject:im?:NSNull.null];}
   comicIcons=[loaded copy];
+  NSMutableArray *qte=[NSMutableArray arrayWithCapacity:6];
+  for(NSString *name in @[@"qte-hand",@"qte-burst",@"qte-pulse",@"qte-arrow",@"qte-trail",@"qte-target"]){NSString *path=[NSBundle.mainBundle pathForResource:name ofType:@"png" inDirectory:@"touch-icons"];UIImage *im=path?[UIImage imageWithContentsOfFile:path]:nil;[qte addObject:im?:NSNull.null];}qteIcons=[qte copy];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onInactive:) name:UIApplicationWillResignActiveNotification object:nil];
  }
  return self;
@@ -66,7 +68,9 @@ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONI
  if(direct!=directUI&&tokens.count==0){directUI=direct;[self rebuildKeys];}
  if(self.isFirstResponder&&!usm_profile_active()){[self resignFirstResponder];usm_profile_clear_keys();}
  uint64_t now=touchNow();
- if(cameraOwner&&cameraLastMove&&now>cameraLastMove&&now-cameraLastMove>50000000ull){usm_pad_stick(cameraOwner,1,0,0);cameraLastMove=0;}
+ float level=0;uint64_t epoch=(!m&&c==USM_TOUCH_WORLD&&!toolsOpen&&[qteIcons[0] isKindOfClass:UIImage.class])?usm_pad_escape_target(&level):0;
+ if(epoch!=meterTag||needle!=level){meterTag=epoch;needle=level;[self setNeedsDisplay];}
+ if(meterTag)[self setNeedsDisplay];
  uint32_t p=usm_pad_prompt_at(now);
  // Never move a hit target beneath a held finger; promote requested actions after releases.
  if(!menuShown&&p!=promptMask&&![self buttonIsHeld]){promptMask=p;[self rebuildKeys];}
@@ -87,9 +91,21 @@ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONI
  moveAnchor=CGPointMake(l+radius+12,bot-radius-12);nativeFallback=CGRectMake(l+4,bot-68,64,64);[self rebuildKeys];
 }
 static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y=(a.y-p.y)/rad;CGFloat m=hypot(x,y);if(m>1){x/=m;y/=m;}return CGPointMake(x,y);}
+- (CGRect)escapeBox {
+ CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
+ for(int i=0;i<6;i++){
+  CGFloat x=CGRectGetMinX(safe)+CGRectGetWidth(safe)*(.70-.08*(i%3));
+  CGFloat y=CGRectGetMinY(safe)+CGRectGetHeight(safe)*(i<3?.40:.59);
+  CGRect b=CGRectMake(x-40,y-40,80,80);BOOL ok=CGRectContainsRect(safe,b);
+  for(NSUInteger j=0;j<keyCount;j++)if(CGRectIntersectsRect(keys[j].box,CGRectInset(b,-6,-6)))ok=NO;
+  if(ok)return b;
+ }return CGRectZero;
+}
+- (BOOL)insideEscape:(CGPoint)p {return meterTag&&!CGRectIsEmpty(meterBox)&&hypot(p.x-CGRectGetMidX(meterBox),p.y-CGRectGetMidY(meterBox))<=40;}
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
  (void)ev;[self syncMenuMode];for(UITouch *touch in touches){CGPoint p=[touch locationInView:self];USMTouchToken *v=[USMTouchToken new];v.ident=nextID++;BOOL hit=NO;
   if(menuShown){if(CGRectContainsPoint([self menuCanvas],p)){v.role=RoleMenu;v.anchor=p;[tokens setObject:v forKey:touch];}continue;}
+  if([self insideEscape:p]){v.role=RoleEscape;v.escapeTag=meterTag;v.anchor=p;[tokens setObject:v forKey:touch];continue;}
   for(NSUInteger i=0;i<keyCount;i++)if(CGRectContainsPoint(keys[i].box,p)){
     int a=keys[i].action;
     if(a>=USM_ACTION_COUNT){v.role=RoleUiTap;v.action=a;v.anchor=p;hit=YES;break;}
@@ -110,21 +126,24 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
     continue; // direct native menu touch: never send a gameplay stick on the same finger.
   }
   if(!hit && !moveOwner && usm_pad_stick_allowed(contextMode,0) && CGRectContainsPoint(moveZone,p)){v.role=RoleMove;v.anchor=p;moveAnchor=p;moveOwner=v.ident;usm_pad_stick(v.ident,0,0,0);hit=YES;}
-  if(!hit && !cameraOwner && usm_pad_stick_allowed(contextMode,1) && CGRectContainsPoint(cameraZone,p)){v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;usm_pad_stick(v.ident,1,0,0);hit=YES;}
+  if(!hit && !cameraOwner && usm_pad_stick_allowed(contextMode,1) && CGRectContainsPoint(cameraZone,p)){v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;usm_pad_camera_begin(v.ident);hit=YES;}
   if(hit)[tokens setObject:v forKey:touch];
  }[self setNeedsDisplay];
 }
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
  (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleButton||v.role==RoleMenu||v.role==RoleUiTap||v.role==RoleProfileKeyboard)continue;CGPoint p=[touch locationInView:self];
+  if(v.role==RoleEscape){if(![self insideEscape:p])v.escapeTag=0;continue;}
   if(v.role==RoleNativePointer){float x=0,y=0;if([self nativePointerPoint:p clamp:YES x:&x y:&y])usm_pad_native_pointer_move(v.ident,x,y,(uint32_t)(touchNow()/1000000ull));continue;}
   if(v.role==RoleMove){CGPoint d=vector(p,v.anchor,radius);usm_pad_stick(v.ident,0,d.x,d.y);moveKnob=d;}
-  else {CGPoint d=vector(p,v.anchor,22);v.anchor=p;usm_pad_stick(v.ident,1,d.x,d.y);cameraLastMove=touchNow();}
+  else {CGPoint d=CGPointMake(p.x-v.anchor.x,v.anchor.y-p.y);v.anchor=p;usm_pad_camera_delta(v.ident,d.x,d.y,touchNow());}
  }[self setNeedsDisplay];
 }
 - (void)finish:(NSSet<UITouch*>*)touches commit:(BOOL)commit {
  [self syncMenuMode];BOOL rebuild=NO;
  for(UITouch *touch in touches){
   USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;
+  if(v.role==RoleEscape&&commit&&v.escapeTag==meterTag&&[self insideEscape:[touch locationInView:self]]&&usm_pad_escape_tap(v.escapeTag)){lastTap=touchNow();if(usm_pad_haptics_enabled()){[feedback impactOccurred];[feedback prepare];}}
+  if(v.role==RoleCamera)usm_pad_camera_end(v.ident,commit);
   if(v.role==RoleMenu&&commit&&usm_pad_menu_is_open()){
    CGRect c=[self menuCanvas];CGPoint p=[touch locationInView:self];CGFloat dy=p.y-v.anchor.y,dx=p.x-v.anchor.x;
    int scroll=fabs(dy)>30&&fabs(dy)>fabs(dx)?(int)MAX(-8,MIN(8,lround(-dy/35))):0;
@@ -175,6 +194,18 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
 - (void)deleteBackward{if(usm_profile_active())usm_profile_key_enqueue(8);}
 - (void)drawRect:(CGRect)rect {
  (void)rect;if(menuShown)return;
+ meterBox=meterTag?[self escapeBox]:CGRectZero;
+ if(!CGRectIsEmpty(meterBox)){
+  CGPoint center=CGPointMake(CGRectGetMidX(meterBox),CGRectGetMidY(meterBox));
+  UIBezierPath *track=[UIBezierPath bezierPathWithArcCenter:center radius:35 startAngle:-M_PI_2 endAngle:3*M_PI_2 clockwise:YES];
+  [[UIColor colorWithWhite:.025 alpha:.80] setStroke];track.lineWidth=7;[track stroke];
+  UIBezierPath *fill=[UIBezierPath bezierPathWithArcCenter:center radius:35 startAngle:-M_PI_2 endAngle:-M_PI_2+2*M_PI*MAX(0,MIN(1,needle)) clockwise:YES];[[UIColor colorWithRed:.98 green:.79 blue:.17 alpha:1] setStroke];fill.lineWidth=5;[fill stroke];
+  uint64_t now=touchNow();CGFloat phase=(lastTap&&now>=lastTap)?MIN(1.,(now-lastTap)/210000000.):1.;
+  id pulse=qteIcons[2];if([pulse isKindOfClass:UIImage.class])[(UIImage*)pulse drawInRect:CGRectMake(center.x-26,center.y-26,52,52) blendMode:kCGBlendModeNormal alpha:.9];
+  id burst=qteIcons[1];if(phase<1&&[burst isKindOfClass:UIImage.class]){CGFloat z=30+20*phase;[(UIImage*)burst drawInRect:CGRectMake(center.x-z/2,center.y-z/2,z,z) blendMode:kCGBlendModeNormal alpha:1-phase];}
+  id hand=qteIcons[0];CGFloat bump=phase<1?sin(M_PI*phase)*3:0;[(UIImage*)hand drawInRect:CGRectMake(center.x-10,center.y-43-bump,48,48) blendMode:kCGBlendModeNormal alpha:.96];
+ }
+
  NSArray *icons=@[@"arrow.up",@"hand.tap.fill",@"hand.raised.fingers.spread.fill",@"figure.kickboxing",@"bolt.fill",@"point.topleft.down.to.point.bottomright.curvepath.fill",@"pause.fill",@"map.fill",@"scope",@"gearshape.fill"];
  NSArray *fallback=@[@"↑",@"A",@"P",@"K",@"Z",@"W",@"Ⅱ",@"M",@"◎",@"⚙"];
  for(NSUInteger i=0;i<keyCount;i++){

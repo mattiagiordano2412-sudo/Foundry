@@ -1,0 +1,6 @@
+#include "pad.h"
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+static void pair(void){usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.375f);}
+int main(void){float n;usm_pad_escape_draw(31,.6f);assert(!usm_pad_escape_target(0));usm_pad_guest_frame();usm_pad_escape_reader(77,0);assert(!usm_pad_escape_target(0));usm_pad_guest_frame();pair();uint64_t tag=usm_pad_escape_target(&n);assert(tag&&n==.375f);usm_pad_stick(12,0,.5f,.6f);for(int i=0;i<8;i++)assert(usm_pad_escape_tap(tag));assert(!usm_pad_escape_tap(tag));for(int i=0;i<10;i++){pair();uint64_t bit=i<8?(64u<<(i%2)):0;assert((usm_pad_guest_snapshot(0,false).buttons&192)==bit);USMPad p=usm_pad_guest_snapshot(0,true);assert((p.buttons&192)==bit&&p.lx&&p.ly);assert(usm_pad_guest_snapshot(0,true).buttons==p.buttons);usm_pad_guest_frame();}assert(usm_pad_escape_tap(tag));usm_pad_guest_frame();assert(!usm_pad_escape_tap(tag)&&!(usm_pad_guest_snapshot(0,true).buttons&192));pair();assert(tag!=usm_pad_escape_target(0));usm_pad_escape_draw(31,NAN);assert(!usm_pad_escape_target(0));pair();usm_pad_context_movie(true);assert(!usm_pad_escape_target(0));usm_pad_context_movie(false);pair();usm_pad_reset();assert(!usm_pad_escape_target(0));puts("Real escape input order, expiry, context, reset pass");}
