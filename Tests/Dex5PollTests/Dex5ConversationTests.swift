@@ -8,17 +8,20 @@ final class Dex5ConversationTests:XCTestCase {
         var rendered:((Result<Data,Error>)->Void)?
         var bytes=0,cancels=0
         var didSynthesize:(()->Void)?
+        var expectedText="Ciao"
+        var texts:[String]=[]
         func transcribe(_ pcm:Data,completion:@escaping(Result<String,Error>)->Void){bytes=pcm.count;transcript=completion}
-        func synthesize(_ text:String,completion:@escaping(Result<Data,Error>)->Void){XCTAssertEqual(text,"Ciao");rendered=completion;didSynthesize?()}
+        func synthesize(_ text:String,completion:@escaping(Result<Data,Error>)->Void){XCTAssertEqual(text,expectedText);texts.append(text);rendered=completion;didSynthesize?()}
         func cancel(){cancels+=1}
     }
     final class Answer:DexAnswerEngine,DexDeliveredContextEngine {
         var result:((Result<String,Error>)->Void)?
-        var requests=0,cancels=0,retired=0
+        var requests=0,cancels=0,retired=0,discarded=0
         var didAsk:(()->Void)?
         func answer(_ transcript:String,completion:@escaping(Result<String,Error>)->Void){XCTAssertEqual(transcript,"Domanda");requests+=1;result=completion;didAsk?()}
         func cancel(){cancels+=1}
         func confirmPriorTurnRetired(){retired+=1}
+        func discardPendingContext(){discarded+=1}
     }
     private func packet(_ kind:UInt8,_ seq:UInt16,_ payload:[UInt8]=[],id:UInt16=0x3456)->Data {
         var b:[UInt8]=[68,88,2,kind,UInt8(id&255),UInt8(id>>8),UInt8(seq&255),UInt8(seq>>8),UInt8(payload.count)]+payload
@@ -119,6 +122,23 @@ final class Dex5ConversationTests:XCTestCase {
         }
         // Same/old DX id cannot be re-armed, even through trusted callback.
         c.watch(5,packet(1,0,id:0x3457));XCTAssertEqual(c.status,.failed)
+    }
+
+    func testTooLongSpeechIsNotClippedAndUsesOneFallback() throws{
+        let speech=Speech(),answer=Answer()
+        let c=try Dex5Conversation(answerEngine:answer,speech:speech,frameLimit:200,txnMS:25,uncertaintyMS:1500,clock:{1000})
+        c.authorized={true};capture(c)
+        let asked=expectation(description:"request");answer.didAsk={asked.fulfill()}
+        speech.transcript?(.success("Domanda"));wait(for:[asked],timeout:1)
+        let synth=expectation(description:"primary synthesis");speech.didSynthesize={synth.fulfill()};answer.result?(.success("Ciao"));wait(for:[synth],timeout:1)
+        let original=speech.rendered;speech.expectedText="Troppo lunga."
+        let fall=expectation(description:"one fallback");speech.didSynthesize={fall.fulfill()}
+        original?(.success(Data(repeating:1,count:32002)));original?(.success(Data(repeating:1,count:32002)));wait(for:[fall],timeout:1)
+        XCTAssertEqual(answer.discarded,1);XCTAssertEqual(speech.texts,["Ciao","Troppo lunga."])
+        let ready=expectation(description:"valid whole fallback");c.onStatus={s in if s == .replyPrepared{ready.fulfill()}}
+        speech.rendered?(.success(Data(repeating:1,count:160)));wait(for:[ready],timeout:1)
+        XCTAssertEqual(answer.requests,1);XCTAssertEqual(c.status,.replyPrepared)
+        c.close()
     }
 
 }

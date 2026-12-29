@@ -6,7 +6,7 @@ public protocol DexAnswerEngine: AnyObject {
     func cancel()
 }
 // App-side optional context, committed only at next authenticated local turn.
-protocol DexDeliveredContextEngine:AnyObject {func confirmPriorTurnRetired()}
+protocol DexDeliveredContextEngine:AnyObject {func confirmPriorTurnRetired();func discardPendingContext()}
 protocol Dex5SpeechEngine:AnyObject {
     func transcribe(_ pcm:Data,completion:@escaping(Result<String,Error>)->Void)
     func synthesize(_ text:String,completion:@escaping(Result<Data,Error>)->Void)
@@ -24,8 +24,9 @@ public final class Dex5Conversation {
     private let capture:UnsafeMutablePointer<UInt8>,reply:UnsafeMutablePointer<UInt8>
     private let captureSize=960000,replySize:Int
     private let speech:Dex5SpeechEngine,engine:DexAnswerEngine,clock:()->UInt32
-    private enum Work { case idle,recognizing,answering,rendering }
+    private enum Work { case idle,recognizing,answering,rendering,fallback }
     private var work=Work.idle
+    private var fallbackAttempted=false
     private var alive=true,epoch:UInt64=0,hasPending=false
     private var storageReleased=false
     public private(set) var status=Status.ready
@@ -66,6 +67,7 @@ public final class Dex5Conversation {
         case D5P_INPUT_START:
             guard work == .idle,!hasPending else{fail();return}
             if priorUploaded {(engine as? DexDeliveredContextEngine)?.confirmPriorTurnRetired()}
+            fallbackAttempted=false
             state(.listening)
         case D5P_INPUT_AUDIO: break
         case D5P_INPUT_END:
@@ -98,6 +100,31 @@ public final class Dex5Conversation {
     private func rendered(_ r:Result<Data,Error>,_ token:UInt64){
         guard transportAlive(),token==epoch,work == .rendering else{return}
         guard case let .success(data)=r else{requestCancel();return}
+        var local=data
+        // The watch stores a complete reply: 80 samples / frame, 16kHz.
+        // 1000 frames are only five seconds. Never clip a sentence or blindly
+        // overflow its qualified buffer; use a single explicit short fallback.
+        if local.count>replySize {
+            local.resetBytes(in:local.startIndex..<local.endIndex);local.removeAll()
+            (engine as? DexDeliveredContextEngine)?.discardPendingContext()
+            guard !fallbackAttempted,replySize>=32000 else{requestCancel();return}
+            fallbackAttempted=true
+            let short=replySize>=64000 ? "Risposta troppo lunga." : "Troppo lunga."
+            speech.synthesize(short){[weak self] result in DispatchQueue.main.async{self?.renderedFallback(result,token)}}
+            // Stale duplicate callbacks from the original synthesis may arrive
+            // before or after this retry; changing phase gates them out.
+            work = .fallback
+            return
+        }
+        acceptRendered(local,token)
+    }
+    private func renderedFallback(_ r:Result<Data,Error>,_ token:UInt64){
+        guard transportAlive(),token==epoch,work == .fallback else{return}
+        guard case let .success(data)=r,data.count<=replySize else{requestCancel();return}
+        acceptRendered(data,token)
+    }
+    private func acceptRendered(_ data:Data,_ token:UInt64){
+        guard transportAlive(),token==epoch,work == .rendering || work == .fallback else{return}
         var local=data
         let accepted=local.withUnsafeBytes { p in
             d5p_set_reply(&turn,p.bindMemory(to:UInt8.self).baseAddress,p.count,clock())

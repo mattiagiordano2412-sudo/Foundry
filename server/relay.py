@@ -75,7 +75,7 @@ def openai_request(transcript, *, api_key, model, history=()):
     for pair in checked:
         messages.extend([{'role':'user','content':pair['question']},{'role':'assistant','content':pair['answer']}])
     messages.append({'role':'user','content':transcript})
-    payload = {'model':model, 'input':messages if checked else transcript, 'instructions':'Rispondi in italiano in modo conciso, in massimo 3 frasi leggibili a voce. Non fingere di essere il Dot personale o di poter eseguire azioni esterne.', 'max_output_tokens':256, 'store':False}
+    payload = {'model':model, 'input':messages if checked else transcript, 'instructions':'Rispondi in italiano con una sola frase molto breve, idealmente non oltre otto parole, destinata a una risposta vocale di pochi secondi. Non fingere di essere il Dot personale o di poter eseguire azioni esterne.', 'max_output_tokens':256, 'store':False}
     req = Request(API_ENDPOINT, data=json.dumps(payload,ensure_ascii=False).encode(), headers={'Authorization':'Bearer '+api_key,'Content-Type':'application/json','Accept':'application/json'}, method='POST')
     with build_opener(NoRedirect()).open(req, timeout=20) as response:
         if response.status != 200 or response.geturl() != API_ENDPOINT:

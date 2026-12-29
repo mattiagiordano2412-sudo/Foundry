@@ -1,18 +1,27 @@
-name: Build held V6 DexOS opt-in context iPhone application
+name: Validate held DexOS speech budget and powered pairing
 on:
   push:
-    branches: [dexos-v6-context-held-ci]
+    branches: [dexos-v6-budget-held-ci]
 permissions:
   contents: read
 jobs:
-  verify:
+  apple:
     runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Apple XCTest V6 exact wake and multiturn conversation planner
+      - name: Native Apple speech, conversation and HTTPS mock tests
         run: swift test
-      - name: Offline HTTPS relay contract tests
-        run: cd server && python3 -m unittest -v test_relay.py
+      - name: Apple CryptoKit V7 vectors and powered RAM policy
+        run: cd resume7 && swift test
       - name: Compile held iPhone app and verify unsigned package
         run: bash PhoneShell/ci.sh
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline HTTPS relay contract tests
+        run: cd server && python3 -m unittest -v test_relay.py
+      - name: V7 host replay, consent, RAM policy, exact HMAC equivalence
+        run: sh resume7/c/run.sh

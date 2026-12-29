@@ -131,6 +131,10 @@ public final class DexResponsesEngine: NSObject, DexAnswerEngine, DexDeliveredCo
         pendingPair=nil;history.append(pair)
         while history.count>2 || history.reduce(0,{$0+$1.bytes})>4096 {history.removeFirst()}
     }
+    func discardPendingContext(){
+        dispatchPrecondition(condition: .onQueue(.main))
+        pendingPair=nil
+    }
     public func cancel() {
         dispatchPrecondition(condition: .onQueue(.main))
         finish(.failure(Failure.stopped), terminal: true)
