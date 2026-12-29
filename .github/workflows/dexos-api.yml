@@ -1,7 +1,7 @@
-name: DexOS R39 typed preview validation
+name: DexOS optional owner relay mock validation
 on:
   push:
-    branches: [dexos-bridge-r39-ci]
+    branches: [dexos-bridge-api-ci]
 permissions:
   contents: read
 jobs:
@@ -20,5 +20,5 @@ jobs:
           xcodebuild -scheme Dex3Phone -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/DexTypedSim" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
       - name: Build default relay shell
         run: sh PhoneShell/ci.sh
-      - name: Build private preview variant
-        run: xcodebuild -project PhoneShell/DexRelay.xcodeproj -scheme DexRelay -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DexTypedPreview" SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEX_TYPED_ENROLLMENT_EXPERIMENT CODE_SIGNING_ALLOWED=NO build
+      - name: Build optional API preview variant
+        run: xcodebuild -project PhoneShell/DexRelay.xcodeproj -scheme DexRelay -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DexTypedPreview" SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEX_API_RELAY_EXPERIMENT CODE_SIGNING_ALLOWED=NO build

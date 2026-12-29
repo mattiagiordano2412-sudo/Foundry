@@ -16,3 +16,5 @@ INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait
 // Set to DEX_TYPED_ENROLLMENT_EXPERIMENT for internal private-display preview only.
 // Transport stays immutable false in DexTypedEnrollment until physical qualification.
 SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited)
+// DEX_API_RELAY_EXPERIMENT exposes optional private setup; default app is local only.
+// Do not distribute/activate until the owner has reviewed costs, privacy and relay security.

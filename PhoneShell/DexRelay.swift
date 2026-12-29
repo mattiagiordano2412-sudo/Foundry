@@ -71,17 +71,24 @@ private final class Owner: NSObject, ObservableObject, CBCentralManagerDelegate 
     private var scanner: CBCentralManager?
     private var reader: Reader?
     private var bridge: Dex3Phone?
+    private var remoteAnswer: DexResponsesEngine?
     private var timer: Timer?
     private var generation = UUID()
     private let service = CBUUID(string: "7D9E5F20-4C1B-4A38-91E8-68B5A10FDE01")
     private var privateScreen: Bool {
         UIApplication.shared.applicationState == .active && !UIScreen.main.isCaptured
     }
+    func beginAPI(endpoint: String, relayToken: String, approved: Bool) {
+        guard stage == .off, privateScreen, approved, remoteAnswer == nil else { return }
+        do { remoteAnswer = try DexResponsesEngine(endpoint: endpoint, relayToken: relayToken, ownerApproved: approved) }
+        catch { status = "Configurazione relay non valida. Nessuna richiesta partita."; return }
+        begin(.qr)
+    }
     func begin(_ mode: Setup = .qr) {
         guard stage == .off, privateScreen else { return }
         setup = mode
         stage = .consent
-        status = mode == .qr ? "Autorizza voce locale, fotocamera e Bluetooth." : "Autorizza voce locale e Bluetooth. Anteprima codice privato."
+        status = remoteAnswer != nil ? "Modalità API autorizzata. Autorizza voce locale, fotocamera e Bluetooth." : (mode == .qr ? "Autorizza voce locale, fotocamera e Bluetooth." : "Autorizza voce locale e Bluetooth. Anteprima codice privato.")
         let token = generation
         Dex3Phone.authorizeSpeech { [weak self] allowed in
             guard let s = self, s.generation == token else { return }
@@ -130,6 +137,7 @@ private final class Owner: NSObject, ObservableObject, CBCentralManagerDelegate 
         deadline(60, "Selezione scaduta.")
     }
     var isTyped: Bool { setup == .typed }
+    var isAPI: Bool { remoteAnswer != nil }
     func confirm() {
         guard stage == .chosen, let id = selected, privateScreen else { stop(); return }
         if setup == .typed { beginTypedScreen(id); return }
@@ -195,7 +203,7 @@ private final class Owner: NSObject, ObservableObject, CBCentralManagerDelegate 
         status = "Verifica cifrata in corso…"
         phone.onClosed = { [weak self] in self?.stop("Sessione chiusa. Serve un nuovo QR.") }
         do {
-            try phone.consumeVisual(selectedPeer: id, ownerConfirmed: true, objects: objects, engine: LocalLoop())
+            try phone.consumeVisual(selectedPeer: id, ownerConfirmed: true, objects: objects, engine: remoteAnswer.map { $0 as DexAnswerEngine } ?? LocalLoop())
         } catch { stop("Impossibile collegarsi. Genera un nuovo QR."); return }
         watchReady()
     }
@@ -205,7 +213,7 @@ private final class Owner: NSObject, ObservableObject, CBCentralManagerDelegate 
             if s.bridge?.ready == true {
                 t.invalidate()
                 s.stage = .live
-                s.status = "Canale autenticato. Tocca il quadrante Dex e parla."
+                s.status = s.remoteAnswer == nil ? "Canale autenticato. Prova locale senza AI." : "Canale autenticato. Modalità API autorizzata, non Dex personale."
             }
         }
     }
@@ -226,6 +234,7 @@ private final class Owner: NSObject, ObservableObject, CBCentralManagerDelegate 
         _ = typedScreen?.erase(); typed = nil; typedScreen = nil
         bridge?.onClosed = nil
         bridge?.stop(); bridge = nil
+        remoteAnswer?.cancel(); remoteAnswer = nil
         selected = nil
         peers = []
         stage = .off
@@ -308,18 +317,41 @@ private final class TypedPrivateScreen: UIView {
 struct DexRelayApp: App {
     @StateObject private var owner = Owner()
     @Environment(\.scenePhase) private var phase
+    #if DEX_API_RELAY_EXPERIMENT
+    @State private var showAPI = false
+    @State private var endpoint = ""
+    @State private var relayToken = ""
+    @State private var approveAPI = false
+    private func clearAPI() { showAPI = false; endpoint = ""; relayToken = ""; approveAPI = false }
+    #endif
     var body: some Scene {
         WindowGroup {
             NavigationStack {
                 List {
-                    Section("Prova vocale locale") {
-                        Text("Il telefono ripete sul P114 ciò che ha riconosciuto. Nessun servizio AI collegato.")
+                    Section(owner.isAPI ? "Prova API autorizzata" : "Prova vocale locale") {
+                        Text(owner.isAPI ? "Il telefono invia al tuo relay solo la trascrizione. Non usa Dex personale." : "Il telefono ripete sul P114 ciò che ha riconosciuto. Nessun servizio AI collegato.")
                         Text("Mantieni questa app aperta e lo schermo sbloccato.")
                     }
                     Section("Connessione") {
                         Text(owner.status).accessibilityIdentifier("status")
                         if owner.stage == .off {
-                            Button("Cerca DexLink v3 · QR") { owner.begin(.qr) }
+                            Button("Cerca DexLink v3 · QR (prova locale)") { owner.begin(.qr) }
+                            #if DEX_API_RELAY_EXPERIMENT
+                            Button("Usa modello ChatGPT tramite relay API") { showAPI = true; approveAPI = false }
+                            if showAPI {
+                                Text("Modalità sperimentale: trascrizione inviata al tuo server HTTPS e all’API OpenAI. Costi API separati. Non è Dex personale. Nessuna attività esterna.")
+                                TextField("https://tuo-server/v1/dex-answer", text: $endpoint)
+                                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                                SecureField("Token del tuo relay (non chiave OpenAI)", text: $relayToken)
+                                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                Toggle("Autorizzo invio delle trascrizioni e costi API del mio relay", isOn: $approveAPI)
+                                Button("Confermo modalità API e cerca orologio") {
+                                    owner.beginAPI(endpoint: endpoint, relayToken: relayToken, approved: approveAPI)
+                                    clearAPI()
+                                }.disabled(!approveAPI || endpoint.isEmpty || relayToken.isEmpty)
+                                Button("Annulla configurazione", role: .cancel) { clearAPI() }
+                            }
+                            #endif
                             #if DEX_TYPED_ENROLLMENT_EXPERIMENT
                             Button("Anteprima codice privato · 32 cifre") { owner.begin(.typed) }
                             #endif
@@ -341,8 +373,18 @@ struct DexRelayApp: App {
                         Text("STOP").bold().frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent).tint(.red).padding().disabled(owner.stage == .off)
                 }
-                .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in if owner.stage == .typedShowing { owner.stop() } }
-                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in owner.stop() }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                    if owner.stage == .typedShowing { owner.stop() }
+                    #if DEX_API_RELAY_EXPERIMENT
+                    if showAPI { clearAPI() }
+                    #endif
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                    owner.stop()
+                    #if DEX_API_RELAY_EXPERIMENT
+                    clearAPI()
+                    #endif
+                }
                 .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in owner.stop() }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in owner.stop() }
             }
