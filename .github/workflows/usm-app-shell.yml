@@ -1,14 +1,14 @@
 name: USM app shell simulator tests
 on:
   push:
-    branches: [usm-ios-smoke-only]
-    paths: ['simulator-smoke/shell*', 'port-app/**']
+    branches: [usm-ios-smoke-only, usm-r6-full-mobile-source-only]
+    paths: ['simulator-smoke/shell*', 'port-app/**', 'port-input/**']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   shell-test:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4

@@ -44,6 +44,7 @@ static BOOL USMRenderConfig(UIView *surface, NSURL *save, int *outW, int *outH, 
 @property(nonatomic) BOOL appeared;
 @property(nonatomic) BOOL started;
 @property(nonatomic) BOOL ended;
+@property(nonatomic) BOOL playing;
 -(void)startIfReady;
 -(void)showError:(NSString *)reason;
 -(void)pause;
@@ -54,6 +55,16 @@ static BOOL USMRenderConfig(UIView *surface, NSURL *save, int *outW, int *outH, 
 static __weak USMController *activeController;
 @implementation USMController
 -(BOOL)prefersStatusBarHidden { return YES; }
+// During the active game, protect long two-thumb gestures from an accidental
+// Home swipe. UIKit keeps the system escape gesture available on a second swipe.
+-(BOOL)prefersHomeIndicatorAutoHidden { return self.playing; }
+-(UIRectEdge)preferredScreenEdgesDeferringSystemGestures {return self.playing?UIRectEdgeBottom:UIRectEdgeNone;}
+-(void)setPlaying:(BOOL)value {
+ if(_playing==value)return;_playing=value;
+ UIApplication.sharedApplication.idleTimerDisabled=value;
+ [self setNeedsUpdateOfHomeIndicatorAutoHidden];
+ [self setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
+}
 -(UIInterfaceOrientationMask)supportedInterfaceOrientations {return UIInterfaceOrientationMaskLandscape;}
 -(void)viewDidLoad {
  [super viewDidLoad];self.view.backgroundColor=UIColor.blackColor;activeController=self;
@@ -83,7 +94,7 @@ static __weak USMController *activeController;
  [super viewDidAppear:animated];self.appeared=YES;[self startIfReady];
 }
 -(void)showError:(NSString *)reason {
- self.ended=YES;[self.touch resetInput];usm_ios_gl_set_active(false);usm_ios_game_set_active(false,0);
+ self.ended=YES;self.playing=NO;[self.touch resetInput];usm_ios_gl_set_active(false);usm_ios_game_set_active(false,0);
  self.touch.hidden=YES;self.surface.hidden=YES;self.status.hidden=NO;
  self.status.text=[NSString stringWithFormat:@"%@\nTocca per copiare il log. Chiudi e riapri l'app per una nuova sessione.",reason?:@"Sessione terminata."];
 }
@@ -117,8 +128,8 @@ static __weak USMController *activeController;
  self.saveURL=save;
  NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
  NSInteger prior=[defaults objectForKey:@"USMVisualPreset"]?[defaults integerForKey:@"USMVisualPreset"]:USM_VISUAL_RESTORED;
- NSInteger p=USMSavedOption(save,@"visual_preset",2,prior);
- if(p<USM_VISUAL_ORIGINAL||p>USM_VISUAL_COMIC)p=USM_VISUAL_RESTORED;
+ NSInteger p=USMSavedOption(save,@"visual_preset",3,prior);
+ if(p<USM_VISUAL_ORIGINAL||p>USM_VISUAL_RESTORED_HD_SIGNS)p=USM_VISUAL_RESTORED;
  if(!usm_visual_preset_select((USMVisualPreset)p)){[self showError:@"Impossibile selezionare lo stile grafico."];return;}
  [defaults setInteger:p forKey:@"USMVisualPreset"];
  self.status.hidden=YES;self.surface.hidden=NO;self.touch.hidden=NO;[self.view layoutIfNeeded];
@@ -128,10 +139,10 @@ static __weak USMController *activeController;
  usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
  BOOL ok=usm_ios_game_start(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
  if(!ok){[self showError:@"Avvio non riuscito."];return;}
- self.started=YES;
+ self.started=YES;self.playing=YES;
 }
--(void)pause {if(!self.started||self.ended)return;[self.touch resetInput];usm_ios_game_set_active(false,0);usm_ios_gl_set_active(false);}
--(void)resume {if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);}
+-(void)pause {self.playing=NO;if(!self.started||self.ended)return;[self.touch resetInput];usm_ios_game_set_active(false,0);usm_ios_gl_set_active(false);}
+-(void)resume {if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;}
 -(void)endSession:(NSString*)reason { [self showError:reason]; }
 @end
 void usm_ios_session_end(const char*reason){

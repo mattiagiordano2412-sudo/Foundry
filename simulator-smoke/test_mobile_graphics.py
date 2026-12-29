@@ -43,15 +43,21 @@ int main(void){
  assert(options_startup_mobile_value("mobile_resolution")==USM_QUALITY_DEFAULT&&options_startup_mobile_value("visual_preset")==1&&options_startup_mobile_value("color_grade")==0);
  assert(options_startup_mobile_value("badkey")==-1&&options_startup_mobile_value(NULL)==-1);
  int idx,v;unsigned n=0;
- const char*invalid[]={"mobile_resolution=3","mobile_resolution=-1","mobile_resolution=2x","mobile_resolution=","mobile_resolution=abc","mobile_resolution=99999999999999999999999999999","visual_preset=3","color_grade=2","color_grade=0.1","visual_preset =1","color_grade=1 #junk","other=1"};
+ const char*invalid[]={"mobile_resolution=3","mobile_resolution=-1","mobile_resolution=2x","mobile_resolution=","mobile_resolution=abc","mobile_resolution=99999999999999999999999999999","visual_preset=4","color_grade=2","color_grade=0.1","visual_preset =1","color_grade=1 #junk","other=1"};
  for(size_t k=0;k<sizeof invalid/sizeof *invalid;k++){assert(!parse_mobile_option(invalid[k],&idx,&v));n++;}
- assert(parse_mobile_option("mobile_resolution=2\n",&idx,&v)&&idx==0&&v==2);assert(parse_mobile_option("visual_preset= 1\r\n",&idx,&v)&&idx==1&&v==1);assert(parse_mobile_option("color_grade=1",&idx,&v)&&idx==2&&v==1);
+ assert(parse_mobile_option("mobile_resolution=2\n",&idx,&v)&&idx==0&&v==2);assert(parse_mobile_option("visual_preset= 1\r\n",&idx,&v)&&idx==1&&v==1);assert(parse_mobile_option("visual_preset=3", &idx,&v)&&idx==1&&v==3);assert(parse_mobile_option("color_grade=1",&idx,&v)&&idx==2&&v==1);
  s_graphics_rows[10].cur=2;s_graphics_rows[11].cur=0;s_graphics_rows[12].cur=1;assert(save_settings());
  assert(options_startup_mobile_value("mobile_resolution")==2&&options_startup_mobile_value("visual_preset")==0&&options_startup_mobile_value("color_grade")==1);assert(options_get_color_grade()==1);
  reset_defaults();load_settings();assert(s_graphics_rows[10].cur==2&&s_graphics_rows[11].cur==0&&s_graphics_rows[12].cur==1);
  FILE*f=fopen(USM_DIR "settings.ini","a");assert(f);fputs("\nvisual_preset=2\nvisual_preset=9\nmobile_resolution=1junk\ncolor_grade=3\n",f);assert(!fclose(f));
  reset_defaults();load_settings();assert(s_graphics_rows[10].cur==2&&s_graphics_rows[11].cur==2&&s_graphics_rows[12].cur==1);
  assert(options_startup_mobile_value("visual_preset")==2);
+ assert(s_graphics_rows[11].num_opts==4);
+ s_graphics_rows[11].cur=3;assert(save_settings());
+ reset_defaults();load_settings();assert(s_graphics_rows[11].cur==3);
+ assert(options_startup_mobile_value("visual_preset")==3);
+ assert(!parse_mobile_option("visual_preset=4",&idx,&v));
+
  FILE *old=fopen(USM_DIR "settings.ini","a");assert(old);fputs("\nfps_cap=2\nframe_gen=1\n",old);assert(!fclose(old));
  reset_defaults();load_settings();assert(s_perf_rows[0].cur==1&&s_perf_rows[1].cur==0);
  s_perf_rows[0].cur=2;assert(save_settings());reset_defaults();load_settings();assert(s_perf_rows[0].cur==2);

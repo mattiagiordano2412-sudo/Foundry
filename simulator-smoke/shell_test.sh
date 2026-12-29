@@ -8,7 +8,7 @@ cp port-app/Info.plist "$app/Info.plist"
  /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier org.usm.shelltest' -c 'Set :CFBundleSupportedPlatforms:0 iPhoneSimulator' "$app/Info.plist"
 cc -std=c11 -Wall -Wextra -Werror -pthread port-input/pad.c port-input/tests/menu_touch.c -lm -o "$out/menu_touch_test"
 "$out/menu_touch_test"
-cc -std=c11 -Wall -Wextra -Werror port-input/tests/menu_geometry.c -o "$out/menu_geometry_test"
+cc -std=c11 -Wall -Wextra -Werror port-input/tests/menu_geometry.c -lm -o "$out/menu_geometry_test"
 "$out/menu_geometry_test"
 sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios18.0-simulator" -isysroot "$sdk" -fobjc-arc -O1 -Wno-deprecated-declarations \
@@ -58,6 +58,6 @@ from pathlib import Path
 p=Path(sys.argv[1])
 m=json.loads((p/'missing.json').read_text());f=json.loads((p/'fixture.json').read_text())
 print(m,f)
-assert all(m.get(k) is True for k in ('controls','missing_rejected'))
-assert all(f.get(k) is True for k in ('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility'))
+assert all(m.get(k) is True for k in ('controls','missing_rejected','system_restored'))
+assert all(f.get(k) is True for k in ('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility','active_system_policy'))
 PY

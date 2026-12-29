@@ -38,6 +38,7 @@ python3 simulator-smoke/test_r8_mobile_geometry.py
 python3 simulator-smoke/test_press_start.py
 python3 simulator-smoke/test_mini_exact.py
 python3 simulator-smoke/test_preserve_mips.py
+python3 simulator-smoke/test_hd_sign_budget.py
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/native_menu_pointer.c port-input/pad.c -pthread -lm -o simulator-smoke/out/native-pointer-test
 simulator-smoke/out/native-pointer-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-input port-input/tests/pad_edge_delivery.c port-input/pad.c -pthread -lm -o simulator-smoke/out/pad-edge-test

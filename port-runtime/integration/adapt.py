@@ -446,3 +446,11 @@ edit('prompts.c',qte_live.transform_prompts)
 # Preserve original single-level RGBA sampling, not just the two font atlases.
 from preserve_single_mips import transform as transform_all_single_mips
 edit('gl.c',transform_all_single_mips)
+
+# Optional, bounded owner-derived HD city signs; existing three presets unchanged.
+import apply_hd_signs as hd_signs
+edit('options_menu.c',hd_signs.options)
+edit('texmod.h',hd_signs.tex_h)
+edit('texmod.c',hd_signs.tex_c)
+edit('d3d9.h',hd_signs.d3d_h)
+edit('gl.c',hd_signs.gl_c)
