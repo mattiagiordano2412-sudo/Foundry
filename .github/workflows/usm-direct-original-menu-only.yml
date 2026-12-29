@@ -1,0 +1,35 @@
+name: USM direct original menu device compile
+on:
+  push:
+    branches:
+      - usm-direct-original-menu-only
+    paths:
+      - 'port-app/USMApp.m'
+      - '.github/workflows/usm-direct-original-menu-only.yml'
+permissions:
+  contents: read
+jobs:
+  compile-only:
+    runs-on: macos-15-intel
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile only the UIKit app source for arm64 iPhoneOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang -target arm64-apple-ios18.0 -isysroot "$sdk" -DUSM_IOS=1 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -fno-strict-aliasing -fwrapv -funsigned-char -fobjc-arc -Wno-deprecated-declarations -I port-runtime/ios -I port-input -I port-runtime/integration -I port-runtime/mods -c port-app/USMApp.m -o out/USMApp.o
+          file out/USMApp.o
+          otool -l out/USMApp.o > out/load-commands.txt
+          nm -m out/USMApp.o > out/symbols.txt
+          cp port-app/USMApp.m out/
+          shasum -a 256 out/USMApp.o out/USMApp.m > out/SHA256SUMS.txt
+          xcrun --sdk iphoneos --show-sdk-version > out/sdk-version.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: USM-direct-original-menu-device-object
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
