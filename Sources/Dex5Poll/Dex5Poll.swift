@@ -4,9 +4,10 @@ import CryptoKit
 /// Held v5 bidirectional reference: normal watch mailbox plus explicit phone window. Must be used by a single serialized owner.
 /// No Bluetooth operations, credentials, or persistent secrets.
 final class Dex5PollSession {
-    static let serviceUUID = "7D9E5F20-4C1B-4A38-91E8-68B5A10FD501"
-    static let rxUUID = "7D9E5F20-4C1B-4A38-91E8-68B5A10FD502"
-    static let txUUID = "7D9E5F20-4C1B-4A38-91E8-68B5A10FD503"
+    static let serviceUUID = "7D9E5F20-4C1B-4A38-91E8-68B5A10FD601"
+    static let rxUUID = "7D9E5F20-4C1B-4A38-91E8-68B5A10FD602"
+    static let wakeUUID = "7D9E5F20-4C1B-4A38-91E8-68B5A10FD604"
+    static let txUUID = "7D9E5F20-4C1B-4A38-91E8-68B5A10FD603"
     enum Kind: UInt8 { case hello = 1, ack, confirm, finish, data, batch, pollAck, rxAck, turnGrant }
     enum Rejected: Error { case invalid }
     enum Receipt: Equatable {
@@ -46,7 +47,7 @@ final class Dex5PollSession {
     }
     var ready: Bool { txKey != nil && rxKey != nil && stage == 4 }
     var active: Bool { txKey != nil && rxKey != nil }
-    var grant: (id:UInt64,count:Int,budget:Int)? { window.map { ($0.grantSeq,$0.count,$0.limit) } }
+    var grant: (count:Int,budget:Int)? { window.map { ($0.count,$0.limit) } }
 
     func close() { txKey = nil; rxKey = nil; lastWire = nil; lastReply = nil; tx = 0; rx = 0; stage = 0; window = nil }
     func tick(_ now: UInt32) -> Bool {

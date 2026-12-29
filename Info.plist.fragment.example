@@ -1,0 +1,5 @@
+<!-- Held example only; not merged into any existing app. -->
+<key>UIBackgroundModes</key>
+<array><string>bluetooth-central</string></array>
+<key>NSBluetoothAlwaysUsageDescription</key>
+<string>Connect to your explicitly enrolled DexOS device.</string>
