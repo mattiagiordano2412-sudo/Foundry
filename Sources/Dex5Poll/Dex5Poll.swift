@@ -1,7 +1,7 @@
 import Foundation
 import CryptoKit
 
-/// Held v5 window reference, only phone → watch data after handshake. Must be used by a single serialized owner.
+/// Held v5 bidirectional reference: normal watch mailbox plus explicit phone window. Must be used by a single serialized owner.
 /// No Bluetooth operations, credentials, or persistent secrets.
 final class Dex5PollSession {
     static let serviceUUID = "7D9E5F20-4C1B-4A38-91E8-68B5A10FD501"
@@ -157,11 +157,16 @@ final class Dex5PollSession {
             (kind == .ack && stage == 1 && count == 0) ||
             (kind == .finish && stage == 3 && count == 0) ||
             (kind == .turnGrant && stage == 4 && count == 11) ||
-            (kind == .rxAck && stage == 4 && count == 51)
+            (kind == .rxAck && stage == 4 && count == 51) ||
+            (kind == .data && stage == 4 && (1...64).contains(count)) ||
+            (kind == .batch && stage == 4 && [111,166,221].contains(count))
         else { close(); throw Rejected.invalid }
         do {
             let box = try ChaChaPoly.SealedBox(nonce: Self.nonce(seq), ciphertext: Data(b[12..<12+count]), tag: Data(b.suffix(16)))
             let plain = try ChaChaPoly.open(box, using: key, authenticating: Data(b.prefix(12)))
+            if kind == .data || kind == .batch {
+                guard window == nil, kind != .batch || Self.validBatch(plain,expectedKind:2) else { throw Rejected.invalid }
+            }
             if kind == .turnGrant {
                 let p = Array(plain)
                 let first = Self.uint64(p[0..<8]), n = Int(p[8]), budget = Int(p[9])*256+Int(p[10])
@@ -186,7 +191,8 @@ final class Dex5PollSession {
             let reply = try seal(kind == .ack ? .confirm : .pollAck, proof, now: now)
             if kind == .rxAck { window = nil }
             lastWire = wire; lastReply = reply
-            return .accepted(kind, plain, reply: reply)
+            // Like dex5_transport_phone_poll, grant/receipt plaintext is internal control only.
+            return .accepted(kind, (kind == .turnGrant || kind == .rxAck) ? Data() : plain, reply: reply)
         } catch { close(); throw Rejected.invalid }
     }
 }

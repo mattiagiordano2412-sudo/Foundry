@@ -1,7 +1,7 @@
-name: DexLink v5 held window interoperability
+name: DexLink v5 duplex transport interoperability
 on:
   push:
-    branches: [dexos-poll-v5-ci]
+    branches: [dexos-poll-v5-duplex-ci]
 permissions:
   contents: read
 jobs:

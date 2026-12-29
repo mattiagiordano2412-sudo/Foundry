@@ -26,6 +26,24 @@ final class Dex5PollTests: XCTestCase {
     private let receipt = "050800330000000000000003d2a2ce4e26c228aec8515339a5dbe14b8fcb77288288ede6a24de910bdc41a3eafc66b673ad0dd30e4da56c560b89726889c87ff0a3d876c256087a2416cbd6fa865aa"
     private let receipt_ack = "05070028000000000000000cc0e8c65ab73045d7aee839a657ee2d0dd3f5ddd18ac6c76be7e993eab15ce02b440debdec9f4bc6bcdb75e9d2c3960a247ab43d096f1904d"
 
+    private let duplex_watch_batch_first = "050600dd0000000000000002f193b1b5352368d117d6de68bf3c63e05bc95edd4f800a2556b05547ffe58096b6b9bbff6d6335f925c7c513abd56af0c64e1464636d9cc7e793b1d80addbf7291d0a7b1e846dadab90d8e2c42657a5630a73bd12ec592621e6bfba6bde3fb4df21e2cdb2999b99b48a33aa6a6753799c8fea7be7e775274438687b80550dd43e11ad4532c54fdb9ecd38cbc4b3de7ba36c589278543389612ee26f4fd1947351f7e36fa16aa291a680f67185d80e1b7dc1c502dc012d065eda04cc854e9d30b0333c2cc6d80bd985c6934eb1cc534d0ec8bb791971cdd58185d3a059cd45095c4ae0bd0eda0da77eb683add6e"
+    private let duplex_watch_batch_first_ack = "050700280000000000000003be2070f111b6e3df877cca6d364f7e820445e9b3782334b0919658553e34870b79b5538688fc872f50fc2ad5ba421577ed80f9d6c23c4147"
+    private let duplex_grant = "0509000b0000000000000003d2a2ce4e26c228a9c0569bbb7c9febafa04c87ca38df2e6911eff9"
+    private let duplex_grant_ack = "050700280000000000000004596bd3742f718ba2958ad20874c2e6b441b700212d8c3878b6af25dd64671d845a23205af7f02f2fe0e9bffd1cd07d665596ca31102b1ef4"
+    private let duplex_phone_0 = "050600dd0000000000000005f6e95162700237f595e2e044418484ea605f7648277e2883e747a303192d51d4fd84fab3e8dd8650c4d41e0fef8af658fc961e499f5e47efd1800e6faf4ec850c3d1c729b05fe3e7ad0eef6cf772e58650792c2581f6a0764c619fd7413184f973e1400b0fd2eb5f3dc304d7362bd51d0128606fa8ea1e357344cff6157c8a7c4910df9e4eafb574cc67c7809eee4c529657954898cc71c94366a310c65481650366b1f4c63554ea5ebbe1eaeae8ef7210366789ef534b810e3401738e67c66382fa4347ed4aa7beda008541f5e9424dc3e2cdfe51e5ccd3a76390a0403617b6471bf1fdb4075bc3b65bf0192d"
+    private let duplex_phone_1 = "050600dd0000000000000006ff0a590ab1098f9391659e3ad644f24e2676c39bada7ed73271cd633b0f4885c67ec279627d7ab179aff705a20c48690fb27e9265dee811337f698da91790164ef4fa54acd5e8df374de1b698b98db7007fd27c319155678ee009c248197e283f12752f9c85dd3f632ad476260cae7e14f72ba5b2d29c647fed5776bea0a86e286ccfe9fc251f834de164bcc6e6b1a341b2fd7e3301ca85c09a917e4ab20a3ea82c26eea1b3b3d83bb145cb7c4c684f17b6b17cdf3f43dd52622308049d94ec9b945a22e735791b8276cb213ae269a37fe2e65d92590e3b7f1e8df03e110a1493dda7fa91cb9b80bae3ece6cb0"
+    private let duplex_phone_2 = "050600dd0000000000000007b77c93af86de4a5b8fe764e3c9fa80a9c93475d27eac9f0b86351a83ef23d1255deead3b7058291d8c45311ebb7f908f4c8fba58df26c4fdef24a80c6d85a3c0fa22e42b364e5b3895f45016017cd0ae5ca4dea1225b0e0cdb9ca9bc0c7483d3d75b57546de1abbdc48ee4e7a53752411fa4c60798b7da0863af1386bb3c4827c6dd8f6121db4915fe280f79f5b797409d019b48145ad64d4a79c0fb2fa3c963be6a0a4b55776baae3d8e34c16c30551fd846c6bda0cd30b99a43d6a678686d3ecf34d42484979203a500a0b8f8a0eab8c226fa73ec2b9bfa9c841216ec0536f42a22a412c3ede740bc2e8267f"
+    private let duplex_phone_3 = "050600dd00000000000000083fecade28c8d04957410f19ee37a51f84a419e4e54fb82fac1719734e6b6ae4dcefdc3790fe10778806b1a27f25ff3f6f93f9fe60a228988e8c432c28a3e3872c11598d5230d81d4c70e37dd43434dfc07e481b5722d8a74de34d9f25531509376225225e8d171ea42892a90ed0f7797d3c5555a9d7b3344f4f6b53b0adb870b784a0029655cfcf27f2246faaa2e47d0c1e4405bde3a740dddadda48f504db83990e3cceeddaba9ed31fa30a25461108222ca58a29e1a82853c449b11b34b4dd36eadab4bd6e0969e878bed6542e76e4e9c2456626d8ae3919f54dff26d9917e352c516b655f269ca633124b8a"
+    private let duplex_phone_4 = "050600dd0000000000000009471569e763401ada0070551640cffb1f34f7d6894480594ab5c95b2f683659937955bbf0db6351c205c3c65019d3f05983f58afc9e921dd532be7830ad56803c25afa0ab200929801816c9cff98ee5a9e7a90919a5ca7f2a7dc7ab6a6cec42c3ba02681f42b48b2129a35f5aaf563b5c04276c78a612f914dd4b959eca01a34688e594b9dd7e9698821204e91689a566a231e286dcd432dafaec20fd2ef776d32829629a61781b88a34cde7ac4d2cd694c9ef824bfa29e4d7df3c3500df6bb1b4ca061027415ee17d71f8acfda6fa84759fa342837ba668b5e8a042379fb567f76ddc31bf4437d174557593e1e"
+    private let duplex_phone_5 = "050600dd000000000000000a545a3e963e6c03768b24d6ef13674baac8cc11e43c3f11eebd563c25d00df9f78cb3713647ad55c386f0486b623258186864b6aa24a494b4547fbc15839e0fe1851ca75441dccbbf588d508a5c80ea6a48076b8308bdf8229ac52402d4f745a8764a60c0a2b0d14956928709780725ec32f2da07d30ac59b3bd665f370ef756c5031ad764e740b10b295ef74ee1659493cfb781b7224a06ee713a0e3883e1afe6aac9924c71d19cbcd5c024e1f96bf1cb9af351f167ae0096cf637be6b7ae0ae666391b7646015442dbe74eb834bf559f12a39d31fa4e342ed0c499098ac4b34389481a8ddf4fc7ed01b114a1f"
+    private let duplex_phone_6 = "050600dd000000000000000b9d78ecb23c9b7d0aace9619a7869ae3e50ee16737635448ec4e6a795cafe551fc2466cbd61da62a834a6c8c94f1ff2444adab864ea6a975a0ed34acf4c5e24503580d91500f08bfdb752c36ff6098f1e7beb67c1fe994abda1be336b51598151dac609181689320932399e64217ee4ab46ee9b2292edb0d835241a5eb70ef80aa1c90dbf54f6493cab012d29decb65cf58dae0e7ac730d99597bf0350d124c1e8dc00ab5fc5481e0e183fed6f4073c0c4aa876aa2c09a640c0fa23c640a360b6d6838fa676937b87e4407aea162043260476a70236803cda8f8117a702cc8adb983a75290c58c44030ea335076"
+    private let duplex_phone_7 = "050600dd000000000000000cc4de8202b53642d43c170a612a61838be1390ce4ac4f0d20a3e4d37b75549585442188fcf3889e2011ba7ea41ad5c2858f62fb96bc24e03e0f857be1c822c16b189f1962d4f6e7b9601510b070e585dd4780fdb781b47df35ba716edf22198532822e34512d7527e0c3dacdafdd779cf27f88e3de434061526dd9995b5b74f35b30b58a5b52b13cb047da767e4ca292c6f729393b5441249062ef7c00adc83093cce4d89763568e4c84db612316181eb4766144be977bca347b909c591347c7f0071eb6501a910088490cc9dbad6efa55e76ba39d7f99f8646e7b9c5e1bab9719291e4f4228650c464e9a06f49"
+    private let duplex_receipt = "050800330000000000000004fe49a55f4db277ff1d9ba5fa3483ef42458ff5a30dcec65dfcd423ddb2d9053b6a70a9007f6a7de6689af4a07104855f5c3b965a3505367c700d4a6853e2dc6efd7ba8"
+    private let duplex_receipt_ack = "05070028000000000000000df40c01b5f400976c7292ad3dae1b0301a3346fd964a07828136689e12a0992ef62f7353adf697be2984716b3e0790ba47ef4c637fb7f5428"
+    private let duplex_watch_batch_second = "050600dd000000000000000551e4ccfcf832cf4e5bf65f77b37465fafff6af09483cda844cc6e58dffd93bc28cd4acc5d34da710713a128f88ac8da546a3ba287a2cf05e86b2435e15f086282c4287d4d91bd58075dda92b16eb20138581c1bdb1a6048a96b49f61bcece5355a4b1d9b68a3c2e087d248d0b33ba1e9fcaf2ecd96c50265796a0af376a44b85c27ab84e329777c901d99839d5b5e9f95c60a3d0a4b8dc762381a22b89303f65c8829e8750bd487f387f7efb18c886c860d587a6cc38d9e53a8a1b961ba67c5deb095de72be73a2ebcd8bfa014860860defd7ec967cbdfdc8f825638d90334140a4466db13e3d6e6315ba10b6a"
+    private let duplex_watch_batch_second_ack = "05070028000000000000000ef62a16860bd89442140a04d336bdf4e40c05466dd7f6da8716764eaf0210910c8d04430a94e441edec40dfcf52b838775adb5052d3125ae0"
+    private let duplex_watch_data = "050500360000000000000006cd51c3daffc0dada0055ab402c4dea36e9e11ee39e284e5b3feef5752a6d466dcc7d51caa808b1830e895b162127c075f459f26ab5f14615a5025e4529c9468ba26e2c913808"
+    private let duplex_watch_data_ack = "05070028000000000000000f53f2031fcb993b776abc482ab3beefce8a7c838de7297ca33682c23643218a13a29dd5cb3e20e3cf5c7f3147d58bb2ae08a9b19a00f99b22"
     private func fresh(_ start: UInt32 = 0) throws -> Dex5PollSession {
         var seed = Data((1...32).map(UInt8.init))
         let s = try Dex5PollSession(freshSecret:&seed,now:start)
@@ -65,7 +83,7 @@ final class Dex5PollTests: XCTestCase {
     }
     private func offered() throws -> Dex5PollSession {
         let s=try handshaken()
-        XCTAssertEqual(try s.receive(hex(grant),now:7),.accepted(.turnGrant,grantPlain(),reply:hex(grant_ack)))
+        XCTAssertEqual(try s.receive(hex(grant),now:7),.accepted(.turnGrant,Data(),reply:hex(grant_ack)))
         for j in 0..<8 { try s.offer(.batch,payload:batch(j),now:9) }
         return s
     }
@@ -82,7 +100,7 @@ final class Dex5PollTests: XCTestCase {
             XCTAssertEqual(try s.wire(index:i,now:UInt32(11+i)),wires[i])
         }
         guard case let .accepted(kind,plain,reply) = try s.receive(hex(receipt),now:21) else { XCTFail(); return }
-        XCTAssertEqual(kind,.rxAck); XCTAssertEqual(plain.count,51); XCTAssertEqual(reply,hex(receipt_ack))
+        XCTAssertEqual(kind,.rxAck); XCTAssertTrue(plain.isEmpty); XCTAssertEqual(reply,hex(receipt_ack))
         XCTAssertEqual(try s.receive(hex(receipt),now:22),.duplicate(reply:hex(receipt_ack)))
         XCTAssertEqual(try s.receive(hex(grant),now:23),.stale)
         XCTAssertThrowsError(try s.wire(index:0,now:23))
@@ -155,5 +173,70 @@ final class Dex5PollTests: XCTestCase {
         let u=try fresh(UInt32.max - 5)
         _=try u.start(now:UInt32.max - 5)
         XCTAssertTrue(u.tick(29993)); XCTAssertFalse(u.tick(29994))
+    }
+
+    func testNormalDataBoundsAndDuplicate() throws {
+        let s=try handshaken()
+        let frame=try watchFrame(Data([9,8,7]),kind:5,seq:2)
+        guard case let .accepted(kind,plain,reply) = try s.receive(frame,now:6) else { XCTFail(); return }
+        XCTAssertEqual(kind,.data); XCTAssertEqual(plain,Data([9,8,7])); XCTAssertEqual(reply.count,68)
+        XCTAssertEqual(try s.receive(frame,now:7),.duplicate(reply:reply))
+        let t=try handshaken()
+        XCTAssertThrowsError(try t.receive(watchFrame(Data(),kind:5,seq:2),now:6))
+        XCTAssertFalse(t.active)
+        let u=try handshaken()
+        XCTAssertThrowsError(try u.receive(watchFrame(Data(repeating:1,count:65),kind:5,seq:2),now:6))
+        XCTAssertFalse(u.active)
+    }
+    func testAuthenticatedWrongAudioDirectionAndCrossedTraffic() throws {
+        let s=try handshaken()
+        XCTAssertThrowsError(try s.receive(watchFrame(batch(0,kind:6),kind:6,seq:2),now:6))
+        XCTAssertFalse(s.active)
+        let t=try offered()
+        XCTAssertThrowsError(try t.receive(watchFrame(batch(0,kind:2),kind:6,seq:3),now:11))
+        XCTAssertFalse(t.active)
+        let u=try offered()
+        XCTAssertThrowsError(try u.receive(watchFrame(Data([1,2]),kind:5,seq:3),now:11))
+        XCTAssertFalse(u.active)
+    }
+    func testNormalDuplicateNeverRefreshesActivityAndTamper() throws {
+        let s=try handshaken()
+        let frame=try watchFrame(batch(0,kind:2),kind:6,seq:2)
+        guard case let .accepted(_,_,reply) = try s.receive(frame,now:6) else { XCTFail(); return }
+        XCTAssertEqual(try s.receive(frame,now:120005),.duplicate(reply:reply))
+        XCTAssertFalse(s.tick(120006))
+        let t=try handshaken()
+        var wrong=frame; wrong[wrong.count-1] ^= 1
+        XCTAssertThrowsError(try t.receive(wrong,now:6))
+        XCTAssertFalse(t.active)
+    }
+
+    func testRealCInterleavedWatchBatchWindowWatchBatch() throws {
+        let s=try handshaken()
+        XCTAssertEqual(try s.receive(hex(duplex_watch_batch_first),now:7),
+            .accepted(.batch,batch(0,kind:2),reply:hex(duplex_watch_batch_first_ack)))
+        XCTAssertEqual(try s.receive(hex(duplex_watch_batch_first),now:8),
+            .duplicate(reply:hex(duplex_watch_batch_first_ack)))
+        XCTAssertEqual(try s.receive(hex(duplex_grant),now:10),
+            .accepted(.turnGrant,Data(),reply:hex(duplex_grant_ack)))
+        XCTAssertEqual(try s.receive(hex(duplex_watch_batch_first),now:10),.stale)
+        for j in 0..<8 { try s.offer(.batch,payload:batch(j),now:11) }
+        let wires=[duplex_phone_0,duplex_phone_1,duplex_phone_2,duplex_phone_3,
+                   duplex_phone_4,duplex_phone_5,duplex_phone_6,duplex_phone_7].map(hex)
+        XCTAssertEqual(try s.wire(index:0,now:12),wires[0])
+        XCTAssertEqual(try s.receive(hex(duplex_grant),now:13),.duplicate(reply:hex(duplex_grant_ack)))
+        try s.restartWrites(now:13)
+        for i in 0..<8 { XCTAssertEqual(try s.wire(index:i,now:UInt32(14+i)),wires[i]) }
+        XCTAssertEqual(try s.receive(hex(duplex_receipt),now:23),.accepted(.rxAck,Data(),reply:hex(duplex_receipt_ack)))
+        XCTAssertEqual(try s.receive(hex(duplex_receipt),now:24),.duplicate(reply:hex(duplex_receipt_ack)))
+        XCTAssertEqual(try s.receive(hex(duplex_watch_batch_second),now:27),
+            .accepted(.batch,batch(1,kind:2),reply:hex(duplex_watch_batch_second_ack)))
+        XCTAssertEqual(try s.receive(hex(duplex_watch_batch_second),now:28),.duplicate(reply:hex(duplex_watch_batch_second_ack)))
+        XCTAssertEqual(try s.receive(hex(duplex_receipt),now:29),.stale)
+        let single = Data(batch(2,kind:2).dropFirst(2).prefix(54))
+        XCTAssertEqual(try s.receive(hex(duplex_watch_data),now:30),
+            .accepted(.data,single,reply:hex(duplex_watch_data_ack)))
+        XCTAssertEqual(try s.receive(hex(duplex_watch_data),now:31),.duplicate(reply:hex(duplex_watch_data_ack)))
+        XCTAssertTrue(s.active)
     }
 }
