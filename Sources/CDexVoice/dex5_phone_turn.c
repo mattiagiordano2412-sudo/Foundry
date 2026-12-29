@@ -26,14 +26,36 @@ bool d5p_init(d5p_turn*t,uint8_t*c,size_t cc,uint8_t*r,size_t rc,unsigned cap,un
  if(a>UINTPTR_MAX-cc||b>UINTPTR_MAX-rc||!(a+cc<=b||b+rc<=a))return false;
  memset(t,0,sizeof *t);t->capture=c;t->capture_capacity=cc;t->reply=r;t->reply_capacity=rc;t->frame_cap=cap;t->txn_ms=txn;t->uncertainty=uncertainty;t->last_now=now;t->state=D5P_START;t->initialized=true;return true;
 }
+bool d5p_allow_multiturn(d5p_turn*t){
+ if(!t||!t->initialized||t->state!=D5P_START||t->id||t->has_grant||t->pending)return false;
+ t->multiturn=true;return true;
+}
+static bool next_turn(d5p_turn*t,unsigned outer,const uint8_t*p,size_t n,uint32_t now){
+ /* Authentication and local provenance are enforced before this callback,
+  * by the held transport and the watch's qualified local owner. No radio
+  * operations or session key/outer counter changes occur here. */
+ if(!t->multiturn||t->pending||!t->has_grant||t->abort_requested||t->capture_bytes||t->reply_bytes||
+    outer!=DATA||!p||!n||(uint32_t)(now-t->last_now)>0x7fffffffu)return false;
+ dx_voice fresh={0};
+ unsigned kind=dx_input(&fresh,p,n,NULL);
+ if(kind!=DL_START||!fresh.id||fresh.id<=t->id)return false;
+ /* No old audio/plan survives a completed turn. The outer grant id and
+  * negotiated wire limit deliberately survive; inner DX seq is per-turn. */
+ t->input=fresh;t->id=fresh.id;t->sent=0;t->tx=0;t->ended_at=0;t->last_now=now;
+ t->plan_tx=0;t->plan_sent=0;t->plan_state=D5P_CAPTURE;t->state=D5P_CAPTURE;return true;
+}
 d5p_input d5p_input_record(d5p_turn*t,unsigned outer,const uint8_t*p,size_t n,uint32_t now){
+ if(t&&t->initialized&&t->state==D5P_DONE){
+  if(next_turn(t,outer,p,n,now))return D5P_INPUT_START;
+  fail(t);return D5P_INPUT_BAD;
+ }
  if(!tick(t,now)||!p||!n){fail(t);return D5P_INPUT_BAD;}
  dx_voice tmp=t->input;int16_t pcm[320]={0};unsigned kind=0;size_t samples=0;
  if(outer==DATA){kind=dx_input(&tmp,p,n,pcm);if(kind==DL_AUDIO)samples=80;}
  else if(outer==BATCH){samples=dx_batch_input(&tmp,p,n,pcm);if(samples)kind=DL_AUDIO;}
  if(!kind){wipe(pcm,sizeof pcm);fail(t);return D5P_INPUT_BAD;}
  if(kind==DL_START){
-  if(t->state!=D5P_START){wipe(pcm,sizeof pcm);fail(t);return D5P_INPUT_BAD;}
+  if(t->state!=D5P_START||!tmp.id){wipe(pcm,sizeof pcm);fail(t);return D5P_INPUT_BAD;}
   t->id=tmp.id;t->state=D5P_CAPTURE;
  }else if(kind==DL_AUDIO){
   if(t->state!=D5P_CAPTURE||!samples||samples*2u>t->capture_capacity-t->capture_bytes){wipe(pcm,sizeof pcm);fail(t);return D5P_INPUT_BAD;}

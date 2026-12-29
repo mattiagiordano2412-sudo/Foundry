@@ -1,7 +1,7 @@
-name: Build held V6 DexOS iPhone application
+name: Build held V6 DexOS multiturn iPhone application
 on:
   push:
-    branches: [dexos-v6-wake-held-ci]
+    branches: [dexos-v6-multi-held-ci]
 permissions:
   contents: read
 jobs:
@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Apple XCTest V6 exact wake and conversation planner
+      - name: Apple XCTest V6 exact wake and multiturn conversation planner
         run: swift test
       - name: Compile held iPhone app and verify unsigned package
         run: bash PhoneShell/ci.sh

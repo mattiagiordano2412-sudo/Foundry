@@ -25,3 +25,6 @@ speech/inference work, only if explicitly approved; expiration cancels and
 closes. No infinite timer, audio-session backdoor, persisted seed, or guarantees
 about OS execution while locked. Authentication, native profile, hardware
 startup and physical locked-screen timing still require qualification.
+
+## Held multi-turn extension, Dec 29
+No change to the V6 wire envelope. This separate candidate only accepts a newer authenticated DX START after the preceding terminal grant was committed; the qualified watch owner must first establish actual playback tail, synchronous release and new local face tap. Inner codec and per-turn media state resets, outer grant replay boundary, negotiated wire limit and session lifetime remain. No inference of physical playback from an uploaded reply. Legacy one-turn remains default; actual native qualification remains false. App's opt-in policy has no value in this build. Duplicate asynchronous speech/answer/synthesis callbacks cannot launch another stage. Explicit visible speech permission, revocable consent, current monotonic authority checks; Info.plist explicitly declares only bluetooth-central (no phone recording/camera). Actual locked-device behavior not tested. No network or OAuth credentials; owner-operated HTTPS relay only.

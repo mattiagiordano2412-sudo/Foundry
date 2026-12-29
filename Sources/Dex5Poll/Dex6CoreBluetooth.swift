@@ -141,6 +141,14 @@ public final class Dex6HeldWakePhone:NSObject {
     public var onClosed:(()->Void)?
     public var onArmReady:(()->Void)?
     public var ready:Bool {controller?.ready == true}
+    // Check monotonic expiry now, not a stale ready flag after iOS suspension.
+    // Already-established tick never starts a new poll; it may revoke.
+    func hasCurrentAuthority()->Bool{
+        dispatchPrecondition(condition:.onQueue(.main))
+        guard ready else{return false}
+        controller?.tick()
+        return ready
+    }
     public var canArm:Bool {controller?.canArm == true}
     public var onWatchData:((UInt8,Data)->Void)?
     public var prepareLocalWindow:((UInt64,Int,Int,Int)->[(UInt8,Data)]?)?

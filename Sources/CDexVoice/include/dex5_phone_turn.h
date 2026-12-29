@@ -16,7 +16,7 @@ typedef struct {
  unsigned frame_cap,txn_ms,wire_limit;
  d5p_state state;
  uint16_t id;
- bool initialized,reply_ready,abort_requested,pending,has_grant;
+ bool initialized,reply_ready,abort_requested,pending,has_grant,multiturn;
  uint64_t last_grant;
  d5p_window plan;
  /* Pending state commits only after verified encrypted receipt/ACK. */
@@ -26,6 +26,10 @@ typedef struct {
  * No BLE, no keys, no network. cap/txn bound must match qualified watch setup.
  * uncertainty is a conservative allowance for phone vs watch END clock and latency. */
 bool d5p_init(d5p_turn*,uint8_t*,size_t,uint8_t*,size_t,unsigned,unsigned,uint32_t,uint32_t);
+/* Held opt-in: only before first turn. A new authenticated START after
+ * committed DONE must carry a strictly higher DX session ID. Never reset
+ * outer grant replay boundary or retain media from previous turn. */
+bool d5p_allow_multiturn(d5p_turn*);
 d5p_input d5p_input_record(d5p_turn*,unsigned,const uint8_t*,size_t,uint32_t);
 const uint8_t *d5p_capture(const d5p_turn*,size_t*);
 void d5p_discard_capture(d5p_turn*);

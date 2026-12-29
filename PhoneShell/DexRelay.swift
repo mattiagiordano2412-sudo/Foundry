@@ -3,6 +3,7 @@ import Foundation
 import Security
 import UIKit
 import Dex5Poll
+import Speech
 
 @MainActor final class RelayModel:ObservableObject {
     @Published var peer = ""
@@ -10,25 +11,41 @@ import Dex5Poll
     @Published var token = ""
     @Published var costConsent=false
     @Published var backgroundConsent=false
+    @Published private(set) var speechReady=SFSpeechRecognizer.authorizationStatus() == .authorized
     @Published var message="Firmware P114 non ancora qualificato. Connessione disabilitata."
     @Published var code=""
     @Published var armReady=false
     @Published var connected=false
     // Qualification cannot be altered from UI or a user-entered switch.
     // Measured frame/clock contract has no value for this unqualified build.
-    private struct Policy {let frameCap:Int;let transactionMS:Int;let uncertaintyMS:Int}
+    private struct Policy {let frameCap:Int;let transactionMS:Int;let uncertaintyMS:Int;let multiturn:Bool}
     private static let qualifiedPolicy:Policy?=nil
     var released:Bool{Dex6HeldWakePhone.nativeProfileQualified && Self.qualifiedPolicy != nil}
     private var phone:Dex6HeldWakePhone?
     private var conversation:Dex5Conversation?
     private var seed=Data()
+    func refreshSpeechPermission(){
+        speechReady=SFSpeechRecognizer.authorizationStatus() == .authorized
+    }
+    func requestSpeechPermission(){
+        guard released,UIApplication.shared.applicationState == .active,!connected else{return}
+        Dex6HeldWakePhone.authorizeLocalSpeech{[weak self] permitted in
+            Task { @MainActor in
+                guard let self=self else{return}
+                self.refreshSpeechPermission()
+                if !permitted{self.message="Autorizza il riconoscimento vocale nelle impostazioni di iOS."}
+            }
+        }
+    }
     func connect(){
-        guard released,let policy=Self.qualifiedPolicy,let id=UUID(uuidString:peer),
+        refreshSpeechPermission()
+        guard speechReady else{message="Prima autorizza il riconoscimento vocale locale.";return}
+        guard !connected,released,let policy=Self.qualifiedPolicy,let id=UUID(uuidString:peer),
               costConsent, !endpoint.isEmpty,!token.isEmpty else {message="Prima occorre qualificare firmware e accesso AI.";return}
         do {
             let engine=try DexResponsesEngine(endpoint:endpoint,relayToken:token,ownerApproved:costConsent)
             let turn=try Dex5Conversation(answerEngine:engine,qualifiedFrameLimit:policy.frameCap,
-                   qualifiedTransactionUpperBoundMS:policy.transactionMS,clockUncertaintyMS:policy.uncertaintyMS)
+                   qualifiedTransactionUpperBoundMS:policy.transactionMS,clockUncertaintyMS:policy.uncertaintyMS,qualifiedMultiturn:policy.multiturn)
             let p=Dex6HeldWakePhone()
             p.bind(turn,backgroundWorkConfirmed:backgroundConsent)
             turn.onStatus={[weak self] s in
@@ -45,9 +62,14 @@ import Dex5Poll
                 }
             }
             p.onArmReady={[weak self] in self?.armReady=true;self?.message="Orologio trovato. Genera un codice e inseriscilo sul P114."}
+            let boundClosed=p.onClosed
+            p.onClosed={[weak self] in
+                boundClosed?()
+                self?.connected=false;self?.armReady=false;self?.clearSeed();self?.token=""
+            }
             phone=p;conversation=turn;token=""
-            try p.connect(selected:id,ownerConfirmed:true,backgroundConfirmed:backgroundConsent,qualifiedReadValueLimit:249)
             connected=true;message="Connessione iniziale..."
+            try p.connect(selected:id,ownerConfirmed:true,backgroundConfirmed:backgroundConsent,qualifiedReadValueLimit:249)
         }catch{stop();message="Connessione non autorizzata o configurazione non valida."}
     }
     func makeSeed(){
@@ -64,6 +86,12 @@ import Dex5Poll
         clearSeed();armReady=false
     }
     func clearSeed(){seed.resetBytes(in:seed.startIndex..<seed.endIndex);seed.removeAll();code=""}
+    func revokeConsentIfNeeded(){
+        if connected && !costConsent {stop();message="Consenso AI revocato. Connessione chiusa."}
+    }
+    func revokeBackgroundIfNeeded(){
+        if connected {stop();message="Consenso in background modificato. Ricollega l’orologio."}
+    }
     func stop(){clearSeed();phone?.stop();conversation?.close();phone=nil;conversation=nil;token="";connected=false;armReady=false}
 }
 @main struct DexRelayApp:App {
@@ -82,18 +110,19 @@ import Dex5Poll
                         if !model.released {Text("Questo relay non tenta di collegarsi al firmware originale. Il telefono non deve usare il suo microfono.").font(.footnote).foregroundStyle(.secondary)}
                     }
                     Section("Configurazione iniziale"){
-                        TextField("ID dispositivo selezionato",text:$model.peer).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        TextField("URL HTTPS del relay autorizzato",text:$model.endpoint).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        SecureField("Token del relay (non chiave OpenAI)",text:$model.token)
-                        Toggle("Ho autorizzato il servizio AI e gli eventuali costi",isOn:$model.costConsent)
+                        TextField("ID dispositivo selezionato",text:$model.peer).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(model.connected)
+                        TextField("URL HTTPS del relay autorizzato",text:$model.endpoint).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(model.connected)
+                        SecureField("Token del relay (non chiave OpenAI)",text:$model.token).disabled(model.connected)
+                        Button(model.speechReady ? "Riconoscimento vocale autorizzato" : "Autorizza riconoscimento vocale locale"){model.requestSpeechPermission()}.disabled(model.connected || model.speechReady)
+                        Toggle("Autorizzo l’invio delle trascrizioni al relay HTTPS indicato e gli eventuali costi AI",isOn:$model.costConsent)
                         Toggle("Consento risposta a iPhone bloccato (se iOS lo permette)",isOn:$model.backgroundConsent)
-                        Button("Collega il P114"){model.connect()}.disabled(!model.released || model.connected || !model.costConsent)
+                        Button("Collega il P114"){model.connect()}.disabled(!model.released || model.connected || !model.costConsent || !model.speechReady)
                     }.disabled(!model.released)
                     if model.armReady {
                         Section("Associazione privata"){
                             Button("Genera codice"){model.makeSeed()}
                             if !model.code.isEmpty{
-                                Text(model.code).font(.system(.body,design:.monospaced)).textSelection(.disabled)
+                                Text(model.code).font(.system(.body,design:.monospaced)).textSelection(.disabled).privacySensitive()
                                 Button("Ho inserito il codice sul P114"){model.arm()}
                             }
                         }
@@ -101,8 +130,10 @@ import Dex5Poll
                     if model.connected {Button("Scollega",role:.destructive){model.stop()}}
                 }.navigationTitle("DexOS V6")
             }
-            .onChange(of:scenePhase){ phase in if phase != .active {model.clearSeed()} }
+            .onChange(of:scenePhase){ phase in if phase != .active {model.clearSeed()} else {model.refreshSpeechPermission()} }
             .onReceive(NotificationCenter.default.publisher(for:UIApplication.userDidTakeScreenshotNotification)){_ in model.clearSeed()}
+            .onChange(of:model.costConsent){_ in model.revokeConsentIfNeeded()}
+            .onChange(of:model.backgroundConsent){_ in model.revokeBackgroundIfNeeded()}
         }
     }
 }

@@ -22,7 +22,9 @@ public final class Dex5Conversation {
     private let capture:UnsafeMutablePointer<UInt8>,reply:UnsafeMutablePointer<UInt8>
     private let captureSize=960000,replySize:Int
     private let speech:Dex5SpeechEngine,engine:DexAnswerEngine,clock:()->UInt32
-    private var alive=true,epoch:UInt64=0,awaitingAnswer=false,hasPending=false
+    private enum Work { case idle,recognizing,answering,rendering }
+    private var work=Work.idle
+    private var alive=true,epoch:UInt64=0,hasPending=false
     private var storageReleased=false
     public private(set) var status=Status.ready
     public var onStatus:((Status)->Void)?
@@ -31,20 +33,20 @@ public final class Dex5Conversation {
     var beginActiveWork:(()->Bool)?
     var endActiveWork:(()->Void)?
     public convenience init(answerEngine:DexAnswerEngine,qualifiedFrameLimit:Int,
-                           qualifiedTransactionUpperBoundMS:Int,clockUncertaintyMS:Int) throws {
+                           qualifiedTransactionUpperBoundMS:Int,clockUncertaintyMS:Int,qualifiedMultiturn:Bool=false) throws {
         try self.init(answerEngine:answerEngine,speech:DexSpeech(),frameLimit:qualifiedFrameLimit,
-            txnMS:qualifiedTransactionUpperBoundMS,uncertaintyMS:clockUncertaintyMS,
+            txnMS:qualifiedTransactionUpperBoundMS,uncertaintyMS:clockUncertaintyMS,multiturn:qualifiedMultiturn,
             clock:{UInt32(truncatingIfNeeded:DispatchTime.now().uptimeNanoseconds/1_000_000)})
     }
     init(answerEngine:DexAnswerEngine,speech:Dex5SpeechEngine,frameLimit:Int,
-         txnMS:Int,uncertaintyMS:Int,clock:@escaping()->UInt32) throws {
+         txnMS:Int,uncertaintyMS:Int,multiturn:Bool=false,clock:@escaping()->UInt32) throws {
         guard (1...1000).contains(frameLimit),(15...50).contains(txnMS),(1000...10000).contains(uncertaintyMS) else{throw Failure.invalidSetup}
         self.engine=answerEngine;self.speech=speech;self.clock=clock
         replySize=frameLimit*160
         capture=UnsafeMutablePointer<UInt8>.allocate(capacity:captureSize)
         reply=UnsafeMutablePointer<UInt8>.allocate(capacity:replySize)
         capture.initialize(repeating:0,count:captureSize);reply.initialize(repeating:0,count:replySize)
-        guard d5p_init(&turn,capture,captureSize,reply,replySize,UInt32(frameLimit),UInt32(txnMS),UInt32(uncertaintyMS),clock()) else{
+        guard d5p_init(&turn,capture,captureSize,reply,replySize,UInt32(frameLimit),UInt32(txnMS),UInt32(uncertaintyMS),clock()), (!multiturn || d5p_allow_multiturn(&turn)) else{
             capture.deinitialize(count:captureSize);capture.deallocate();reply.deinitialize(count:replySize);reply.deallocate()
             storageReleased=true
             throw Failure.invalidSetup
@@ -58,15 +60,17 @@ public final class Dex5Conversation {
             d5p_input_record(&turn,UInt32(kind),p.bindMemory(to:UInt8.self).baseAddress,p.count,clock())
         }
         switch result {
-        case D5P_INPUT_START: state(.listening)
+        case D5P_INPUT_START:
+            guard work == .idle,!hasPending else{fail();return}
+            state(.listening)
         case D5P_INPUT_AUDIO: break
         case D5P_INPUT_END:
-            guard !awaitingAnswer else{fail();return}
+            guard work == .idle else{fail();return}
             var n=0
             guard let p=d5p_capture(&turn,&n),n>=3200 else{fail();return}
             let input=Data(bytes:p,count:n);d5p_discard_capture(&turn)
             guard beginActiveWork?() ?? true else{requestCancel();return}
-            awaitingAnswer=true;epoch &+= 1;let token=epoch
+            work = .recognizing;epoch &+= 1;let token=epoch
             state(.thinking)
             speech.transcribe(input){[weak self] result in
                 DispatchQueue.main.async{self?.recognized(result,token)}
@@ -76,24 +80,26 @@ public final class Dex5Conversation {
         }
     }
     private func recognized(_ r:Result<String,Error>,_ token:UInt64){
-        guard transportAlive(),token==epoch,awaitingAnswer else{return}
+        guard transportAlive(),token==epoch,work == .recognizing else{return}
         guard case let .success(text)=r,!text.isEmpty else{requestCancel();return}
+        work = .answering
         engine.answer(text){[weak self] result in DispatchQueue.main.async{self?.answered(result,token)}}
     }
     private func answered(_ r:Result<String,Error>,_ token:UInt64){
-        guard transportAlive(),token==epoch,awaitingAnswer else{return}
+        guard transportAlive(),token==epoch,work == .answering else{return}
         guard case let .success(answer)=r,!answer.isEmpty else{requestCancel();return}
+        work = .rendering
         speech.synthesize(answer){[weak self] result in DispatchQueue.main.async{self?.rendered(result,token)}}
     }
     private func rendered(_ r:Result<Data,Error>,_ token:UInt64){
-        guard transportAlive(),token==epoch,awaitingAnswer else{return}
+        guard transportAlive(),token==epoch,work == .rendering else{return}
         guard case let .success(data)=r else{requestCancel();return}
         var local=data
         let accepted=local.withUnsafeBytes { p in
             d5p_set_reply(&turn,p.bindMemory(to:UInt8.self).baseAddress,p.count,clock())
         }
         local.resetBytes(in:local.startIndex..<local.endIndex);local.removeAll()
-        awaitingAnswer=false;endActiveWork?()
+        work = .idle;endActiveWork?()
         guard accepted else{requestCancel();return}
         state(.replyPrepared)
     }
@@ -114,24 +120,25 @@ public final class Dex5Conversation {
         hasPending=false
         if turn.state==D5P_DONE {state(.replyUploaded)}
         if turn.state==D5P_CANCELLED {cancelFromWatch()}
-        // Do not disconnect after upload. The watch must play and release its
-        // physical tail; controller will close on the watch's final disconnect.
+        // Upload is not playback proof. Only a strictly newer authenticated
+        // START from a qualified watch owner may begin another media turn.
     }
     public func requestCancel(){
         guard alive else{return}
-        epoch &+= 1;awaitingAnswer=false;endActiveWork?();speech.cancel();engine.cancel()
+        if turn.state==D5P_DONE {let end=revoke;close();end?();return}
+        epoch &+= 1;work = .idle;endActiveWork?();speech.cancel();engine.cancel()
         d5p_request_cancel(&turn)
         // State is terminal only after authenticated cancellation commits.
     }
     private func cancelFromWatch(){
-        epoch &+= 1;awaitingAnswer=false;endActiveWork?();speech.cancel();engine.cancel();state(.cancelled)
+        epoch &+= 1;work = .idle;endActiveWork?();speech.cancel();engine.cancel();state(.cancelled)
     }
     private func fail(){
         guard alive else{return};state(.failed);let end=revoke;close(keepStatus:true);end?()
     }
     public func close(){close(keepStatus:false)}
     private func close(keepStatus:Bool){
-        guard alive else{return};alive=false;epoch &+= 1;awaitingAnswer=false;hasPending=false
+        guard alive else{return};alive=false;epoch &+= 1;work = .idle;hasPending=false
         endActiveWork?();beginActiveWork=nil;endActiveWork=nil;speech.cancel();engine.cancel();d5p_close(&turn);authorized=nil;revoke=nil
         if !keepStatus {state(.closed)}
     }
@@ -172,7 +179,7 @@ extension Dex6HeldWakePhone {
         work.expire={[weak self,weak conversation] in conversation?.close();self?.stop()}
         conversation.beginActiveWork={work.begin()}
         conversation.endActiveWork={work.end()}
-        conversation.authorized={[weak self] in self?.ready == true}
+        conversation.authorized={[weak self] in self?.hasCurrentAuthority() == true}
         conversation.revoke={[weak self] in self?.stop()}
         onWatchData={[weak conversation] kind,data in conversation?.watch(kind,data)}
         prepareLocalWindow={[weak conversation] id,count,budget,limit in conversation?.prepare(id,count,budget,limit)}
