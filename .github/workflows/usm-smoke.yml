@@ -21,11 +21,13 @@ jobs:
           name: usm-public-platform-runtime
           path: |
             simulator-smoke/out/runtime/*.log
+            simulator-smoke/out/runtime/ffmpeg/*.log
             simulator-smoke/out/runtime/*.json
             simulator-smoke/out/runtime/*.a
             simulator-smoke/out/runtime/*.txt
             simulator-smoke/out/runtime/LICENSE
             simulator-smoke/out/device/*.log
+            simulator-smoke/out/device/ffmpeg/*.log
             simulator-smoke/out/device/*.json
             simulator-smoke/out/device/*.a
             simulator-smoke/out/device/*.txt

@@ -29,6 +29,44 @@ def sound(s):
  s=exactly(s,'AAudioStream_close(stream);','usm_audio_close(stream);')
  return s
 edit('sound.c',sound)
+# Bink movie playback uses only the user's supplied movie files. Native audio output instead of upstream silent drain.
+def bink(s):
+ s=exactly(s,'#include <string.h>','#include <string.h>\n#include <stdatomic.h>\n#include "USMAudio.h"\n#include "pcm_ring.h"')
+ s=exactly(s,'static volatile int g_mrun, g_mdone;','static _Atomic int g_mrun, g_mdone;')
+ s=exactly(s,'static volatile uint32_t g_aw, g_ar;','static _Atomic uint32_t g_aw, g_ar;')
+ s=exactly(s,'static volatile uint32_t g_seq;','static _Atomic uint32_t g_seq;')
+ i=s.index('static void* audio_main(void* a)');j=s.index('static AVCodecContext* codec(',i)
+ s=s[:i]+r'''static void* audio_main(void* a) {
+    (void)a;
+    const unsigned grain=USM_GRAIN,rate=48000;
+    double step=(double)g_arate/rate,pos=0;
+    int16_t pcm[USM_GRAIN*2];
+    USMAudio *stream=usm_audio_open();
+    if(!stream||!usm_audio_start(stream)){if(stream)usm_audio_close(stream);vlog("movie: native audio unavailable\n");return NULL;}
+    while(atomic_load(&g_mrun)) {
+        const uint32_t rd=atomic_load(&g_ar),wr=atomic_load(&g_aw);
+        uint32_t need=(uint32_t)(pos+grain*step)+1;
+        if((wr-rd)/2>=need) {
+            for(unsigned k=0;k<grain;k++){
+                double x=pos+k*step;uint32_t j=(uint32_t)x;float f=(float)(x-j);
+                for(unsigned c=0;c<2;c++){
+                    int16_t v0=g_af[(rd+2*j+c)&(AF_N-1)],v1=g_af[(rd+2*(j+1)+c)&(AF_N-1)];
+                    pcm[2*k+c]=(int16_t)(v0+(v1-v0)*f);
+                }
+            }
+            double end=pos+grain*step;uint32_t whole=(uint32_t)end;
+            pos=end-whole;atomic_store(&g_ar,rd+2*whole);
+        } else if(atomic_load(&g_mdone)) break;
+        else {g_under++;memset(pcm,0,sizeof pcm);}
+        if(!usm_audio_write(stream,pcm,200000000LL)){vlog("movie: native audio queue failed\n");break;}
+    }
+    usm_audio_close(stream);
+    return NULL;
+}
+'''+s[j:]
+ return s
+edit('bink.c',bink)
+
 # Keep renderer, change actual EGL adapter, real framebuffer mapping, semaphore and time primitives.
 def gl(s):
  s=exactly(s,'#include <semaphore.h>','#include "platform_sync.h"\n#include "frame_metrics.h"\n#include <os/proc.h>')
@@ -58,13 +96,54 @@ def d3d_report(s):
  s=exactly(s,'(int)((mallinfo().uordblks - g_game_bytes - g_tex_bytes - g_vbuf_bytes - g_cmd_bytes) >> 20)','(int)(other / 1048576)')
  return s
 edit('d3d9_null.c',d3d_report)
+# Preset directories are bundled assets, never both skin packs at once.
+edit('texmod.h',lambda s:exactly(s,'int texmod_active(void);','void texmod_init_roots(const char* common,const char* skin);\nint texmod_active(void);'))
+def texmods(s):
+ i=s.index('void texmod_init(const char* dir, const char* dump_flag)')
+ j=s.index('int texmod_active(void)',i)
+ original=s[i:j]
+ original=exactly(original,'void texmod_init(const char* dir, const char* dump_flag) {','static void texmod_init_internal(const char* dir,const char* skin,const char* dump_flag) {')
+ original=exactly(original,'    snprintf(g_dir, sizeof g_dir, "%s", dir);','    snprintf(g_dir, sizeof g_dir, "%s", dir ? dir : "");')
+ original=exactly(original,'    scan_dir(g_dir, 0, 1);   /* packs first, so a loose file (added later) wins on the same hash */\n    scan_dir(g_dir, 0, 0);','    if(dir){scan_dir(g_dir,0,1);scan_dir(g_dir,0,0);}\n    if(skin){scan_dir(skin,0,1);scan_dir(skin,0,0);}')
+ original+='void texmod_init(const char* dir,const char* dump_flag){texmod_init_internal(dir,NULL,dump_flag);}\nvoid texmod_init_roots(const char* common,const char* skin){texmod_init_internal(common,skin,NULL);}\n'
+ return s[:i]+original+s[j:]
+edit('texmod.c',texmods)
+edit('gl.c',lambda s:exactly(exactly(s,'#include "frame_metrics.h"','#include "frame_metrics.h"\n#include "mod_preset.h"'),'texmod_init(USM_DIR "texmod/", USM_DIR "texmod_dump.txt");','texmod_init_roots(usm_visual_common_dir(), usm_visual_skin_dir());'))
+# Lightweight independently implemented color grade for the visual presets.
+def remaster_grade(s):
+ s=exactly(s,'static GLint s_pl[4], s_fl[6];','static GLint s_pl[5], s_fl[7];')
+ s=exactly(s,'        "uniform int u_sharpen_mode;\\n"','        "uniform int u_sharpen_mode;\\n"\n        "uniform int u_color_grade;\\n"',2)
+ shader='''        "vec3 usm_grade(vec3 rgb) {\\n"
+        "    if (u_color_grade == 0) return rgb;\\n"
+        "    vec3 x = clamp(rgb, 0.0, 1.0);\\n"
+        "    vec3 contrast = mix(x, x*x*(3.0-2.0*x), 0.12);\\n"
+        "    float l = dot(contrast, vec3(0.2126,0.7152,0.0722));\\n"
+        "    return clamp(mix(vec3(l), contrast, 1.05), 0.0, 1.0);\\n"
+        "}\\n"
+'''
+ a=s.index('    static const char* fs_post =');b=s.index('    GLuint v1 =',a)
+ part=s[a:b];part=exactly(part,'        "void main() {\\n"',shader+'        "void main() {\\n"',2);s=s[:a]+part+s[b:]
+ s=exactly(s,'fragColor = vec4(col, 1.0);','fragColor = vec4(usm_grade(col), 1.0);')
+ s=exactly(s,'fragColor = vec4(gen, 1.0);','fragColor = vec4(usm_grade(gen), 1.0);')
+ s=exactly(s,'s_pl[3] = glGetUniformLocation(s_post_prog, "u_sharpen_mode");','s_pl[3] = glGetUniformLocation(s_post_prog, "u_sharpen_mode");\n        s_pl[4] = glGetUniformLocation(s_post_prog, "u_color_grade");')
+ s=exactly(s,'s_fl[5] = glGetUniformLocation(s_framegen_prog, "u_sharpen_mode");','s_fl[5] = glGetUniformLocation(s_framegen_prog, "u_sharpen_mode");\n        s_fl[6] = glGetUniformLocation(s_framegen_prog, "u_color_grade");')
+ s=exactly(s,'glUniform1i(s_fl[5], sharp);','glUniform1i(s_fl[5], sharp);\n    glUniform1i(s_fl[6], usm_visual_preset_current()!=USM_VISUAL_ORIGINAL);')
+ s=exactly(s,'int need_post_or_fg = (fg > 0 || fxaa > 0 || sharp > 0 || interp60);','int grade = usm_visual_preset_current()!=USM_VISUAL_ORIGINAL;\n    int need_post_or_fg = (fg > 0 || fxaa > 0 || sharp > 0 || grade || interp60);')
+ s=exactly(s,'if ((fxaa > 0 || sharp > 0 || gen60) && s_post_prog)','if ((fxaa > 0 || sharp > 0 || grade || gen60) && s_post_prog)')
+ s=exactly(s,'glUniform1i(s_pl[3], sharp);','glUniform1i(s_pl[3], sharp);\n            glUniform1i(s_pl[4], grade);')
+ # Sharpening denominator upstream can reach zero; preserve contrast but keep it strictly positive.
+ s=exactly(s,'float strength = (u_sharpen_mode == 2) ? 0.35 : 0.20;','float strength = (u_sharpen_mode == 2) ? 0.22 : 0.16;')
+ return s
+edit('gl.c',remaster_grade)
+
+
 
 print('Draft transform finished; Apple compilation and actual linked game remain necessary. android_platform.c must be replaced before build.')
 # Actual PE loading/import binding and Windows API shims stay the upstream implementation; remove the Java shell.
 def platform(s):
  for inc in ('#include <jni.h>','#include <android/log.h>','#include <android/native_window_jni.h>'):
   s=exactly(s,inc,'')
- s=exactly(s,'#include <android/native_window.h>','#include <android/native_window.h>\n#include "ios_platform_api.h"\n#include "pad.h"\n#include <CommonCrypto/CommonDigest.h>')
+ s=exactly(s,'#include <android/native_window.h>','#include <android/native_window.h>\n#include "ios_platform_api.h"\n#include "pad.h"\n#include "mod_preset.h"\n#include <CommonCrypto/CommonDigest.h>')
  i=s.index('static _Atomic uint64_t s_buttons;');j=s.index('/* ---------------------------------------------------------------------------------------------- logging */',i);s=s[:i]+s[j:]
  s=exactly(s,'__android_log_print(ANDROID_LOG_INFO, LOG_TAG, "%s", line);','fputs(line,stderr);')
  s=exactly(s,'__android_log_vprint(ANDROID_LOG_ERROR, LOG_TAG, fmt, ap);','vfprintf(stderr,fmt,ap);')
@@ -95,7 +174,7 @@ void fatal(const char*msg){vcrash("FATAL: %s\\n",msg);terminate_thread(msg);}
  s=exactly(s,'fclose(f);\n\n    uint32_t pe',f'fclose(f);\n    static const unsigned char expected[32]={{{v}}};unsigned char digest[32];CC_SHA256(file,(CC_LONG)sz,digest);if(memcmp(digest,expected,32)){{free(file);return 0;}}\n    uint32_t pe')
  # Earlier private AOT translation deliberately retained original draw distance without optional graphics patches.
  i=s.index('    /* Far object distance (FusionFix');j=s.index('    vlog("USM.exe loaded',i);s=s[:i]+'    /* Original draw distance: no optional distance patch in this AOT build. */\n'+s[j:]
- i=s.index('/* NativeBridge.start(');s=s[:i]+'''bool usm_ios_game_start(const char*g,const char*s,int w,int h){if(!g||!s||g[0]!='/'||s[0]!='/'||strlen(g)>=sizeof g_game_dir||strlen(s)>=sizeof g_save_dir||w<160||h<90||w>4096||h>4096)return false;bool expected=false;if(!atomic_compare_exchange_strong(&g_started,&expected,true))return false;
+ i=s.index('/* NativeBridge.start(');s=s[:i]+'''bool usm_ios_game_start(const char*g,const char*s,int w,int h){if(!g||!s||g[0]!='/'||s[0]!='/'||strlen(g)>=sizeof g_game_dir||strlen(s)>=sizeof g_save_dir||w<160||h<90||w>4096||h>4096)return false;bool expected=false;if(!atomic_compare_exchange_strong(&g_started,&expected,true))return false;usm_visual_preset_lock();
  snprintf(g_game_dir,sizeof g_game_dir,"%s",g);snprintf(g_save_dir,sizeof g_save_dir,"%s",s);g_screen_w=w;g_screen_h=h;g_window.width=w;g_window.height=h;
  pthread_attr_t attr;pthread_attr_init(&attr);pthread_attr_setstacksize(&attr,1024*1024);pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_DETACHED);pthread_t t;int e=pthread_create(&t,&attr,boot_thread,NULL);pthread_attr_destroy(&attr);if(e){atomic_store(&g_started,false);return false;}return true;}
 '''

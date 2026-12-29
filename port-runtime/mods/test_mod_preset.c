@@ -1,0 +1,17 @@
+#include "mod_preset.h"
+#include <assert.h>
+#include <string.h>
+int main(void) {
+ assert(usm_visual_preset_current()==USM_VISUAL_RESTORED);
+ assert(!usm_visual_preset_select((USMVisualPreset)99));
+ assert(usm_visual_preset_select(USM_VISUAL_ORIGINAL));
+ assert(!usm_visual_common_dir()&&!usm_visual_skin_dir());
+ assert(usm_visual_preset_select(USM_VISUAL_COMIC));
+ assert(strstr(usm_visual_skin_dir(),"comic"));
+ assert(strstr(usm_visual_common_dir(),"common"));
+ assert(usm_visual_preset_select(USM_VISUAL_RESTORED));
+ assert(strstr(usm_visual_skin_dir(),"restored"));
+ usm_visual_preset_lock();
+ assert(!usm_visual_preset_select(USM_VISUAL_COMIC));
+ assert(usm_visual_preset_current()==USM_VISUAL_RESTORED);
+}
