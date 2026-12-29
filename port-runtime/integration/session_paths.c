@@ -1,4 +1,8 @@
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE 1 /* O_NOFOLLOW and mkdtemp in the Apple SDK */
+#else
 #define _POSIX_C_SOURCE 200809L
+#endif
 #include "session_paths.h"
 #include <stdio.h>
 #include <stdint.h>
