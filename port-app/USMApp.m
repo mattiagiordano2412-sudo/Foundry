@@ -31,7 +31,7 @@ static __weak USMController *activeController;
  [self.view addSubview:self.touch];self.touch.hidden=YES;
  // The translated game renders its own original title screen; UIKit is only a surface and touch layer.
  self.status=[UILabel new];self.status.textColor=[UIColor colorWithWhite:.8 alpha:1];
- self.status.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+ self.status.font=[UIFont systemFontOfSize:15];
  self.status.textAlignment=NSTextAlignmentCenter;self.status.numberOfLines=0;self.status.hidden=YES;
  self.status.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:self.status];
  UILayoutGuide *safe=self.view.safeAreaLayoutGuide;
