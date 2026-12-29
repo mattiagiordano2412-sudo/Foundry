@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
+#include "native_menu_pointer.h"
 typedef enum { USM_JUMP, USM_ACTION, USM_PUNCH, USM_KICK, USM_ZIP, USM_SWING, USM_PAUSE, USM_MAP, USM_CENTER, USM_OPTIONS, USM_UP, USM_DOWN, USM_LEFT, USM_RIGHT, USM_ACTION_COUNT } USMAction;
 typedef struct { uint64_t buttons; int32_t lx,ly,rx,ry; } USMPad;
 void usm_pad_button(uint64_t owner, USMAction action, bool pressed);
@@ -32,3 +33,11 @@ bool usm_pad_stick_allowed(USMTouchMode mode,unsigned side);
 void usm_pad_note_prompt(uint32_t actions,uint64_t now_ns);
 uint32_t usm_pad_prompt_at(uint64_t now_ns);
 
+
+/* Native PC menu pointer only; the custom mobile options queue remains separate. */
+bool usm_pad_native_pointer_enabled(void);
+bool usm_pad_native_pointer_begin(uint64_t owner,float x,float y,uint32_t now_ms);
+bool usm_pad_native_pointer_move(uint64_t owner,float x,float y,uint32_t now_ms);
+bool usm_pad_native_pointer_finish(uint64_t owner,float x,float y,bool commit,uint32_t now_ms);
+bool usm_pad_native_pointer_peek(USMNativeMsg *out,uint32_t hwnd,uint32_t min,uint32_t max,bool remove);
+bool usm_pad_native_pointer_cursor(int32_t *x,int32_t *y);
