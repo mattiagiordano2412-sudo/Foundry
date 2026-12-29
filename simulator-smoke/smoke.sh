@@ -11,7 +11,7 @@ arch=$(uname -m)
 xcrun --sdk iphonesimulator clang -target "$arch-apple-ios18.0-simulator" -isysroot "$sdk" -fobjc-arc -O1 -g0 -Wno-deprecated-declarations \
  -I "$root/port-input" -I "$root/port-runtime/ios" -I "$root/port-runtime/audio" \
  main.m "$root/port-input/USMTouchView.m" "$root/port-input/pad.c" "$root/port-runtime/ios/USMGLSurface.m" "$root/port-runtime/audio/pcm_ring.c" "$root/port-runtime/audio/USMAudio.m" \
- -framework UIKit -framework Foundation -framework QuartzCore -framework OpenGLES -framework AudioToolbox -framework AVFAudio -o "$app/USMSmoke"
+ -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework OpenGLES -framework AudioToolbox -framework AVFAudio -o "$app/USMSmoke"
 codesign --force --sign - "$app"
 xcrun simctl list devices available -j > "$PWD/out/devices.json"
 if [[ -z "${SIM_UDID:-}" ]]; then SIM_UDID=$(python3 - "$PWD/out/devices.json" <<'PY'
