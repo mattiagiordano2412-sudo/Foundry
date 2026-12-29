@@ -183,8 +183,17 @@ class _ProbeScreenState extends State<ProbeScreen> {
         await disconnect(reason: 'Connessione persa');
         return;
       }
-      final data = await diagnostics.invokeMapMethod<String, dynamic>(method, (method == 'dexReadPlatform' || method == 'dexReadUiVersion') ? {'address': id} : null).timeout(const Duration(seconds: 10));
+      final data = await diagnostics.invokeMapMethod<String, dynamic>(method, (method == 'dexReadPlatform' || method == 'dexReadUiVersion' || method == 'dexReadAi') ? {'address': id} : null).timeout(const Duration(seconds: 10));
       if (!mounted || token != generation || !connected || closing) return;
+      if (method == 'dexReadAi' && (data?['state'] != 'response' || activeAddress != id)) {
+        final state = data?['state'];
+        setState(() {
+          capabilities[label] = state == 'timeout' ? 'Nessuna risposta dal P114 (timeout)' : 'Non confermata ($state)';
+          nativeProbeBlocked = true;
+          status = 'Termina la sessione prima di riprovare';
+        });
+        return;
+      }
       final error = data?['error'];
       String valueLabel = 'Nessuna risposta valida';
       if (error is int && error != 0) {
@@ -209,7 +218,7 @@ class _ProbeScreenState extends State<ProbeScreen> {
             break;
           case 'dexReadAi':
             final type = data?['type'];
-            valueLabel = switch (type) {0 => 'Non supportata', 1 => 'DaGPT', 2 => 'AI Watch', 3 => 'DaGPT + AI Watch', _ => 'Sconosciuta'};
+            valueLabel = switch (type) {0 => 'Nessuna funzione dichiarata dal P114', 1 => 'DaGPT dichiarata (attivazione non verificata)', 2 => 'Solo AI Watch (quadrante)', 3 => 'DaGPT + AI Watch dichiarate (attivazione non verificata)', _ => 'Modalità sconosciuta'};
             if (type is int && type > 0 && type <= 3 && data?['stream'] == true) valueLabel += ' · streaming';
             break;
         }
