@@ -12,7 +12,7 @@ def exports(p):
    if field=='objc-classes': names.update(('_OBJC_CLASS_$_'+token,'_OBJC_METACLASS_$_'+token))
    elif field=='objc-ivars':names.add('_OBJC_IVAR_$_'+token)
    elif field=='objc-eh-types':names.add('_OBJC_EHTYPE_$_'+token)
-   elif token.startswith('_'):names.add(token)
+   elif token.startswith('_') or token=='dyld_stub_binder':names.add(token)
  # On SDK formats without YAML fields, fail explicitly instead of inventing symbols.
  return names
 groups={}
@@ -24,10 +24,12 @@ for n in ('libobjc','libz','libc++','libc++abi'):
  if p.exists():
   match=re.search(r"install-name:\s*['\"]?([^'\"\n]+)",p.read_text())
   if match:groups[match.group(1).strip()]=exports(p)
-for n in ('UIKit','Foundation','CoreFoundation','CoreGraphics','QuartzCore','OpenGLES','AudioToolbox','AVFoundation','CoreAudio','Metal','GameController','Security','Accelerate','ImageIO'):
+for n in ('UIKit','Foundation','CoreFoundation','CoreGraphics','QuartzCore','OpenGLES','AudioToolbox','AVFoundation','AVFAudio','CoreAudio','Metal','GameController','Security','Accelerate','ImageIO'):
  p=sdk/'System/Library/Frameworks'/f'{n}.framework'/f'{n}.tbd'
  if p.exists():groups[f'/System/Library/Frameworks/{n}.framework/{n}']=exports(p)
 assert '_malloc' in groups['/usr/lib/libSystem.B.dylib'] and '_pthread_create' in groups['/usr/lib/libSystem.B.dylib'],'SDK symbol extraction incomplete'
 assert '_OBJC_CLASS_$_UIApplication' in groups.get('/System/Library/Frameworks/UIKit.framework/UIKit',set()),'UIKit symbol extraction incomplete'
+assert any('_OBJC_CLASS_$_AVAudioSession' in syms for syms in groups.values()),'AVAudioSession symbol extraction incomplete'
+assert any('dyld_stub_binder' in syms for syms in groups.values()),'Dynamic linker binder export missing'
 out.write_text(json.dumps({k:sorted(v) for k,v in groups.items() if v},indent=1))
 print('Catalogued Apple public symbol names:',sum(map(len,groups.values())),'libraries:',len(groups))

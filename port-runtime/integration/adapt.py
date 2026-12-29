@@ -135,6 +135,33 @@ def remaster_grade(s):
  s=exactly(s,'float strength = (u_sharpen_mode == 2) ? 0.35 : 0.20;','float strength = (u_sharpen_mode == 2) ? 0.22 : 0.16;')
  return s
 edit('gl.c',remaster_grade)
+# Boot validation uses original 30 Hz physics; keep the explicit 60 Hz choices. Never lower visual quality silently.
+def quality_defaults(s):
+ s=exactly(s,'{"Frame rate cap", 4, 5,','{"Frame rate cap", 1, 5,')
+ s=exactly(s,'s_perf_rows[0].cur = 4; /* 60 FPS (Native) */','s_perf_rows[0].cur = 1; /* stock 30 Hz until native 60 validated */')
+ s=exactly(s,'{"Distant characters", 1, 4,','{"Distant characters", 0, 4,')
+ s=exactly(s,'{"Smoke & fire detail", 2, 4,','{"Smoke & fire detail", 0, 4,')
+ s=exactly(s,'"Full rate", "Past 8 m (Default)"','"Full rate (Default)", "Past 8 m"')
+ s=exactly(s,'"Full", "Half", "Third (Default)"','"Full (Default)", "Half", "Third"')
+ s=exactly(s,'s_perf_rows[ANIM_ROW].cur = 1; /* past 8 m */','s_perf_rows[ANIM_ROW].cur = 0; /* full animation */')
+ s=exactly(s,'s_perf_rows[SMOKE_ROW].cur = 2; /* a third */','s_perf_rows[SMOKE_ROW].cur = 0; /* full particles */')
+ i=s.index('static void apply_gpu_tier_defaults(void)');j=s.index('void options_menu_init(void)',i)
+ s=s[:i]+'''static void apply_gpu_tier_defaults(void) {
+    // User chooses any performance tradeoff explicitly. Original assets remain full detail.
+    vlog("iOS baseline defaults: full detail, stock 30 Hz; native 60 opt-in until validated.\\n");
+}
+
+'''+s[j:]
+ return s
+edit('options_menu.c',quality_defaults)
+def quality_native(s):
+ s=exactly(s,'        v = 3;\n        FILE* f = fopen(USM_DIR "smoke.txt"','        v = 1;\n        FILE* f = fopen(USM_DIR "smoke.txt"')
+ s=exactly(s,'if (fscanf(f, "%d", &v) != 1 || v < 1) v = 3;','if (fscanf(f, "%d", &v) != 1 || v < 1) v = 1;')
+ s=exactly(s,'        d = 8;\n        FILE* f = fopen(USM_DIR "anim_half.txt"','        d = 0;\n        FILE* f = fopen(USM_DIR "anim_half.txt"')
+ s=exactly(s,'if (fscanf(f, "%f", &d) != 1 || d < 0) d = 8;','if (fscanf(f, "%f", &d) != 1 || d < 0) d = 0;')
+ return s
+edit('native.c',quality_native)
+
 
 
 
