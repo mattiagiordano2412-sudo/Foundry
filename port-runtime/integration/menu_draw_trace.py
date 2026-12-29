@@ -7,8 +7,9 @@ def transform(s):
     s=s.replace(anchor,'''static void menu_trace_frontend(Ctx*c);
 static void menu_trace_quad(Ctx*c);
 static void menu_trace_ngl_text(Ctx*c);
+static void menu_trace_mesh(Ctx*c);
 '''+anchor+'\n    menu_trace_frontend(c);\n')
-    for target,call in (('77afe0','menu_trace_quad(c);'),('779c40','menu_trace_ngl_text(c);')):
+    for target,call in (('77afe0','menu_trace_quad(c);'),('779c40','menu_trace_ngl_text(c);'),('770360','menu_trace_mesh(c);')):
         anchor='void f_'+target+'(Ctx* c) {'
         assert s.count(anchor)==1
         s=s.replace(anchor,anchor+'\n    '+call+'\n    ')
@@ -66,6 +67,17 @@ static void menu_trace_ngl_text(Ctx*c){
     uint32_t obj=0,vt=0,caller=0;
     if(ra==0x61774au&&menu_trace_range(c->esi,0x68)&&menu_trace_range(sp,72)){obj=c->esi;vt=LD32(obj);caller=LD32(sp+68);}
     vlog("[MENUDRAW] string framehint=%u ra=%08x font=%08x fingerprint=%016llx n=%u xy=%.2f,%.2f z=%.5f scale=%.4f,%.4f obj=%08x vt=%08x caller=%08x\n",menu_draw_trace_hits,ra,font,(unsigned long long)th,len,(double)x,(double)y,(double)z,(double)sx,(double)sy,obj,vt,caller);
+}
+static void menu_trace_mesh(Ctx*c){
+    static uint64_t seen[64];static unsigned used;
+    if(!menu_draw_trace_ready()||!menu_draw_trace_title||menu_draw_trace_hits>menu_draw_trace_title+2||used>=64||!menu_trace_range(c->esp,20))return;
+    uint32_t sp=c->esp,ra=LD32(sp),mesh=LD32(sp+4),m=LD32(sp+8);
+    if(ra!=0x615f9eu||!menu_trace_range(mesh,4)||!menu_trace_range(m,64))return;
+    uint32_t name=LD32(mesh),id=menu_trace_range(name,4)?LD32(name):0;float x=LDF32(m+48),y=LDF32(m+52),z=LDF32(m+56);
+    if(!isfinite(x)||!isfinite(y)||!isfinite(z)||fabsf(x)>8192||fabsf(y)>8192)return;
+    uint64_t h=menu_trace_mix(1469598103934665603ull,mesh);h=menu_trace_mix(h,LD32(m+48));h=menu_trace_mix(h,LD32(m+52));
+    if(!menu_trace_new(seen,&used,64,h))return;
+    vlog("[MENUDRAW] mesh framehint=%u ra=%08x mesh=%08x id=%08x pos=%.2f,%.2f,%.2f diag=%.4f,%.4f,%.4f eax=%08x\n",menu_draw_trace_hits,ra,mesh,id,(double)x,(double)y,(double)z,(double)LDF32(m),(double)LDF32(m+20),(double)LDF32(m+40),c->eax);
 }
 '''
     return s
