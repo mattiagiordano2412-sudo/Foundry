@@ -5,9 +5,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: usm-ios-runtime-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   compile:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4

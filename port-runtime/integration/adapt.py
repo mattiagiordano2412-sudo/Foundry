@@ -243,3 +243,7 @@ edit('bink.c',transform_compact_movie)
 from mobile_legibility import transform as transform_legibility, prompts as touch_prompts
 edit('options_menu.c',transform_legibility)
 edit('prompts.c',touch_prompts)
+
+# PC assets have literal PS button tokens; update both lookup and draw paths.
+from tutorial_mobile import transform as transform_tutorial_mobile
+edit('prompts.c',transform_tutorial_mobile)

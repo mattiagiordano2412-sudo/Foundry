@@ -45,6 +45,7 @@ static void cleanup_gui_gl_state(void) {''')
  # Compact display labels preserve underlying choice indexes and behaviors.
  for a,b in [('Max (Far City) (Default)','Max (Default)'),('High (Ultra Smooth)','Ultra Smooth'),('FSR 1.0 (EASU+RCAS)','FSR 1.0'),('High Quality (Untested)','High (Untested)'),('Safe (Vita profile)','Safe'),('Swap game confirm / cancel','Swap confirm / cancel'),('Camera Invert X','Invert camera X'),('Camera Invert Y','Invert camera Y')]:
   s=s.replace('"'+a+'"','"'+b+'"')
+ s=s.replace('"Quick web zip forward"','"Tap to web or feed; hold ZIP and SWING together to zip"')
  return s
 
 def prompts(s):

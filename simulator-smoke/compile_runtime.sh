@@ -27,6 +27,8 @@ cc -std=c11 -Wall -Wextra -Werror port-input/tests/menu_geometry.c -lm -o simula
 simulator-smoke/out/menu-geometry-test
 cc -std=c11 -Wall -Wextra -Werror port-input/tests/menu_touch.c port-input/pad.c -pthread -lm -o simulator-smoke/out/menu-touch-test
 simulator-smoke/out/menu-touch-test
+cc -std=c11 -Wall -Wextra -Werror port-input/tests/tutorial_prompts.c -o simulator-smoke/out/tutorial-prompts-test
+simulator-smoke/out/tutorial-prompts-test
 xcrun --sdk macosx clang -fobjc-arc -Wno-deprecated-declarations -I port-runtime/video port-runtime/video/native_movie.m simulator-smoke/native_movie_test.m -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework AudioToolbox -o simulator-smoke/out/native-movie-test
 simulator-smoke/out/native-movie-test "$PWD/simulator-smoke/fixtures/synthetic-hevc-alac.mp4"
 cat > simulator-smoke/out/abi.c <<'C'
