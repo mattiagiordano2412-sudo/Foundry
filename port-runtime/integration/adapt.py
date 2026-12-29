@@ -45,6 +45,20 @@ def gl(s):
  s=exactly(s,'if (!eglSwapBuffers(s_display, s_surface)) egl_sync_window(1);','if (!eglSwapBuffers(s_display, s_surface)) egl_sync_window(1); else usm_metrics_present(&ios_perf,usm_now_ns(),false);')
  return s
 edit('gl.c',gl)
+# Darwin has no Linux mallinfo. Sample the real allocator once per diagnostic interval.
+def d3d_report(s):
+ s=exactly(s,'        double f = n, ms = (double)(t - g_last) / 1000.0 / f;',
+ """        double f = n, ms = (double)(t - g_last) / 1000.0 / f;
+        malloc_statistics_t stats = {0};
+        malloc_zone_statistics(NULL, &stats);
+        const uint64_t heap_used = stats.size_in_use;
+        const uint64_t tracked = (uint64_t)g_game_bytes + g_tex_bytes + g_vbuf_bytes + g_cmd_bytes;
+        const int64_t other = (int64_t)heap_used - (int64_t)tracked;""")
+ s=exactly(s,'(unsigned)(mallinfo().uordblks >> 20)','(unsigned)(heap_used >> 20)')
+ s=exactly(s,'(int)((mallinfo().uordblks - g_game_bytes - g_tex_bytes - g_vbuf_bytes - g_cmd_bytes) >> 20)','(int)(other / 1048576)')
+ return s
+edit('d3d9_null.c',d3d_report)
+
 print('Draft transform finished; Apple compilation and actual linked game remain necessary. android_platform.c must be replaced before build.')
 # Actual PE loading/import binding and Windows API shims stay the upstream implementation; remove the Java shell.
 def platform(s):

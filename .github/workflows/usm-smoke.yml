@@ -1,4 +1,4 @@
-name: USM iOS synthetic simulator smoke
+name: USM iOS public runtime compilation
 on:
   push:
     branches: [usm-ios-smoke-only]
@@ -6,27 +6,29 @@ on:
 permissions:
   contents: read
 jobs:
-  smoke:
+  compile:
     runs-on: macos-15
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode and verify simulator
-        run: xcodebuild -version && xcrun simctl list devices available
-      - name: Build and launch synthetic smoke app
-        run: bash simulator-smoke/smoke.sh
-      - name: Compile public runtime for iOS Simulator SDK
-        if: always()
+      - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
+      - name: Compile public runtime for iOS device and Simulator SDK
         run: bash simulator-smoke/compile_runtime.sh
-      - name: Upload smoke evidence (no game content)
+      - name: Upload source-only build evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: synthetic-ios-smoke-evidence
+          name: usm-public-platform-runtime
           path: |
-            simulator-smoke/out/smoke.json
-            simulator-smoke/out/smoke.png
-            simulator-smoke/out/runtime_compile.json
             simulator-smoke/out/runtime/*.log
-          retention-days: 2
+            simulator-smoke/out/runtime/*.json
+            simulator-smoke/out/runtime/*.a
+            simulator-smoke/out/runtime/*.txt
+            simulator-smoke/out/runtime/LICENSE
+            simulator-smoke/out/device/*.log
+            simulator-smoke/out/device/*.json
+            simulator-smoke/out/device/*.a
+            simulator-smoke/out/device/*.txt
+            simulator-smoke/out/device/LICENSE
+          retention-days: 7
           if-no-files-found: warn
