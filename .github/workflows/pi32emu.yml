@@ -29,9 +29,11 @@ jobs:
           python3 ../patch_postinc_defect_record.py
           echo 'c64697cb6412d35bf6448c07dda6d9e88c60f769183f025b99ba05352bbe97c2  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
           python3 ../patch_indexed_word.py
-          echo '3ea05e5153e4f87a3f6bc6ed99d7f4adcd49c7b9aaf9dff65b5a7964cd5fab2c  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
+          echo '5a35ccca346dc0a4292ef507fdb06fa19c9046fbf8d2e0ec55b4b63aadaa81b1  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
           python3 ../patch_immediate_doubleword.py
-          echo '1882dd1c9ac8323b4acfce022bc53d3984ee7419dbcdba533f18f0a795a36ba4  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
+          echo '9446eec47eb8d5ac521e9a55b53475a8c1f3a60bc29e0b4613e348fa82d75db5  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
+          python3 ../patch_parallel_word_load.py
+          echo 'fd283a984445687bb6b06072d82c5a776731592de05b8131a029d32d81c6593e  crates/pi32v2-emu/src/lib.rs' | sha256sum -c -
       - name: Build patched emulator from public Rust source
         working-directory: pi32v2-toolchain-macos-0.4.0
         run: |
@@ -46,11 +48,11 @@ jobs:
         run: |
           mkdir -p ../out
           cp target/release/pi32emu LICENSE.md NOTICE.md ../out/
-          cp ../patch_lb.py ../patch_parallel.py ../patch_parallel_store.py ../patch_postinc_store.py ../patch_postinc_defect_record.py ../patch_indexed_word.py ../patch_immediate_doubleword.py ../out/
+          cp ../patch_lb.py ../patch_parallel.py ../patch_parallel_store.py ../patch_postinc_store.py ../patch_postinc_defect_record.py ../patch_indexed_word.py ../patch_immediate_doubleword.py ../patch_parallel_word_load.py ../out/
           (cd ../out && sha256sum pi32emu > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: pi32emu-doubleword-documented
+          name: pi32emu-word-parallel-documented
           path: out/
           retention-days: 7
       - name: Upstream emulator tests

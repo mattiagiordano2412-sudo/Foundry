@@ -2,7 +2,7 @@
 """Vendor positive immediate doubleword loads/stores; compiler witness verified."""
 from pathlib import Path
 import hashlib
-p=Path('crates/pi32v2-emu/src/semext.rs');s=p.read_text();assert hashlib.sha256(s.encode()).hexdigest()=='3ea05e5153e4f87a3f6bc6ed99d7f4adcd49c7b9aaf9dff65b5a7964cd5fab2c'
+p=Path('crates/pi32v2-emu/src/semext.rs');s=p.read_text();assert hashlib.sha256(s.encode()).hexdigest()=='5a35ccca346dc0a4292ef507fdb06fa19c9046fbf8d2e0ec55b4b63aadaa81b1'
 n='        .or_else(|| indexed_word_scaled(hw, m))\n';assert s.count(n)==1;s=s.replace(n,n+'        .or_else(|| immediate_doubleword(hw, m))\n')
 n='fn indexed_halfword(hw: &[u16; 3], m: &mut dyn Machine) -> Option<Flow> {';assert s.count(n)==1
 s=s.replace(n,'''// Vendor positive offset register-pair memory operands only, 0..1020.
