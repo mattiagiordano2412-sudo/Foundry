@@ -29,9 +29,9 @@ jobs:
           python3 ../patch_postinc_defect_record.py
           echo 'c64697cb6412d35bf6448c07dda6d9e88c60f769183f025b99ba05352bbe97c2  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
           python3 ../patch_indexed_word.py
-          echo '45361e38d40bfe891d28736c0d786a4aa7c466153effecdf126c1e2da40606a5  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
+          echo '3ea05e5153e4f87a3f6bc6ed99d7f4adcd49c7b9aaf9dff65b5a7964cd5fab2c  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
           python3 ../patch_immediate_doubleword.py
-          echo '21198fea31fd02518f5d52938cccef625815c01755200baf504a97852b25c0c0  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
+          echo '1882dd1c9ac8323b4acfce022bc53d3984ee7419dbcdba533f18f0a795a36ba4  crates/pi32v2-emu/src/semext.rs' | sha256sum -c -
       - name: Build patched emulator from public Rust source
         working-directory: pi32v2-toolchain-macos-0.4.0
         run: |

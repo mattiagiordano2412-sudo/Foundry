@@ -36,9 +36,9 @@ s=s.replace(n,n+'''    Defect {
     },
     Defect {
         spec_src: "pi32v2_ins_loadstore.sinc:596",
-        witness: "d8 ec 0b 21",
-        spec_says: "sw r2, [r0+r1<<2]",
-        vendor_says: "[r0+r1<<2] = r2",
+        witness: "d8 ec 0b 11",
+        spec_says: "sw r1, [r0+r1<<2]",
+        vendor_says: "[r0+r1<<2] = r1",
         kind: "actual C word store requires base + (index << 2), 4 bytes, preserving neighbours.",
     },
 ''')
