@@ -1,7 +1,7 @@
-name: DexLink v4 held poll crypto interoperability
+name: DexLink v4 grant/ACK interoperability
 on:
   push:
-    branches: [dexos-poll-v4-ci]
+    branches: [dexos-poll-v4-grant-ci]
 permissions:
   contents: read
 jobs:

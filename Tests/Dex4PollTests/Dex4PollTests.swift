@@ -15,6 +15,13 @@ final class Dex4PollTests: XCTestCase {
     private let finishAck = "040700280000000000000002fc966a7d8b854ceb198dbaf237c3f0a364f0852e8202d85e5b3cd836a6ebd805b2ad847f91df6f8e07e44eacaf116373f67d1f1c44d3261d"
     private let data = "040500050000000000000002c6ff2a3b32c536ff781b455f16f906804d48b12bc6"
     private let dataAck = "040700280000000000000003364d53ee11da3e6e312a7a89a406b9da5c08fe43e5f9a244a40abfc9215d004c94df23ced5ed22987ca4720934f63b599e006558a919a41d"
+    private let turn_grant = "040900000000000000000002e15db5d14fd4015a9129f52017e2bac4"
+    private let turn_grant_ack = "040700280000000000000003364d53ee11da3e6e8eccd39dd60e8376204493075c5ccabd7e79b624c807d6b1387c3a0bd436440e24b2eb3199031587bb9f3978319a71ce"
+    private let phone_batch = "040600dd00000000000000044923b8e3a2a56d704ebe8728a672b9b567c92b2bea44b0ceb7660017eb86af370c014322327de8aa6db6003f97a60feb43be836dc7a1e4eba43a80785afe40ae1a8b0fe7d9683be31f0c30d4b88fc2c07d0acaa11a091b4c99901e66b2cd82b0a071da2c987b40486bab4652226ed701b41b727f3bbc07d8c74a77fede6b9b45552c71cc1849c43934e0ed717aa1bcbb9ccd10f8fe8c1a78691917f8b2e645ff1db9b74cbed1666d59d623cc0f6f95e4d1f29c769208b8845dfcaeccc29d10017bbde92e8ca7ffde7790fe1fa1d951c5c29718a8cb6ae426449dc7c58ca79b089979288ec1951880a1157156ec"
+    private let phone_batch_rx_ack = "040800280000000000000003278389af2a272dd5e8b50d6a9029307446b64f0259559d84562db2e00aba1b6be92921b60e1119b5956efb418387dd606e5dff0b48aed185"
+    private let phone_batch_final_ack = "040700280000000000000005290848237b3d4c57c87872cbcbbd6c03fa28bfe81b79d557fe876fcff9e7b6063072223215649cd5b0fdcd2c64b2b0799826a559f54143ce"
+    private let watch_batch = "040600dd0000000000000002c3cb6d6735a96dcfd74b669e7452f85f04ca5660def7ab5c847aa5bdd92a1c4514a2cc9fb945d8463f429ceae3163185202786ac2f57a240a50e7ce969d6b41fb3743589fe9d6b77fda651d31591afa1ddee7231b33200a84f2ace8cb061c3b94541720a2c66356b2c897498a506dfc1cc7d9d4596b933359f8d46a739869cc0294964890d108d2473cb75b5b808f4d9ce72124979a28572ed48c3a43eede11c0db7f6afaf690e2cdadbf86b95afdbc1dee8a75576e2db1d88f284b353db6abce245182e7a2d05504f114a96616a3349335561371da5480fce499bf4b2e768627ed1767af5418c229454706d8e"
+    private let watch_batch_ack = "040700280000000000000003364d53ee11da3e6eccd13a5f07e6a778e08f2db9ec0f69d5ca7332e68ca7fa5cf69d3aec9c9eeb738d99a7b852f1476f99b10fbd9b1364f2"
     private func fresh(_ start: UInt32 = 0) throws -> Dex4PollSession {
         var seed = Data((1...32).map(UInt8.init))
         let s = try Dex4PollSession(freshSecret: &seed, now: start)
@@ -117,6 +124,75 @@ final class Dex4PollTests: XCTestCase {
         let invalid = Data([2,54] + audioPacket(65535) + [54] + audioPacket(1))
         let t = try handshaken()
         XCTAssertThrowsError(try t.receive(watchFrame(invalid, kind: 6, seq: 2), now: 8))
+        XCTAssertFalse(t.active)
+    }
+
+    private func vectorBatch(kind: UInt8) -> Data {
+        var out: [UInt8] = [4]
+        for i in 0..<4 {
+            var a: [UInt8] = [68,88,2,kind,7,0,UInt8(30+i),0,44] + Array(repeating:0,count:44)
+            a[13] = UInt8(i)
+            var crc: UInt8 = 0
+            for b in a { crc ^= b; for _ in 0..<8 { crc = (crc << 1) ^ ((crc & 128) != 0 ? 7 : 0) } }
+            out += [54] + a + [crc]
+        }
+        return Data(out)
+    }
+    func testExactWatchBatchGolden() throws {
+        let s = try handshaken()
+        XCTAssertEqual(try s.receive(hex(watch_batch), now: 8),
+            .accepted(.batch,vectorBatch(kind:2),reply:hex(watch_batch_ack)))
+        XCTAssertEqual(try s.receive(hex(watch_batch), now: 9),.duplicate(reply:hex(watch_batch_ack)))
+    }
+    func testExactGrantAndPhoneBatchGoldensWithLossReplay() throws {
+        let s = try handshaken()
+        let batch = vectorBatch(kind:6)
+        XCTAssertThrowsError(try s.send(.batch,payload:batch,now:8))
+        XCTAssertTrue(s.active)
+        XCTAssertEqual(try s.receive(hex(turn_grant),now:9),.accepted(.turnGrant,Data(),reply:hex(turn_grant_ack)))
+        XCTAssertEqual(try s.send(.batch,payload:batch,now:10),hex(phone_batch))
+        // Grant ACK may be lost. Retry exact cached grant ACK, then exact phone wire.
+        XCTAssertEqual(try s.receive(hex(turn_grant),now:11),.duplicate(reply:hex(turn_grant_ack)))
+        XCTAssertEqual(try s.retryData(now:12),hex(phone_batch))
+        XCTAssertThrowsError(try s.send(.batch,payload:batch,now:13))
+        XCTAssertTrue(s.active)
+        let received = try s.receive(hex(phone_batch_rx_ack),now:14)
+        guard case let .accepted(kind,plain,reply) = received else { XCTFail(); return }
+        XCTAssertEqual(kind,.rxAck)
+        XCTAssertEqual(plain.count,40)
+        XCTAssertEqual(reply,hex(phone_batch_final_ack))
+        XCTAssertThrowsError(try s.retryData(now:15))
+        XCTAssertThrowsError(try s.send(.batch,payload:batch,now:15))
+        XCTAssertEqual(try s.receive(hex(phone_batch_rx_ack),now:16),.duplicate(reply:hex(phone_batch_final_ack)))
+        XCTAssertEqual(try s.receive(hex(turn_grant),now:17),.stale)
+        XCTAssertTrue(s.active)
+    }
+    func testWrongAuthenticatedProofAndUnexpectedDataClose() throws {
+        let s = try handshaken()
+        _ = try s.receive(hex(turn_grant),now:8)
+        _ = try s.send(.batch,payload:vectorBatch(kind:6),now:9)
+        var wrong = Data(repeating:0,count:40)
+        wrong[7] = 4 // proper sequence, wrong HMAC
+        XCTAssertThrowsError(try s.receive(watchFrame(wrong,kind:8,seq:3),now:10))
+        XCTAssertFalse(s.active)
+        let t = try handshaken()
+        _ = try t.receive(hex(turn_grant),now:8)
+        XCTAssertThrowsError(try t.receive(watchFrame(Data([1]),kind:5,seq:3),now:9))
+        XCTAssertFalse(t.active)
+        let u = try handshaken()
+        XCTAssertThrowsError(try u.receive(watchFrame(Data(repeating:0,count:40),kind:8,seq:2),now:8))
+        XCTAssertFalse(u.active)
+    }
+    func testGrantTimeoutAndDirectionValidation() throws {
+        let s = try handshaken()
+        _ = try s.receive(hex(turn_grant),now:8)
+        _ = try s.send(.batch,payload:vectorBatch(kind:6),now:9)
+        XCTAssertTrue(s.tick(10_007))
+        XCTAssertFalse(s.tick(10_008))
+        XCTAssertThrowsError(try s.retryData(now:10_009))
+        let t = try handshaken()
+        _ = try t.receive(hex(turn_grant),now:8)
+        XCTAssertThrowsError(try t.send(.batch,payload:vectorBatch(kind:2),now:9))
         XCTAssertFalse(t.active)
     }
 }
