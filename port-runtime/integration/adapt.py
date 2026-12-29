@@ -214,8 +214,8 @@ edit('options_menu.c',mobile_menu_transform)
 
 # Context-aware HUD uses original menu/cutscene/movie signals, independent of graphics quality.
 def hud_context(s):
- s=exactly(s,'void f_594df0(Ctx* c) {', '#include "pad.h"\n#include <stdatomic.h>\nstatic _Atomic bool usm_touch_menu_seen;\nbool usm_touch_take_menu(void){return atomic_exchange(&usm_touch_menu_seen,false);}\nvoid f_594df0(Ctx* c) {')
- s=exactly(s,'    uint32_t ra = LD32(c->esp);\n    Hud h;','    uint32_t ra = LD32(c->esp);\n    if(ra==0x6191f3u||ra==0x60c107u)atomic_store(&usm_touch_menu_seen,true);\n    Hud h;')
+ s=exactly(s,'void f_594df0(Ctx* c) {', '#include "pad.h"\n#include <stdatomic.h>\nstatic _Atomic uint64_t usm_touch_menu_seen;\nbool usm_touch_take_menu(void){return usm_pad_menu_recent(usm_now_ns(),atomic_load(&usm_touch_menu_seen));}\nvoid f_594df0(Ctx* c) {')
+ s=exactly(s,'    uint32_t ra = LD32(c->esp);\n    Hud h;','    uint32_t ra = LD32(c->esp);\n    if(ra==0x6191f3u||ra==0x60c107u)atomic_store(&usm_touch_menu_seen,usm_now_ns());\n    Hud h;')
  return s
 edit('hud_fix.c',hud_context)
 def frame_context(s):
@@ -247,3 +247,7 @@ edit('prompts.c',touch_prompts)
 # PC assets have literal PS button tokens; update both lookup and draw paths.
 from tutorial_mobile import transform as transform_tutorial_mobile
 edit('prompts.c',transform_tutorial_mobile)
+
+# Review fixes: prevent movie fast-forward in background, bounded natural audio drain, no hard crash on decode failure.
+from movie_lifecycle import transform as transform_movie_lifecycle
+edit('bink.c',transform_movie_lifecycle)

@@ -20,6 +20,8 @@ bool usm_pad_haptics_enabled(void);
 
 /* Context comes from verified render/movie hooks. Unknown gameplay remains fully controllable. */
 typedef enum {USM_TOUCH_WORLD,USM_TOUCH_NATIVE_MENU,USM_TOUCH_CINEMATIC} USMTouchMode;
+/* Drawing can lag simulation ticks: keep menu context during a short render gap. */
+static inline bool usm_pad_menu_recent(uint64_t now,uint64_t last){return last&&now>=last&&now-last<180000000ull;}
 void usm_pad_context_scene(bool menu,bool cinematic);
 void usm_pad_context_movie(bool movie);
 USMTouchMode usm_pad_context_mode(void);

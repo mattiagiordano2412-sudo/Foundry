@@ -33,7 +33,7 @@ typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu};
 - (void)dealloc{[modeTimer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];usm_pad_reset();}
 - (void)onInactive:(NSNotification*)note{(void)note;[self resetInput];}
 - (void)didMoveToWindow{[super didMoveToWindow];[modeTimer invalidate];modeTimer=nil;if(!self.window){[self resetInput];return;}__weak USMTouchView *weakSelf=self;modeTimer=[NSTimer scheduledTimerWithTimeInterval:0.067 repeats:YES block:^(NSTimer*t){USMTouchView *v=weakSelf;if(!v){[t invalidate];return;}[v syncMenuMode];}];}
-- (void)syncMenuMode{BOOL m=usm_pad_menu_is_open();USMTouchMode c=usm_pad_context_mode();if(m!=menuShown||c!=contextMode){menuShown=m;contextMode=c;[tokens removeAllObjects];moveOwner=cameraOwner=0;moveKnob=CGPointZero;[self setNeedsDisplay];}}
+- (void)syncMenuMode{BOOL m=usm_pad_menu_is_open();USMTouchMode c=usm_pad_context_mode();if(m!=menuShown||c!=contextMode){menuShown=m;contextMode=c;for(USMTouchToken*v in tokens.objectEnumerator)usm_pad_release(v.ident);[tokens removeAllObjects];moveOwner=cameraOwner=0;moveKnob=CGPointZero;[self setNeedsDisplay];}}
 - (CGRect)menuCanvas{CGFloat w=self.bounds.size.width,h=self.bounds.size.height;CGFloat q=MIN(w/USM_MENU_WIDTH,h/USM_MENU_HEIGHT);return CGRectMake((w-USM_MENU_WIDTH*q)/2,(h-USM_MENU_HEIGHT*q)/2,USM_MENU_WIDTH*q,USM_MENU_HEIGHT*q);}
 - (void)resetInput { [tokens removeAllObjects]; moveOwner=cameraOwner=0;moveKnob=CGPointZero;usm_pad_reset();[self setNeedsDisplay]; }
 - (void)layoutSubviews {
@@ -59,11 +59,11 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
  }[self setNeedsDisplay];
 }
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
- (void)ev;for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleButton||v.role==RoleMenu)continue;CGPoint p=[touch locationInView:self],d=vector(p,v.anchor,radius);
+ (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleButton||v.role==RoleMenu)continue;CGPoint p=[touch locationInView:self],d=vector(p,v.anchor,radius);
   usm_pad_stick(v.ident,v.role==RoleMove?0:1,d.x,d.y);if(v.role==RoleMove)moveKnob=d;
  }[self setNeedsDisplay];
 }
-- (void)finish:(NSSet<UITouch*>*)touches commit:(BOOL)commit {for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;if(v.role==RoleMenu&&commit&&usm_pad_menu_is_open()){CGRect c=[self menuCanvas];CGPoint p=[touch locationInView:self];CGFloat dy=p.y-v.anchor.y,dx=p.x-v.anchor.x;int scroll=fabs(dy)>30&&fabs(dy)>fabs(dx)?(int)MAX(-8,MIN(8,lround(-dy/35))):0;if(CGRectContainsPoint(c,p)&&(scroll||hypot(dx,dy)<20))usm_pad_menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,scroll);}usm_pad_release(v.ident);if(v.ident==moveOwner){moveOwner=0;moveKnob=CGPointZero;}if(v.ident==cameraOwner)cameraOwner=0;[tokens removeObjectForKey:touch];}[self setNeedsDisplay];}
+- (void)finish:(NSSet<UITouch*>*)touches commit:(BOOL)commit {[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;if(v.role==RoleMenu&&commit&&usm_pad_menu_is_open()){CGRect c=[self menuCanvas];CGPoint p=[touch locationInView:self];CGFloat dy=p.y-v.anchor.y,dx=p.x-v.anchor.x;int scroll=fabs(dy)>30&&fabs(dy)>fabs(dx)?(int)MAX(-8,MIN(8,lround(-dy/35))):0;if(CGRectContainsPoint(c,p)&&(scroll||hypot(dx,dy)<20))usm_pad_menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,scroll);}usm_pad_release(v.ident);if(v.ident==moveOwner){moveOwner=0;moveKnob=CGPointZero;}if(v.ident==cameraOwner)cameraOwner=0;[tokens removeObjectForKey:touch];}[self setNeedsDisplay];}
 - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev{(void)ev;[self finish:touches commit:YES];}
 - (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev{(void)ev;[self finish:touches commit:NO];}
 - (void)circle:(CGRect)frame active:(BOOL)active {UIBezierPath *path=[UIBezierPath bezierPathWithOvalInRect:frame];[[UIColor colorWithWhite:active?.65:.10 alpha:active?.65:.35] setFill];[path fill];[[UIColor colorWithWhite:1 alpha:active?.85:.45] setStroke];path.lineWidth=1.5;[path stroke];}

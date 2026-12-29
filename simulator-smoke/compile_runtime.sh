@@ -30,7 +30,7 @@ simulator-smoke/out/menu-touch-test
 cc -std=c11 -Wall -Wextra -Werror port-input/tests/tutorial_prompts.c -o simulator-smoke/out/tutorial-prompts-test
 simulator-smoke/out/tutorial-prompts-test
 xcrun --sdk macosx clang -fobjc-arc -Wno-deprecated-declarations -I port-runtime/video port-runtime/video/native_movie.m simulator-smoke/native_movie_test.m -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework AudioToolbox -o simulator-smoke/out/native-movie-test
-simulator-smoke/out/native-movie-test "$PWD/simulator-smoke/fixtures/synthetic-hevc-alac.mp4"
+simulator-smoke/out/native-movie-test "$PWD/simulator-smoke/fixtures/synthetic-hevc-alac.mp4" | tee simulator-smoke/out/native-movie-test.log
 cat > simulator-smoke/out/abi.c <<'C'
 #include <stddef.h>
 #include <pthread.h>
@@ -43,7 +43,7 @@ C
 compile_target() {
  local name="$1" sdkname="$2" target="$3" sdk out f p failed=0 ok=0
  sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
- out="simulator-smoke/out/$name"; mkdir -p "$out"
+ out="simulator-smoke/out/$name"; mkdir -p "$out"; cp simulator-smoke/out/native-movie-test.log "$out/native_movie_test.log"
  local flags=(-target "$target" -isysroot "$sdk" -DUSM_IOS=1 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -w -fno-strict-aliasing -fwrapv -funsigned-char -I ios-runtime-draft -I port-runtime -I port-runtime/integration -I port-runtime/sync -I port-runtime/audio -I port-runtime/video -I port-runtime/egl/compat -I upstream/src/recomp -I port-input -I perf -I port-runtime/mods -I upstream/vendor/ffmpeg)
  for p in ios-runtime-draft/*.c; do
   f=$(basename "$p" .c)

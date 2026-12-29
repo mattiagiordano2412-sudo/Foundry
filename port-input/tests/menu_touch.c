@@ -19,6 +19,10 @@ int main(void){
   usm_pad_button(2,USM_JUMP,true);usm_pad_stick(3,0,.5,1);usm_pad_button(4,USM_SWING,true);USMPad p=usm_pad_snapshot();assert(p.buttons&&p.lx>0&&p.ly==32767);usm_pad_release(2);usm_pad_release(3);assert(usm_pad_snapshot().buttons==(1ull<<7));usm_pad_reset();
   usm_pad_set_haptics(false);assert(!usm_pad_haptics_enabled());usm_pad_set_haptics(true);assert(usm_pad_haptics_enabled());
   usm_pad_swap_ab(true);usm_pad_button(5,USM_JUMP,true);assert(usm_pad_snapshot().buttons==1);usm_pad_release(5);usm_pad_swap_ab(false);
+  // Multiple simulation ticks between draws must not make the menu disappear and clear input.
+  assert(!usm_pad_menu_recent(1000000000,0));assert(usm_pad_menu_recent(1030000000,1000000000));
+  assert(usm_pad_menu_recent(1179999999,1000000000));assert(!usm_pad_menu_recent(1180000000,1000000000));
+  assert(!usm_pad_menu_recent(999,1000));
   // Context transitions must clear held buttons and sticks; menus remain navigable.
   usm_pad_button(8,USM_SWING,true);usm_pad_stick(9,1,1,0);
   usm_pad_context_scene(true,false);assert(usm_pad_context_mode()==USM_TOUCH_NATIVE_MENU);
@@ -31,7 +35,8 @@ int main(void){
   p=usm_pad_snapshot();assert(!p.buttons&&!p.lx&&!p.rx);
   usm_pad_button(12,USM_PUNCH,true);usm_pad_stick(13,0,1,0);assert(!usm_pad_snapshot().buttons&&!usm_pad_snapshot().lx);
   usm_pad_button(14,USM_ACTION,true);assert(usm_pad_snapshot().buttons); // skip
-  usm_pad_context_scene(false,true);usm_pad_context_movie(false);assert(usm_pad_context_mode()==USM_TOUCH_CINEMATIC);
+  usm_pad_context_scene(false,true);usm_pad_context_movie(false);assert(usm_pad_context_mode()==USM_TOUCH_WORLD);
+  usm_pad_button(16,USM_ZIP,true);usm_pad_button(17,USM_SWING,true);assert((usm_pad_snapshot().buttons&((1ull<<6)|(1ull<<7)))==((1ull<<6)|(1ull<<7)));usm_pad_reset();
   usm_pad_context_scene(false,false);assert(usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_pad_snapshot().buttons);
   usm_pad_button(15,USM_PUNCH,true);assert(usm_pad_snapshot().buttons);usm_pad_reset();
   puts("menu touch queue, transition clearing, bounds and gameplay multitouch PASS");
