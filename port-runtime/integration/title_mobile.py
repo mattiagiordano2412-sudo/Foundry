@@ -24,7 +24,7 @@ static bool title_recent(void){uint64_t t=usm_now_ns();return usm_title_seen&&t>
 static float title_row_y(unsigned i){return 87.f+66.f*i;}
 /* Screen logical coordinates, after undoing HUD fit; user sees these same six cells. */
 static int title_hit(int32_t x,int32_t y){
- if(x<304||x>=635||y<54||y>=450)return -1;
+ if(x<304||x>=594||y<54||y>=450)return -1;
  return (y-54)/66;
 }
 static float title_unx(float x){Hud h;return hud_get(&h)?UnX(&h,x):x;}
@@ -66,14 +66,17 @@ static bool title_quad_reflow(Ctx*c,uint32_t q){
  for(unsigned i=0;i<4;i++){float x=LDF32(q+20*i),y=LDF32(q+20*i+4);if(!isfinite(x)||!isfinite(y))return false;l=fminf(l,x);r=fmaxf(r,x);t=fminf(t,y);b=fmaxf(b,y);}
  if(r-l<1||b-t<1)return false;
  float nl=0,nr=0,nt=0,nb=0;
- if(caller==0x6139f8u&&title_panel_name(p,"mm_logo_medium")){nl=18;nr=284;nt=114;nb=337;}
- else if(caller==0x613a17u&&p==LD32(a+0xc0)&&title_panel_name(p,"mm_textbox_frame")){nl=304;nr=635;nt=40;nb=468;}
- else if(caller==0x613a17u&&p==LD32(a+0xc4)&&title_panel_name(p,"mm_textbox_gradient")){nl=311;nr=628;nt=47;nb=461;}
- else if(caller==0x613a17u&&title_panel_name(p,"mm_textbox_outline")){nl=309;nr=630;nt=45;nb=463;}
+ if(caller==0x6139f8u&&title_panel_name(p,"mm_logo_medium")){float d=isfinite(g_aspect_diff)&&g_aspect_diff>.25f?g_aspect_diff:1.f;float w=fminf(250.f,305.f*(291.f/244.f)/d),h=w*d/(291.f/244.f);
+   nl=150.f-w*.5f;nr=150.f+w*.5f;nt=240.f-h*.5f;nb=240.f+h*.5f;}
+ else if(caller==0x613a17u&&p==LD32(a+0xc0)&&title_panel_name(p,"mm_textbox_frame")){nl=304;nr=594;nt=40;nb=468;}
+ else if(caller==0x613a17u&&p==LD32(a+0xc4)&&title_panel_name(p,"mm_textbox_gradient")){nl=311;nr=587;nt=47;nb=461;}
+ else if(caller==0x613a17u&&title_panel_name(p,"mm_textbox_outline")){nl=309;nr=589;nt=45;nb=463;}
  else if(caller==0x613a2fu&&(p==LD32(a+0xb8)||p==LD32(a+0xbc))){
    /* Original two-layer slanted selection art; preserve shape, texture, z and relative outline. */
    unsigned i=LD16(a+0x104);float cy=title_row_y(i);
-   nl=307+(l-138.f)*.07f;nr=632+(r-623.f)*.07f;nt=cy-29+(t-240.f)*.05f;nb=cy+29+(b-269.f)*.05f;
+   uint32_t first=LD32(a+0xec),selected=LD32(a+0xec+4*i);
+   float delta=LDF32(selected+0x38)-LDF32(first+0x38);if(!isfinite(delta))return false;
+   nl=307+(l-138.f)*.58f;nr=591+(r-623.f)*.58f;nt=cy-29+(t-240.f-delta)*.35f;nb=cy+29+(b-269.f-delta)*.35f;
  }else return false;
  for(unsigned i=0;i<4;i++){float x=LDF32(q+20*i),y=LDF32(q+20*i+4);STF32(q+20*i,title_unx(nl+(x-l)*(nr-nl)/(r-l)));STF32(q+20*i+4,title_uny(nt+(y-t)*(nb-nt)/(b-t)));}
  return true;
