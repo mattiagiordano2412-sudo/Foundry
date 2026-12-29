@@ -12,12 +12,13 @@ final class Dex5ConversationTests:XCTestCase {
         func synthesize(_ text:String,completion:@escaping(Result<Data,Error>)->Void){XCTAssertEqual(text,"Ciao");rendered=completion;didSynthesize?()}
         func cancel(){cancels+=1}
     }
-    final class Answer:DexAnswerEngine {
+    final class Answer:DexAnswerEngine,DexDeliveredContextEngine {
         var result:((Result<String,Error>)->Void)?
-        var requests=0,cancels=0
+        var requests=0,cancels=0,retired=0
         var didAsk:(()->Void)?
         func answer(_ transcript:String,completion:@escaping(Result<String,Error>)->Void){XCTAssertEqual(transcript,"Domanda");requests+=1;result=completion;didAsk?()}
         func cancel(){cancels+=1}
+        func confirmPriorTurnRetired(){retired+=1}
     }
     private func packet(_ kind:UInt8,_ seq:UInt16,_ payload:[UInt8]=[],id:UInt16=0x3456)->Data {
         var b:[UInt8]=[68,88,2,kind,UInt8(id&255),UInt8(id>>8),UInt8(seq&255),UInt8(seq>>8),UInt8(payload.count)]+payload
@@ -101,7 +102,7 @@ final class Dex5ConversationTests:XCTestCase {
         c.authorized={true}
         var grant:UInt64=2
         for i in 0..<2 {
-            let id=UInt16(0x3456+i);capture(c,id:id)
+            let id=UInt16(0x3456+i);capture(c,id:id);XCTAssertEqual(answer.retired,i)
             let ask=expectation(description:"one recognition \(i)");answer.didAsk={ask.fulfill()}
             speech.transcript?(.success("Domanda"));speech.transcript?(.success("Domanda"));wait(for:[ask],timeout:1)
             let oldAnswer=answer.result
@@ -114,7 +115,7 @@ final class Dex5ConversationTests:XCTestCase {
             XCTAssertEqual(announce[0].1[4],UInt8(id&255));c.committed(grant);grant+=1
             let end=try XCTUnwrap(c.prepare(grant,8,1992,249));XCTAssertEqual(end.last?.1[9],1)
             c.committed(grant);grant+=1;XCTAssertEqual(c.status,.replyUploaded)
-            XCTAssertEqual(answer.requests,i+1);now+=90000
+            XCTAssertEqual(answer.requests,i+1);XCTAssertEqual(answer.retired,i);now+=90000
         }
         // Same/old DX id cannot be re-armed, even through trusted callback.
         c.watch(5,packet(1,0,id:0x3457));XCTAssertEqual(c.status,.failed)

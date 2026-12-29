@@ -1,7 +1,7 @@
-name: Build held V6 DexOS multiturn iPhone application
+name: Build held V6 DexOS opt-in context iPhone application
 on:
   push:
-    branches: [dexos-v6-multi-held-ci]
+    branches: [dexos-v6-context-held-ci]
 permissions:
   contents: read
 jobs:
@@ -12,5 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apple XCTest V6 exact wake and multiturn conversation planner
         run: swift test
+      - name: Offline HTTPS relay contract tests
+        run: cd server && python3 -m unittest -v test_relay.py
       - name: Compile held iPhone app and verify unsigned package
         run: bash PhoneShell/ci.sh

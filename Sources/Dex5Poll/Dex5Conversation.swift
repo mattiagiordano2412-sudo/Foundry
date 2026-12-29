@@ -5,6 +5,8 @@ public protocol DexAnswerEngine: AnyObject {
     func answer(_ transcript:String,completion:@escaping(Result<String,Error>)->Void)
     func cancel()
 }
+// App-side optional context, committed only at next authenticated local turn.
+protocol DexDeliveredContextEngine:AnyObject {func confirmPriorTurnRetired()}
 protocol Dex5SpeechEngine:AnyObject {
     func transcribe(_ pcm:Data,completion:@escaping(Result<String,Error>)->Void)
     func synthesize(_ text:String,completion:@escaping(Result<Data,Error>)->Void)
@@ -56,12 +58,14 @@ public final class Dex5Conversation {
     private func transportAlive()->Bool {alive && (authorized?() == true)}
     func watch(_ kind:UInt8,_ data:Data) {
         guard transportAlive() else{fail();return}
+        let priorUploaded=turn.state==D5P_DONE && status == .replyUploaded
         let result=data.withUnsafeBytes { p in
             d5p_input_record(&turn,UInt32(kind),p.bindMemory(to:UInt8.self).baseAddress,p.count,clock())
         }
         switch result {
         case D5P_INPUT_START:
             guard work == .idle,!hasPending else{fail();return}
+            if priorUploaded {(engine as? DexDeliveredContextEngine)?.confirmPriorTurnRetired()}
             state(.listening)
         case D5P_INPUT_AUDIO: break
         case D5P_INPUT_END:

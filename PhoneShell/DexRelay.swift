@@ -11,6 +11,7 @@ import Speech
     @Published var token = ""
     @Published var costConsent=false
     @Published var backgroundConsent=false
+    @Published var contextConsent=false
     @Published private(set) var speechReady=SFSpeechRecognizer.authorizationStatus() == .authorized
     @Published var message="Firmware P114 non ancora qualificato. Connessione disabilitata."
     @Published var code=""
@@ -43,7 +44,7 @@ import Speech
         guard !connected,released,let policy=Self.qualifiedPolicy,let id=UUID(uuidString:peer),
               costConsent, !endpoint.isEmpty,!token.isEmpty else {message="Prima occorre qualificare firmware e accesso AI.";return}
         do {
-            let engine=try DexResponsesEngine(endpoint:endpoint,relayToken:token,ownerApproved:costConsent)
+            let engine=try DexResponsesEngine(endpoint:endpoint,relayToken:token,ownerApproved:costConsent,contextConsent:contextConsent && policy.multiturn)
             let turn=try Dex5Conversation(answerEngine:engine,qualifiedFrameLimit:policy.frameCap,
                    qualifiedTransactionUpperBoundMS:policy.transactionMS,clockUncertaintyMS:policy.uncertaintyMS,qualifiedMultiturn:policy.multiturn)
             let p=Dex6HeldWakePhone()
@@ -92,6 +93,7 @@ import Speech
     func revokeBackgroundIfNeeded(){
         if connected {stop();message="Consenso in background modificato. Ricollega l’orologio."}
     }
+    func revokeContextIfNeeded(){if connected{stop();message="Consenso alla memoria modificato. Ricollega l’orologio."}}
     func stop(){clearSeed();phone?.stop();conversation?.close();phone=nil;conversation=nil;token="";connected=false;armReady=false}
 }
 @main struct DexRelayApp:App {
@@ -116,6 +118,7 @@ import Speech
                         Button(model.speechReady ? "Riconoscimento vocale autorizzato" : "Autorizza riconoscimento vocale locale"){model.requestSpeechPermission()}.disabled(model.connected || model.speechReady)
                         Toggle("Autorizzo l’invio delle trascrizioni al relay HTTPS indicato e gli eventuali costi AI",isOn:$model.costConsent)
                         Toggle("Consento risposta a iPhone bloccato (se iOS lo permette)",isOn:$model.backgroundConsent)
+                        Toggle("Consento inviare al relay fino alle ultime 2 richieste e risposte della sessione",isOn:$model.contextConsent)
                         Button("Collega il P114"){model.connect()}.disabled(!model.released || model.connected || !model.costConsent || !model.speechReady)
                     }.disabled(!model.released)
                     if model.armReady {
@@ -134,6 +137,7 @@ import Speech
             .onReceive(NotificationCenter.default.publisher(for:UIApplication.userDidTakeScreenshotNotification)){_ in model.clearSeed()}
             .onChange(of:model.costConsent){_ in model.revokeConsentIfNeeded()}
             .onChange(of:model.backgroundConsent){_ in model.revokeBackgroundIfNeeded()}
+            .onChange(of:model.contextConsent){_ in model.revokeContextIfNeeded()}
         }
     }
 }
