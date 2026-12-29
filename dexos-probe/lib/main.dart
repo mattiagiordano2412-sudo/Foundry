@@ -173,6 +173,38 @@ class _ProbeScreenState extends State<ProbeScreen> {
       setState(() { busy = false; firmware = version; status = 'MoYoung: collegamento attivo per 20 s'; });
     } catch (_) { if (mounted && token == generation) await disconnect(reason: 'Test di stabilità non riuscito'); }
   }
+  Future<void> readOEMRelease() async {
+    if (!mounted || !connected || !requested || busy || closing || nativeProbeBlocked || fileInspecting || activeAddress == null || platform != 6 || firmware != 'MOY-7114-2.0.4') return;
+    final token = generation;
+    final id = activeAddress!;
+    final consent = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Controllo firmware ufficiale'),
+      content: const Text('Invia a MoYoung la versione del P114 e il suo indirizzo Bluetooth per chiedere se esiste un aggiornamento ufficiale. Nessun file verrà scaricato o installato.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Consenti questa richiesta'))],
+    ));
+    if (consent != true || !mounted || token != generation || activeAddress != id || !connected || busy || closing || nativeProbeBlocked || fileInspecting) return;
+    const label = 'Release OEM';
+    setState(() { busy = true; capabilities.remove(label); status = 'Verifica release ufficiale (sola lettura)…'; });
+    try {
+      if (!await identityLink()) throw StateError('Connessione non confermata');
+      final data = await diagnostics.invokeMapMethod<String,dynamic>('dexReadOEMRelease', {'address':id,'consent':true}).timeout(const Duration(seconds:18));
+      if (!mounted || token != generation || activeAddress != id || !connected || closing) return;
+      final state = data?['state'];
+      final error = data?['error'];
+      var summary = 'Non confermata ($state)';
+      if (state == 'releaseReturned' && error == 0) {
+        final version = data?['version']; final ui = data?['uiVersion']; final md5 = data?['md5'];
+        summary = 'Versione: $version · MCU ${data?['mcu']} · Tipo ${data?['type']} · UI $ui · MD5 $md5\nPacchetto indicato: ${data?['packageURLPresent']==true ? 'sì' : 'no'} · Note: ${data?['releaseNotesPresent']==true ? 'sì' : 'no'} · Metadati TP: ${data?['tpMetadataPresent']==true ? 'sì' : 'no'}. Nessuna installazione autorizzata.';
+      } else if (state == 'noReleaseReturned' && error == 0) {
+        summary = 'Nessuna release restituita dal servizio. Non prova che il firmware sia aggiornato.';
+      } else if (state == 'sdkError') {
+        summary = 'Errore OEM/SDK ($error): aggiornamento non verificato';
+      }
+      setState(() { capabilities[label] = summary; status = 'Verifica release terminata; nessun download'; if (state == 'timeout' || state == 'stale' || state == 'blocked') nativeProbeBlocked = true; });
+    } catch (_) {
+      if (mounted && token == generation) setState(() { capabilities[label] = 'Verifica incompleta (nessuna conclusione)'; status = 'Termina la sessione prima di riprovare'; nativeProbeBlocked = true; });
+    } finally { if (mounted && token == generation && connected) setState(() { busy = false; }); }
+  }
   Future<void> readCapability(String label, String method) async {
     if (!connected || !requested || busy || closing || nativeProbeBlocked || activeAddress == null || platform != 6) return;
     final token = generation;
@@ -307,6 +339,7 @@ class _ProbeScreenState extends State<ProbeScreen> {
       if (connected) FilledButton(onPressed: busy || nativeProbeBlocked ? null : testLink, child: const Text('Verifica stabilità (20 s)')),
       if (connected && platform == 6) ...[
         FilledButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('AI nativa', 'dexReadAi'), child: const Text('Verifica AI nativa')),
+        OutlinedButton(onPressed: busy || nativeProbeBlocked || fileInspecting || firmware != 'MOY-7114-2.0.4' ? null : readOEMRelease, child: const Text('Verifica release OEM (consenso)')),
         OutlinedButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('Schermo', 'dexReadScreen'), child: const Text('Verifica schermo')),
         OutlinedButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('DFU (stato)', 'dexReadDfu'), child: const Text('Verifica DFU')),
         OutlinedButton(onPressed: busy || nativeProbeBlocked ? null : () => readCapability('Piattaforma / chip (raw)', 'dexReadPlatform'), child: const Text('Leggi piattaforma / chip')),

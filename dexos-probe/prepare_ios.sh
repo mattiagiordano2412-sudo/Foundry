@@ -102,7 +102,16 @@ root=pathlib.Path(urllib.parse.unquote(urllib.parse.urlparse(urllib.parse.urljoi
 print(root/'ios/Classes/MYScanPlugin.swift')
 PY_R8
 )"
+python3 "$SRC/r9_release_native.py" "$(python3 - <<'PY_R9'
+import json,pathlib,urllib.parse
+cfg=pathlib.Path('.dart_tool/package_config.json').resolve()
+pkg=next(x for x in json.loads(cfg.read_text())['packages'] if x['name']=='moyoung_ble_plugin')
+root=pathlib.Path(urllib.parse.unquote(urllib.parse.urlparse(urllib.parse.urljoin(cfg.as_uri(),pkg['rootUri'])).path))
+print(root/'ios/Classes/MYScanPlugin.swift')
+PY_R9
+)"
 dart run tool/r7_model_test.dart
+python3 "$SRC/tool/test_release_model.py"
 flutter analyze --no-fatal-infos lib
 # Avoid a Swift compiler object rename failure in the HandyJSON 5.0.2
 # dependency (-O whole-module optimization). Use single-file Swift

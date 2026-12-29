@@ -1,7 +1,7 @@
-name: DexOS P114 held R8 source verification
+name: DexOS P114 held R9 release metadata verification
 on:
   push:
-    branches: [dexos-probe-r8-gpt-held-ci]
+    branches: [dexos-probe-r9-release-held-ci]
 permissions:
   contents: read
 jobs:
@@ -28,8 +28,8 @@ jobs:
           command -v pod
           xcodebuild -version
       - name: Compile and validate read-only diagnostic (no submission)
-        run: bash dexos-probe/prepare_ios.sh "$RUNNER_TEMP/R8"
+        run: bash dexos-probe/prepare_ios.sh "$RUNNER_TEMP/R9"
       - name: Remove transient vendor-linked unsigned IPA
         if: always()
-        run: rm -f "$RUNNER_TEMP/R8/DexOS-P114-Probe-R8-unsigned.ipa"
+        run: rm -f "$RUNNER_TEMP/R9/DexOS-P114-Probe-R8-unsigned.ipa"
 
