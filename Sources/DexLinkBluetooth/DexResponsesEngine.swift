@@ -3,10 +3,13 @@ import Foundation
 /// Explicit, asynchronous owner-controlled HTTPS relay. No OpenAI key or ChatGPT
 /// credentials in this client. Only the server may invoke the Responses API.
 public final class DexResponsesEngine: NSObject, DexAnswerEngine, URLSessionDataDelegate, URLSessionTaskDelegate {
-    public enum Failure: Error { case invalidSetup, invalidText, busy, stopped, unavailable, invalidReply, timeout }
+    public enum Failure: Error, Equatable { case invalidSetup, invalidText, busy, stopped, unavailable, invalidReply, timeout }
     private struct Outgoing: Encodable { let request_id: String; let transcript: String; let version = 1 }
     private struct Incoming: Decodable { let request_id: String; let text: String; let version: Int }
     private let endpoint: URL
+    // Internal test-only observation seam, immediately before Foundation converts the
+    // request to a URLSession task. Does not replace or mutate the production request.
+    private let observeRequest: ((URLRequest) -> Void)?
     private var relayToken: String
     private var session: URLSession?
     private var current: URLSessionDataTask?
@@ -23,14 +26,14 @@ public final class DexResponsesEngine: NSObject, DexAnswerEngine, URLSessionData
     public convenience init(endpoint: String, relayToken: String, ownerApproved: Bool) throws {
         try self.init(endpoint: endpoint, relayToken: relayToken, ownerApproved: ownerApproved, configuration: .ephemeral)
     }
-    init(endpoint: String, relayToken: String, ownerApproved: Bool, configuration: URLSessionConfiguration) throws {
+    init(endpoint: String, relayToken: String, ownerApproved: Bool, configuration: URLSessionConfiguration, observeRequest: ((URLRequest) -> Void)? = nil) throws {
         dispatchPrecondition(condition: .onQueue(.main))
         guard ownerApproved, let parts = URLComponents(string: endpoint), parts.scheme == "https",
               let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil, parts.query == nil,
               parts.fragment == nil, parts.path == "/v1/dex-answer", let url = parts.url,
               relayToken.hasPrefix("dr1_"), relayToken.utf8.count == 47,
               relayToken.utf8.dropFirst(4).allSatisfy({ (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }) else { throw Failure.invalidSetup }
-        self.endpoint = url; self.relayToken = relayToken
+        self.endpoint = url; self.relayToken = relayToken; self.observeRequest = observeRequest
         super.init()
         configuration.urlCache = nil; configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.httpCookieStorage = nil; configuration.httpShouldSetCookies = false
@@ -55,6 +58,7 @@ public final class DexResponsesEngine: NSObject, DexAnswerEngine, URLSessionData
         catch { completion(.failure(Failure.invalidText)); return }
         turns += 1; requestID = id; self.completion = completion
         responseData.removeAll(keepingCapacity: false)
+        observeRequest?(req)
         let task = s.dataTask(with: req); current = task
         let t = DispatchWorkItem { [weak self] in
             guard let self = self, self.requestID == id else { return }
