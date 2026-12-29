@@ -2,6 +2,8 @@
 No decoder failure may hard-lock a story mission; retain a diagnostic in the log.
 """
 def transform(s):
+ # Native platform lifecycle implementation returns int; declare before use in the C movie module.
+ s='extern int usm_android_paused(void);\n'+s
  def rep(a,b,n=1):
   nonlocal s
   assert s.count(a)==n,(a,s.count(a));s=s.replace(a,b)
