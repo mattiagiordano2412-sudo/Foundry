@@ -1,0 +1,73 @@
+name: USM native iPhone launch probes
+on:
+  push:
+    branches: [usm-ios-boot-probe]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probes:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Apple-linked device probes (synthetic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p probe-out/base/Payload/USMProbe.app probe-out/shell/Payload/USMShell.app
+          cat > probe-out/base.m <<'EOF'
+          #import <UIKit/UIKit.h>
+          @interface ProbeDelegate : UIResponder <UIApplicationDelegate>
+          @property(nonatomic,strong) UIWindow *window;
+          @end
+          @implementation ProbeDelegate
+          -(BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+            (void)application;(void)options;
+            self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+            UIViewController *vc=[UIViewController new];vc.view.backgroundColor=UIColor.blackColor;
+            UILabel *label=[UILabel new];label.text=@"USM BOOT TEST: OK";label.textColor=UIColor.systemGreenColor;
+            label.font=[UIFont boldSystemFontOfSize:24];label.textAlignment=NSTextAlignmentCenter;label.translatesAutoresizingMaskIntoConstraints=NO;
+            [vc.view addSubview:label];[NSLayoutConstraint activateConstraints:@[[label.centerXAnchor constraintEqualToAnchor:vc.view.centerXAnchor],[label.centerYAnchor constraintEqualToAnchor:vc.view.centerYAnchor]]];
+            self.window.rootViewController=vc;[self.window makeKeyAndVisible];return YES;
+          }
+          @end
+          int main(int argc,char **argv){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(ProbeDelegate.class));}}
+          EOF
+          cat > probe-out/stub.c <<'EOF'
+          #include <stdbool.h>
+          bool usm_ios_game_start(const char *g,const char*s,int w,int h){(void)g;(void)s;(void)w;(void)h;return false;}
+          void usm_ios_game_set_active(bool a,float hz){(void)a;(void)hz;}
+          EOF
+          python3 - <<'PY'
+          import plistlib,pathlib
+          for directory,exe,title,bundle in [('base','USMProbe','USM Boot Test','org.usm.personal.launchprobe'),('shell','USMShell','USM Shell Test','org.usm.personal.shellprobe')]:
+              app=pathlib.Path('probe-out')/directory/'Payload'/(exe+'.app')
+              info=plistlib.loads(pathlib.Path('port-app/Info.plist').read_bytes())
+              info.update(CFBundleExecutable=exe,CFBundleIdentifier=bundle,CFBundleName=title,CFBundleDisplayName=title,CFBundleVersion='1',CFBundleShortVersionString='1.0',UILaunchScreen={})
+              (app/'Info.plist').write_bytes(plistlib.dumps(info))
+          PY
+          xcrun --sdk iphoneos clang -target arm64-apple-ios18.0 -isysroot "$sdk" -fobjc-arc -O1 -Wl,-headerpad,0x1000 probe-out/base.m -framework UIKit -framework Foundation -o probe-out/base/Payload/USMProbe.app/USMProbe
+          xcrun --sdk iphoneos clang -target arm64-apple-ios18.0 -isysroot "$sdk" -fobjc-arc -O1 -Wno-deprecated-declarations -Wl,-headerpad,0x1000 \
+            -I port-input -I port-runtime/ios -I port-runtime/mods -I port-runtime/integration \
+            port-app/USMApp.m probe-out/stub.c port-input/USMTouchView.m port-input/pad.c port-runtime/ios/USMGLSurface.m port-runtime/mods/mod_preset.c \
+            -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework OpenGLES -o probe-out/shell/Payload/USMShell.app/USMShell
+          for d in base shell; do
+            app=$(find "probe-out/$d/Payload" -name '*.app' -type d)
+            exe=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+            codesign --force --sign - --timestamp=none "$app"
+            codesign --verify --strict "$app"
+            xcrun otool -l "$app/$exe" > "probe-out/$d-load-commands.txt"
+            xcrun nm -m "$app/$exe" > "probe-out/$d-symbols.txt"
+            (cd "probe-out/$d" && zip -qr "../USM-$d-Diagnostic.ipa" Payload)
+          done
+          ls -l probe-out/*.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: USM-native-boot-probes
+          path: |
+            probe-out/*.ipa
+            probe-out/*-load-commands.txt
+            probe-out/*-symbols.txt
+          retention-days: 7
