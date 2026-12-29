@@ -1,0 +1,31 @@
+name: DexOS R29 iOS validation
+on:
+  push:
+    branches: [dexos-bridge-r29-ci]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: dexos_r29_ios_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Identify Swift package scheme
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -list -json > "$RUNNER_TEMP/package-schemes.json"
+          cat "$RUNNER_TEMP/package-schemes.json"
+          SCHEME="$(python3 -c 'import json,sys; s=open(sys.argv[1]).read(); d=json.loads(s[s.index("{"):]); a=d.get("workspace",d.get("project",{}))["schemes"]; print(next((s for s in a if s=="Dex3Phone-Package"),next((s for s in a if s=="Dex3Phone"),a[0])))' "$RUNNER_TEMP/package-schemes.json")"
+          echo "DEX_SCHEME=$SCHEME" >> "$GITHUB_ENV"
+      - name: Build native iOS library
+        run: xcodebuild -scheme "$DEX_SCHEME" -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DexR29Device" CODE_SIGNING_ALLOWED=NO build
+      - name: Run CryptoKit and transport XCTest
+        shell: bash
+        run: |
+          set -euo pipefail
+          SIM="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,ds in reversed(list(d.items())) for x in ds if "iPhone" in x["name"] and x.get("isAvailable",True)))')"
+          xcodebuild -scheme "$DEX_SCHEME" -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/DexR29Sim" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
