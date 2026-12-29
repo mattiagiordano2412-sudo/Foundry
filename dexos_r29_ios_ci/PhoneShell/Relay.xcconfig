@@ -1,0 +1,15 @@
+SWIFT_VERSION = 5.0
+PRODUCT_BUNDLE_IDENTIFIER = dev.dexos.p114.relay
+PRODUCT_NAME = DexRelay
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+TARGETED_DEVICE_FAMILY = 1
+CURRENT_PROJECT_VERSION = 1
+MARKETING_VERSION = 0.1
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = Dex Relay
+INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = Cerca e collega solo il servizio DexLink v3 selezionato.
+INFOPLIST_KEY_NSCameraUsageDescription = Legge una volta il codice privato del tuo orologio per autorizzare la sessione.
+INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = Riconosce sul dispositivo la voce ricevuta dal tuo orologio per la prova locale.
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait
