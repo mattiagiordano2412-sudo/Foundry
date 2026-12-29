@@ -1,6 +1,8 @@
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <OpenGLES/ES3/gl.h>
 #import "USMGLSurface.h"
+#import "USMTouchView.h"
 #include "ios_platform_api.h"
 #include "mod_preset.h"
 #include "pad.h"
@@ -57,6 +59,17 @@ static void writeResult(NSDictionary *r){
         }
         BOOL preset=usm_visual_preset_current()==USM_VISUAL_COMIC&&[NSUserDefaults.standardUserDefaults integerForKey:@"USMVisualPreset"]==2;
         BOOL visible=segments.superview.hidden;
+        USMTouchView *overlay=(USMTouchView*)find(vc.view,USMTouchView.class);
+        if(overlay&&!overlay.hidden){
+            [overlay layoutIfNeeded];
+            UIGraphicsImageRenderer *rr=[[UIGraphicsImageRenderer alloc]initWithSize:overlay.bounds.size];
+            NSData *png=[rr PNGDataWithActions:^(UIGraphicsImageRendererContext *ctx){
+                [[UIColor colorWithRed:.07 green:.1 blue:.18 alpha:1] setFill];UIRectFill(overlay.bounds);
+                [overlay.layer renderInContext:ctx.CGContext];
+            }];
+            NSURL *url=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"touch-controls.png"];
+            [png writeToURL:url atomically:YES];
+        }
         usm_pad_button(2,USM_SWING,true);
         [delegate applicationWillResignActive:UIApplication.sharedApplication];
         BOOL paused=!active&&usm_pad_snapshot().buttons==0;

@@ -208,3 +208,6 @@ void fatal(const char*msg){vcrash("FATAL: %s\\n",msg);terminate_thread(msg);}
  return s
 edit('android_platform.c',platform)
 print('Native loader draft generated; exact SHA checked before guest PE mapping; no JNI remains.')
+
+from mobile_menu import transform as mobile_menu_transform
+edit('options_menu.c',mobile_menu_transform)

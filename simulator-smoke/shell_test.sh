@@ -6,6 +6,10 @@ app="$out/USM.app"
 mkdir -p "$app"
 cp port-app/Info.plist "$app/Info.plist"
  /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier org.usm.shelltest' -c 'Set :CFBundleSupportedPlatforms:0 iPhoneSimulator' "$app/Info.plist"
+cc -std=c11 -Wall -Wextra -Werror -pthread port-input/pad.c port-input/tests/menu_touch.c -lm -o "$out/menu_touch_test"
+"$out/menu_touch_test"
+cc -std=c11 -Wall -Wextra -Werror port-input/tests/menu_geometry.c -o "$out/menu_geometry_test"
+"$out/menu_geometry_test"
 sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios18.0-simulator" -isysroot "$sdk" -fobjc-arc -O1 -Wno-deprecated-declarations \
 -I port-input -I port-runtime/ios -I port-runtime/mods -I port-runtime/integration \
@@ -32,6 +36,7 @@ for mode in missing fixture; do
   container=$(xcrun simctl get_app_container "$sim" org.usm.shelltest data)
   for i in {1..30}; do test -f "$container/Documents/shell-test.json" && break;sleep 1;done
   cp "$container/Documents/shell-test.json" "$out/$mode.json"
+  if [[ -f "$container/Documents/touch-controls.png" ]];then cp "$container/Documents/touch-controls.png" "$out/touch-controls.png";fi
   xcrun simctl io "$sim" screenshot "$out/$mode.png"
   xcrun simctl terminate "$sim" org.usm.shelltest || true
 done

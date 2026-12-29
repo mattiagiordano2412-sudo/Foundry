@@ -9,3 +9,11 @@ void usm_pad_release(uint64_t owner);
 void usm_pad_reset(void);
 void usm_pad_swap_ab(bool swap);
 USMPad usm_pad_snapshot(void);
+/* Thread-safe touch events for the original-font settings overlay. */
+typedef struct { float x,y; int scroll; } USMMenuTouch;
+void usm_pad_menu_set_open(bool open);
+bool usm_pad_menu_is_open(void);
+bool usm_pad_menu_enqueue(float x,float y,int scroll);
+bool usm_pad_menu_pop(USMMenuTouch *out);
+void usm_pad_set_haptics(bool enabled);
+bool usm_pad_haptics_enabled(void);

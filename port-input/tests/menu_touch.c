@@ -1,0 +1,23 @@
+#include "../pad.h"
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+int main(void){
+  USMMenuTouch t;
+  assert(!usm_pad_menu_enqueue(.5,.5,0));
+  usm_pad_button(1,USM_PUNCH,true);assert(usm_pad_snapshot().buttons);
+  usm_pad_menu_set_open(true);assert(usm_pad_menu_is_open());
+  assert(!usm_pad_snapshot().buttons);
+  assert(!usm_pad_menu_enqueue(NAN,.5,0));assert(!usm_pad_menu_enqueue(-.1,.5,0));assert(!usm_pad_menu_enqueue(.5,.5,9));
+  for(int i=0;i<16;i++)assert(usm_pad_menu_enqueue(.5,.5,i%3-1));
+  assert(!usm_pad_menu_enqueue(.5,.5,0));
+  for(int i=0;i<16;i++){assert(usm_pad_menu_pop(&t));assert(t.x==.5f&&t.y==.5f&&t.scroll==i%3-1);}
+  assert(!usm_pad_menu_pop(&t));
+  assert(usm_pad_menu_enqueue(.3,.4,2));usm_pad_reset();assert(!usm_pad_menu_pop(&t));
+  assert(usm_pad_menu_enqueue(.3,.4,2));usm_pad_menu_set_open(false);
+  assert(!usm_pad_menu_pop(&t));assert(!usm_pad_menu_is_open());
+  usm_pad_button(2,USM_JUMP,true);usm_pad_stick(3,0,.5,1);usm_pad_button(4,USM_SWING,true);USMPad p=usm_pad_snapshot();assert(p.buttons&&p.lx>0&&p.ly==32767);usm_pad_release(2);usm_pad_release(3);assert(usm_pad_snapshot().buttons==(1ull<<7));usm_pad_reset();
+  usm_pad_set_haptics(false);assert(!usm_pad_haptics_enabled());usm_pad_set_haptics(true);assert(usm_pad_haptics_enabled());
+  usm_pad_swap_ab(true);usm_pad_button(5,USM_JUMP,true);assert(usm_pad_snapshot().buttons==1);usm_pad_release(5);usm_pad_swap_ab(false);
+  puts("menu touch queue, transition clearing, bounds and gameplay multitouch PASS");
+}

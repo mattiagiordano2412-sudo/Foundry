@@ -9,6 +9,11 @@ static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
 static Contact contacts[MAX_CONTACTS];
 static struct { uint64_t owner; int32_t x,y; } sticks[2];
 static bool swap_ab;
+#define MENU_QUEUE 16
+static bool menu_open;
+static USMMenuTouch menu_q[MENU_QUEUE];
+static unsigned menu_read,menu_count;
+
 static int32_t axis(float f) { if (!isfinite(f)) return 0; if (f>1) f=1; if(f< -1)f=-1; return (int32_t)lroundf(f*32767.f); }
 void usm_pad_button(uint64_t owner, USMAction a, bool pressed) {
  if (!owner || a<0 || a>=USM_ACTION_COUNT) return;
@@ -21,10 +26,33 @@ void usm_pad_button(uint64_t owner, USMAction a, bool pressed) {
 }
 void usm_pad_stick(uint64_t owner,unsigned side,float x,float y){if(!owner||side>1)return; pthread_mutex_lock(&lock);if(!sticks[side].owner||sticks[side].owner==owner){if(!sticks[1-side].owner||sticks[1-side].owner!=owner){sticks[side].owner=owner;sticks[side].x=axis(x);sticks[side].y=axis(y);}}pthread_mutex_unlock(&lock);}
 void usm_pad_release(uint64_t owner){if(!owner)return;pthread_mutex_lock(&lock);for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner) contacts[i]=(Contact){0};for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}pthread_mutex_unlock(&lock);}
-void usm_pad_reset(void){pthread_mutex_lock(&lock);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);pthread_mutex_unlock(&lock);}
+void usm_pad_reset(void){pthread_mutex_lock(&lock);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);menu_read=menu_count=0;pthread_mutex_unlock(&lock);}
 void usm_pad_swap_ab(bool swap){pthread_mutex_lock(&lock);swap_ab=swap;pthread_mutex_unlock(&lock);}
 USMPad usm_pad_snapshot(void){pthread_mutex_lock(&lock);uint64_t actions=0;for(unsigned i=0;i<MAX_CONTACTS;i++)actions|=contacts[i].active;
  const uint64_t map[USM_ACTION_COUNT]={swap_ab?BIT(0):BIT(1),swap_ab?BIT(1):BIT(0),BIT(3),BIT(2),BIT(6),BIT(7),BIT(10),BIT(4),BIT(5),BIT(11),BIT(13),BIT(15),BIT(12),BIT(14)};
  USMPad p={0,sticks[0].x,sticks[0].y,sticks[1].x,sticks[1].y};for(unsigned i=0;i<USM_ACTION_COUNT;i++)if(actions&BIT(i))p.buttons|=map[i];
  const int32_t t=16000;if(p.lx< -t)p.buttons|=BIT(16);if(p.ly>t)p.buttons|=BIT(17);if(p.lx>t)p.buttons|=BIT(18);if(p.ly< -t)p.buttons|=BIT(19);if(p.rx< -t)p.buttons|=BIT(20);if(p.ry>t)p.buttons|=BIT(21);if(p.rx>t)p.buttons|=BIT(22);if(p.ry< -t)p.buttons|=BIT(23);
  pthread_mutex_unlock(&lock);return p;}
+
+void usm_pad_menu_set_open(bool open) {
+ pthread_mutex_lock(&lock);
+ if(menu_open!=open){menu_open=open;menu_read=menu_count=0;memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);}
+ pthread_mutex_unlock(&lock);
+}
+bool usm_pad_menu_is_open(void){pthread_mutex_lock(&lock);bool r=menu_open;pthread_mutex_unlock(&lock);return r;}
+bool usm_pad_menu_enqueue(float x,float y,int scroll){
+ if(!isfinite(x)||!isfinite(y)||x<0||x>1||y<0||y>1||scroll< -8||scroll>8)return false;
+ pthread_mutex_lock(&lock);
+ bool ok=menu_open&&menu_count<MENU_QUEUE;
+ if(ok){menu_q[(menu_read+menu_count)%MENU_QUEUE]=(USMMenuTouch){x,y,scroll};menu_count++;}
+ pthread_mutex_unlock(&lock);return ok;
+}
+bool usm_pad_menu_pop(USMMenuTouch*out){
+ if(!out)return false;
+ pthread_mutex_lock(&lock);bool ok=menu_open&&menu_count;
+ if(ok){*out=menu_q[menu_read];menu_read=(menu_read+1)%MENU_QUEUE;menu_count--;}
+ pthread_mutex_unlock(&lock);return ok;
+}
+static bool haptics_enabled=true;
+void usm_pad_set_haptics(bool enabled){pthread_mutex_lock(&lock);haptics_enabled=enabled;pthread_mutex_unlock(&lock);}
+bool usm_pad_haptics_enabled(void){pthread_mutex_lock(&lock);bool enabled=haptics_enabled;pthread_mutex_unlock(&lock);return enabled;}
