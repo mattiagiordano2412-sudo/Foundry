@@ -60,6 +60,7 @@ static void writeResult(NSDictionary *r){
         BOOL preset=usm_visual_preset_current()==USM_VISUAL_COMIC&&[NSUserDefaults.standardUserDefaults integerForKey:@"USMVisualPreset"]==2;
         BOOL visible=segments.superview.hidden;
         USMTouchView *overlay=(USMTouchView*)find(vc.view,USMTouchView.class);
+        BOOL iconsReady=overlay.loadedComicIconCount==10;
         if(overlay&&!overlay.hidden){
             [overlay layoutIfNeeded];
             UIGraphicsImageRenderer *rr=[[UIGraphicsImageRenderer alloc]initWithSize:overlay.bounds.size];
@@ -78,7 +79,7 @@ static void writeResult(NSDictionary *r){
         usm_ios_session_end("Synthetic session completed");
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/4),dispatch_get_main_queue(),^{
             BOOL ended=!segments.superview.hidden&&!segments.enabled;
-            writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@((BOOL)(renderOK&&visible)),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"scope":@"actual app shell, synthetic engine fixture only"});
+            writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@((BOOL)(renderOK&&visible)),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"scope":@"actual app shell, synthetic engine fixture only"});
         });
     });
 }

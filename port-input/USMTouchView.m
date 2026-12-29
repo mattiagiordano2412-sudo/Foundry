@@ -14,16 +14,21 @@ typedef NS_ENUM(NSInteger, Role){RoleButton,RoleMove,RoleCamera,RoleMenu};
 @end
 @implementation USMTouchToken
 @end
-@interface USMTouchView () { Key keys[10]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; }
+@interface USMTouchView () { Key keys[10]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; }
 @end
 @implementation USMTouchView
 - (instancetype)initWithFrame:(CGRect)frame {
  if((self=[super initWithFrame:frame])){
   self.opaque=NO;self.backgroundColor=UIColor.clearColor;self.multipleTouchEnabled=YES;tokens=[NSMapTable strongToStrongObjectsMapTable];nextID=1;feedback=[[UIImpactFeedbackGenerator alloc]initWithStyle:UIImpactFeedbackStyleLight];
+  NSArray *names=@[@"jump",@"action",@"punch",@"kick",@"zip",@"swing",@"pause",@"map",@"center",@"options"];
+  NSMutableArray *loaded=[NSMutableArray arrayWithCapacity:names.count];
+  for(NSString *name in names){NSString *path=[NSBundle.mainBundle pathForResource:name ofType:@"png" inDirectory:@"touch-icons"];UIImage *im=path?[UIImage imageWithContentsOfFile:path]:nil;[loaded addObject:im?:NSNull.null];}
+  comicIcons=[loaded copy];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onInactive:) name:UIApplicationWillResignActiveNotification object:nil];
  }
  return self;
 }
+- (NSUInteger)loadedComicIconCount{NSUInteger n=0;for(id im in comicIcons)if([im isKindOfClass:UIImage.class])n++;return n;}
 - (void)dealloc{[modeTimer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];usm_pad_reset();}
 - (void)onInactive:(NSNotification*)note{(void)note;[self resetInput];}
 - (void)didMoveToWindow{[super didMoveToWindow];[modeTimer invalidate];modeTimer=nil;if(!self.window){[self resetInput];return;}__weak USMTouchView *weakSelf=self;modeTimer=[NSTimer scheduledTimerWithTimeInterval:0.067 repeats:YES block:^(NSTimer*t){USMTouchView *v=weakSelf;if(!v){[t invalidate];return;}[v syncMenuMode];}];}
@@ -63,10 +68,11 @@ static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y
 - (void)circle:(CGRect)frame active:(BOOL)active {UIBezierPath *path=[UIBezierPath bezierPathWithOvalInRect:frame];[[UIColor colorWithWhite:active?.65:.10 alpha:active?.65:.35] setFill];[path fill];[[UIColor colorWithWhite:1 alpha:active?.85:.45] setStroke];path.lineWidth=1.5;[path stroke];}
 - (void)drawRect:(CGRect)rect {
  (void)rect;if(menuShown)return;
- // Distinct monochrome icon silhouettes with an accessible text fallback. UIKit native vector assets.
+ // Generated comic art is cached once; native symbols remain a fallback for incomplete bundles.
  NSArray *icons=@[@"arrow.up",@"hand.tap.fill",@"hand.raised.fingers.spread.fill",@"figure.kickboxing",@"bolt.fill",@"point.topleft.down.to.point.bottomright.curvepath.fill",@"pause.fill",@"map.fill",@"scope",@"gearshape.fill"];
  NSArray *fallback=@[@"↑",@"A",@"P",@"K",@"Z",@"W",@"Ⅱ",@"M",@"◎",@"⚙"];
  for(NSUInteger i=0;i<keyCount;i++){Key k=keys[i];BOOL active=NO;for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleButton&&v.action==k.action){active=YES;break;}[self circle:k.box active:active];
+  id custom=comicIcons[k.action];if([custom isKindOfClass:UIImage.class]){CGFloat d=k.box.size.width*.85;[(UIImage *)custom drawInRect:CGRectMake(CGRectGetMidX(k.box)-d/2,CGRectGetMidY(k.box)-d/2,d,d)];continue;}
   CGFloat isz=k.box.size.width*.47;UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:isz weight:UIImageSymbolWeightSemibold];UIImage *symbol=[[UIImage systemImageNamed:icons[k.action] withConfiguration:cfg] imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];if(symbol){CGSize z=symbol.size;CGFloat fit=MIN(isz/z.width,isz/z.height);z=CGSizeMake(z.width*fit,z.height*fit);[symbol drawInRect:CGRectMake(CGRectGetMidX(k.box)-z.width/2,CGRectGetMidY(k.box)-z.height/2,z.width,z.height)];}
   else {NSString *s=fallback[k.action];NSDictionary*attrs=@{NSFontAttributeName:[UIFont systemFontOfSize:isz weight:UIFontWeightSemibold],NSForegroundColorAttributeName:UIColor.whiteColor};CGSize size=[s sizeWithAttributes:attrs];[s drawAtPoint:CGPointMake(CGRectGetMidX(k.box)-size.width/2,CGRectGetMidY(k.box)-size.height/2) withAttributes:attrs];}}
  CGRect ring=CGRectMake(moveAnchor.x-radius,moveAnchor.y-radius,2*radius,2*radius);[self circle:ring active:moveOwner!=0];CGFloat k=radius*.42;CGPoint pnt=CGPointMake(moveAnchor.x+moveKnob.x*radius*.75,moveAnchor.y-moveKnob.y*radius*.75);[self circle:CGRectMake(pnt.x-k,pnt.y-k,2*k,2*k) active:moveOwner!=0];

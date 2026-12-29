@@ -26,7 +26,19 @@ xcrun simctl boot "$sim" || true
 xcrun simctl bootstatus "$sim" -b
 for mode in missing fixture; do
   if [[ "$mode" == fixture ]]; then
-    mkdir -p "$app/game/Data"
+    mkdir -p "$app/game/Data" "$app/touch-icons"
+    # Synthetic PNG fixtures; actual generated game artwork is kept in the private package.
+    python3 - "$app/touch-icons" <<'PYPNG'
+import struct,zlib,sys
+from pathlib import Path
+def chunk(t,d):
+ return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
+p=Path(sys.argv[1])
+for i,name in enumerate(('jump','action','punch','kick','zip','swing','pause','map','center','options')):
+ raw=b''.join(b'\0'+bytes([210,30+i*20,80,255])*8 for _ in range(8))
+ png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',8,8,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b'')
+ (p/(name+'.png')).write_bytes(png)
+PYPNG
     printf 'SYNTHETIC TEST FIXTURE' > "$app/game/USM.exe"
   fi
   codesign --force --sign - "$app"
@@ -47,5 +59,5 @@ p=Path(sys.argv[1])
 m=json.loads((p/'missing.json').read_text());f=json.loads((p/'fixture.json').read_text())
 print(m,f)
 assert all(m.get(k) is True for k in ('controls','missing_rejected'))
-assert all(f.get(k) is True for k in ('controls','fixture_start','preset','surface','pause','resume','end_session'))
+assert all(f.get(k) is True for k in ('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded'))
 PY
