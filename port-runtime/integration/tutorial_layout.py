@@ -18,10 +18,6 @@ static void tutorial_gate_log(uint32_t a,const char*stage){
  uint32_t panel=LD32(a+off),ok=LD32(a+0x8c);
  vlog("[TUTORIALGATE] %s actor=%08x type=%u yes/no=%u scroll=%u hint=%u okvt=%08x valid=%u\n",stage,a,type,LD8(a+0x99),LD8(a+0xa0),(unsigned)title_panel_name(panel,"tb_big_gradient_hints"),title_mem(ok,4)?LD32(ok):0,(unsigned)tutorial_valid(a));
 }
-static void tutorial_quad_gate(Ctx*c){
- if(!title_mem(c->esp,20)||LD32(c->esp)!=0x6160ccu||LD32(c->esp+16)!=0x60d759u)return;
- static bool once;if(!once){once=true;tutorial_gate_log(LD32(c->esp+12),"quad");}
-}
 static bool tutorial_recent(void){
  uint64_t n=usm_now_ns();return tutorial_seen&&n>=tutorial_seen&&n-tutorial_seen<180000000ull&&tutorial_valid(tutorial_actor);
 }
@@ -34,57 +30,96 @@ static bool tutorial_ready(uint32_t a){
  return title_mem(enter,0x2e)&&title_mem(exit,0x2e)&&!LD8(enter+0x2d)&&!LD8(exit+0x2d)&&
    (LD8(ok+0x10)&4)&&isfinite(LDF32(a+0xfc))&&isfinite(LDF32(a+0x100))&&LDF32(a+0xfc)>=LDF32(a+0x100);
 }
-static const float tutorial_scale_x=1.85f,tutorial_scale_y=1.65f;
-static bool tutorial_matrix(Ctx*c,uint32_t m){
- if(!title_mem(c->esp,8)||LD32(c->esp)!=0x60d72eu||!title_mem(m,64))return false;
- static bool once;if(!once){once=true;tutorial_gate_log(c->esi,"matrix");}
- if(!tutorial_valid(c->esi))return false;
- for(unsigned i=0;i<16;i++)if(!isfinite(LDF32(m+4*i)))return false;
- tutorial_actor=c->esi;tutorial_seen=usm_now_ns();atomic_store(&tutorial_public_seen,tutorial_seen);
+static void tutorial_mark(uint32_t a){
+ tutorial_actor=a;tutorial_seen=usm_now_ns();atomic_store(&tutorial_public_seen,tutorial_seen);
  usm_touch_mark_native_menu();
- /* The original popup's dedicated 640x480 UI projection is centered at clip origin.
-    Scale its rows together so original background, mesh button and text all move as one.
-    Original general-purpose HUD squeeze still applies; no world- or camera-matrix change. */
- for(unsigned i=0;i<16;i+=4){STF32(m+4*i,LDF32(m+4*i)*tutorial_scale_x);STF32(m+4*(i+1),LDF32(m+4*(i+1))*tutorial_scale_y);}
- static bool logged;if(!logged){logged=true;uint32_t p=LD32(tutorial_actor+0x8c);vlog("[TUTORIAL] original single-OK hint layout x=%.2f y=%.2f anchor=%.2f,%.2f\n",(double)tutorial_scale_x,(double)tutorial_scale_y,(double)LDF32(p+0x34),(double)LDF32(p+0x38));}
+ static bool logged;if(!logged){logged=true;uint32_t p=LD32(a+0x8c);vlog("[TUTORIAL] original hint reflow anchor=%.2f,%.2f\n",(double)LDF32(p+0x34),(double)LDF32(p+0x38));}
+}
+static float tut_x(float x){return 320.f+(x-320.f)*1.30f;}
+static float tut_y(float y){return 240.f+(y-240.f)*1.65f;}
+static float tut_ok_y(float y){return 322.f+(y-290.f)*2.12f;}
+static bool tutorial_quad_reflow(Ctx*c,uint32_t q){
+ if(!title_mem(c->esp,20)||LD32(c->esp)!=0x6160ccu||!title_mem(q,0x64))return false;
+ uint32_t a=LD32(c->esp+12),ra=LD32(c->esp+16);
+ if(ra!=0x60d759u&&ra!=0x60d761u&&ra!=0x60d769u&&ra!=0x60d7a2u&&ra!=0x60d824u)return false;
+ if(!tutorial_valid(a)){static bool once;if(!once){once=true;tutorial_gate_log(a,"quad");}return false;}
+ if(ra==0x60d759u)tutorial_mark(a);
+ if(!tutorial_recent()||a!=tutorial_actor)return false;
+ for(unsigned i=0;i<4;i++){float x=LDF32(q+20*i),y=LDF32(q+20*i+4);if(!isfinite(x)||!isfinite(y)||fabsf(x)>8192||fabsf(y)>8192)return false;}
+ for(unsigned i=0;i<4;i++){
+   float x=LDF32(q+20*i),y=LDF32(q+20*i+4);
+   float ny=ra==0x60d824u?tut_ok_y(y):ra==0x60d769u?14.f+(y-14.f)*1.18f:tut_y(y);
+   STF32(q+20*i,title_unx(tut_x(x)));STF32(q+20*i+4,title_uny(ny));
+ }
  return true;
+}
+static bool tutorial_text_reflow(Ctx*c,uint32_t sp){
+ if(!tutorial_recent()||!title_mem(sp,36))return false;
+ uint32_t a=tutorial_actor,ra=LD32(sp),ob=c->esi,caller=title_mem(sp,72)?LD32(sp+68):0;
+ bool header=ra==0x61774au&&caller==0x60d7c5u&&ob==LD32(a+0x78);
+ bool ok=ra==0x61774au&&caller==0x60d81cu&&ob==LD32(a+0x8c);
+ float x=LDF32(sp+12),y=LDF32(sp+16),z=LDF32(sp+20),sx=LDF32(sp+28),sy=LDF32(sp+32);
+ bool body=ra==0x617bd8u&&fabsf(z-162.5f)<.025f&&x>=120&&x<=520&&y>=135&&y<=280;
+ if(!header&&!ok&&!body)return false;
+ if(!isfinite(x)||!isfinite(y)||!isfinite(sx)||!isfinite(sy)||sx<=0||sy<=0||sx>4||sy>4)return false;
+ /* Original centered glyph run anchors and font geometry: preserve true proportions.
+    The existing HUD projection fits x and y, thus new left position must use the
+    same fitted width as the scaled glyphs, rather than stretching only the anchor. */
+ Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}
+ float f=header?1.50f:ok?1.72f:1.55f;
+ float nx=320.f+(x-320.f)*f*hx;
+ float ny=ok?tut_ok_y(y):tut_y(y);
+ STF32(sp+12,title_unx(nx));STF32(sp+16,title_uny(ny));
+ STF32(sp+28,sx*f);STF32(sp+32,sy*f);
+ static bool hlog,blog,olog;bool*log=header?&hlog:ok?&olog:&blog;
+ if(!*log){*log=true;vlog("[TUTORIAL] %s text original render path\n",header?"header":ok?"ok":"body");}
+ return true;
+}
+/* Mesh parts of the original OK panel: only if actual guest stack contains
+   its precise return site, never alter unrelated world or HUD meshes. */
+static bool tutorial_mesh_reflow(Ctx*c,uint32_t m){
+ if(!tutorial_recent()||!title_mem(c->esp,0x120)||LD32(c->esp)!=0x615f9eu||!title_mem(m,64))return false;
+ bool ok=false;for(unsigned i=4;i<0x120;i+=4)if(LD32(c->esp+i)==0x60d824u){ok=true;break;}
+ if(!ok)return false;
+ for(unsigned i=0;i<16;i++)if(!isfinite(LDF32(m+4*i)))return false;
+ Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}
+ for(unsigned i=0;i<12;i+=4){STF32(m+4*i,LDF32(m+4*i)*1.30f/hx);STF32(m+4*(i+1),LDF32(m+4*(i+1))*2.12f/hy);}
+ STF32(m+48,title_unx(tut_x(LDF32(m+48))));STF32(m+52,title_uny(tut_ok_y(LDF32(m+52))));
+ static bool logged;if(!logged){logged=true;vlog("[TUTORIAL] original OK mesh reflow\n");}return true;
 }
 bool usm_tutorial_map_cursor(int32_t*x,int32_t*y){
  if(!x||!y||!tutorial_recent())return false;
  if(!tutorial_ready(tutorial_actor)){*x=-32;*y=-32;return true;}
  uint32_t p=LD32(tutorial_actor+0x8c);float ox=LDF32(p+0x34),oy=LDF32(p+0x38);
  if(!isfinite(ox)||!isfinite(oy)||ox<0||ox>640||oy<0||oy>480)return false;
- Hud h;float sx=1,sy=1;if(hud_get(&h)){sx=h.sx;sy=h.sy;}
- float cx=320+(ox-320)*tutorial_scale_x*sx,cy=240+(oy-240)*tutorial_scale_y*sy;
- float halfw=fmaxf(54,65*tutorial_scale_x*sx),halfh=fmaxf(32,18*tutorial_scale_y*sy);
- if(fabsf(*x-cx)>halfw||fabsf(*y-cy)>halfh){*x=-32;*y=-32;return true;}
+ float cx=tut_x(ox),cy=tut_ok_y(oy);
+ if(fabsf(*x-cx)>82||fabsf(*y-cy)>36){*x=-32;*y=-32;return true;}
  if(!title_mem(0x96191cu,4))return false;uint32_t g=LD32(0x96191cu);if(!title_mem(g,0x120))return false;
  uint32_t w=LD32(g+0x118),height=LD32(g+0x11c);if(w<160||w>8192||height<120||height>8192)return false;
- /* Original 60dcb0 -> 581cd0 hit test against live visible OK object. */
  *x=(int32_t)lroundf(ox*w/640.f);*y=(int32_t)lroundf(oy*height/480.f);return true;
 }
 '''
 def transform(s):
- a='void f_76b8c0(Ctx* c) {'
- assert s.count(a)==1
- s=s.replace(a,'static bool tutorial_matrix(Ctx*c,uint32_t m);\n'+a,1)
- a='uint32_t m = ARG(1), ra = LD32(c->esp);'
- assert s.count(a)==1
- s=s.replace(a,a+'''
-    if(ra==0x60d72eu&&m){
-        uint32_t saved[16];for(unsigned i=0;i<16;i++)saved[i]=LD32(m+4*i);
-        if(tutorial_matrix(c,m)){fo_76b8c0(c);for(unsigned i=0;i<16;i++)ST32(m+4*i,saved[i]);return;}
-    }
-''',1)
- a='void f_594df0(Ctx* c) {'
- assert s.count(a)==1
+ a='void f_594df0(Ctx* c) {';assert s.count(a)==1
  s=s.replace(a,'static bool tutorial_recent(void);\n'+a,1)
- a='&& !pcopt_live() && HUD_BB(h))'
- assert s.count(a)==1
+ a='&& !pcopt_live() && HUD_BB(h))';assert s.count(a)==1
  s=s.replace(a,'&& !pcopt_live() && !tutorial_recent() && HUD_BB(h))',1)
  a='void f_77afe0(Ctx*c){';assert s.count(a)==1
- s=s.replace(a,'static void tutorial_quad_gate(Ctx*c);\n'+a+'\n tutorial_quad_gate(c);',1)
- return s+'\n'+CODE
+ s=s.replace(a,CODE+'\n'+a,1)
+ a='changed=title_quad_reflow(c,q)||load_quad_reflow(c,q);';assert s.count(a)==1
+ s=s.replace(a,'changed=title_quad_reflow(c,q)||load_quad_reflow(c,q)||tutorial_quad_reflow(c,q);',1)
+ a='changed=title_text_reflow(c,sp)||profile_text_reflow(c,sp)||load_text_reflow(c,sp);';assert s.count(a)==1
+ s=s.replace(a,'changed=title_text_reflow(c,sp)||profile_text_reflow(c,sp)||load_text_reflow(c,sp)||tutorial_text_reflow(c,sp);',1)
+ a='void f_770360(Ctx* c) {';assert s.count(a)==1
+ s=s.replace(a,'static bool tutorial_mesh_reflow(Ctx*c,uint32_t m);\n'+a,1)
+ a='uint32_t sp = c->esp, ra = LD32(sp), mesh = LD32(sp + 4), m = LD32(sp + 8);';assert s.count(a)==1
+ s=s.replace(a,a+'''
+    if(ra==0x615f9eu&&m){
+        uint32_t saved[16];for(unsigned i=0;i<16;i++)saved[i]=LD32(m+4*i);
+        if(tutorial_mesh_reflow(c,m)){fo_770360(c);for(unsigned i=0;i<16;i++)ST32(m+4*i,saved[i]);return;}
+    }
+''',1)
+ return s
 def transform_user32(s):
  a='if(usm_pad_native_pointer_cursor(&x,&y)&&!usm_pc_options_map_cursor(&x,&y)&&!usm_profile_map_cursor(&x,&y)&&!usm_load_map_cursor(&x,&y))usm_title_map_cursor(&x,&y);'
  assert s.count(a)==1
