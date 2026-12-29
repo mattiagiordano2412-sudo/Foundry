@@ -1,0 +1,16 @@
+name: DexLink v4 held poll crypto interoperability
+on:
+  push:
+    branches: [dexos-poll-v4-ci]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Apple CryptoKit golden vectors and mock polling
+        run: swift test
+      - name: Compile native iOS library
+        run: xcodebuild -scheme Dex4Poll -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Dex4Poll" CODE_SIGNING_ALLOWED=NO build
