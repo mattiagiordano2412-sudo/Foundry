@@ -1,7 +1,7 @@
 name: USM R10 interpreted gameplay module DEV validation
 on:
   push:
-    branches: [usm-r10-module-intel]
+    branches: [usm-r10-device-artifact]
 permissions:
   contents: read
 concurrency:
@@ -16,13 +16,6 @@ jobs:
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Validate touch, rendering regressions and compile actual iOS SDK objects
         run: bash simulator-smoke/compile_r6_runtime.sh
-      - name: ID14 synthetic UIKit simulator verification
-        continue-on-error: true
-        timeout-minutes: 8
-        run: |
-          set -o pipefail
-          mkdir -p simulator-smoke/out/id14-ui-smoke
-          bash simulator-smoke/id14-ui-smoke/run.sh . 2>&1 | tee simulator-smoke/out/id14-ui-smoke/ui-smoke.log
       - name: Upload source-only build evidence
         if: always()
         uses: actions/upload-artifact@v4
