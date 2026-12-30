@@ -60,7 +60,7 @@ static bool queue_pose_anim(Playout *s,uint64_t ms,uint32_t tick,uint32_t seq,un
  memmove(s->order+k+1,s->order+k,s->n-k);s->order[k]=(uint8_t)freeSlot;
  s->pool[freeSlot]=f;s->n++;s->connected=true;return true;
 }
-static bool queue_pose(Playout *s,uint64_t ms,uint32_t tick,uint32_t seq,const float *root,const float world[66][16]){return queue_pose_anim(s,ms,tick,seq,0,root,world);}
+static inline bool queue_pose(Playout *s,uint64_t ms,uint32_t tick,uint32_t seq,const float *root,const float world[66][16]){return queue_pose_anim(s,ms,tick,seq,0,root,world);}
 /* Session presence is separate from movement. A short jitter gap can hold the
    last verified pose; an extended gap drops the visible stale mesh without
    ending an authenticated paused session. Restart only after a new buffer. */
@@ -119,5 +119,5 @@ static bool present_pose(Playout*s,uint64_t ms,float*out,float bones[66][16],uns
  s->web_a=a->seq;s->web_b=b->seq;s->web_alpha=root_mixed?t:(t<.5f?0.f:1.f);s->web_anim_a=a->anim;s->web_anim_b=b->anim;
  for(int i=0;i<66;i++)if(!mix_matrix(a->rel[i],b->rel[i],&a->boneCache[i],&b->boneCache[i],t,rel[i]))s->matrix_fallback++;
  *sample=a->seq;
- return usm_palette_world(out,rel,66,bones);
+ return usm_palette_world(out,(const float (*)[16])rel,66,bones);
 }

@@ -8,16 +8,17 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <fcntl.h>
-#include "playout.h"
-#include "web_path.h"
-static WebQueue web_remote;static WebPath web_source;
+#include "peer_pose_bank.h"
+static USMPeerBank peers;static WebPath web_source;
 void live_web_source(const WebPath*w){web_source=w?*w:(WebPath){0};}
-bool live_web_sample(unsigned seq,uint64_t now,const float*r,WebPath*w){
- if(seq!=stream.web_a||!stream.playing||!stream.n)return false;
- bool ok=web_select_playout(&web_remote,stream.web_a,stream.web_b,stream.web_alpha,stream.web_anim_a,stream.web_anim_b,now/1000000,r,w);
- if(!ok&&stream.web_anim_a==1){static unsigned logs;if(logs++<200){const WebSample*a=&web_remote.slots[seq%WEB_HISTORY];fprintf(stderr,"[WEBALIGN] a=%u b=%u alpha=%.3f anim=%u/%u exact=%u age=%llu dist=%.3f\n",seq,stream.web_b,stream.web_alpha,stream.web_anim_a,stream.web_anim_b,a->used&&a->seq==seq,(unsigned long long)(a->used&&now/1000000>=a->time?now/1000000-a->time:0),a->used&&a->seq==seq?(double)web_distance(a->w.p[0],r):-1.);}}
- return ok;
-}
+/* The actual transport still negotiates exactly two slots. A future full-rig
+   three-player transport must explicitly negotiate and verify its own room
+   and sender before changing the bank's membership. Never build poses from
+   simplified animation/position packets. */
+unsigned live_remote_slots(void){return peers.total>=2?((1u<<peers.total)-1u)&~(1u<<peers.local):0;}
+bool live_web_sample_slot(unsigned source,unsigned seq,uint64_t now,const float*r,WebPath*w){return usm_peer_web(&peers,source,seq,now/1000000,r,w);}
+bool live_pose_sample(unsigned source,uint64_t now,float*out,float bones[66][16],unsigned*sample){return usm_peer_present(&peers,source,now/1000000,out,bones,sample);}
+bool live_pose_name(unsigned source,char out[32]){USMPeerPose*p=usm_peer_at(&peers,source);if(!p||!p->name_seen||!out)return false;memcpy(out,p->name,32);return true;}
 #ifdef __APPLE__
 #include <CommonCrypto/CommonHMAC.h>
 #else
@@ -157,23 +158,20 @@ static bool valid(const float *m,float bound){
 }
 static bool ready,attempt;
 static uint64_t activeRig;
-static uint32_t seq,last,building,mask;
-static uint64_t seen;
-static float partial[66][16],partialRoot[16];
-static unsigned rx,count,state=99;
+static uint32_t seq;
+static unsigned rx,count;
 static void live_receive(uint64_t now,uint64_t rig);
 static uint64_t tx,lastPulse;
-static uint32_t pulseSeq,heard;
-static unsigned lastAnim;
+static uint32_t pulseSeq;
 void live_close(void){
  drs_reset(&objectives);drp_close(&objective_save);memset(&objective_rules,0,sizeof objective_rules);memset(objective_digest,0,sizeof objective_digest);
  objective_opt_in=objective_store_failed=objective_saved=false;objective_sent=objective_city_seen=0;dr_obj_reset();
 
  if(ready){if(inviteMode)duo_link_close(&invited);else duo_close(&conn);}
- memset(&web_remote,0,sizeof web_remote);memset(&web_source,0,sizeof web_source);
+ memset(&peers,0,sizeof peers);memset(&web_source,0,sizeof web_source);
  inviteMode=false;memset(activeRoom,0,sizeof activeRoom);memset(liveName,0,sizeof liveName);
- ready=attempt=false;memset(&stream,0,sizeof stream);memset(key,0,sizeof key);tx=lastPulse=0;
- activeRig=0;seq=last=building=mask=pulseSeq=heard=lastAnim=0;seen=0;rx=count=0;state=99;
+ ready=attempt=false;memset(key,0,sizeof key);tx=lastPulse=0;
+ activeRig=0;seq=pulseSeq=0;rx=count=0;
 }
 void live_pulse(uint64_t now){
  if(!ready||!activeRig||!online_ready(now))return;
@@ -181,19 +179,19 @@ void live_pulse(uint64_t now){
  live_receive(now,activeRig);
  objective_completed();objective_publish();
  if(!objective_ready())return;
- playout_poll(&stream,now/1000000);
+ for(unsigned i=0;i<peers.total;i++){USMPeerPose*p=usm_peer_at(&peers,i);if(p)playout_poll(&p->stream,now/1000000);}
  if(!tx||now-tx<240000000||now-lastPulse<300000000)return;
  Packet p;memset(&p,0,sizeof p);p.magic=0x324f5355;p.slot=slot;p.seq=++pulseSeq;p.index=6;
  memcpy(p.meta,activeRoom,16);
  if(signPacket(&p,p.mac))send_wire(&p,DUO_PACKET_WIRE_SIZE);
  lastPulse=now;
 }
-bool livePose(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const float w[66][16],float out[16],float bones[66][16],unsigned *sample){
+bool livePoseTick(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const float w[66][16]){
 
- if(!attempt){attempt=true;objective_opt_in=dr_obj_rule(&objective_rules,objective_digest);ready=setup(now);}
+ if(!attempt){attempt=true;objective_opt_in=dr_obj_rule(&objective_rules,objective_digest);ready=setup(now);if(ready)usm_peer_begin(&peers,(unsigned)slot,2);}
  if(objective_opt_in&&!ready){dr_obj_publish(OBJ_INCOMPATIBLE,0,NULL,NULL);return false;}
  if(!ready||!valid(r,5000))return false;
- activeRig=rig;
+ activeRig=rig;usm_peer_set_rig(&peers,rig);
  if(!online_ready(now))return false;
  if(objective_opt_in){objective_city_seen=now;memcpy(objective_pos,r+12,sizeof objective_pos);objective_tick(now);live_receive(now,rig);objective_completed();objective_publish();if(!objective_ready())return false;}
  if(now-tx>=33000000){
@@ -218,12 +216,13 @@ bool livePose(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const fl
   tx=now;
  }
  live_receive(now,rig);
- if(++count%250==0)fprintf(stderr,"[PLAY] frames=%u mix=%u held=%u late=%u reorder=%u disconnect=%u delay=%.1f\n",count,stream.blends,stream.held,stream.late,stream.reorders,stream.disconnects,stream.delay);
- bool shown=present_pose(&stream,now/1000000,out,bones,sample);
- if(count%250==0)fprintf(stderr,"[SMOOTH] steps=%u holds=%u fast=%u back=%u trim=%u fallback=%u gap=%u stale=%u resume=%u\n",stream.clock_steps,stream.clock_holds,stream.clock_fast,stream.clock_back,stream.clock_trim,stream.matrix_fallback,stream.gap_skip,stream.stale,stream.resumes);
- return shown;
+ if(++count%250==0){USMPeerPose*p=usm_peer_at(&peers,1u-(unsigned)slot);if(p){const Playout*s=&p->stream;fprintf(stderr,"[PLAY] frames=%u mix=%u held=%u late=%u reorder=%u disconnect=%u delay=%.1f\n",count,s->blends,s->held,s->late,s->reorders,s->disconnects,s->delay);}}
+ return true;
 }
 
+/* Retain the earlier generated Duo hook ABI as well as R11's slot API. */
+bool livePose(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const float w[66][16],float out[16],float bones[66][16],unsigned*sample){return livePoseTick(mode,rig,now,r,w)&&live_pose_sample(1u-(unsigned)slot,now,out,bones,sample);}
+bool live_web_sample(unsigned seq,uint64_t now,const float*r,WebPath*w){return live_web_sample_slot(1u-(unsigned)slot,seq,now,r,w);}
 static void live_receive(uint64_t now,uint64_t rig){
  for(int i=0;i<64;i++){
   Packet b;unsigned char tag[32];
@@ -231,44 +230,16 @@ static void live_receive(uint64_t now,uint64_t rig){
   if(n>0&&!memcmp(&b,"DRP1",4)){if(objective_opt_in){drs_receive(&objectives,(const uint8_t*)&b,DRS_PACKET,now/1000000);objective_publish();}continue;}
   if(!objective_ready())continue;
   if(n==0||b.magic!=0x324f5355||b.slot!=1-slot||b.index>7||!signPacket(&b,tag)||unequal(tag,b.mac,32))continue;
-  if(b.index==6){
-   if(!memcmp(b.meta,activeRoom,16)&&uso2_newer(b.seq,heard,heard!=0)){
-    heard=b.seq;stream.pulse=now/1000000;
-    if(heard%10==1)fprintf(stderr,"[PULSE] alive %u\n",heard);
-   }
-   continue;
-  }
-  if(b.rig!=rig){static bool once;if(!once)fprintf(stderr,"[LIVE] rig mismatch\n");once=true;continue;}
-  USO2Frame f;
-  if(!uso2_decode(b.meta,sizeof b.meta,key,activeRoom,&f)||f.slot!=b.slot||f.seq!=b.seq||memcmp(f.pos,b.root+12,12)||!valid(b.root,5000))continue;
-  if(b.index==7){
-   bool zero=true;for(size_t k=WEB_DATA_BYTES;k<sizeof b.payload;k++)if(b.payload[k]){zero=false;break;}
-   WebPath w;if(zero&&f.anim==1&&web_path_decode(b.payload,WEB_DATA_BYTES,b.root+12,&w)&&w.visible&&web_queue_add(&web_remote,b.seq,now/1000000,&w)){fprintf(stderr,"[WEBRX] seq=%u\n",b.seq);}
-   continue;
-  }
-  int32_t step=(int32_t)(b.seq-last);
-  if(seen&&step<=0&&(step<=-64||(seen&(1ull<<(-step)))))continue;
-  if(b.index==0){
-   float rel[66][16];if(!usm_palette_rigid_decode(b.payload,924,66,rel)||!usm_palette_world(b.root,rel,66,partial))continue;
-  }else{
-   if(b.seq!=building){if(!uso2_newer(b.seq,building,mask!=0))continue;building=b.seq;mask=0;memcpy(partialRoot,b.root,64);}
-   if(memcmp(partialRoot,b.root,64))continue;
-   memcpy(partial+(b.index-1)*14,b.payload,b.index==5?640:896);
-   mask|=1u<<(b.index-1);if(mask!=31)continue;
-  }
-  bool ok=true;
-  for(int j=0;j<66;j++){ok&=valid(partial[j],5000);for(int a=12;a<15;a++)ok&=fabsf(partial[j][a]-b.root[a])<16;}
-  if(!ok)continue;
-  if(!seen||step>0){seen=!seen||step>=64?1:(seen<<step)|1;last=b.seq;}
-  else seen|=1ull<<(-step);
-  if(!queue_pose_anim(&stream,now/1000000,f.tick,b.seq,f.anim,b.root,partial))continue;
+  if(b.index==6){if(!memcmp(b.meta,activeRoom,16))usm_peer_pulse(&peers,b.slot,b.seq,now/1000000);continue;}
+  USO2Frame f;if(!uso2_decode(b.meta,sizeof b.meta,key,activeRoom,&f)||f.slot!=b.slot||f.seq!=b.seq||b.rig!=rig)continue;
+  USMPeerResult result=usm_peer_part(&peers,b.slot,b.rig,now/1000000,&f,b.index,b.root,b.payload);
+  if(result==USM_PEER_WEB){fprintf(stderr,"[WEBRX] seq=%u\n",b.seq);continue;}
+  if(result!=USM_PEER_COMPLETE)continue;
   if(objective_opt_in&&slot==0&&objective_city_seen&&now>=objective_city_seen&&now-objective_city_seen<350000000ull){
    drs_pose(&objectives,1,b.seq,b.root+12,true,now/1000000);objective_completed();objective_publish();
   }
-  if(lastAnim&&(int32_t)(b.seq-lastAnim)<=0)continue;lastAnim=b.seq;
-  extern void duo_remote_name(const char*);duo_remote_name(f.name);
-  if(state!=f.anim){fprintf(stderr,"[DUO] authenticated name=%s swing=%u seq=%u\n",f.name,f.anim,b.seq);state=f.anim;}
-  mask=0;
-  if(++rx<=3||rx%20==0)fprintf(stderr,"[LIVE] remote=%u seq=%u rx=%u mode=%s root=%.3f %.3f %.3f\n",b.slot,last,rx,b.index?"float":"rigid",b.root[12],b.root[13],b.root[14]);
+  USMPeerPose*p=usm_peer_at(&peers,b.slot);
+  if(p&&p->name_seen&&p->name_seq==f.seq){extern void duo_remote_name(const char*);duo_remote_name(p->name);}
+  if(++rx<=3||rx%20==0)fprintf(stderr,"[LIVE] remote=%u seq=%u rx=%u mode=%s root=%.3f %.3f %.3f\n",b.slot,b.seq,rx,b.index?"float":"rigid",b.root[12],b.root[13],b.root[14]);
  }
 }

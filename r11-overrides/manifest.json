@@ -254,20 +254,20 @@
   {
     "phase": "post",
     "path": "simulator-smoke/online-prep/duo-integration/options.c",
-    "sha256": "99ad32acf6368d85654c1d1808807f2f56a4e337ffb4352dd7c450b2b3ca8138",
-    "bytes": 63753
+    "sha256": "390332163408f63d1e5fe340c04a2d6406b1dddc260e7a8d053512b744a70f58",
+    "bytes": 63881
   },
   {
     "phase": "post",
     "path": "simulator-smoke/online-prep/duo-integration/menu.c",
-    "sha256": "e9e2c991a185386af6d296a339eb24c6d73ecc0431b398f9d360f7c762f56b91",
-    "bytes": 6805
+    "sha256": "a13d278aeac5647ae65f3b3e2105002af5464ba2bda6a450f9c776b82cd242b2",
+    "bytes": 7206
   },
   {
     "phase": "post",
     "path": "simulator-smoke/online-prep/duo-integration/hud.c",
-    "sha256": "19de61bbe223e6653ccd3c8c8239ba4d7503936b583f972289434e280831b47f",
-    "bytes": 136315
+    "sha256": "99d8bc5d95650eef06372594222f1ba89f0654f4d21fae50efd26ec0b9befd32",
+    "bytes": 137246
   },
   {
     "phase": "post",

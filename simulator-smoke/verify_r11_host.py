@@ -113,11 +113,13 @@ with tempfile.TemporaryDirectory(prefix="usm-r11-qa-") as work:
            "port-runtime/integration/r9-update/dispatch_vm.c", "-o", str(out / "math_disabled_link")])
     record("wardrobe_guard_prototype", "compile", [*compiler, "-std=c11", *warning_flags, "-pedantic",
            "experiments/wardrobe/test_wardrobe_contract.c", "-o", str(out / "wardrobe_guard_prototype")])
+    record("three_player_ui_projection", "shell", ["bash", "experiments/three_ui/verify-three-ui.sh"])
     if args.skip_network:
-        results.extend({"test":name, "status":"skipped", "reason":"explicit --skip-network"} for name in ("native_wire","uso3_transport_prototype"))
+        results.extend({"test":name, "status":"skipped", "reason":"explicit --skip-network"} for name in ("native_wire","uso3_transport_prototype","coop4_source_integration"))
     else:
         record("native_wire", "shell", ["bash", "simulator-smoke/online-prep/native-wire/verify-native-wire.sh"])
         record("uso3_transport_prototype", "shell", ["bash", "experiments/uso3/verify-uso3.sh"])
+        record("coop4_source_integration", "shell", ["bash", "experiments/coop4/verify-coop4.sh"])
 
 passed = sum(r["status"] == "passed" for r in results)
 failed = sum(r["status"] == "failed" for r in results)

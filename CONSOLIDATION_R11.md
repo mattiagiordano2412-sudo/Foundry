@@ -37,17 +37,25 @@ Per arrivare a tre partecipanti servono sessioni per-peer, protocollo versionato
 
 **Costumi:** i quattro ID di protocollo Classic, Black Suit, Wrestling e Arachno-Man sono definiti in `simulator-smoke/online-prep/online_ref.py`; non costituiscono un menu funzionante. Non è stato trovato un flusso mobile verificato di selezione, sblocco o applicazione locale. I preset grafici original/comic/restored/HD non sono costumi. Non inventare offset o sblocchi del gioco: occorre il backend originale verificato.
 
-## Prove sperimentali separate
+## Prove sperimentali separate e integrazione cooperativa
 
 `experiments/uso3` implementa un protocollo distinto e un router per tre partecipanti con chiavi separate, fan-out autenticato e controlli anti-replay. Il test usa tre endpoint UDP reali in loopback, 300 campioni sintetici e 600 consegne. Non entra nel runtime Duo attuale e non è multiplayer giocabile.
 
 `experiments/wardrobe` contiene un contratto di selezione fail-closed con stati originali verificabili, senza offset, asset, sblocchi inventati o menu esposto. È una prova sintetica, non il menu costumi effettivo.
 
+### Cooperativa a tre: collegamento sorgente R11
+
+- `experiments/coop4` contiene USO4 con pose e snapshot, richieste inoltrate esclusivamente all'host, aggiornamento coerente, ritrasmissione e gestione replay/riconnessione; USO4R usa il codec rigido già verificato per le 66 ossa. Il test esegue 300 pose e 60 rig reali UDP in loopback, rispettivamente 600 e 120 consegne autenticate.
+- Il reducer host è collegato al trasporto: soltanto la prova originale indipendente autorizza progressi e completamento, ordine di arrivo gare, checkpoint e disconnessioni. Il client in disaccordo con l'evento originale resta in attesa; non simula un successo.
+- Il runtime R11 reale adesso mantiene indipendentemente due record remoti, prepara il rendering e i nomi per slot e conserva l'ABI Duo. La nuova sessione alimenta il peer bank attraverso i pacchetti rig autenticati; test con tre socket e matrici sintetiche, non gioco vero. La modalità Duo continua a negoziare due slot; il nuovo bridge è compilabile separatamente, non abilitato.
+- `experiments/three_ui`: lobby nativa host/join a tre e HUD autoritativo, presentazione disabilitata senza la prova del runtime. La città completa (NPC, traffico, collisioni, nemici e danni) e la cooperativa nei crimini/gare originali richiedono la verifica dei veri hook e della vita degli attori. Il codice stock disattiva la presentazione Duo nelle missioni attive: non rimuovere questa guardia prima di una prova reale.
+- L'archivio privato e il codice generato dal gioco non fanno parte del repo né degli artefatti pubblici.
+
 ## Collaudo eseguito
 
 - Apple CI esistente R11: [run 52787535014](https://github.com/mattiagiordano2412-sudo/Foundry/actions/runs/52787535014), entrambi i macOS worker riusciti. Artefatto arm64 iPhoneOS: 73 compilazioni base, 0 errori; archivi `libusm_public_runtime.a`, `libduo_transport.a`, `libusm_duo_runtime.a`. Questo prova compilazione, **non** il link dell'eseguibile finale o l'esecuzione del gioco.
 - Archivio originale macOS-15 verificato SHA-256 `ab07c255908832ab26d17444a08a286bf8ae2b63cd8f4fa33bd99cf8a45cd846`.
-- Test host della branch consolidata su sorgente R11 effettivo: **51 suite passate, zero errori, zero saltate**. Di queste, 43 eseguibili senza ulteriori dipendenze; otto con la dipendenza GPL pubblica già presente su host Linux. Test reali di input, geometria, camera, menu touch, persistenza sintetica, Free Roam, rendering e percorso audio sintetico, protocollo e UDP loopback.
+- Test host della branch consolidata su sorgente R11 effettivo: **53 suite passate, zero errori, zero saltate**. Di queste, 45 eseguibili senza ulteriori dipendenze; otto con la dipendenza GPL pubblica già presente su host Linux. Test reali di input, geometria, camera, menu touch, persistenza sintetica, Free Roam, rendering e percorso audio sintetico, protocollo e UDP loopback.
 - Sei test storici correggono aspettative obsolete senza cambiare il runtime: token Webzip combinato distinto da L2/R2; hold Jump-to-swing e due hitbox separate; eccezioni per mappa/profilo/Resume; nuovo percorso impostazioni color grade; Start e scroll menu consumati prima del movimento. Le asserzioni di non sovrapposizione, 44 pt, protezione del salvataggio e assenza di input sintetico restano attive.
 - Quattro difetti source-level corretti: il runtime standard non deve riferire `usm_duo_confirm_tick` (compilazione separata dello shim USER32 Duo e controllo simboli Mach-O in CI); il comando R2 in Spider/escape con hold-to-swing ora proietta il prompt su Jump invece di far sparire l'azione. Il test geometrico espande a 36.864 combinazioni. Il modulo math, esplicitamente disabilitato in questa release, non deve lasciare riferimenti ai descrittori privati: il parser rifiuta integralmente gli aggregati misti, senza indebolire la variante abilitata. La prova CI Ubuntu GCC 15.2 ha rivelato una differenza PCM di arrotondamento; riprodotta con FMA nativa e risolta con contratto di calcolo deterministico anche in sound.c, senza indebolire la verifica byte-per-byte. Il co-occorrere effettivo della scena nel gioco originale non è ancora provato.
 - I canali pubblici v1/R10 contengono ciascuno soltanto un manifesto firmato di configurazione di 288 byte (ABI 9, versione 10, un valore opacità). Non sono versioni complete del gioco; non unire o reinstallare a parità di versione. La chiave di produzione non è verificata; non vengono lette chiavi private.

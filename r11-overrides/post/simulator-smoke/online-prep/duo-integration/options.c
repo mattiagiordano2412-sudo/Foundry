@@ -1003,8 +1003,8 @@ void options_menu_render(uint32_t screen_w,uint32_t screen_h){
     const bool free_available=usm_free_title_visible();
     const bool show_free=!g_open&&usm_title_visual_visible();
     if(!show_free)usm_free_title_art_ready(false);
-    extern int duo_labels(char [2][32],float [2][2]);
-    char dn[2][32];float at[2][2];int labels=g_open||show_free||show_pc_back?0:duo_labels(dn,at);
+    extern int duo_labels(char [3][32],float [3][2]);
+    char dn[3][32];float at[3][2];int labels=g_open||show_free||show_pc_back?0:duo_labels(dn,at);
     extern bool dr_obj_text(char*);extern bool dr_obj_enabled(void);
     char objective[160];bool objectiveVisible=!g_open&&!show_free&&!show_pc_back&&usm_free_mode_active()&&usm_pad_context_mode()==USM_TOUCH_WORLD&&dr_obj_text(objective);
     if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible)return;
@@ -1101,9 +1101,10 @@ void options_menu_render(uint32_t screen_w,uint32_t screen_h){
      draw_text_box(388,86,504,44,s_original_font?1.8f:1.55f,objective,1,1,.91f,.74f,1);flush_verts(1);
     }
     if(labels&&s_original_font){
-     for(int k=0;k<2;k++)if(labels&(1<<k)){
+     for(int k=0;k<3;k++)if(labels&(1<<k)){
       float x=at[k][0]*1280,y=at[k][1]*720-24;
-      if(!k&&labels==3&&fabsf(at[0][0]-at[1][0])<.16f&&fabsf(at[0][1]-at[1][1])<.07f)y+=44;
+      if(!k&&((labels&3)==3)&&fabsf(at[0][0]-at[1][0])<.16f&&fabsf(at[0][1]-at[1][1])<.07f)y+=44;
+      if(k==2)for(int j=0;j<2;j++)if((labels&(1<<j))&&fabsf(at[k][0]-at[j][0])<.16f&&fabsf(at[k][1]-at[j][1])<.07f)y-=44;
       float w=fminf(210,48+strlen(dn[k])*18);x=fmaxf(w*.5f,fminf(x,1280-w*.5f));
       draw_rect(x-w/2,y-20,w,40,.025,.015,.018,.76);flush_verts(0);
       draw_text_box(x-w/2+4,y-18,w-8,36,1.56f,dn[k],1,1,k?.76:1,k?.4:1,1);flush_verts(1);

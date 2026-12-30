@@ -34,6 +34,8 @@ cc -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations lan.c uso2_wire.c
 "$tmp/lan"
 cc -std=c11 -Wall -Wextra -Werror palette_math.c pose_extract.c test_playout_dex.c -lm -o "$tmp/playout"
 "$tmp/playout"
+cc -std=c11 -O1 -Wall -Wextra -Werror -Wno-unused-function -Wno-deprecated-declarations uso2_wire.c palette_math.c pose_extract.c test_peer_pose_bank.c "${libs[@]}" -o "$tmp/peer-bank"
+"$tmp/peer-bank"
 
 cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -Wno-deprecated-declarations pairing.c test_pairing.c "${libs[@]}" -o "$tmp/pairing"
 "$tmp/pairing"

@@ -765,7 +765,7 @@ static void remote_mesh_probe(Ctx*c){
 }
 #if !defined(__APPLE__) || defined(USM_DUO_EXPERIMENTAL)
 extern void __real_f_772810(Ctx*c);
-static bool peer_palette_known(uint32_t p);
+static unsigned peer_palette_tag(uint32_t p);
 static void peer_gpu_generation(uint32_t p,uint32_t tls,uint32_t nth);
 static void remote_matrix(uint32_t p,float m[16]){for(unsigned i=0;i<16;i++)m[i]=LDF32(p+4*i);}
 /* Original f4139a0 direction ignores input w; f414360 point adds translation regardless of homogeneous w. */
@@ -783,10 +783,10 @@ void __wrap_f_772810(Ctx*c){
    }
   }
  }
- bool peer=title_mem(node,0x98)&&title_mem(params,32)&&LD32(params)==0x44&&LD32(params+4)==66&&peer_palette_known(LD32(params+8))&&n&&n<=20&&title_mem(ids,n*2);
+ unsigned peer=title_mem(node,0x98)&&title_mem(params,32)&&LD32(params)==0x44&&LD32(params+4)==66&&n&&n<=20&&title_mem(ids,n*2)?peer_palette_tag(LD32(params+8)):0;
  uint32_t pp=peer?LD32(params+8):0;
  __real_f_772810(c);
- if(peer||match){extern void duo_next(int);duo_next(peer?2:1);} if(peer){static _Atomic unsigned total;unsigned t=atomic_fetch_add(&total,1)+1;peer_gpu_generation(pp,c->tls[0],t);if(t<=20||t%100==0)vlog("[PEERGPU] consumed=%u palette=%08x section_bones=%u first=%u\n",t,pp,n,first);}
+ if(peer||match){extern void duo_next(int);duo_next(peer?(int)peer:1);} if(peer){static _Atomic unsigned total;unsigned t=atomic_fetch_add(&total,1)+1;peer_gpu_generation(pp,c->tls[0],t);if(t<=20||t%100==0)vlog("[PEERGPU] consumed=%u palette=%08x section_bones=%u first=%u\n",t,pp,n,first);}
  if(match&&title_mem(node+0x80,4)&&title_mem(LD32(node+0x80),64)&&title_mem(0x972b20u,n*48)){
   float inv[16],root[16],product[16],err=0.f,invErr=0.f;remote_matrix(LD32(node+0x80),inv);remote_matrix(node,root);remote_mul(root,inv,product);
   for(unsigned i=0;i<16;i++)if(i%4!=3){float d=fabsf(product[i]-(i%5==0?1.f:0.f));if(d>invErr)invErr=d;}
@@ -800,11 +800,14 @@ void __wrap_f_772810(Ctx*c){
 
 
 #if !defined(__APPLE__) || defined(USM_DUO_EXPERIMENTAL)
-extern bool livePose(unsigned,uint64_t,uint64_t,const float*,const float (*)[16],float*,float (*)[16],unsigned*);
+extern bool livePoseTick(unsigned,uint64_t,uint64_t,const float*,const float (*)[16]);
+extern unsigned live_remote_slots(void);
+extern bool live_pose_sample(unsigned,uint64_t,float*,float (*)[16],unsigned*);
+extern bool live_pose_name(unsigned,char[32]);
 #include "web_capture.h"
 #include "remote_web.h"
 extern void live_web_source(const WebPath*);
-extern bool live_web_sample(unsigned,uint64_t,const float*,WebPath*);
+extern bool live_web_sample_slot(unsigned,unsigned,uint64_t,const float*,WebPath*);
 static bool web_read_guest(void*opaque,uint32_t addr,void*out,size_t n){(void)opaque;if(!title_mem(addr,n))return false;memcpy(out,H(addr),n);return true;}
 
 #define PEER_SLOTS 256u
@@ -812,7 +815,7 @@ static bool web_read_guest(void*opaque,uint32_t addr,void*out,size_t n){(void)op
 static _Atomic uint32_t peer_base,peer_slots,peer_epoch;
 static _Atomic uintptr_t peer_owner_ctx;
 static bool peer_diag_on(void);
-static _Atomic unsigned peer_life[PEER_SLOTS];
+static _Atomic unsigned peer_life[PEER_SLOTS],peer_tags[PEER_SLOTS];
 static uint32_t peer_slot_epoch[PEER_SLOTS],peer_slot_tls[PEER_SLOTS];
 extern void __real_f_76e050(Ctx*c);
 void __wrap_f_76e050(Ctx*c){
@@ -845,9 +848,10 @@ static void peer_gpu_generation(uint32_t p,uint32_t tls,uint32_t nth){
  }else if(atomic_load(&peer_life[idx])==1)atomic_store(&peer_life[idx],2);
  if(nth<=20||nth%100==0)vlog("[PEERLIFE] slot=%u submit_epoch=%u observed_epoch=%u tls=%08x/%08x\n",idx,peer_slot_epoch[idx],atomic_load(&peer_epoch),peer_slot_tls[idx],tls);
 }
-static bool peer_palette_known(uint32_t p){
+static unsigned peer_palette_tag(uint32_t p){
  uint32_t base=atomic_load(&peer_base),n=atomic_load(&peer_slots);
- return base&&p>=base+128u&&p-base-128u<PEER_SLOT*n&&(p-base-128u)%PEER_SLOT==0;
+ if(!base||p<base+128u||p-base-128u>=PEER_SLOT*n||(p-base-128u)%PEER_SLOT)return 0;
+ unsigned tag=atomic_load(&peer_tags[(p-base-128u)/PEER_SLOT]);return tag>=2&&tag<=3?tag:0;
 }
 static void peer_diag_submit(Ctx*c){
  if(title_mem(c->esp,20)&&LD32(c->esp)==0x4f9bb8u&&title_mem(LD32(0x95c770u),0x234)&&c->esi==LD32(LD32(0x95c770u)+0x230)){
@@ -886,10 +890,18 @@ static void peer_diag_submit(Ctx*c){
  uint32_t ctl=LD32(hero+0x8c);unsigned swing=0;
  if(title_mem(ctl,16)&&LD32(ctl)==0x87ead8u&&LD32(0x87ead8u+0x44)==0x449a70u)swing=LD32(ctl+12)==3;
  WebPath native_web=web_guest_capture(web_read_guest,NULL,swing!=0,src+12);live_web_source(&native_web);
- if(!livePose(swing,rig,now,src,local,dst,other,&sample))return;
+ if(!livePoseTick(swing,rig,now,src,local))return;
+ /* Only the negotiated, authenticated transport can return eligible slots.
+    Current Duo returns exactly one; full-rig three-player mode stays locked. */
+ unsigned mask=live_remote_slots(),channel=0;
+ for(unsigned source=0;source<3;source++)if(mask&(1u<<source)){
+ unsigned remote_channel=channel++;
+ if(remote_channel>=2||!live_pose_sample(source,now,dst,other,&sample))continue;
+ char peerName[32];extern void duo_remote_name_slot(unsigned,const char*);
+ if(live_pose_name(source,peerName))duo_remote_name_slot(remote_channel,peerName);
  WebPath remote_web;
- if(live_web_sample(sample,now,dst+12,&remote_web))
-  remote_web_submit(c,&remote_web,dst+12,sample,swing!=0);
+ if(live_web_sample_slot(source,sample,now,dst+12,&remote_web))
+  remote_web_submit_slot(remote_channel,c,&remote_web,dst+12,sample,swing!=0);
 
  static unsigned submits,reused,skips,head;
  unsigned i=head;
@@ -898,19 +910,19 @@ static void peer_diag_submit(Ctx*c){
   if(state==0||(state==3&&peer_slot_tls[i]==c->tls[0]))break;
  }
  if(atomic_load(&peer_life[i])!=0&&(atomic_load(&peer_life[i])!=3||peer_slot_tls[i]!=c->tls[0])){
-  if(++skips%100==1)vlog("[FENCE] exhausted=%u\n",skips);return;
+  if(++skips%100==1)vlog("[FENCE] exhausted=%u\n",skips);continue;
  }
  head=(i+1)%PEER_SLOTS;
  if(atomic_exchange(&peer_life[i],1)==3)reused++;
  if(++submits%200==0)vlog("[FENCE] sent=%u reused=%u skips=%u\n",submits,reused,skips);
- extern void duo_points(const float*,const float*);duo_points(src,dst);
+ extern void duo_points_slot(unsigned,const float*,const float*);duo_points_slot(remote_channel,src,dst);
  float *xyz=dst+12;
  uint32_t slot=atomic_load(&peer_base)+i*PEER_SLOT,palette=slot+128;
  memset(H(slot),0,PEER_SLOT);
  memcpy(H(slot),dst,64);
  ST32(slot+64,0x44);ST32(slot+68,66);ST32(slot+72,palette);
  memcpy(H(palette),other,sizeof other);
- peer_slot_epoch[i]=atomic_load(&peer_epoch);peer_slot_tls[i]=c->tls[0];
+ peer_slot_epoch[i]=atomic_load(&peer_epoch);peer_slot_tls[i]=c->tls[0];atomic_store(&peer_tags[i],remote_channel+2);
  if(i>=atomic_load(&peer_slots))atomic_store(&peer_slots,i+1);
  /* Same game-thread Ctx via original guest_call. Saves/restores regs;
     sentinel RA means hook won't recur. Fourth arg zero invokes original
@@ -918,6 +930,7 @@ static void peer_diag_submit(Ctx*c){
     All peer buffers immutable until exit. */
  uint32_t args[4]={mesh,slot,slot+64,0};guest_call(0x770360u,4,args);
  if(i<4||i%30==0)vlog("[PEERDIAG] submit=%u sample=%u root=%.3f %.3f %.3f local=%.3f %.3f %.3f palette=%08x mesh=%08x\n",i,sample,(double)xyz[0],(double)xyz[1],(double)xyz[2],(double)x,(double)y,(double)z,palette,mesh);
+ }
 }
 #endif
 

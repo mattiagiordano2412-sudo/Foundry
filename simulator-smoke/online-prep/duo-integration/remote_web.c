@@ -47,7 +47,7 @@ unsigned remote_web_gpu_match(uint32_t vb,uint32_t ib,uint32_t off,int32_t base,
    slots remain immutable until process exit so the original frame queue
    cannot outlive them. No raw resource identity crosses the wire. */
 typedef struct{uint32_t resource,material;} Mat;
-static Mat mats[4];static uint32_t scratch;static bool broken;static unsigned skips;
+static Mat mats[4];static uint32_t peer_scratch[2];static bool broken;static unsigned skips;
 static uint32_t getmat(Ctx*c,uint32_t source,uint32_t resource){
  for(unsigned i=0;i<4;i++)if(mats[i].resource==resource)return mats[i].material;
  for(unsigned i=0;i<4;i++)if(!mats[i].resource){
@@ -76,15 +76,16 @@ static bool nonparallel(const float*a,const float*b,const float*cam){
  float cross[3]={u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]};
  return hypotf(hypotf(cross[0],cross[1]),cross[2])>1.e-5f;
 }
-bool remote_web_submit(Ctx*c,const WebPath*w,const float*root,unsigned sample,bool local_swing){
- if(broken||!w||!w->visible||!web_path_valid(w,root))return false;
+bool remote_web_submit_slot(unsigned channel,Ctx*c,const WebPath*w,const float*root,unsigned sample,bool local_swing){
+ if(channel>=2||broken||!w||!w->visible||!web_path_valid(w,root))return false;
  uint32_t source=LD32(0x958058u),camera=LD32(0x971f00u);
  if(!span(source,0x30)||LD32(source)!=0x87e698u||!span(camera,0x108))return false;
  uint32_t resource=LD32(source+0x20);if(!span(resource,0x5c))return false;
  float cam[3],pairs[4];memcpy(cam,H(camera+0xfc),12);uint32_t f8,f104;
  if(!finite3(cam)||!read_template(source,resource,pairs,&f8,&f104)){if(skips++<20)vlog("[REMOTEWEB_SKIP] template/camera missing cam=%.3f %.3f %.3f source=%x resource=%x\n",cam[0],cam[1],cam[2],source,resource);return false;}
  uint32_t material=getmat(c,source,resource);if(!material)return false;
- if(!scratch){scratch=GA(guest_alloc(1024));call_this(c,0x508410u,scratch,0,NULL);
+ uint32_t scratch=peer_scratch[channel];
+ if(!scratch){void*mem=guest_alloc(1024);if(!mem)return false;scratch=GA(mem);if(!span(scratch,1024))return false;call_this(c,0x508410u,scratch,0,NULL);peer_scratch[channel]=scratch;
   ST32(scratch+4,scratch+64);ST32(scratch+8,scratch+112);ST32(scratch+12,scratch+112);
   ST32(scratch+0x30,10);ST32(scratch+0x34,0);ST32(scratch+0x38,3);
   /* Immutable identity matrix is safe across all native frame queues. */
@@ -164,3 +165,5 @@ bool remote_web_submit(Ctx*c,const WebPath*w,const float*root,unsigned sample,bo
  else {static unsigned k;if(k++<200)vlog("[REMOTEWEB_ISOLATED] sample=%u localActor/material=unchanged\n",sample);}
  return submitted&&!broken;
 }
+
+bool remote_web_submit(Ctx*c,const WebPath*w,const float*root,unsigned sample,bool local_swing){return remote_web_submit_slot(0,c,w,root,sample,local_swing);}

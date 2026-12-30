@@ -17,10 +17,10 @@ static int pressed;
 static _Atomic uint64_t role_request;
 static uint64_t downTime;
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
-static char names[2][32];
+static char names[3][32];
 static DuoConfig selection;static bool selected;
-static float anchors[2][3],screen[2][2];
-static uint64_t published[2],seen;
+static float anchors[3][3],screen[3][2];
+static uint64_t published[3],seen[3];
 int duo_page(void){return atomic_load(&menu);}
 int duo_role(void){return atomic_load(&role);}
 /* UIKit/Android native configuration confirmation is semantic, not a cursor. */
@@ -40,7 +40,7 @@ bool duo_title_confirm_commit(unsigned r){
  if(duo_title_confirm_pending()!=r)return false;
  pthread_mutex_lock(&lock);
  if(!duo_config_take(r-1,&selection)){pthread_mutex_unlock(&lock);return false;}
- selected=true;memcpy(names[0],selection.name,32);names[1][0]=0;published[0]=published[1]=seen=0;pthread_mutex_unlock(&lock);
+ selected=true;memcpy(names[0],selection.name,32);names[1][0]=names[2][0]=0;memset(published,0,sizeof published);memset(seen,0,sizeof seen);pthread_mutex_unlock(&lock);
  atomic_store(&role_request,0);atomic_store(&role,r);atomic_store(&menu,TITLE_MAIN);pressed=0;
  fprintf(stderr,"[ROOM] semantic role=%u selected\n",r);return true;
 }
@@ -93,37 +93,37 @@ bool duo_choice(unsigned msg,int x,int y,bool ready,uint64_t now){
    if(!duo_config_take(h-1,&selection)){pressed=0;pthread_mutex_unlock(&lock);return true;}
    selected=true;memcpy(n,selection.name,32);
   }
-  memcpy(names[0],n,32);names[1][0]=0;published[0]=published[1]=seen=0;pthread_mutex_unlock(&lock);
+  memcpy(names[0],n,32);names[1][0]=names[2][0]=0;memset(published,0,sizeof published);memset(seen,0,sizeof seen);pthread_mutex_unlock(&lock);
   atomic_store(&role,h);atomic_store(&menu,0);pressed=0;
   fprintf(stderr,"[ROOM] role=%d selected\n",h);
  }
  return false;
 }
-void duo_remote_name(const char *name){pthread_mutex_lock(&lock);memcpy(names[1],name,32);pthread_mutex_unlock(&lock);}
-void duo_points(const float*a,const float*b){
- pthread_mutex_lock(&lock);
- memcpy(anchors[0],a+12,12);memcpy(anchors[1],b+12,12);
- anchors[0][1]+=2.12f;anchors[1][1]+=2.12f;
- seen=usm_now_ns();pthread_mutex_unlock(&lock);
+void duo_remote_name_slot(unsigned channel,const char*name){if(channel>=2||!name)return;pthread_mutex_lock(&lock);memcpy(names[channel+1],name,32);pthread_mutex_unlock(&lock);}
+void duo_remote_name(const char *name){duo_remote_name_slot(0,name);}
+void duo_points_slot(unsigned channel,const float*a,const float*b){
+ if(channel>=2||!a||!b)return;unsigned i=channel+1;
+ pthread_mutex_lock(&lock);memcpy(anchors[0],a+12,12);memcpy(anchors[i],b+12,12);
+ anchors[0][1]+=2.12f;anchors[i][1]+=2.12f;seen[0]=seen[i]=usm_now_ns();pthread_mutex_unlock(&lock);
 }
-int duo_labels(char out[2][32],float xy[2][2]){
+void duo_points(const float*a,const float*b){duo_points_slot(0,a,b);}
+int duo_labels(char out[3][32],float xy[3][2]){
  if(!duo_role())return 0;
- int mask=0;pthread_mutex_lock(&lock);
- uint64_t now=usm_now_ns();
- for(int i=0;i<2;i++)if(now-published[i]<175000000ull&&names[i][0]){
+ int mask=0;pthread_mutex_lock(&lock);uint64_t now=usm_now_ns();
+ for(int i=0;i<3;i++)if(now>=published[i]&&now-published[i]<175000000ull&&names[i][0]){
   memcpy(out[i],names[i],32);memcpy(xy[i],screen[i],8);mask|=1<<i;
  }
  pthread_mutex_unlock(&lock);return mask;
 }
 void duo_skin(int tag,const float *c){
- if(!duo_role()||tag<1||tag>2)return;
+ if(!duo_role()||tag<1||tag>3)return;
  float clip[4];for(int i=0;i<4;i++)clip[i]=c[i*4+3]+1.25f*c[i*4+1];
  if(!isfinite(clip[3])||clip[3]<.15f||clip[3]>60||clip[2]<0||clip[2]>clip[3])return;
  float x=.5f+.5f*clip[0]/clip[3],y=.5f-.5f*clip[1]/clip[3];
  if(!(x>.09f&&x<.91f&&y>.10f&&y<.91f))return;
  int i=tag-1;uint64_t now=usm_now_ns();
  pthread_mutex_lock(&lock);
- if(now-seen<175000000ull){
+ if(now>=seen[i]&&now-seen[i]<175000000ull){
   if(!published[i])fprintf(stderr,"[LABEL] i=%d x=%.3f y=%.3f\n",i,x,y);
   published[i]=now;screen[i][0]=x;screen[i][1]=y;
  }
