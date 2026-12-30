@@ -28,3 +28,8 @@ if [[ "$(uname -s)" == Darwin ]] && xcrun --sdk iphoneos --show-sdk-path >/dev/n
  done
  echo 'Actual Apple iPhone SDK native online source objects compiled; no game/network execution claim'
 fi
+
+cc -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations lan.c uso2_wire.c test_lan.c "${libs[@]}" -o "$tmp/lan"
+"$tmp/lan"
+cc -std=c11 -Wall -Wextra -Werror palette_math.c pose_extract.c test_playout.c -lm -o "$tmp/playout"
+"$tmp/playout"

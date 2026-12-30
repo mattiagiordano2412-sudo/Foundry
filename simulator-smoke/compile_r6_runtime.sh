@@ -118,6 +118,13 @@ compile_target() {
    xcrun libtool -static -o "$out/libusm_public_runtime.a" "$out"/*.o || return 1
    xcrun nm -u "$out/libusm_public_runtime.a" > "$out/undefined_symbols.txt" || return 1
    xcrun otool -l "$out/libusm_public_runtime.a" > "$out/object_platforms.txt" || return 1
+   # Keep the experimental transport separate from the game archive.
+   local net=simulator-smoke/online-prep/native-wire
+   mkdir -p "$out/duo"
+   for f in lan uso2_wire pose_extract palette_math test_playout; do
+     xcrun --sdk "$sdkname" clang -target "$target" -isysroot "$sdk" -O2 -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations -c "$net/$f.c" -o "$out/duo/$f.o" || return 1
+   done
+   xcrun libtool -static -o "$out/libduo_transport.a" "$out"/duo/{lan,uso2_wire,pose_extract,palette_math}.o || return 1
    cp upstream/LICENSE "$out/LICENSE" || return 1
    python3 simulator-smoke/sdk_symbols.py "$sdk" "$out/apple_api_symbols.json" || return 1
  fi
