@@ -76,6 +76,11 @@ _lrint
 _lrintf
 _round
 _roundf
+___atomic_exchange
+___atomic_load
+___atomic_store
+___atomic_compare_exchange
+___atomic_is_lock_free
 ___stack_chk_fail
 ___stack_chk_guard
 ___error
@@ -100,10 +105,16 @@ cat > "$out/public-probe.m" <<'OBJC'
 static jmp_buf env;
 volatile double input=2.0;
 volatile int escape_test=0;
+extern void sdk_generic_exchange(size_t, volatile void*, void*, void*, int)
+    __asm("___atomic_exchange");
 int main(void) {
  @autoreleasepool {
   if(setjmp(env)) return 0;
-  if(escape_test) longjmp(env,1);
+  if(escape_test) {
+   volatile int target=0; int replacement=1, old=0;
+   sdk_generic_exchange(sizeof target,&target,&replacement,&old,5);
+   longjmp(env,1);
+  }
   char src[8]="probe",dst[8]; memcpy(dst,src,8);
   NSString *s=[[NSString alloc] initWithUTF8String:dst];
   UIColor *c=[UIColor whiteColor];
@@ -122,7 +133,7 @@ xcrun --sdk iphoneos ld -arch arm64 -platform_version ios 18.0 "$sdk_ver" -sysli
 xcrun nm -u "$out/public-probe.o" > "$out/probe-undefined.txt"
 xcrun otool -L "$out/official-sdk-probe" > "$out/official-probe-install-names.txt"
 xcrun otool -l "$out/official-sdk-probe" > "$out/official-probe-load-commands.txt"
-python3 simulator-smoke/sdk_abi.py extract --sdk "$sdk" --nm "$out/public-undefined.txt" --nm "$out/aot-standard-requested.txt" --nm "$out/probe-undefined.txt" --out "$out/sdk-abi.json"
+python3 simulator-smoke/sdk_abi.py extract --sdk "$sdk" --nm "$out/public-undefined.txt" --nm "$out/aot-standard-requested.txt" --nm "$out/probe-undefined.txt" --full-library /usr/lib/system/libcompiler_rt.dylib --out "$out/sdk-abi.json"
 python3 simulator-smoke/sdk_abi.py emit --metadata "$out/sdk-abi.json" --out "$out/stubs"
 # The previous same-run SDK catalog is a secondary coverage oracle, not the
 # source of stub metadata. Fail if known public exports were lost in extraction.
