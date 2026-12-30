@@ -1,0 +1,27 @@
+name: USM R11 consolidated host regression
+on:
+  push:
+    branches: [usm-r11-consolidated-qa-20261230]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned public compatibility source (no game data)
+        run: |
+          git init -q "$RUNNER_TEMP/usm-upstream"
+          git -C "$RUNNER_TEMP/usm-upstream" remote add origin https://github.com/suzuya-akari/Ultimate-Spider-Man.git
+          git -C "$RUNNER_TEMP/usm-upstream" fetch --filter=blob:none --depth 1 --no-tags origin 6a400c34d961136130b5cdc5237336f87fc0f2f5
+          test "$(git -C "$RUNNER_TEMP/usm-upstream" rev-parse FETCH_HEAD)" = 6a400c34d961136130b5cdc5237336f87fc0f2f5
+          git -C "$RUNNER_TEMP/usm-upstream" checkout FETCH_HEAD -- src/android src/recomp LICENSE
+      - run: python3 simulator-smoke/verify_r11_host.py --upstream-source "$RUNNER_TEMP/usm-upstream" --report r11-host-qa.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r11-host-qa
+          path: r11-host-qa.json
+          retention-days: 7

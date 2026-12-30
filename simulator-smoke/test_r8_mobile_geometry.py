@@ -61,7 +61,14 @@ for evidence in ['"loading_bkg"','"mm_loading_bar_gauge"','0x60c37bu','0x60d435u
 check('r8_loading_extend(c,&h,q,left,right,top,bottom)' in s)
 check('r8_loading_backdrop_mark()' in s)
 u=(out/'port-input/USMTouchView.m').read_text()
-check('if(loadingUI||(modalUI&&contextMode!=USM_TOUCH_NATIVE_MENU))return;' in u);check('if(menuShown||usm_ui_suppress(loadingUI,modalUI,startUI' in u)
+check('if(loadingUI||(modalUI&&contextMode!=USM_TOUCH_NATIVE_MENU))return;' in u)
+# R11 permits three specific native affordances (map, profile Back and pause
+# Resume) to render without bringing back the world control grid.
+check('if(usm_ui_suppress(loadingUI,modalUI,startUI,contextMode==USM_TOUCH_NATIVE_MENU,directUI,toolsOpen))' in u)
+check('if(menuShown||(!mapUI&&!profileBackUI&&!pauseResumeUI&&usm_ui_suppress(loadingUI,modalUI,startUI' in u)
+check('if(mapUI&&!CGRectIsEmpty(b))' in u)
+check('if(profileBackUI&&!CGRectIsEmpty(b))' in u)
+check('if(pauseResumeUI&&!CGRectIsEmpty(b))' in u)
 check('usm_mini_hint_active()' in u)
 fps=(out/'ios-runtime-draft/fps60.c').read_text();check('if(normal_world_render)usm_loading_frame_end(loading_epoch)' in fps)
 print(f'{checks} geometry/source assertions passed; runtime render and phone QA remain required')

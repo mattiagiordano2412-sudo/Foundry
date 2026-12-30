@@ -109,6 +109,16 @@ compile_target() {
      src=${entry%%:*};dst=${entry#*:}
      xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -include ios-runtime-draft/android_compat.h -c "$duo_src/$src.c" -o "$out/duo-runtime/$dst.o" > "$out/duo_$dst.log" 2>&1 || { cat "$out/duo_$dst.log"; return 1; }
    done
+   # The standard USER32 shim must not refer to Duo; the experimental
+   # archive compiles its own variant so the native confirmation hook remains.
+   xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -include ios-runtime-draft/android_compat.h -c ios-runtime-draft/shims_user32.c -o "$out/duo-runtime/shims_user32.o" > "$out/duo_shims_user32.log" 2>&1 || { cat "$out/duo_shims_user32.log"; return 1; }
+   # Inspect the real target Mach-O objects, not a source-text heuristic.
+   xcrun nm -u "$out/shims_user32.o" > "$out/shims_user32_undefined.txt" || return 1
+   xcrun nm -u "$out/duo-runtime/shims_user32.o" > "$out/duo_shims_user32_undefined.txt" || return 1
+   if grep -Eq '(^|[[:space:]])_usm_duo_confirm_tick$' "$out/shims_user32_undefined.txt"; then
+     echo "Standard runtime unexpectedly references experimental Duo confirmation" >&2; return 1
+   fi
+   grep -Eq '(^|[[:space:]])_usm_duo_confirm_tick$' "$out/duo_shims_user32_undefined.txt" || { echo "Experimental runtime lost Duo confirmation hook" >&2; return 1; }
    for f in menu live remote_web duo_rule_session; do
      local extra=()
      if [[ "$f" == remote_web ]]; then extra=(-include ios-runtime-draft/android_compat.h); fi
@@ -118,7 +128,7 @@ compile_target() {
    xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -DUSM_DUO_RULES_DEV_ENABLE=1 -c port-runtime/update-native/usm_update.c -o "$out/duo-runtime/usm_update.o" > "$out/duo_usm_update.log" 2>&1 || { cat "$out/duo_usm_update.log"; return 1; }
    local base_objects=()
    for p in "$out"/*.o; do
-     case "$(basename "$p")" in hud_fix.o|gl.o|options_menu.o|USMApp.o|usm_update.o) ;; *) base_objects+=("$p");; esac
+     case "$(basename "$p")" in hud_fix.o|gl.o|options_menu.o|USMApp.o|usm_update.o|shims_user32.o) ;; *) base_objects+=("$p");; esac
    done
    xcrun libtool -static -o "$out/libusm_duo_runtime.a" "${base_objects[@]}" "$out"/duo-runtime/*.o "$out"/duo/{lan,uso2_wire,pose_extract,palette_math,pairing,duo_link,duo_config,USMDuoLobby}.o || return 1
    xcrun nm -u "$out/libusm_duo_runtime.a" > "$out/duo_undefined_symbols.txt" || return 1

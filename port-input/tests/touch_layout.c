@@ -31,7 +31,13 @@ int main(void){
  unsigned checks=0;
  for(unsigned i=0;i<sizeof(d)/sizeof(d[0]);i++)for(unsigned m=0;m<3;m++)for(unsigned b=0;b<2;b++)for(unsigned t=0;t<2;t++)for(unsigned p=0;p<64;p++){verify(11,7,d[i][0]-22,d[i][1]-14,(USMTouchMode)m,b,t,p);checks++;}
  assert(usm_touch_prompt_mask("~crossTO")==(1u<<USM_JUMP));
- assert(usm_touch_prompt_mask("~both_lr")==((1u<<USM_ZIP)|(1u<<USM_SWING)));
+ /* R11 distinguishes the combined Webzip gesture from independent L2 and R2. */
+ assert(usm_touch_prompt_mask("~both_lr")==USM_PROMPT_PAIRED);
+ assert(usm_touch_prompt_mask("~l2 ~r2")==((1u<<USM_ZIP)|(1u<<USM_SWING)));
+ assert((usm_ui_prompt_for_key(USM_UI_WEBZIP,USM_UI_LIVE_SPIDER,USM_PROMPT_PAIRED,true)&(1u<<USM_ZIP))!=0);
+ assert(!(usm_ui_prompt_for_key(USM_UI_WEBZIP,USM_UI_LIVE_SPIDER,1u<<USM_ZIP,true)&(1u<<USM_ZIP)));
+ assert((usm_ui_prompt_for_key(USM_JUMP,USM_UI_LIVE_SPIDER,1u<<USM_SWING,true)&(1u<<USM_JUMP))!=0);
+ assert((usm_ui_prompt_for_key(USM_SWING,0,USM_PROMPT_PAIRED,true)&(1u<<USM_SWING))!=0);
  assert(usm_touch_prompt_mask("~square, ~triangle.")==((1u<<USM_PUNCH)|(1u<<USM_KICK)));
  assert(!usm_touch_prompt_mask("This is not a displayed controller token."));
  assert(!usm_touch_prompt_mask(NULL));

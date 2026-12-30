@@ -44,7 +44,12 @@ static inline bool usm_ui_suppress(bool loading,bool modal,bool start,bool nativ
 enum {USM_UI_LIVE_SWING=1u,USM_UI_LIVE_ESCAPE=2u,USM_UI_LIVE_COMBAT=4u,USM_UI_LIVE_SPIDER=8u};
 static inline bool usm_ui_show_world(int a,unsigned live,bool tools,uint32_t prompt){
  if(a<0||a>=6)return false;
- if(live&USM_UI_LIVE_ESCAPE)return tools||(prompt&(1u<<a))||((prompt&USM_PROMPT_PAIRED)&&a==USM_ZIP);
+ if(live&USM_UI_LIVE_ESCAPE){
+   /* Raw R2 can survive an original or wrapped prompt. With hold-to-swing,
+      the actionable target is Jump even while the escape HUD hides the rest. */
+   if((live&USM_UI_LIVE_SPIDER)&&mc_active().hold_swing&&a==USM_JUMP&&(prompt&(1u<<USM_SWING)))return true;
+   return tools||(prompt&(1u<<a))||((prompt&USM_PROMPT_PAIRED)&&a==USM_ZIP);
+ }
  if(live&USM_UI_LIVE_SPIDER){
    if(a==USM_SWING)return !mc_active().hold_swing; // hold Jump when configured
    if(a==USM_JUMP||a==USM_ZIP||a==USM_ACTION)return true;

@@ -43,7 +43,9 @@ static void SendMessageA_(Ctx* c) {
 static void PeekMessageA_(Ctx* c) {
     uint32_t out=ARG(0); USMNativeMsg m;
     extern void usm_free_title_tick(void);extern void usm_free_title_event(unsigned,int32_t,int32_t);usm_free_title_tick();extern void usm_free_profile_tick(void);usm_free_profile_tick();
+#if defined(USM_DUO_EXPERIMENTAL) && USM_DUO_EXPERIMENTAL
     extern bool usm_duo_confirm_tick(Ctx*);if(usm_duo_confirm_tick(c)){c->eax=0;return;}
+#endif
     extern bool usm_title_defer_up(void);
     bool remove=(ARG(4)&1u)!=0;
     if(!out){c->eax=0;return;}

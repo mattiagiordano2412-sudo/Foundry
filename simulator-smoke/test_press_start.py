@@ -40,7 +40,13 @@ assert 'g_lang_letter' in s
 assert 'KEY(K_SPACE, usm_press_start_keyboard())' in inp
 assert 'if(v.role==RoleStart&&commit&&startUI)' in ui
 assert 'if(startUI){v.role=RoleStart' in ui
-assert 'v.role==RoleStart||v.role==RoleMenu' in ui # Start is still excluded from movement; SWING now handles button motion.
+# R11 consumes Start/UI/profile contacts before movement and handles menu
+# scrolling in its own branch, ending with continue before any stick/camera path.
+move=ui[ui.index('- (void)touchesMoved:'):ui.index('- (void)finish:')]
+assert 'if(!v||v.role==RoleStart||v.role==RoleUiTap||v.role==RoleProfileKeyboard)continue;' in move
+menu=move[move.index('if(v.role==RoleMenu)'):move.index('if(v.role==RoleButton)')]
+assert 'usm_pad_menu_enqueue' in menu and 'continue;' in menu
+assert 'usm_pad_stick' not in menu and 'usm_pad_camera_delta' not in menu
 assert 'usm_ui_suppress(loadingUI,modalUI,startUI' in ui
-print('11 integrated source/language guards passed')
+print('Integrated source/language guards and independent menu scroll routing passed')
 

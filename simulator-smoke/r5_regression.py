@@ -16,7 +16,9 @@ assert s.index('res_drop_bits(r)',drop)>drop
 assert 'if (!pthread_create(&w,NULL,watchdog,NULL))' in s
 assert 'gl: missing texture fallback' in s and 'gl: slow texture upload' in s
 assert 'int grade = ios_grade_enabled();' in s
-assert 'flag_file("color_grade.txt",0)' in s
+# R6 onward stores the grade in the validated Settings path, not a legacy flag file.
+assert 'options_get_color_grade()==1' in s
+assert 'usm_visual_preset_current()!=USM_VISUAL_ORIGINAL' in s
 p=(root/'ios-runtime-draft/android_platform.c').read_text()
 assert 'USM_DIAG_LIMIT 262144u' in p and p.index('diagnostic_begin();')>p.index('mkdirs(g_save_dir);')
 assert 'diagnostic-previous.txt' in p and 'diagnostic-stall-previous.txt' in p

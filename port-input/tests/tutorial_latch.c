@@ -12,7 +12,8 @@ int main(void){
  assert(usm_touch_tutorial_quoted_mask("PRESS \"PUNCH\" TO PUNCH!")==A(USM_PUNCH));
  assert(usm_touch_tutorial_quoted_mask("ALTERNATE \"ZIP\" AND \"SWING\"")==(A(USM_ZIP)|A(USM_SWING)));
  assert(usm_touch_tutorial_quoted_mask("PRESS ZIP AND SWING")==0);
- assert(usm_touch_tutorial_quoted_mask("\"ZIP / SWING\"")== (A(USM_ZIP)|A(USM_SWING)));
+ assert(usm_touch_tutorial_quoted_mask("\"ZIP / SWING\"")==USM_PROMPT_PAIRED);
+ assert(usm_touch_tutorial_quoted_mask("\"WEBZIP\"")==USM_PROMPT_PAIRED);
  assert(usm_touch_tutorial_quoted_mask("\"ZIPPER\"")==0);
  usm_pad_reset();world();usm_pad_context_scene(true,false);usm_pad_note_tutorial_prompt(A(USM_ZIP),now());world();assert(!usm_pad_prompt_at(now()));
  usm_pad_reset();modal(A(USM_ZIP));usm_pad_note_tutorial_prompt(A(USM_SWING),now());assert(!usm_pad_prompt_at(now()));world();
@@ -26,6 +27,9 @@ int main(void){
  modal(A(USM_JUMP));usm_pad_reset();world();assert(!usm_pad_prompt_at(now()));
  modal(A(USM_JUMP));usm_pad_menu_set_open(true);usm_pad_menu_set_open(false);world();assert(!usm_pad_prompt_at(now()));
  modal(A(USM_SWING));world();usm_pad_context_scene(true,false);world();assert(!usm_pad_prompt_at(now()));
+ modal(USM_PROMPT_PAIRED);world();assert(usm_pad_prompt_at(now())==USM_PROMPT_PAIRED);
+ assert(!usm_pad_guest_snapshot(0,true).buttons);
+ usm_pad_tutorial_forget();assert(!usm_pad_prompt_at(now()));
  modal(A(USM_JUMP));world();usm_pad_note_prompt(A(USM_ACTION),now());assert(usm_pad_prompt_at(now())==(A(USM_JUMP)|A(USM_ACTION)));
  assert(usm_pad_prompt_at(now()+700000000ull)==A(USM_JUMP));
  puts("Tutorial latch: exact quoted split lines, real modal guard, 6s carry, isolation, expiry, no synthetic input PASS");

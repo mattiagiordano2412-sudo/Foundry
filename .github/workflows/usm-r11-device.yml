@@ -1,7 +1,7 @@
 name: USM R11 source-only Apple SDK device compile
 on:
   push:
-    branches: [usm-r11-mobile-qa]
+    branches: [usm-r11-mobile-qa, usm-r11-consolidated-qa-20261230]
 permissions:
   contents: read
 jobs:
