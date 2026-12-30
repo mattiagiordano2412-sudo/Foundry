@@ -15,7 +15,9 @@
 enum { OPEN,BUSY,PREPARED,RUNNING };
 static _Atomic unsigned phase;
 static uint32_t pending[USM_ENTRY_MAX_WORDS];
+#if USM_CORE_MATH_ENABLE
 static MathSet current_math;
+#endif
 static DispatchProgram swing;
 static USMLogicVM *lua;
 static _Atomic(uintptr_t) game_ctx;
@@ -25,7 +27,10 @@ static bool entry_index(uint32_t id,unsigned*k){
  usm_private_entry_index(id,k)&&*k<usm_private_entry_word_count*32u;
 }
 static void clear_pending(void){
- memset(pending,0,sizeof pending);memset(&current_math,0,sizeof current_math);memset(&swing,0,sizeof swing);
+ memset(pending,0,sizeof pending);memset(&swing,0,sizeof swing);
+#if USM_CORE_MATH_ENABLE
+ memset(&current_math,0,sizeof current_math);
+#endif
  if(lua){usm_logic_free(lua);lua=NULL;}
  dispatch_guest_clear();atomic_store(&game_ctx,0);
 }
@@ -47,7 +52,8 @@ bool core_prepare_verified(const USMUpdateView*v){
  }
  if(legacy.count&&!dispatch_guest_install_set(&legacy))goto fail;
  if(v->guest_math.count){
-  if(!USM_CORE_MATH_ENABLE||v->guest_math.version!=v->version)goto fail;
+#if USM_CORE_MATH_ENABLE
+  if(v->guest_math.version!=v->version)goto fail;
   prior=0;
   for(unsigned i=0;i<v->guest_math.count;i++){
    const MathProgram*p=&v->guest_math.p[i];bool known=false;unsigned k;
@@ -57,6 +63,9 @@ bool core_prepare_verified(const USMUpdateView*v){
    pending[k>>5]|=UINT32_C(1)<<(k&31);
   }
   current_math=v->guest_math;
+#else
+  goto fail;
+#endif
  }
  atomic_store_explicit(&phase,PREPARED,memory_order_release);return true;
 fail:
@@ -79,8 +88,11 @@ bool usm_entry_try(uint32_t id,Ctx*c){
  unsigned k;if(!core_running()||!c||(uintptr_t)c!=atomic_load(&game_ctx)||!entry_index(id,&k)||!usm_entry_active(k)||dispatch_guest_failed())return false;
  switch(id){
  case DISPATCH_ID_TIME:case DISPATCH_ID_CLOCK:case DISPATCH_ID_MASK:return dispatch_guest_try(id,c);
- default:for(unsigned i=0;i<current_math.count;i++)if(current_math.p[i].c->id==id){bool bad=false;bool ok=math_guest_try_ex(&current_math.p[i],c,true,&bad);if(ok||bad)dispatch_guest_record_external(ok);return ok;}
- return false;
+ default:
+#if USM_CORE_MATH_ENABLE
+  for(unsigned i=0;i<current_math.count;i++)if(current_math.p[i].c->id==id){bool bad=false;bool ok=math_guest_try_ex(&current_math.p[i],c,true,&bad);if(ok||bad)dispatch_guest_record_external(ok);return ok;}
+#endif
+  return false;
  }
 }
 /* Native caller retains all actual swing owner/state/mode checks. */

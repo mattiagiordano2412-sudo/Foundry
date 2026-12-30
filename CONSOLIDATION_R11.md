@@ -37,14 +37,21 @@ Per arrivare a tre partecipanti servono sessioni per-peer, protocollo versionato
 
 **Costumi:** i quattro ID di protocollo Classic, Black Suit, Wrestling e Arachno-Man sono definiti in `simulator-smoke/online-prep/online_ref.py`; non costituiscono un menu funzionante. Non è stato trovato un flusso mobile verificato di selezione, sblocco o applicazione locale. I preset grafici original/comic/restored/HD non sono costumi. Non inventare offset o sblocchi del gioco: occorre il backend originale verificato.
 
+## Prove sperimentali separate
+
+`experiments/uso3` implementa un protocollo distinto e un router per tre partecipanti con chiavi separate, fan-out autenticato e controlli anti-replay. Il test usa tre endpoint UDP reali in loopback, 300 campioni sintetici e 600 consegne. Non entra nel runtime Duo attuale e non è multiplayer giocabile.
+
+`experiments/wardrobe` contiene un contratto di selezione fail-closed con stati originali verificabili, senza offset, asset, sblocchi inventati o menu esposto. È una prova sintetica, non il menu costumi effettivo.
+
 ## Collaudo eseguito
 
 - Apple CI esistente R11: [run 52787535014](https://github.com/mattiagiordano2412-sudo/Foundry/actions/runs/52787535014), entrambi i macOS worker riusciti. Artefatto arm64 iPhoneOS: 73 compilazioni base, 0 errori; archivi `libusm_public_runtime.a`, `libduo_transport.a`, `libusm_duo_runtime.a`. Questo prova compilazione, **non** il link dell'eseguibile finale o l'esecuzione del gioco.
 - Archivio originale macOS-15 verificato SHA-256 `ab07c255908832ab26d17444a08a286bf8ae2b63cd8f4fa33bd99cf8a45cd846`.
-- Test host della branch consolidata su sorgente R11 effettivo: **47 suite passate, zero errori, zero saltate**. Di queste, 40 eseguibili senza ulteriori dipendenze; sette con la dipendenza GPL pubblica già presente. Test reali di input, geometria, camera, menu touch, persistenza sintetica, Free Roam, rendering e percorso audio sintetico, protocollo e UDP loopback.
+- Test host della branch consolidata su sorgente R11 effettivo: **51 suite passate, zero errori, zero saltate**. Di queste, 43 eseguibili senza ulteriori dipendenze; otto con la dipendenza GPL pubblica già presente su host Linux. Test reali di input, geometria, camera, menu touch, persistenza sintetica, Free Roam, rendering e percorso audio sintetico, protocollo e UDP loopback.
 - Sei test storici correggono aspettative obsolete senza cambiare il runtime: token Webzip combinato distinto da L2/R2; hold Jump-to-swing e due hitbox separate; eccezioni per mappa/profilo/Resume; nuovo percorso impostazioni color grade; Start e scroll menu consumati prima del movimento. Le asserzioni di non sovrapposizione, 44 pt, protezione del salvataggio e assenza di input sintetico restano attive.
-- Due difetti source-level corretti: il runtime standard non deve riferire `usm_duo_confirm_tick` (compilazione separata dello shim USER32 Duo e controllo simboli Mach-O in CI); il comando R2 in Spider/escape con hold-to-swing ora proietta il prompt su Jump invece di far sparire l'azione. Il test geometrico espande a 36.864 combinazioni. Il co-occorrere effettivo della scena nel gioco originale non è ancora provato.
+- Quattro difetti source-level corretti: il runtime standard non deve riferire `usm_duo_confirm_tick` (compilazione separata dello shim USER32 Duo e controllo simboli Mach-O in CI); il comando R2 in Spider/escape con hold-to-swing ora proietta il prompt su Jump invece di far sparire l'azione. Il test geometrico espande a 36.864 combinazioni. Il modulo math, esplicitamente disabilitato in questa release, non deve lasciare riferimenti ai descrittori privati: il parser rifiuta integralmente gli aggregati misti, senza indebolire la variante abilitata. La prova CI Ubuntu GCC 15.2 ha rivelato una differenza PCM di arrotondamento; riprodotta con FMA nativa e risolta con contratto di calcolo deterministico anche in sound.c, senza indebolire la verifica byte-per-byte. Il co-occorrere effettivo della scena nel gioco originale non è ancora provato.
 - I canali pubblici v1/R10 contengono ciascuno soltanto un manifesto firmato di configurazione di 288 byte (ABI 9, versione 10, un valore opacità). Non sono versioni complete del gioco; non unire o reinstallare a parità di versione. La chiave di produzione non è verificata; non vengono lette chiavi private.
+- Test firma RSA temporanea in memoria, alterazioni, replay, rollback, record tipizzati, percorsi e origine HTTPS; nessuna chiave di produzione letta. L'archivio codec Bink pubblico è compilato separatamente nella nuova CI Apple e non contiene musiche o dati del gioco.
 - Nessuna verifica dichiarata su gioco completo o dispositivo fisico.
 
 ## Riproduzione

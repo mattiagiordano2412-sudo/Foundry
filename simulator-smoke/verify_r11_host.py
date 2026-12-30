@@ -9,6 +9,7 @@ import json
 import io
 import tarfile
 import os
+import platform
 from pathlib import Path
 import shlex
 import shutil
@@ -25,7 +26,7 @@ results = []
 with tempfile.TemporaryDirectory(prefix="usm-r11-qa-") as work:
     root = Path(work) / "source"
     root.mkdir()
-    for folder in ("port-app", "port-input", "port-runtime", "perf", "r11-overrides", "simulator-smoke"):
+    for folder in ("port-app", "port-input", "port-runtime", "perf", "r11-overrides", "simulator-smoke", "experiments"):
         shutil.copytree(SOURCE / folder, root / folder, ignore=shutil.ignore_patterns("out", "lua-source", "__pycache__", "core", "core.*"))
     if args.upstream_source:
         # Only the exact public compatibility-source tree is materialized;
@@ -101,10 +102,22 @@ with tempfile.TemporaryDirectory(prefix="usm-r11-qa-") as work:
         for name in ("r5_regression", "r6_regression", "test_press_start", "test_progression",
                      "test_save_path_language", "test_audio_stream_perf", "test_fs_stream_perf"):
             record(name, "python", ["python3", f"simulator-smoke/{name}.py"], env=pyenv)
+    if args.upstream_source and platform.system()=="Linux":
+        record("signed_update_and_path_guards", "shell", ["bash", "simulator-smoke/update-native/verify_signed_update.sh", str(root)])
+    # Native release flags explicitly disable math. Real legacy records must
+    # still work, mixed math must fail atomically without private descriptors.
+    record("math_disabled_link", "compile", [*compiler, "-std=c11", *warning_flags,
+           "-DUSM_CORE_MATH_ENABLE=0", "-Iport-runtime/integration/r9-update",
+           "simulator-smoke/core-fixtures/math_disabled_link_test.c",
+           "port-runtime/integration/r9-update/core_aggregate.c",
+           "port-runtime/integration/r9-update/dispatch_vm.c", "-o", str(out / "math_disabled_link")])
+    record("wardrobe_guard_prototype", "compile", [*compiler, "-std=c11", *warning_flags, "-pedantic",
+           "experiments/wardrobe/test_wardrobe_contract.c", "-o", str(out / "wardrobe_guard_prototype")])
     if args.skip_network:
-        results.append({"test": "native_wire", "status": "skipped", "reason": "explicit --skip-network"})
+        results.extend({"test":name, "status":"skipped", "reason":"explicit --skip-network"} for name in ("native_wire","uso3_transport_prototype"))
     else:
         record("native_wire", "shell", ["bash", "simulator-smoke/online-prep/native-wire/verify-native-wire.sh"])
+        record("uso3_transport_prototype", "shell", ["bash", "experiments/uso3/verify-uso3.sh"])
 
 passed = sum(r["status"] == "passed" for r in results)
 failed = sum(r["status"] == "failed" for r in results)

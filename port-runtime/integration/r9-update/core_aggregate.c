@@ -15,7 +15,15 @@ bool core_record_decode(const uint8_t*p,size_t n,uint32_t version,const uint8_t 
   uint32_t id=rd(p+at),size=rd(p+at+4);at+=8;
   if(id<=prior||!size||size>n-at)goto fail;
   if(id==CORE_SECTION_LEGACY){if(!dispatch_record_decode(p+at,size,version,build,legacy))goto fail;}
-  else if(id==CORE_SECTION_MATH){if(!math_record_decode(p+at,size,version,build,math))goto fail;}
+  else if(id==CORE_SECTION_MATH){
+#if defined(USM_CORE_MATH_ENABLE) && !USM_CORE_MATH_ENABLE
+   /* A build without math contracts rejects the complete aggregate instead
+    * of referring to an unavailable private descriptor or applying only part. */
+   goto fail;
+#else
+   if(!math_record_decode(p+at,size,version,build,math))goto fail;
+#endif
+  }
   else goto fail;
   prior=id;at+=size;
  }

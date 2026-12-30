@@ -17,6 +17,8 @@ jobs:
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile exact source-only R11 runtime for physical Apple device
         run: bash simulator-smoke/compile_r11_device.sh
+      - name: Compile pinned public-only iOS Bink codec archive
+        run: bash simulator-smoke/compile_ffbink_ios.sh upstream/vendor/ffmpeg simulator-smoke/out/ffbink
       - name: Upload compiled source-only device archive and reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -28,5 +30,9 @@ jobs:
             simulator-smoke/out/device/*.a
             simulator-smoke/out/device/*.txt
             simulator-smoke/out/device/LICENSE
+            simulator-smoke/out/ffbink/libffbink_ios.a
+            simulator-smoke/out/ffbink/ffbink_symbols.txt
+            simulator-smoke/out/ffbink/ffbink_platform.txt
+            simulator-smoke/out/ffbink/FFMPEG-LICENSE.txt
           retention-days: 7
           if-no-files-found: warn
