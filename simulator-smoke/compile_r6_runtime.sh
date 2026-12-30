@@ -94,6 +94,14 @@ _Static_assert(sizeof(rc_jmprec)==244 && offsetof(rc_jmprec,buf)==52,"jmp record
 _Static_assert(sizeof(jmp_buf)==192 && _Alignof(jmp_buf)==4,"jmp_buf ABI");
 _Static_assert(sizeof(pthread_mutex_t)==64 && sizeof(pthread_cond_t)==48,"pthread ABI");
 C
+# Experimental multiplayer source is emitted independently, never incorporated
+# into the ordinary single-player runtime archive. No owner game data.
+duo_src=simulator-smoke/online-prep/duo-integration
+(
+ export USM_DUO_BASE="$PWD/ios-runtime-draft" USM_DUO_APP="$PWD/port-app/USMApp.m"
+ cd "$duo_src"
+ python3 wire.py && python3 draw.py && python3 apple_customize.py
+)
 compile_target() {
  local name="$1" sdkname="$2" target="$3" sdk out f p failed=0 ok=0
  sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
@@ -126,6 +134,26 @@ compile_target() {
    done
    xcrun --sdk "$sdkname" clang -target "$target" -isysroot "$sdk" -O2 -fobjc-arc -D_DARWIN_C_SOURCE -Werror -Wno-deprecated-declarations -c "$net/USMDuoLobby.m" -o "$out/duo/USMDuoLobby.o" || return 1
    xcrun libtool -static -o "$out/libduo_transport.a" "$out"/duo/{lan,uso2_wire,pose_extract,palette_math,pairing,duo_link,duo_config,USMDuoLobby}.o || return 1
+   # Real source compatibility archive for the isolated Duo build. Private
+   # link still requires exact owner AOT and validated private symbol rename.
+   mkdir -p "$out/duo-runtime"
+   local duo_flags=("${flags[@]}" -DUSM_DUO_EXPERIMENTAL=1 -D_DARWIN_C_SOURCE -I "$net")
+   local entry src dst
+   for entry in hud:hud_fix draw:gl options:options_menu; do
+     src=${entry%%:*};dst=${entry#*:}
+     xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -include ios-runtime-draft/android_compat.h -c "$duo_src/$src.c" -o "$out/duo-runtime/$dst.o" > "$out/duo_$dst.log" 2>&1 || { cat "$out/duo_$dst.log"; return 1; }
+   done
+   for f in menu live; do
+     xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -c "$duo_src/$f.c" -o "$out/duo-runtime/$f.o" > "$out/duo_$f.log" 2>&1 || { cat "$out/duo_$f.log"; return 1; }
+   done
+   xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -fobjc-arc -Wno-deprecated-declarations -I port-runtime/ios -c "$duo_src/USMApp.m" -o "$out/duo-runtime/USMApp.o" > "$out/duo_USMApp.log" 2>&1 || { cat "$out/duo_USMApp.log"; return 1; }
+   local base_objects=()
+   for p in "$out"/*.o; do
+     case "$(basename "$p")" in hud_fix.o|gl.o|options_menu.o|USMApp.o) ;; *) base_objects+=("$p");; esac
+   done
+   xcrun libtool -static -o "$out/libusm_duo_runtime.a" "${base_objects[@]}" "$out"/duo-runtime/*.o "$out"/duo/{lan,uso2_wire,pose_extract,palette_math,pairing,duo_link,duo_config,USMDuoLobby}.o || return 1
+   xcrun nm -u "$out/libusm_duo_runtime.a" > "$out/duo_undefined_symbols.txt" || return 1
+   echo "Experimental Duo runtime source compiled on $sdkname; no private game link or physical execution claim."
    cp upstream/LICENSE "$out/LICENSE" || return 1
    python3 simulator-smoke/sdk_symbols.py "$sdk" "$out/apple_api_symbols.json" || return 1
  fi

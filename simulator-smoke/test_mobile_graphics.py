@@ -43,13 +43,15 @@ int main(void){
  assert(options_startup_mobile_value("mobile_resolution")==USM_QUALITY_DEFAULT&&options_startup_mobile_value("visual_preset")==1&&options_startup_mobile_value("color_grade")==0);
  assert(options_startup_mobile_value("badkey")==-1&&options_startup_mobile_value(NULL)==-1);
  int idx,v;unsigned n=0;
- const char*invalid[]={"mobile_resolution=3","mobile_resolution=-1","mobile_resolution=2x","mobile_resolution=","mobile_resolution=abc","mobile_resolution=99999999999999999999999999999","visual_preset=4","color_grade=2","color_grade=0.1","visual_preset =1","color_grade=1 #junk","other=1"};
+ const char*invalid[]={"mobile_resolution=3","mobile_resolution=-1","mobile_resolution=2x","mobile_resolution=","mobile_resolution=abc","mobile_resolution=99999999999999999999999999999","visual_preset=4","color_grade=4","color_grade=0.1","visual_preset =1","color_grade=1 #junk","other=1"};
  for(size_t k=0;k<sizeof invalid/sizeof *invalid;k++){assert(!parse_mobile_option(invalid[k],&idx,&v));n++;}
  assert(parse_mobile_option("mobile_resolution=2\n",&idx,&v)&&idx==0&&v==2);assert(parse_mobile_option("visual_preset= 1\r\n",&idx,&v)&&idx==1&&v==1);assert(parse_mobile_option("visual_preset=3", &idx,&v)&&idx==1&&v==3);assert(parse_mobile_option("color_grade=1",&idx,&v)&&idx==2&&v==1);
+ assert(parse_mobile_option("color_grade=2",&idx,&v)&&idx==2&&v==2&&s_graphics_rows[12].num_opts==4);
+ assert(parse_mobile_option("color_grade=3",&idx,&v)&&idx==2&&v==3);
  s_graphics_rows[10].cur=2;s_graphics_rows[11].cur=0;s_graphics_rows[12].cur=1;assert(save_settings());
  assert(options_startup_mobile_value("mobile_resolution")==2&&options_startup_mobile_value("visual_preset")==0&&options_startup_mobile_value("color_grade")==1);assert(options_get_color_grade()==1);
  reset_defaults();load_settings();assert(s_graphics_rows[10].cur==2&&s_graphics_rows[11].cur==0&&s_graphics_rows[12].cur==1);
- FILE*f=fopen(USM_DIR "settings.ini","a");assert(f);fputs("\nvisual_preset=2\nvisual_preset=9\nmobile_resolution=1junk\ncolor_grade=3\n",f);assert(!fclose(f));
+ FILE*f=fopen(USM_DIR "settings.ini","a");assert(f);fputs("\nvisual_preset=2\nvisual_preset=9\nmobile_resolution=1junk\ncolor_grade=4\n",f);assert(!fclose(f));
  reset_defaults();load_settings();assert(s_graphics_rows[10].cur==2&&s_graphics_rows[11].cur==2&&s_graphics_rows[12].cur==1);
  assert(options_startup_mobile_value("visual_preset")==2);
  assert(s_graphics_rows[11].num_opts==4);
@@ -66,4 +68,4 @@ int main(void){
  printf("Appended rows, defaults, %u malformed lines rejected, settings atomic roundtrip, last valid duplicate, reset, cached saved grade PASS\n",n);return 0;
 }
 '''
- src=p/'gfx.c';src.write_text(code);exe=p/'gfx';subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-pthread','-I',str(Path(__file__).resolve().parents[1]/'port-runtime/integration'),str(src),'-lm','-o',str(exe)],check=True);subprocess.run([str(exe)],check=True,timeout=10)
+ src=p/'gfx.c';src.write_text(code);exe=p/'gfx';subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-pthread','-I',str(Path(__file__).resolve().parents[2]/'r8-integrated/port-runtime/integration'),str(src),'-lm','-o',str(exe)],check=True);subprocess.run([str(exe)],check=True,timeout=10)

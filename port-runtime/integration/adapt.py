@@ -489,3 +489,9 @@ edit('android_platform.c',auto_integration.friendly_exit)
 # Exact live-audited uniform-bank revision cache. No diagnostic overhead in production.
 from uniform_epoch import transform as transform_uniform_epoch
 edit('gl.c',transform_uniform_epoch)
+
+# Optional real tested world-only City Lights/Neon NY, no extra pass or texture fetch.
+import city_neon_vivid
+edit('gl.c',city_neon_vivid.gl)
+edit('d3d_cg.c',city_neon_vivid.cg)
+edit('options_menu.c',city_neon_vivid.options)

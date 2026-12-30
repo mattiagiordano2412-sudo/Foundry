@@ -1,0 +1,179 @@
+/* Private two-process host test only. 66 canonical row-affines, same original resource. */
+#include <stdint.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <fcntl.h>
+#include "playout.h"
+static Playout stream;
+#ifdef __APPLE__
+#include <CommonCrypto/CommonHMAC.h>
+#else
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
+#endif
+#include "uso2_wire.h"
+#include "palette_math.h"
+typedef struct {
+ uint32_t magic,slot,seq,index;
+ uint64_t rig;
+ uint8_t meta[USO2_SIZE];
+ float root[16];
+ uint8_t payload[924];
+ uint8_t mac[32];
+} Packet;
+_Static_assert(sizeof(Packet)<=1200,"MTU");
+#include "lan.h"
+#include "duo_link.h"
+#include "duo_config.h"
+static DuoLAN conn={.fd=-1};
+static DuoLink invited={.fd=-1};static bool inviteMode;static uint8_t activeRoom[16];
+static int slot;
+static unsigned char key[32], priorRoom[16];
+static bool priorRoomValid;
+static char liveName[32];
+static bool setup(uint64_t now){
+ DuoConfig c;extern bool duo_take_selected(DuoConfig*);
+ if(duo_take_selected(&c)){
+  extern int duo_role(void);slot=duo_role()-1;
+  bool ok=slot==(int)c.role&&(!priorRoomValid||memcmp(priorRoom,c.invite.room,16))&&duo_link_begin(&invited,&c.invite,slot,0,now/1000000);
+  if(ok){memcpy(liveName,c.name,32);memcpy(key,c.invite.key,32);memcpy(activeRoom,c.invite.room,16);memcpy(priorRoom,c.invite.room,16);priorRoomValid=true;inviteMode=true;}
+  volatile unsigned char*p=(volatile unsigned char*)&c;for(size_t i=0;i<sizeof c;i++)p[i]=0;
+  return ok;
+ }
+ const char *inputName=getenv("DUO_NAME");if(!inputName||strlen(inputName)>20)return false;
+ memset(liveName,0,sizeof liveName);memcpy(liveName,inputName,strlen(inputName));if(!uso2_name_valid(liveName))return false;
+
+ const char*code=getenv("DUO_INVITE");
+ if(code&&*code){
+  DuoInvite i;extern int duo_role(void);slot=duo_role()-1;
+  if(slot<0||slot>1||!duo_invite_decode(code,&i)||priorRoomValid&&!memcmp(priorRoom,i.room,16))return false;
+  if(!duo_link_begin(&invited,&i,slot,0,now/1000000))return false;
+  memcpy(key,i.key,32);memcpy(activeRoom,i.room,16);memcpy(priorRoom,i.room,16);priorRoomValid=true;inviteMode=true;return true;
+ }
+ const char *k=getenv("DUO_KEY"),*p=getenv("DUO_PORT"),*ip=getenv("DUO_IP");
+ if(!k||strlen(k)!=64||!p||atoi(p)<1025||atoi(p)>65531)return false;
+ extern int duo_role(void);slot=duo_role()-1;if(slot<0||slot>1)return false;
+ for(int i=0;i<32;i++)if(sscanf(k+2*i,"%2hhx",&key[i])!=1)return false;
+ unsigned char room[16]={1};const char *roomtext=getenv("DUO_ROOM");
+ if(!roomtext||strlen(roomtext)!=32)return false;
+ for(int i=0;i<16;i++)if(sscanf(roomtext+2*i,"%2hhx",&room[i])!=1)return false;
+ if(priorRoomValid&&!memcmp(priorRoom,room,16))return false;
+ bool ok=duo_open(&conn,ip?ip:"127.0.0.1",atoi(p)+slot,atoi(p)+(getenv("DUO_PROXY")?2+slot:1-slot),slot,room,key);
+ if(ok){memcpy(priorRoom,room,16);memcpy(activeRoom,room,16);priorRoomValid=true;}return ok;
+}
+static bool online_ready(uint64_t now){
+ if(!inviteMode)return true;
+ bool was=invited.pair.pinned;
+ bool ok=duo_link_poll(&invited,now/1000000);
+ if(ok&&!was)fprintf(stderr,"[INVITE] authenticated challenge completed, role=%d\n",slot);
+ return ok;
+}
+static bool send_wire(const void*p,size_t n){return inviteMode?duo_link_write(&invited,p,n):duo_write_packet(&conn,p,n);}
+static int receive_wire(void*p,size_t n,uint64_t now){return inviteMode?duo_link_read(&invited,p,n,now/1000000):duo_read_packet(&conn,p,n);}
+static int signPacket(const Packet*b,unsigned char*out){
+#ifdef __APPLE__
+ CCHmac(kCCHmacAlgSHA256,key,32,b,offsetof(Packet,mac),out);return 1;
+#else
+ unsigned n=0;return HMAC(EVP_sha256(),key,32,(void*)b,offsetof(Packet,mac),out,&n)&&n==32;
+#endif
+}
+static int unequal(const uint8_t*a,const uint8_t*b,int n){unsigned d=0;while(n--)d|=*a++^*b++;return d!=0;}
+static bool valid(const float *m,float bound){
+ for(int i=0;i<16;i++)if(!isfinite(m[i])||fabsf(m[i])>(i>=12?bound:2))return false;
+ return fabsf(m[3])+fabsf(m[7])+fabsf(m[11])+fabsf(m[15]-1)<.001f;
+}
+static bool ready,attempt;
+static uint64_t activeRig;
+static uint32_t seq,last,building,mask;
+static uint64_t seen;
+static float partial[66][16],partialRoot[16];
+static unsigned rx,count,state=99;
+static void live_receive(uint64_t now,uint64_t rig);
+static uint64_t tx,lastPulse;
+static uint32_t pulseSeq,heard;
+static unsigned lastAnim;
+void live_close(void){
+ if(ready){if(inviteMode)duo_link_close(&invited);else duo_close(&conn);}
+ inviteMode=false;memset(activeRoom,0,sizeof activeRoom);memset(liveName,0,sizeof liveName);
+ ready=attempt=false;memset(&stream,0,sizeof stream);memset(key,0,sizeof key);tx=lastPulse=0;
+ activeRig=0;seq=last=building=mask=pulseSeq=heard=lastAnim=0;seen=0;rx=count=0;state=99;
+}
+void live_pulse(uint64_t now){
+ if(!ready||!activeRig||!online_ready(now))return;
+ live_receive(now,activeRig);
+ playout_poll(&stream,now/1000000);
+ if(!tx||now-tx<240000000||now-lastPulse<300000000)return;
+ Packet p={.magic=0x324f5355,.slot=slot,.seq=++pulseSeq,.index=6};
+ memcpy(p.meta,activeRoom,16);
+ if(signPacket(&p,p.mac))send_wire(&p,sizeof p);
+ lastPulse=now;
+}
+bool livePose(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const float w[66][16],float out[16],float bones[66][16],unsigned *sample){
+
+ if(!attempt){attempt=true;ready=setup(now);}
+ if(!ready||!valid(r,5000))return false;
+ activeRig=rig;
+ if(!online_ready(now))return false;
+ if(now-tx>=33000000){
+  Packet packet={.magic=0x324f5355,.slot=slot,.seq=++seq,.rig=rig};
+  USO2Frame f={.kind=USO2_POSE,.world=USO2_CITY,.slot=slot,.anim=mode,.seq=seq,.tick=now/1000000};
+  memcpy(f.room,activeRoom,16);memcpy(f.pos,r+12,12);f.quat[3]=1;
+  memcpy(f.name,liveName,32);if(!uso2_encode(&f,key,packet.meta))return false;
+  memcpy(packet.root,r,64);float rel[66][16];
+  bool rigid=usm_palette_relative(r,w,66,rel)&&usm_palette_rigid_encode(rel,66,packet.payload,924);
+  for(int n=0;n<(rigid?1:5);n++){
+   if(!rigid){packet.index=n+1;memset(packet.payload,0,924);memcpy(packet.payload,w+14*n,n==4?640:896);}
+   if(signPacket(&packet,packet.mac))send_wire(&packet,sizeof packet);
+  }
+  tx=now;
+ }
+ live_receive(now,rig);
+ if(++count%250==0)fprintf(stderr,"[PLAY] frames=%u mix=%u held=%u late=%u reorder=%u disconnect=%u delay=%.1f\n",count,stream.blends,stream.held,stream.late,stream.reorders,stream.disconnects,stream.delay);
+ bool shown=present_pose(&stream,now/1000000,out,bones,sample);
+ if(count%250==0)fprintf(stderr,"[SMOOTH] steps=%u holds=%u fast=%u back=%u trim=%u fallback=%u gap=%u stale=%u resume=%u\n",stream.clock_steps,stream.clock_holds,stream.clock_fast,stream.clock_back,stream.clock_trim,stream.matrix_fallback,stream.gap_skip,stream.stale,stream.resumes);
+ return shown;
+}
+
+static void live_receive(uint64_t now,uint64_t rig){
+ for(int i=0;i<64;i++){
+  Packet b;unsigned char tag[32];
+  int n=receive_wire(&b,sizeof b,now);if(n<0)break;
+  if(n==0||b.magic!=0x324f5355||b.slot!=1-slot||b.index>6||!signPacket(&b,tag)||unequal(tag,b.mac,32))continue;
+  if(b.index==6){
+   if(!memcmp(b.meta,activeRoom,16)&&uso2_newer(b.seq,heard,heard!=0)){
+    heard=b.seq;stream.pulse=now/1000000;
+    if(heard%10==1)fprintf(stderr,"[PULSE] alive %u\n",heard);
+   }
+   continue;
+  }
+  if(b.rig!=rig){static bool once;if(!once)fprintf(stderr,"[LIVE] rig mismatch\n");once=true;continue;}
+  USO2Frame f;
+  if(!uso2_decode(b.meta,sizeof b.meta,key,activeRoom,&f)||f.slot!=b.slot||f.seq!=b.seq||memcmp(f.pos,b.root+12,12)||!valid(b.root,5000))continue;
+  int32_t step=(int32_t)(b.seq-last);
+  if(seen&&step<=0&&(step<=-64||(seen&(1ull<<(-step)))))continue;
+  if(b.index==0){
+   float rel[66][16];if(!usm_palette_rigid_decode(b.payload,924,66,rel)||!usm_palette_world(b.root,rel,66,partial))continue;
+  }else{
+   if(b.seq!=building){if(!uso2_newer(b.seq,building,mask!=0))continue;building=b.seq;mask=0;memcpy(partialRoot,b.root,64);}
+   if(memcmp(partialRoot,b.root,64))continue;
+   memcpy(partial+(b.index-1)*14,b.payload,b.index==5?640:896);
+   mask|=1u<<(b.index-1);if(mask!=31)continue;
+  }
+  bool ok=true;
+  for(int j=0;j<66;j++){ok&=valid(partial[j],5000);for(int a=12;a<15;a++)ok&=fabsf(partial[j][a]-b.root[a])<16;}
+  if(!ok)continue;
+  if(!seen||step>0){seen=!seen||step>=64?1:(seen<<step)|1;last=b.seq;}
+  else seen|=1ull<<(-step);
+  if(!queue_pose(&stream,now/1000000,f.tick,b.seq,b.root,partial))continue;
+  if(lastAnim&&(int32_t)(b.seq-lastAnim)<=0)continue;lastAnim=b.seq;
+  extern void duo_remote_name(const char*);duo_remote_name(f.name);
+  if(state!=f.anim){fprintf(stderr,"[DUO] authenticated name=%s swing=%u seq=%u\n",f.name,f.anim,b.seq);state=f.anim;}
+  mask=0;
+  if(++rx<=3||rx%20==0)fprintf(stderr,"[LIVE] remote=%u seq=%u rx=%u mode=%s root=%.3f %.3f %.3f\n",b.slot,last,rx,b.index?"float":"rigid",b.root[12],b.root[13],b.root[14]);
+ }
+}
