@@ -568,3 +568,7 @@ edit('android_platform.c',lambda s:exactly(exactly(s,'#include "usm_android.h"',
 # Postprocess/framegen source-only signed shader changes, bound to rendering thread.
 from integrate_shader import transform_gl as transform_signed_shader
 edit('gl.c',transform_signed_shader)
+
+# Authenticated exact original movie resources; stable staged playback leases.
+from integrate_movie_bink import transform as transform_signed_movie
+edit('bink.c',transform_signed_movie)

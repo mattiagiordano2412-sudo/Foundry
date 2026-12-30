@@ -5,7 +5,11 @@ MAX_OUTPUT=512*1024*1024
 MAX_BASE=1024*1024*1024
 MAX_OPS=16384
 BLOCK=65536
+MOVIE_STEMS=("ATVI spin logo 640 none","beenox_short","S08_ClTr_IGC2","S01_FaPr_IGC1","S13_FnBt_IGC1","S13_FnBt_IGC2","V08_ElFn_IGC1","Treyarch_USM_logo","mlogonosound","V09_IGC1_03and4","V08_ElFn_IGC3")
+def movie_path(p):
+    return p in {f"Data/movies/pc/{stem}.{ext}" for stem in MOVIE_STEMS for ext in ("dat","mp4")}
 def path_ok(p):
+    if movie_path(p):return True
     return len(p)<=191 and all(x and x[0]!='.' and x[-1]!='.' and re.fullmatch(r'[A-Za-z0-9_.-]+',x) for x in p.split('/')) and (
       p.startswith('Data/packs/pc/') and p.endswith('.PCPACK') or
       p.startswith('Data/packs/') and p.endswith(('.dat','.PAK')) or
@@ -69,7 +73,7 @@ def encode_content(base_root,entries):
     base_root=pathlib.Path(base_root)
     if base_root.is_symlink() or not base_root.is_dir():raise ValueError('invalid base root')
     if not 1<=len(entries)<=32 or len({p.lower() for p in entries})!=len(entries):raise ValueError('invalid entry count or duplicate')
-    v3=any(isinstance(r,dict) and ('add' in r or 'disable' in r) for r in entries.values())
+    v3=any(movie_path(p) for p in entries) or any(isinstance(r,dict) and ('add' in r or 'disable' in r) for r in entries.values())
     v2=v3 or any(isinstance(r,dict) for r in entries.values())
     out=bytearray((b'CTN3' if v3 else b'CTN2' if v2 else b'CTN1')+struct.pack('<I',len(entries)))
     base_total=output_total=ops_total=0
@@ -86,6 +90,7 @@ def encode_content(base_root,entries):
             elif set(r)=={'replacement','delta'} and type(r['delta']) is bool:kind=int(r['delta']);replacement=pathlib.Path(r['replacement'])
             else:raise ValueError('invalid entry spec')
         else:replacement=pathlib.Path(r)
+        if movie_path(p) and kind>=2:raise ValueError("movie replacement only")
         if kind>=2:
             if not namespace_ok(p) or not original.parent.is_dir() or any(x.name.lower()==original.name.lower() for x in original.parent.iterdir()):raise ValueError('new namespace path already exists or missing parent')
             bs=0;original_digest=b'\0'*32

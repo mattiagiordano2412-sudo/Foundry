@@ -30,3 +30,12 @@ bool usm_content_has_payload(const USMContentView*);
 int usm_content_open(const char*romfs,int flags);
 /* Metadata-only checks never advance successful resource-read count. */
 int usm_content_probe(const char*romfs,int flags);
+
+/* Only canonical signed MP4 resources; fd stays open and local staged path is
+ * stable for entire playback. -2 absent, -1 rejected, 0 acquired. */
+typedef struct {int fd;char path[1100];struct stat pinned;} USMMovieLease;
+int usm_content_movie_acquire(const char*romfs,USMMovieLease*);
+bool usm_content_movie_check(const USMMovieLease*);
+void usm_content_movie_release(USMMovieLease*);
+bool usm_content_movie_claimed(const char*romfs,unsigned kind);
+void usm_content_movie_fault(void);

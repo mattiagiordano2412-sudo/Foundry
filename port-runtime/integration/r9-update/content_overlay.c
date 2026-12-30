@@ -3,6 +3,7 @@
 #endif
 #define _POSIX_C_SOURCE 200809L
 #include "content_overlay.h"
+#include "movie_media.h"
 #include <string.h>
 #include <strings.h>
 #include <stdint.h>
@@ -43,6 +44,7 @@ static bool path_ok(const uint8_t*p,size_t n){
  bool kind=(prefix(p,n,"Data/packs/pc/")&&suffix(p,n,".PCPACK"))||
  (prefix(p,n,"Data/packs/")&&(suffix(p,n,".dat")||suffix(p,n,".PAK")))||
  (prefix(p,n,"Data/Sound/pc/")&&suffix(p,n,".WBK"));
+ if(usm_movie_kind(p,n))return true;
  if(!kind)return false;
  size_t begin=0;
  for(size_t i=0;i<=n;i++){if(i==n||p[i]=='/'){if(i==begin||p[begin]=='.'||p[i-1]=='.')return false;begin=i+1;continue;}
@@ -101,6 +103,7 @@ bool usm_content_parse(const uint8_t*p,size_t n,USMContentView*out){
   if(v2){stored=rd(p+at+8);kind=rd(p+at+12);ops=rd(p+at+16);d=p+at+20;o=p+at+52;}
   at+=h;
   if(q>n-at||stored>n-at-q||!path_ok(p+at,q))return false;
+  unsigned movie=usm_movie_kind(p+at,q);if(movie&&(!v3||kind>1||z>USM_MOVIE_MAX_BYTES))return false;
   if(kind!=3&&(!z||!stored))return false;
   total+=z;totalops+=ops;if(total>USM_CONTENT_OUTPUT_MAX||totalops>USM_CONTENT_TOTAL_OP_MAX)return false;
   if(i&&pathcmp(v.item[i-1].path,v.item[i-1].path_length,p+at,q)>=0)return false;
@@ -117,7 +120,7 @@ bool usm_content_parse(const uint8_t*p,size_t n,USMContentView*out){
  *out=v;return true;
 }
 static _Atomic bool failed;static _Atomic uint32_t successful_reads;
-static int dir=-1;static char dirpath[1024];static USMContentView selected;static struct stat files[USM_CONTENT_MAX];static uint32_t made;
+static int dir=-1;static char dirpath[1024];static USMContentView selected;static struct stat files[USM_CONTENT_MAX];static uint32_t made;static char staged_names[USM_CONTENT_MAX][16];static _Atomic unsigned movie_leases;
 bool usm_content_failed(void){return atomic_load(&failed);}
 uint32_t usm_content_successful_reads(void){return atomic_load(&successful_reads);}
 bool usm_content_has_payload(const USMContentView*v){if(v)for(unsigned i=0;i<v->count&&i<USM_CONTENT_MAX;i++)if(v->item[i].kind!=3)return true;return false;}
@@ -140,9 +143,10 @@ static bool base_absent(int root,const USMContentItem*i){
  closedir(scan);return absent;
 }
 static void name(char b[16],unsigned i){snprintf(b,16,"%02u.bin",i);}
+static void movie_name(char b[16],unsigned i,const USMContentItem*x){if(usm_movie_kind(x->path,x->path_length)==2)snprintf(b,16,"%02u.mp4",i);else name(b,i);}
 static bool owned_regular(const struct stat*s){return S_ISREG(s->st_mode)&&s->st_uid==geteuid()&&s->st_nlink==1&&((s->st_mode&0777)==0400||(s->st_mode&0777)==0600);}
 static bool stage_name(const char*p){if(strlen(p)!=14||memcmp(p,"content-",8))return false;for(int i=8;i<14;i++){unsigned c=(unsigned char)p[i];if(!((c>=48&&c<=57)||(c>=65&&c<=90)||(c>=97&&c<=122)))return false;}return true;}
-static int bin_index(const char*p){if(strlen(p)!=6||p[0]<'0'||p[0]>'9'||p[1]<'0'||p[1]>'9'||strcmp(p+2,".bin"))return -1;int i=(p[0]-'0')*10+p[1]-'0';return i<(int)USM_CONTENT_MAX?i:-1;}
+static int bin_index(const char*p){if(strlen(p)!=6||p[0]<'0'||p[0]>'9'||p[1]<'0'||p[1]>'9'||(strcmp(p+2,".bin")&&strcmp(p+2,".mp4")))return -1;int i=(p[0]-'0')*10+p[1]-'0';return i<(int)USM_CONTENT_MAX?i:-1;}
 static bool inode_eq(const struct stat*a,const struct stat*b){return a->st_dev==b->st_dev&&a->st_ino==b->st_ino;}
 static bool times_equal(const struct stat*a,const struct stat*b){
 #if defined(__APPLE__)
@@ -157,10 +161,10 @@ static bool unlink_owned(int fd,const char*b,const struct stat*expected){struct 
 static void cleanup_one(int parent,const char*p){
  int fd=safe_at(parent,p,O_DIRECTORY);if(fd<0)return;struct stat d;if(fstat(fd,&d)||!owned_dir(&d)){close(fd);return;}
  int fdscan=dup(fd);if(fdscan<0){close(fd);return;}DIR*scan=fdopendir(fdscan);if(!scan){close(fdscan);close(fd);return;}
- struct stat known[USM_CONTENT_MAX];uint32_t mask=0;bool valid=true;struct dirent*e;
- while(true){errno=0;e=readdir(scan);if(!e){if(errno)valid=false;break;}if(!strcmp(e->d_name,".")||!strcmp(e->d_name,".."))continue;int i=bin_index(e->d_name);if(i<0||fstatat(fd,e->d_name,&known[i],AT_SYMLINK_NOFOLLOW)||!owned_regular(&known[i])){valid=false;break;}mask|=UINT32_C(1)<<i;}
+ struct stat known[USM_CONTENT_MAX];char names[USM_CONTENT_MAX][16]={0};uint32_t mask=0;bool valid=true;struct dirent*e;
+ while(true){errno=0;e=readdir(scan);if(!e){if(errno)valid=false;break;}if(!strcmp(e->d_name,".")||!strcmp(e->d_name,".."))continue;int i=bin_index(e->d_name);if(i<0||(mask&(UINT32_C(1)<<i))||fstatat(fd,e->d_name,&known[i],AT_SYMLINK_NOFOLLOW)||!owned_regular(&known[i])){valid=false;break;}snprintf(names[i],sizeof names[i],"%s",e->d_name);mask|=UINT32_C(1)<<i;}
  closedir(scan);
- if(valid){for(unsigned i=0;i<USM_CONTENT_MAX;i++)if(mask&(UINT32_C(1)<<i)){char b[16];name(b,i);if(!unlink_owned(fd,b,&known[i]))valid=false;}}
+ if(valid){for(unsigned i=0;i<USM_CONTENT_MAX;i++)if(mask&(UINT32_C(1)<<i)){if(!unlink_owned(fd,names[i],&known[i]))valid=false;}}
  if(valid){struct stat still;if(!fstatat(parent,p,&still,AT_SYMLINK_NOFOLLOW)&&owned_dir(&still)&&inode_eq(&d,&still))unlinkat(parent,p,AT_REMOVEDIR);}
  close(fd);
 }
@@ -174,7 +178,7 @@ bool usm_content_cleanup(const char*root){
  while((e=readdir(scan)))if(stage_name(e->d_name))cleanup_one(fd,e->d_name);
  closedir(scan);close(fd);return true;
 }
-void usm_content_close(void){if(dir>=0){for(unsigned i=0;i<USM_CONTENT_MAX;i++)if(made&(UINT32_C(1)<<i)){char b[16];name(b,i);unlink_owned(dir,b,&files[i]);}close(dir);dir=-1;if(*dirpath)rmdir(dirpath);}*dirpath=0;made=0;memset(&selected,0,sizeof selected);}
+void usm_content_close(void){if(atomic_load(&movie_leases))return;if(dir>=0){for(unsigned i=0;i<USM_CONTENT_MAX;i++)if(made&(UINT32_C(1)<<i)){unlink_owned(dir,staged_names[i],&files[i]);}close(dir);dir=-1;if(*dirpath)rmdir(dirpath);}*dirpath=0;made=0;memset(&selected,0,sizeof selected);}
 static bool disk_budget(const char*root,uint64_t need){
  uint64_t blocks,unit;
 #if defined(__APPLE__)
@@ -231,10 +235,12 @@ bool usm_content_prepare(const USMContentView*v,const char*game,const char*root)
  dir=open(dirpath,O_RDONLY|O_DIRECTORY);if(dir<0){rmdir(dirpath);*dirpath=0;goto fail;}
  for(unsigned i=0;i<v->count;i++){
   if(v->item[i].kind==3){if(!base_absent(base,&v->item[i]))goto fail;continue;}
-  char b[16];name(b,i);int f=openat(dir,b,O_WRONLY|O_CREAT|O_EXCL,0600);if(f<0)goto fail;
+  char*b=staged_names[i];movie_name(b,i,&v->item[i]);int f=openat(dir,b,O_RDWR|O_CREAT|O_EXCL,0600);if(f<0)goto fail;
   if(fstat(f,&files[i])){close(f);goto fail;}made|=UINT32_C(1)<<i;
   struct stat after;bool added=v->item[i].kind==2;
+  unsigned movie=usm_movie_kind(v->item[i].path,v->item[i].path_length);
   bool ok=materialize(f,bases[i],added?0:original[i].st_size,&v->item[i])&&
+   (!movie||usm_movie_media_pair(bases[i],f,movie))&&
    (added?base_absent(base,&v->item[i]):(fstat(bases[i],&after)==0&&times_equal(&after,&original[i])&&after.st_size==original[i].st_size))&&fchmod(f,0400)==0&&fstat(f,&files[i])==0&&files[i].st_size==(off_t)v->item[i].length;
   if(close(f))ok=false;
   if(!ok)goto fail;
@@ -255,7 +261,27 @@ static int content_open(const char*p,int flags,bool actual){
  int i=claimed_index(p);if(i<0)return -2;USMContentItem*x=&selected.item[i];
  if((flags&O_ACCMODE)!=O_RDONLY||flags&(O_CREAT|O_TRUNC|O_APPEND|O_DIRECTORY)){errno=EROFS;return -1;}
  if(x->kind==3){errno=ENOENT;return -1;}
- char b[16];name(b,(unsigned)i);int f=safe_at(dir,b,0);struct stat st;if(f<0||fstat(f,&st)||st.st_dev!=files[i].st_dev||st.st_ino!=files[i].st_ino||st.st_size!=(off_t)x->length||st.st_nlink!=1||(st.st_mode&0222)||!times_equal(&st,&files[i])){if(f>=0)close(f);atomic_store(&failed,true);errno=EIO;return -1;}if(actual)atomic_fetch_add(&successful_reads,1);return f;
+ int f=safe_at(dir,staged_names[i],0);struct stat st;if(f<0||fstat(f,&st)||st.st_dev!=files[i].st_dev||st.st_ino!=files[i].st_ino||st.st_size!=(off_t)x->length||st.st_nlink!=1||(st.st_mode&0222)||!times_equal(&st,&files[i])){if(f>=0)close(f);atomic_store(&failed,true);errno=EIO;return -1;}if(actual)atomic_fetch_add(&successful_reads,1);return f;
 }
 int usm_content_open(const char*p,int flags){return content_open(p,flags,true);}
 int usm_content_probe(const char*p,int flags){return content_open(p,flags,false);}
+
+bool usm_content_movie_claimed(const char*p,unsigned kind){int i=claimed_index(p);return i>=0&&usm_movie_kind(selected.item[i].path,selected.item[i].path_length)==kind;}
+void usm_content_movie_fault(void){atomic_store(&failed,true);}
+bool usm_content_movie_check(const USMMovieLease*l){
+ if(!l||l->fd<0)return false;
+ struct stat a,b;
+ bool ok=!fstat(l->fd,&a)&&!lstat(l->path,&b)&&owned_regular(&a)&&owned_regular(&b)&&!(a.st_mode&0222)&&!(b.st_mode&0222)&&inode_eq(&a,&l->pinned)&&inode_eq(&b,&l->pinned)&&a.st_size==l->pinned.st_size&&b.st_size==l->pinned.st_size&&times_equal(&a,&l->pinned)&&times_equal(&b,&l->pinned);
+ if(!ok)usm_content_movie_fault();
+ return ok;
+}
+int usm_content_movie_acquire(const char*p,USMMovieLease*l){
+ if(!l)return -1;
+ memset(l,0,sizeof *l);l->fd=-1;
+ int i=claimed_index(p);if(i<0)return -2;if(!usm_content_movie_claimed(p,2))return -1;
+ int f=content_open(p,O_RDONLY,false);if(f<0)return -1;
+ l->fd=f;l->pinned=files[i];int n=snprintf(l->path,sizeof l->path,"%s/%s",dirpath,staged_names[i]);
+ if(n<0||(size_t)n>=sizeof l->path||!usm_content_movie_check(l)){close(f);l->fd=-1;usm_content_movie_fault();return -1;}
+ atomic_fetch_add(&movie_leases,1);atomic_fetch_add(&successful_reads,1);return 0;
+}
+void usm_content_movie_release(USMMovieLease*l){if(l&&l->fd>=0){(void)usm_content_movie_check(l);close(l->fd);l->fd=-1;*l->path=0;atomic_fetch_sub(&movie_leases,1);}}

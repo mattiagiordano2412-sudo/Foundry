@@ -8,3 +8,7 @@ USMNativeMovie *usm_native_movie_open(const char *path, uint32_t width, uint32_t
 bool usm_native_movie_frame(USMNativeMovie *source, uint8_t *yuv, size_t capacity);
 int usm_native_movie_audio(USMNativeMovie *source, int16_t *stereo, uint32_t max_frames);
 void usm_native_movie_close(USMNativeMovie *source);
+
+
+/* Signed staged local media only, stock marker timing and first-frame preflight. */
+USMNativeMovie *usm_native_movie_open_timed(const char*,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
