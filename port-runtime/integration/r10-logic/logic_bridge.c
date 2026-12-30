@@ -1,15 +1,17 @@
 #include "logic_bridge.h"
+#include "core_startup.h"
 #include <pthread.h>
 static pthread_mutex_t mu=PTHREAD_MUTEX_INITIALIZER;
-static USMLogicVM*active;static bool failed;static uint64_t calls;
+static bool failed;static uint64_t calls;
 #define IMPLEMENTED ((1u<<USM_LOGIC_CAMERA)|(1u<<USM_LOGIC_CONTEXT)|(1u<<USM_LOGIC_MOVEMENT)|(1u<<USM_LOGIC_CROWD)|(1u<<USM_LOGIC_QTE)|(1u<<USM_LOGIC_RENDER)|(1u<<USM_LOGIC_NETWORK))
-bool usm_logic_install_signed_source(const uint8_t*text,size_t bytes){USMLogicVM*next=usm_logic_new((const char*)text,bytes);if(!next)return false;if(usm_logic_exports(next)&~IMPLEMENTED){usm_logic_free(next);return false;}pthread_mutex_lock(&mu);USMLogicVM*old=active;active=next;failed=false;calls=0;pthread_mutex_unlock(&mu);usm_logic_free(old);return true;}
-void usm_logic_shutdown(void){pthread_mutex_lock(&mu);USMLogicVM*old=active;active=NULL;failed=false;calls=0;pthread_mutex_unlock(&mu);usm_logic_free(old);}
+/* Old bypass disabled; the authenticated core owns this VM for process lifetime. */
+bool usm_logic_install_signed_source(const uint8_t*text,size_t bytes){(void)text;(void)bytes;return false;}
+void usm_logic_shutdown(void){ /* worker lifetime controlled by core; no mutation after seal */ }
 bool usm_logic_failed(void){pthread_mutex_lock(&mu);bool v=failed;pthread_mutex_unlock(&mu);return v;}
 uint64_t usm_logic_successful_calls(void){pthread_mutex_lock(&mu);uint64_t v=calls;pthread_mutex_unlock(&mu);return v;}
 static void invalidate(void){pthread_mutex_lock(&mu);failed=true;pthread_mutex_unlock(&mu);}
-bool usm_logic_live_camera(int rx,int ry,int ix,int iy,int g,int*x,int*y){pthread_mutex_lock(&mu);bool ok=!failed&&usm_logic_camera(active,rx,ry,ix,iy,g,x,y);if(active&&usm_logic_failures(active))failed=true;if(ok)calls++;pthread_mutex_unlock(&mu);return ok;}
-bool usm_logic_live_event(USMLogicEvent e,const int32_t*a,size_t n,int32_t*out,size_t m){pthread_mutex_lock(&mu);bool ok=!failed&&usm_logic_run(active,e,a,n,out,m);if(active&&usm_logic_failures(active))failed=true;if(ok)calls++;pthread_mutex_unlock(&mu);return ok;}
+bool usm_logic_live_camera(int rx,int ry,int ix,int iy,int g,int*x,int*y){pthread_mutex_lock(&mu);USMLogicVM*active=core_lua_vm();bool ok=!failed&&usm_logic_camera(active,rx,ry,ix,iy,g,x,y);if(active&&usm_logic_failures(active))failed=true;if(ok)calls++;pthread_mutex_unlock(&mu);return ok;}
+bool usm_logic_live_event(USMLogicEvent e,const int32_t*a,size_t n,int32_t*out,size_t m){pthread_mutex_lock(&mu);USMLogicVM*active=core_lua_vm();bool ok=!failed&&usm_logic_run(active,e,a,n,out,m);if(active&&usm_logic_failures(active))failed=true;if(ok)calls++;pthread_mutex_unlock(&mu);return ok;}
 #include <math.h>
 bool usm_logic_live_movement(int raw_x,int raw_y,int fx,int fy,int*x,int*y){if(!x||!y)return false;int32_t args[4]={raw_x,raw_y,fx,fy},o[2];if(!usm_logic_live_event(USM_LOGIC_MOVEMENT,args,4,o,2))return false;if(o[0]<-32767||o[0]>32767||o[1]<-32767||o[1]>32767||hypot((double)o[0],(double)o[1])>32768.0){invalidate();return false;}*x=o[0];*y=o[1];return true;}
 bool usm_logic_live_context(int action,unsigned live,bool baseline,bool forced){if(forced||live==0||action<0||action>=6)return baseline;int32_t args[4]={action,(int32_t)live,baseline,forced},o;if(!usm_logic_live_event(USM_LOGIC_CONTEXT,args,4,&o,1) )return baseline;if(o<0||o>1){invalidate();return baseline;}/* Known positive context, preserve original traversal and prompts; scripts can reveal optional actions. */if(baseline&&!o)return baseline;return o!=0;}

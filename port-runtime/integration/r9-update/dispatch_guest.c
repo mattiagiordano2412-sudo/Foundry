@@ -1,4 +1,5 @@
 #include "dispatch_guest.h"
+#include "core_startup.h"
 #include <string.h>
 #include <stdatomic.h>
 static _Atomic(uintptr_t) pinned_ctx;static _Atomic bool dispatch_failed;static _Atomic uint64_t dispatch_success;
@@ -59,7 +60,7 @@ static bool clock_transaction(Ctx*c,const DispatchProgram*p){
     return true;
 }
 bool dispatch_guest_try(uint32_t id,Ctx*c){
- if(!c||(uintptr_t)c!=atomic_load(&pinned_ctx)||atomic_load(&dispatch_failed))return false;
+ if(!core_running()||!c||(uintptr_t)c!=atomic_load(&pinned_ctx)||atomic_load(&dispatch_failed))return false;
  const DispatchProgram*p=id==DISPATCH_ID_TIME?&time_program:id==DISPATCH_ID_MASK?&mask_program:id==DISPATCH_ID_CLOCK?&clock_program:0;
  if(!p||!p->count)return false;
  if(id==DISPATCH_ID_CLOCK){bool ok=clock_transaction(c,p);if(ok)atomic_fetch_add(&dispatch_success,1);return ok;}

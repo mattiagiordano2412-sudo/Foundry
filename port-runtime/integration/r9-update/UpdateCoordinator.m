@@ -6,7 +6,7 @@
 #include "logic_bridge.h"
 #include "content_overlay.h"
 #include "dispatch_guest.h"
-#include "swing_gate.h"
+#include "core_startup.h"
 #include "dispatch_build_id.h"
 #import <CommonCrypto/CommonDigest.h>
 extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t,void*);
@@ -22,6 +22,7 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
 @property(nonatomic) BOOL downloadRejected;
 @property(nonatomic,strong) NSURLSession*session;
 @end
+static USMUpdateCoordinator *runtimeCoreOwner;
 @implementation USMUpdateCoordinator
 -(instancetype)initWithController:(UIViewController*)c support:(NSURL*)base {
  if(!(self=[super init]))return nil;
@@ -45,15 +46,14 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  usm_update_bind(&store.selected);
  for(unsigned attempt=0;attempt<2;attempt++){
     BOOL contentOK=usm_content_prepare(&store.selected.content,game.fileSystemRepresentation,stageRoot.fileSystemRepresentation);
-    size_t moduleBytes=0;const uint8_t*module=usm_patch_module(&moduleBytes);
-    BOOL logicOK=contentOK&&(!module||!moduleBytes||usm_logic_install_signed_source(module,moduleBytes));
-    BOOL wasmOK=logicOK&&(!store.selected.guest_dispatch.count||(dispatch_guest_install_set(&store.selected.guest_dispatch)&&swing_startup_bind(&store.selected.guest_dispatch)));
-    if(contentOK&&logicOK&&wasmOK){prestartReady=YES;break;}
-    usm_logic_shutdown();usm_content_close();dispatch_guest_clear();swing_startup_clear();
+    BOOL coreOK=contentOK&&(!store.selected.version||core_prepare_verified(&store.selected));
+    if(coreOK){prestartReady=YES;break;}
+    (void)core_abort_prestart();usm_content_close();
     if(!store.candidate||!usm_update_store_reject_candidate(&store))break;
  }
  // A damaged old active pack or I/O failure: stock remains available; never commit the bad candidate.
- if(!prestartReady){usm_update_bind(NULL);if(store.selected.version>USM_UPDATE_ABI)rollbackSaved=usm_update_store_mark_rollback(&store);}
+ if(prestartReady)runtimeCoreOwner=self;
+ if(!prestartReady){(void)core_abort_prestart();usm_update_bind(NULL);if(store.selected.version>USM_UPDATE_ABI)rollbackSaved=usm_update_store_mark_rollback(&store);}
 
  self.button=[[USMUpdateButton alloc]initWithFrame:CGRectZero];self.button.hidden=YES;
  [self.button addTarget:self action:@selector(checkDefault:) forControlEvents:UIControlEventTouchUpInside];
@@ -68,7 +68,7 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  badge.state=prestartReady?USM_UPDATE_IDLE:USM_UPDATE_FAILED;[self.button refreshFromBadge:badge];self.button.enabled=YES;self.button.accessibilityValue=self.defaultEndpoint.length?@"Check for signed game data updates":@"Import signed update";
  return self;
 }
--(void)dealloc{usm_logic_shutdown();usm_content_close();dispatch_guest_clear();swing_startup_clear();usm_update_store_close(&store);if(key)CFRelease(key);}
+-(void)dealloc{if(!core_running()){(void)core_abort_prestart();usm_content_close();usm_update_store_close(&store);}if(key)CFRelease(key);}
 -(void)syncTitle:(BOOL)visible {
  if(!self.button)return;
  if(self.importing){self.button.hidden=!visible;self.advanced.hidden=!visible;return;}

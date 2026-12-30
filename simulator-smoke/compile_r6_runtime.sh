@@ -36,12 +36,12 @@ mkdir -p simulator-smoke/out/lua-host
 for f in "${lua_core[@]}"; do cc -O2 -std=c99 -I "$lua_src" -c "$lua_src/$f.c" -o "simulator-smoke/out/lua-host/$f.o"; done
 ar rcs simulator-smoke/out/lua-host/liblua.a simulator-smoke/out/lua-host/*.o
 for t in test_logic_vm test_bridge; do
- cc -O2 -std=c11 -Wall -Wextra -Werror -I "$lua_src" "$logic_src/logic_vm.c" "$logic_src/logic_bridge.c" "$logic_src/$t.c" simulator-smoke/out/lua-host/liblua.a -pthread -lm -o "simulator-smoke/out/$t"
+ cc -O2 -std=c11 -Wall -Wextra -Werror -I "$lua_src" -I "$logic_src" "$logic_src/logic_vm.c" simulator-smoke/core-fixtures/logic_bridge_test_only.c "$logic_src/$t.c" simulator-smoke/out/lua-host/liblua.a -pthread -lm -o "simulator-smoke/out/$t"
  (cd "$logic_src" && "$OLDPWD/simulator-smoke/out/$t")
 done
 # Test the canonical generated updater, including SDKs without O_NOFOLLOW.
 cmp port-runtime/integration/r9-update/update_store.c port-runtime/update-native/update_store.c
-cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/update-native simulator-smoke/update-native/test_open_regular.c port-runtime/update-native/usm_update.c port-runtime/update-native/content_overlay.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_build_id.c -o simulator-smoke/out/update-portable-open-test
+cc -std=c11 -Wall -Wextra -Werror -DUSM_CORE_SOURCE_TEST_EMPTY=1 -Iport-runtime/update-native -Iupstream/src/recomp -I "$logic_src" simulator-smoke/update-native/test_open_regular.c port-runtime/update-native/usm_update.c port-runtime/update-native/content_overlay.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c simulator-smoke/core-fixtures/source_test_empty.c -lm -o simulator-smoke/out/update-portable-open-test
 simulator-smoke/out/update-portable-open-test
 cc -std=c11 -Wall -Wextra -Werror perf/frame_metrics.c perf/tests/frame_metrics_test.c -o simulator-smoke/out/frame-metrics-test
 simulator-smoke/out/frame-metrics-test
@@ -132,7 +132,7 @@ compile_target() {
  local name="$1" sdkname="$2" target="$3" sdk out f p failed=0 ok=0
  sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
  out="simulator-smoke/out/$name"; mkdir -p "$out"; cp simulator-smoke/out/native-movie-test.log "$out/native_movie_test.log"
- local flags=(-target "$target" -isysroot "$sdk" -DUSM_IOS=1 -DUSM_UPDATE_ENABLED=1 -DUSM_STREAM_LARGE_PACKS=1 -DUSM_LOGIC_MODULES=1 -DUSM_EXPERIMENTAL_SWING_MODULE=1 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -w -fno-strict-aliasing -fwrapv -funsigned-char -I "$logic_src" -I "$lua_src" -I ios-runtime-draft -I port-runtime -I port-runtime/integration -I port-runtime/update-native -I port-runtime/sync -I port-runtime/audio -I port-runtime/video -I port-runtime/egl/compat -I upstream/src/recomp -I port-input -I perf -I port-runtime/mods -I upstream/vendor/ffmpeg)
+ local flags=(-target "$target" -isysroot "$sdk" -DUSM_IOS=1 -DUSM_UPDATE_ENABLED=1 -DUSM_STREAM_LARGE_PACKS=1 -DUSM_LOGIC_MODULES=1 -DUSM_EXPERIMENTAL_SWING_MODULE=1 -DUSM_CORE_LEGACY_ENABLE=1 -DUSM_CORE_SWING_ENABLE=1 -DUSM_CORE_MATH_ENABLE=0 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -w -fno-strict-aliasing -fwrapv -funsigned-char -I "$logic_src" -I "$lua_src" -I ios-runtime-draft -I port-runtime -I port-runtime/integration -I port-runtime/update-native -I port-runtime/sync -I port-runtime/audio -I port-runtime/video -I port-runtime/egl/compat -I upstream/src/recomp -I port-input -I perf -I port-runtime/mods -I upstream/vendor/ffmpeg)
  for f in "${lua_core[@]}"; do
   xcrun --sdk "$sdkname" clang -target "$target" -isysroot "$sdk" -std=c99 -O2 -I "$lua_src" -c "$lua_src/$f.c" -o "$out/lua_$f.o" || return 1
  done
@@ -144,7 +144,7 @@ compile_target() {
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done
- for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+ for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
   f=$(basename "$p" .c)
   local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi

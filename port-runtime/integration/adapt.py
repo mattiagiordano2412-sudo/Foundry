@@ -201,7 +201,7 @@ void fatal(const char*msg){vcrash("FATAL: %s\\n",msg);terminate_thread(msg);}
  s=exactly(s,'fclose(f);\n\n    uint32_t pe',f'fclose(f);\n    static const unsigned char expected[32]={{{v}}};unsigned char digest[32];CC_SHA256(file,(CC_LONG)sz,digest);if(memcmp(digest,expected,32)){{free(file);return 0;}}\n    uint32_t pe')
  # Earlier private AOT translation deliberately retained original draw distance without optional graphics patches.
  i=s.index('    /* Far object distance (FusionFix');j=s.index('    vlog("USM.exe loaded',i);s=s[:i]+'    /* Original draw distance: no optional distance patch in this AOT build. */\n'+s[j:]
- i=s.index('/* NativeBridge.start(');s=s[:i]+'''bool usm_ios_game_start(const char*g,const char*s,int w,int h){if(!g||!s||g[0]!='/'||s[0]!='/'||strlen(g)>=sizeof g_game_dir||strlen(s)>=sizeof g_save_dir||w<160||h<90||w>4096||h>4096)return false;bool expected=false;if(!atomic_compare_exchange_strong(&g_started,&expected,true))return false;usm_visual_preset_lock();
+ i=s.index('/* NativeBridge.start(');s=s[:i]+'''bool usm_ios_game_start(const char*g,const char*s,int w,int h){if(!g||!s||g[0]!='/'||s[0]!='/'||strlen(g)>=sizeof g_game_dir||strlen(s)>=sizeof g_save_dir||w<160||h<90||w>4096||h>4096)return false;bool expected=false;if(!atomic_compare_exchange_strong(&g_started,&expected,true))return false;if(!core_seal_workers()){atomic_store(&g_started,false);return false;}usm_visual_preset_lock();
  snprintf(g_game_dir,sizeof g_game_dir,"%s",g);snprintf(g_save_dir,sizeof g_save_dir,"%s",s);g_screen_w=w;g_screen_h=h;g_window.width=w;g_window.height=h;
  pthread_attr_t attr;pthread_attr_init(&attr);pthread_attr_setstacksize(&attr,1024*1024);pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_DETACHED);pthread_t t;int e=pthread_create(&t,&attr,boot_thread,NULL);pthread_attr_destroy(&attr);if(e){atomic_store(&g_started,false);return false;}return true;}
 '''
@@ -563,7 +563,7 @@ def logic_grade(s):
 edit('gl.c',logic_grade)
 
 # Native dispatch never uses arbitrary guest/host data; exact main game Ctx only.
-edit('android_platform.c',lambda s:exactly(exactly(s,'#include "usm_android.h"','#include "usm_android.h"\n#include "dispatch_guest.h"'),'    Ctx* c = ctx_new(4 * 1024 * 1024);\n    (void)c;', '    Ctx* c = ctx_new(4 * 1024 * 1024);\n    dispatch_guest_pin_ctx(c);'))
+edit('android_platform.c',lambda s:exactly(exactly(s,'#include "usm_android.h"','#include "usm_android.h"\n#include "core_startup.h"'),'    Ctx* c = ctx_new(4 * 1024 * 1024);\n    (void)c;', '    Ctx* c = ctx_new(4 * 1024 * 1024);\n    core_pin_game_ctx(c);'))
 
 # Postprocess/framegen source-only signed shader changes, bound to rendering thread.
 from integrate_shader import transform_gl as transform_signed_shader
