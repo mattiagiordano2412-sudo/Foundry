@@ -81,9 +81,11 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  self.button.hidden=!visible;self.advanced.hidden=!visible;
  NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
  if(visible){if(!titleSince)titleSince=now;if(now-titleSince>3.0)titleConfirmed=YES;}else titleSince=0;
- BOOL hasModule=store.selected.module.length>0,hasContent=store.selected.content.count>0,hasGuest=store.selected.guest_dispatch.count>0;
- BOOL requiredReady=(!hasModule||usm_logic_successful_calls()>0)&&(!hasContent||usm_content_successful_reads()>0)&&(!hasGuest||dispatch_guest_successful_calls()>0);
- BOOL trialReady=titleConfirmed&&requiredReady&&(visible||hasModule||hasContent||hasGuest);
+ // The entire signed pack, its module and all staged resources were checked before the game started.
+ // A pack limited to a later mission may not read its new asset at the title screen.
+ // Commit the healthy boot, not a claim that every replacement has been exercised. Runtime faults
+ // still trigger durable rollback; manual restore handles issues not observable as VM/I/O faults.
+ BOOL trialReady=titleConfirmed&&prestartReady&&!contentFault;
  if(trialReady){if(!trialSince)trialSince=now;}else trialSince=0;
  if(store.candidate&&prestartReady&&!contentFault&&trialReady&&now-trialSince>3.0&&usm_update_store_boot_good(&store)){
   badge.state=USM_UPDATE_CURRENT;[self.button refreshFromBadge:badge];self.button.enabled=YES;self.button.accessibilityValue=@"Installato; importa un aggiornamento nuovo";
@@ -98,6 +100,17 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  UIAlertController*a=[UIAlertController alertControllerWithTitle:@"Game updates" message:@"Signed game content and compatible gameplay modules. Native platform changes require an app upgrade." preferredStyle:UIAlertControllerStyleAlert];
  [a addAction:[UIAlertAction actionWithTitle:@"Custom HTTPS URL" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){[self enterLink];}]];
  [a addAction:[UIAlertAction actionWithTitle:@"Import signed patch" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){[self importFile];}]];
+ if(store.selected.version>USM_UPDATE_ABI&&!store.candidate){
+  [a addAction:[UIAlertAction actionWithTitle:@"Restore previous verified version" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){
+    (void)x;
+    BOOL saved=usm_update_store_mark_rollback(&self->store);
+    self->badge.state=saved?USM_UPDATE_STAGED:USM_UPDATE_FAILED;
+    [self.button refreshFromBadge:self->badge];
+    UIAlertController*r=[UIAlertController alertControllerWithTitle:saved?@"Restore scheduled":@"Restore unavailable" message:saved?@"Close and reopen the game to restore the previous verified update.":@"Nothing changed." preferredStyle:UIAlertControllerStyleAlert];
+    [r addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [self.controller presentViewController:r animated:YES completion:nil];
+  }]];
+ }
  [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
  [self.controller presentViewController:a animated:YES completion:nil];
 }
