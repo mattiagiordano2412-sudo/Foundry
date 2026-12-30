@@ -22,6 +22,10 @@ void usm_content_close(void);
 bool usm_content_cleanup(const char*root);
 bool usm_content_failed(void);
 uint32_t usm_content_successful_reads(void);
+/* Exact selected entries including tombstones, case-insensitive only for private namespace. */
+bool usm_content_claimed(const char*romfs);
+/* Tombstone-only signed releases have no descriptor to read before boot-good. */
+bool usm_content_has_payload(const USMContentView*);
 /* -2 absent, -1 found but rejected, >=0 independent read-only regular descriptor. */
 int usm_content_open(const char*romfs,int flags);
 /* Metadata-only checks never advance successful resource-read count. */

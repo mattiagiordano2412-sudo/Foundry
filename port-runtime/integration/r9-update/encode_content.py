@@ -59,12 +59,19 @@ def delta_data(base,repl,bs,rs):
                 if len(data)!=n:raise ValueError('replacement changed during encode')
                 out+=data
     return bytes(out),len(ops)
+def namespace_ok(p):
+    return bool(re.fullmatch(r'Data/packs/pc/DEXUSR_(?:MISSION|MAP|UI|ASSET)_[A-Z0-9_]{1,64}\.PCPACK',p) or
+      re.fullmatch(r'Data/packs/DEXUSR_(?:UI|ASSET)_[A-Z0-9_]{1,64}\.dat',p) or
+      re.fullmatch(r'Data/packs/DEXUSR_ASSET_[A-Z0-9_]{1,64}\.PAK',p) or
+      re.fullmatch(r'Data/Sound/pc/(?:STREAMS/)?DEXUSR_ASSET_[A-Z0-9_]{1,64}\.WBK',p))
 def encode_content(base_root,entries):
-    """entries: exact path -> replacement file (legacy CTN1) or {replacement:path,delta:true/false} (CTN2)."""
+    """Legacy string replace; {replacement,delta}; new {add:path}; explicit {disable:true}."""
     base_root=pathlib.Path(base_root)
+    if base_root.is_symlink() or not base_root.is_dir():raise ValueError('invalid base root')
     if not 1<=len(entries)<=32 or len({p.lower() for p in entries})!=len(entries):raise ValueError('invalid entry count or duplicate')
-    v2=any(isinstance(r,dict) for r in entries.values())
-    out=bytearray((b'CTN2' if v2 else b'CTN1')+struct.pack('<I',len(entries)))
+    v3=any(isinstance(r,dict) and ('add' in r or 'disable' in r) for r in entries.values())
+    v2=v3 or any(isinstance(r,dict) for r in entries.values())
+    out=bytearray((b'CTN3' if v3 else b'CTN2' if v2 else b'CTN1')+struct.pack('<I',len(entries)))
     base_total=output_total=ops_total=0
     for p,r in sorted(entries.items()):
         if not path_ok(p): raise ValueError(p)
@@ -72,21 +79,32 @@ def encode_content(base_root,entries):
         for part in p.split('/'):
             original=original/part
             if original.is_symlink(): raise ValueError('base symlink')
+        kind=0
         if isinstance(r,dict):
-            if set(r)!={'replacement','delta'} or type(r['delta']) is not bool:raise ValueError('entry spec')
-            is_delta=r['delta'];replacement=pathlib.Path(r['replacement'])
-        else:is_delta=False;replacement=pathlib.Path(r)
-        if not original.is_file() or replacement.is_symlink() or not replacement.is_file(): raise ValueError('missing or nonregular')
-        bs=original.stat().st_size;rs=replacement.stat().st_size;base_total+=bs;output_total+=rs
-        if not rs or base_total>MAX_BASE or output_total>MAX_OUTPUT or forbidden(replacement):raise ValueError('invalid asset size/magic')
-        original_digest=digest(original);result_digest=digest(replacement) if v2 else None
-        if is_delta:b,ops=delta_data(original,replacement,bs,rs)
+            if set(r)=={'add'}:kind=2;replacement=pathlib.Path(r['add'])
+            elif set(r)=={'disable'} and r['disable'] is True:kind=3;replacement=None
+            elif set(r)=={'replacement','delta'} and type(r['delta']) is bool:kind=int(r['delta']);replacement=pathlib.Path(r['replacement'])
+            else:raise ValueError('invalid entry spec')
+        else:replacement=pathlib.Path(r)
+        if kind>=2:
+            if not namespace_ok(p) or not original.parent.is_dir() or any(x.name.lower()==original.name.lower() for x in original.parent.iterdir()):raise ValueError('new namespace path already exists or missing parent')
+            bs=0;original_digest=b'\0'*32
         else:
-            if rs>MAX_PACK:raise ValueError('full asset exceeds patch cap')
-            b=replacement.read_bytes();ops=0
-        ops_total+=ops
-        if len(out)+84+len(p)+len(b)>MAX_PACK or ops_total>65536:raise ValueError('pack exceeds limits')
-        if v2:out+=struct.pack('<IIIII',len(p),rs,len(b),int(is_delta),ops)+original_digest+result_digest
+            if not original.is_file():raise ValueError('missing original')
+            bs=original.stat().st_size;original_digest=digest(original)
+        if kind==3:rs=0;b=b'';ops=0;result_digest=b'\0'*32
+        else:
+            if replacement.is_symlink() or not replacement.is_file():raise ValueError('missing/nonregular replacement')
+            rs=replacement.stat().st_size
+            if not rs or forbidden(replacement):raise ValueError('invalid asset size/magic')
+            result_digest=digest(replacement) if v2 else None
+            if kind==1:b,ops=delta_data(original,replacement,bs,rs)
+            else:
+                if rs>MAX_PACK:raise ValueError('full asset exceeds patch cap')
+                b=replacement.read_bytes();ops=0
+        base_total+=bs;output_total+=rs;ops_total+=ops
+        if base_total>MAX_BASE or output_total>MAX_OUTPUT or len(out)+84+len(p)+len(b)>MAX_PACK or ops_total>65536:raise ValueError('pack exceeds limits')
+        if v2:out+=struct.pack('<IIIII',len(p),rs,len(b),kind,ops)+original_digest+result_digest
         else:out+=struct.pack('<II',len(p),rs)+original_digest
         out+=p.encode('ascii')+b
     return bytes(out)

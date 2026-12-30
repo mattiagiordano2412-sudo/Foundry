@@ -550,6 +550,12 @@ edit('native.c',logic_crowd)
 content_input=dst/'android_platform.c';content_output=dst/'android_platform.content.tmp'
 subprocess.run([sys.executable,str(r9dir/'integrate_content.py'),'--prestart',str(content_input),str(content_output)],check=True)
 content_output.replace(content_input)
+# Signed new exact resource claims are resolved before fallback to save/modpack files.
+for name in ('util.c','shims_kernel32.c'):
+ native_input=dst/name;native_output=dst/(name+'.content.tmp')
+ subprocess.run([sys.executable,str(r9dir/'integrate_namespace.py'),str(native_input),str(native_output)],check=True)
+ native_output.replace(native_input)
+
 # Dynamic signed ambience: only in the existing positively classified 3D world fog path.
 def logic_grade(s):
  s='#include "logic_bridge.h"\n'+s

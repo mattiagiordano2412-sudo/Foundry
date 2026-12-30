@@ -4,6 +4,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "content_overlay.h"
 #include <string.h>
+#include <strings.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <fcntl.h>
@@ -51,6 +52,22 @@ static bool path_ok(const uint8_t*p,size_t n){
 }
 static bool fold_equal(const uint8_t*a,size_t n,const uint8_t*b,size_t m){if(n!=m)return false;for(size_t i=0;i<n;i++){unsigned x=a[i],y=b[i];if(x>=65&&x<=90)x+=32;if(y>=65&&y<=90)y+=32;if(x!=y)return false;}return true;}
 static int pathcmp(const uint8_t*a,size_t n,const uint8_t*b,size_t m){size_t z=n<m?n:m;int d=memcmp(a,b,z);return d?d:(n>m)-(n<m);}
+/* New resources cannot claim arbitrary base paths: exact reserved uppercase leaf and known parent only. */
+static bool namespace_leaf(const uint8_t*p,size_t n,const char*parent,const char*category,const char*ext){
+ size_t a=strlen(parent),b=strlen(category),c=strlen(ext);
+ if(n<=a+b+c||n>a+b+c+64||!prefix(p,n,parent)||!prefix(p+a,n-a,category)||!suffix(p,n,ext))return false;
+ for(size_t i=a+b;i<n-c;i++){unsigned x=p[i];if(!((x>='A'&&x<='Z')||(x>='0'&&x<='9')||x=='_'))return false;}return true;
+}
+static bool new_namespace(const uint8_t*p,size_t n){
+ const char*categories[]={"DEXUSR_MISSION_","DEXUSR_MAP_","DEXUSR_UI_","DEXUSR_ASSET_"};
+ for(unsigned i=0;i<4;i++)if(namespace_leaf(p,n,"Data/packs/pc/",categories[i],".PCPACK"))return true;
+ return namespace_leaf(p,n,"Data/packs/","DEXUSR_UI_",".dat")||
+ namespace_leaf(p,n,"Data/packs/","DEXUSR_ASSET_",".dat")||
+ namespace_leaf(p,n,"Data/packs/","DEXUSR_ASSET_",".PAK")||
+ namespace_leaf(p,n,"Data/Sound/pc/","DEXUSR_ASSET_",".WBK")||
+ namespace_leaf(p,n,"Data/Sound/pc/STREAMS/","DEXUSR_ASSET_",".WBK");
+}
+static bool all_zero(const uint8_t*p,size_t n){uint8_t v=0;for(size_t i=0;i<n;i++)v|=p[i];return v==0;}
 static bool executable(const uint8_t*d,size_t n){
  if(n>=2&&(!memcmp(d,"MZ",2)||!memcmp(d,"#!",2)))return true;
  static const uint8_t magic[][4]={{0x7f,'E','L','F'},{0xcf,0xfa,0xed,0xfe},{0xce,0xfa,0xed,0xfe},{0xfe,0xed,0xfa,0xcf},{0xfe,0xed,0xfa,0xce},{0xca,0xfe,0xba,0xbe},{0xca,0xfe,0xba,0xbf},{0xbe,0xba,0xfe,0xca},{0xbf,0xba,0xfe,0xca}};
@@ -74,7 +91,7 @@ static bool delta_ok(const uint8_t*p,size_t n,uint32_t ops,uint32_t output){
 bool usm_content_parse(const uint8_t*p,size_t n,USMContentView*out){
  if(!out)return false;
  memset(out,0,sizeof *out);if(!p||n<8)return false;
- bool v2=!memcmp(p,"CTN2",4);if(!v2&&memcmp(p,"CTN1",4))return false;
+ bool v3=!memcmp(p,"CTN3",4),v2=v3||!memcmp(p,"CTN2",4);if(!v2&&memcmp(p,"CTN1",4))return false;
  uint32_t count=rd(p+4);if(!count||count>USM_CONTENT_MAX)return false;
  USMContentView v={.count=count};size_t at=8;uint64_t total=0,totalops=0;
  for(unsigned i=0;i<count;i++){
@@ -83,13 +100,16 @@ bool usm_content_parse(const uint8_t*p,size_t n,USMContentView*out){
   const uint8_t*d=p+at+8,*o=NULL;
   if(v2){stored=rd(p+at+8);kind=rd(p+at+12);ops=rd(p+at+16);d=p+at+20;o=p+at+52;}
   at+=h;
-  if(q>n-at||!z||!stored||stored>n-at-q||!path_ok(p+at,q))return false;
+  if(q>n-at||stored>n-at-q||!path_ok(p+at,q))return false;
+  if(kind!=3&&(!z||!stored))return false;
   total+=z;totalops+=ops;if(total>USM_CONTENT_OUTPUT_MAX||totalops>USM_CONTENT_TOTAL_OP_MAX)return false;
   if(i&&pathcmp(v.item[i-1].path,v.item[i-1].path_length,p+at,q)>=0)return false;
   for(unsigned j=0;j<i;j++)if(fold_equal(v.item[j].path,v.item[j].path_length,p+at,q))return false;
   const uint8_t*data=p+at+q;
   if(kind==0){if(ops||stored!=z||executable(data,z))return false;}
   else if(kind==1){if(!v2||!delta_ok(data,stored,ops,z))return false;}
+  else if(kind==2){if(!v3||!new_namespace(p+at,q)||!all_zero(d,32)||ops||stored!=z||executable(data,z))return false;}
+  else if(kind==3){if(!v3||!new_namespace(p+at,q)||!all_zero(d,32)||!all_zero(o,32)||ops||stored||z)return false;}
   else return false;
   v.item[i]=(USMContentItem){.path=p+at,.base_digest=d,.data=data,.output_digest=o,.path_length=q,.length=z,.encoded_length=stored,.kind=kind,.ops=ops};at+=q+stored;
  }
@@ -100,6 +120,7 @@ static _Atomic bool failed;static _Atomic uint32_t successful_reads;
 static int dir=-1;static char dirpath[1024];static USMContentView selected;static struct stat files[USM_CONTENT_MAX];static uint32_t made;
 bool usm_content_failed(void){return atomic_load(&failed);}
 uint32_t usm_content_successful_reads(void){return atomic_load(&successful_reads);}
+bool usm_content_has_payload(const USMContentView*v){if(v)for(unsigned i=0;i<v->count&&i<USM_CONTENT_MAX;i++)if(v->item[i].kind!=3)return true;return false;}
 static int safe_at(int parent,const char*name,int kind){struct stat before,after,got;if(fstatat(parent,name,&before,AT_SYMLINK_NOFOLLOW)|| (kind==O_DIRECTORY?!S_ISDIR(before.st_mode):!S_ISREG(before.st_mode)))return -1;
  int flags=O_RDONLY|O_NONBLOCK|kind;
 #ifdef O_NOFOLLOW
@@ -109,6 +130,15 @@ static int safe_at(int parent,const char*name,int kind){struct stat before,after
  if(fstat(fd,&got)||fstatat(parent,name,&after,AT_SYMLINK_NOFOLLOW)||got.st_dev!=before.st_dev||got.st_ino!=before.st_ino||got.st_dev!=after.st_dev||got.st_ino!=after.st_ino||(kind==O_DIRECTORY?!S_ISDIR(got.st_mode):(!S_ISREG(got.st_mode)||!S_ISREG(after.st_mode)))){close(fd);return -1;}return fd;
 }
 static int base_open(int root,const USMContentItem*i){char path[USM_CONTENT_PATH_MAX+1];memcpy(path,i->path,i->path_length);path[i->path_length]=0;int at=dup(root);if(at<0)return -1;char*part=path,*slash;while((slash=strchr(part,'/'))){*slash=0;int next=safe_at(at,part,O_DIRECTORY);close(at);if(next<0)return -1;at=next;part=slash+1;}int f=safe_at(at,part,0);close(at);return f;}
+/* Prove absence of even a casing alias in the existing original parent. Never create game paths. */
+static bool base_absent(int root,const USMContentItem*i){
+ char path[USM_CONTENT_PATH_MAX+1];memcpy(path,i->path,i->path_length);path[i->path_length]=0;int at=dup(root);if(at<0)return false;char*part=path,*slash;
+ while((slash=strchr(part,'/'))){*slash=0;int next=safe_at(at,part,O_DIRECTORY);close(at);if(next<0)return false;at=next;part=slash+1;}
+ struct stat st;if(fstatat(at,part,&st,AT_SYMLINK_NOFOLLOW)==0||errno!=ENOENT){close(at);return false;}
+ DIR*scan=fdopendir(at);if(!scan){close(at);return false;}bool absent=true;struct dirent*e;
+ while(true){errno=0;e=readdir(scan);if(!e){if(errno)absent=false;break;}if(!strcasecmp(part,e->d_name)){absent=false;break;}}
+ closedir(scan);return absent;
+}
 static void name(char b[16],unsigned i){snprintf(b,16,"%02u.bin",i);}
 static bool owned_regular(const struct stat*s){return S_ISREG(s->st_mode)&&s->st_uid==geteuid()&&s->st_nlink==1&&((s->st_mode&0777)==0400||(s->st_mode&0777)==0600);}
 static bool stage_name(const char*p){if(strlen(p)!=14||memcmp(p,"content-",8))return false;for(int i=8;i<14;i++){unsigned c=(unsigned char)p[i];if(!((c>=48&&c<=57)||(c>=65&&c<=90)||(c>=97&&c<=122)))return false;}return true;}
@@ -164,7 +194,7 @@ static bool emit(int fd,Out*s,const uint8_t*p,size_t n){
 }
 static bool materialize(int fd,int base,off_t base_size,const USMContentItem*x){
  Out out={.sha=sha_start()};
- if(x->kind==0){if(!emit(fd,&out,x->data,x->length))return false;}
+ if(x->kind==0||x->kind==2){if(!emit(fd,&out,x->data,x->length))return false;}
  else{
   if(!delta_ok(x->data,x->encoded_length,x->ops,x->length))return false;
   uint8_t buffer[65536];size_t at=0;
@@ -187,35 +217,45 @@ bool usm_content_prepare(const USMContentView*v,const char*game,const char*root)
  if(!v||!v->count)return true;
  if(!stage_ready||!game||v->count>USM_CONTENT_MAX)return false;
  uint64_t total=0;for(unsigned i=0;i<v->count;i++){total+=v->item[i].length;if(total>USM_CONTENT_OUTPUT_MAX)return false;}
- if(!disk_budget(root,total))return false;
+ if(total&&!disk_budget(root,total))return false;
  struct stat bst;if(lstat(game,&bst)||!S_ISDIR(bst.st_mode))return false;
  int base=open(game,O_RDONLY|O_DIRECTORY);if(base<0)return false;struct stat st;if(fstat(base,&st)||!inode_eq(&bst,&st)||!S_ISDIR(st.st_mode)){close(base);return false;}
  int bases[USM_CONTENT_MAX];struct stat original[USM_CONTENT_MAX];for(unsigned i=0;i<USM_CONTENT_MAX;i++)bases[i]=-1;uint64_t base_total=0;
  for(unsigned i=0;i<v->count;i++){
+  if(v->item[i].kind>=2){if(!base_absent(base,&v->item[i]))goto fail;continue;}
   int f=base_open(base,&v->item[i]);bases[i]=f;uint8_t digest[32];struct stat after;
   if(f<0||fstat(f,&original[i])||original[i].st_size<0||(uint64_t)original[i].st_size>USM_CONTENT_BASE_MAX)goto fail;
   base_total+=(uint64_t)original[i].st_size;if(base_total>USM_CONTENT_BASE_MAX||!base_hash(f,digest)||memcmp(digest,v->item[i].base_digest,32)||fstat(f,&after)||after.st_size!=original[i].st_size||!times_equal(&after,&original[i]))goto fail;
  }
- close(base);base=-1;
  int l=snprintf(dirpath,sizeof dirpath,"%s/content-XXXXXX",root);if(l<0||(size_t)l>=sizeof dirpath||!mkdtemp(dirpath)){*dirpath=0;goto fail;}
  dir=open(dirpath,O_RDONLY|O_DIRECTORY);if(dir<0){rmdir(dirpath);*dirpath=0;goto fail;}
  for(unsigned i=0;i<v->count;i++){
+  if(v->item[i].kind==3){if(!base_absent(base,&v->item[i]))goto fail;continue;}
   char b[16];name(b,i);int f=openat(dir,b,O_WRONLY|O_CREAT|O_EXCL,0600);if(f<0)goto fail;
   if(fstat(f,&files[i])){close(f);goto fail;}made|=UINT32_C(1)<<i;
-  struct stat after;bool ok=materialize(f,bases[i],original[i].st_size,&v->item[i])&&fstat(bases[i],&after)==0&&times_equal(&after,&original[i])&&after.st_size==original[i].st_size&&fchmod(f,0400)==0&&fstat(f,&files[i])==0&&files[i].st_size==(off_t)v->item[i].length;
+  struct stat after;bool added=v->item[i].kind==2;
+  bool ok=materialize(f,bases[i],added?0:original[i].st_size,&v->item[i])&&
+   (added?base_absent(base,&v->item[i]):(fstat(bases[i],&after)==0&&times_equal(&after,&original[i])&&after.st_size==original[i].st_size))&&fchmod(f,0400)==0&&fstat(f,&files[i])==0&&files[i].st_size==(off_t)v->item[i].length;
   if(close(f))ok=false;
   if(!ok)goto fail;
  }
- for(unsigned i=0;i<v->count;i++)close(bases[i]);
+ close(base);base=-1;for(unsigned i=0;i<v->count;i++)if(bases[i]>=0)close(bases[i]);
  selected=*v;atexit(usm_content_close);return true;
  fail:if(base>=0)close(base);for(unsigned i=0;i<v->count;i++)if(bases[i]>=0)close(bases[i]);usm_content_close();return false;
 }
-static int content_open(const char*p,int flags,bool actual){if(!p||strncmp(p,"romfs:/",7)||dir<0)return -2;const uint8_t*q=(const uint8_t*)p+7;while(*q=='/')q++;size_t z=strlen((const char*)q);
- for(unsigned i=0;i<selected.count;i++){USMContentItem*x=&selected.item[i];if(!fold_equal(x->path,x->path_length,q,z))continue;
-  if((flags&O_ACCMODE)!=O_RDONLY||flags&(O_CREAT|O_TRUNC|O_APPEND|O_DIRECTORY)){errno=EROFS;return -1;}
-  char b[16];name(b,i);int f=safe_at(dir,b,0);struct stat st;if(f<0||fstat(f,&st)||st.st_dev!=files[i].st_dev||st.st_ino!=files[i].st_ino||st.st_size!=(off_t)x->length||st.st_nlink!=1||(st.st_mode&0222)||!times_equal(&st,&files[i])){if(f>=0)close(f);atomic_store(&failed,true);errno=EIO;return -1;}if(actual)atomic_fetch_add(&successful_reads,1);return f;
- }return -2;
+static int claimed_index(const char*p){
+ if(!p||strncmp(p,"romfs:/",7)||dir<0)return -1;
+ const uint8_t*q=(const uint8_t*)p+7;while(*q=='/')q++;size_t z=strlen((const char*)q);
+ for(unsigned i=0;i<selected.count;i++){USMContentItem*x=&selected.item[i];if(z!=x->path_length)continue;
+  if(fold_equal(x->path,x->path_length,q,z))return (int)i;
+ }return -1;
 }
-
+bool usm_content_claimed(const char*p){return claimed_index(p)>=0;}
+static int content_open(const char*p,int flags,bool actual){
+ int i=claimed_index(p);if(i<0)return -2;USMContentItem*x=&selected.item[i];
+ if((flags&O_ACCMODE)!=O_RDONLY||flags&(O_CREAT|O_TRUNC|O_APPEND|O_DIRECTORY)){errno=EROFS;return -1;}
+ if(x->kind==3){errno=ENOENT;return -1;}
+ char b[16];name(b,(unsigned)i);int f=safe_at(dir,b,0);struct stat st;if(f<0||fstat(f,&st)||st.st_dev!=files[i].st_dev||st.st_ino!=files[i].st_ino||st.st_size!=(off_t)x->length||st.st_nlink!=1||(st.st_mode&0222)||!times_equal(&st,&files[i])){if(f>=0)close(f);atomic_store(&failed,true);errno=EIO;return -1;}if(actual)atomic_fetch_add(&successful_reads,1);return f;
+}
 int usm_content_open(const char*p,int flags){return content_open(p,flags,true);}
 int usm_content_probe(const char*p,int flags){return content_open(p,flags,false);}

@@ -132,7 +132,7 @@ compile_target() {
  local name="$1" sdkname="$2" target="$3" sdk out f p failed=0 ok=0
  sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
  out="simulator-smoke/out/$name"; mkdir -p "$out"; cp simulator-smoke/out/native-movie-test.log "$out/native_movie_test.log"
- local flags=(-target "$target" -isysroot "$sdk" -DUSM_IOS=1 -DUSM_UPDATE_ENABLED=1 -DUSM_LOGIC_MODULES=1 -DUSM_EXPERIMENTAL_SWING_MODULE=1 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -w -fno-strict-aliasing -fwrapv -funsigned-char -I "$logic_src" -I "$lua_src" -I ios-runtime-draft -I port-runtime -I port-runtime/integration -I port-runtime/update-native -I port-runtime/sync -I port-runtime/audio -I port-runtime/video -I port-runtime/egl/compat -I upstream/src/recomp -I port-input -I perf -I port-runtime/mods -I upstream/vendor/ffmpeg)
+ local flags=(-target "$target" -isysroot "$sdk" -DUSM_IOS=1 -DUSM_UPDATE_ENABLED=1 -DUSM_STREAM_LARGE_PACKS=1 -DUSM_LOGIC_MODULES=1 -DUSM_EXPERIMENTAL_SWING_MODULE=1 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -w -fno-strict-aliasing -fwrapv -funsigned-char -I "$logic_src" -I "$lua_src" -I ios-runtime-draft -I port-runtime -I port-runtime/integration -I port-runtime/update-native -I port-runtime/sync -I port-runtime/audio -I port-runtime/video -I port-runtime/egl/compat -I upstream/src/recomp -I port-input -I perf -I port-runtime/mods -I upstream/vendor/ffmpeg)
  for f in "${lua_core[@]}"; do
   xcrun --sdk "$sdkname" clang -target "$target" -isysroot "$sdk" -std=c99 -O2 -I "$lua_src" -c "$lua_src/$f.c" -o "$out/lua_$f.o" || return 1
  done

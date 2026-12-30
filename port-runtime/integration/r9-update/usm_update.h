@@ -6,7 +6,13 @@
 #include "patch_module.h"
 #include "content_overlay.h"
 #include "dispatch_vm.h"
+/* 64 MiB retained for legacy callers. Enable only with mapped store + fd staging
+ * and platform digest verification that never copies the full envelope. */
+#if defined(USM_STREAM_LARGE_PACKS) && USM_STREAM_LARGE_PACKS
+#define USM_UPDATE_MAX_BYTES (256u*1024u*1024u)
+#else
 #define USM_UPDATE_MAX_BYTES (64u*1024u*1024u)
+#endif
 #define USM_UPDATE_MAX_FILES 32u
 #define USM_UPDATE_ABI 9u
 #define USM_UPDATE_SIG_BYTES 256u

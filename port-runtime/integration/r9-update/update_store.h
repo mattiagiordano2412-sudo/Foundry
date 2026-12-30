@@ -6,6 +6,8 @@ bool usm_update_store_open(USMUpdateStore*,const char*,uint32_t,USMUpdateVerify,
 bool usm_update_store_stage(USMUpdateStore*,const uint8_t*,size_t);
 /* 0 invalid/failed/replay; 1 staged or same pending version; 2 installed version >= signed release. */
 int usm_update_store_check_stage(USMUpdateStore*,const uint8_t*,size_t);
+/* File descriptor of completed local download, read-only snapshot with exact length. Does not close fd or change its cursor. */
+int usm_update_store_check_stage_fd(USMUpdateStore*,int fd,uint64_t expected_length);
 bool usm_update_store_boot_good(USMUpdateStore*);
 /* Prestart only, after disposing any VM consuming candidate bytes. Retains watermark. */
 bool usm_update_store_reject_candidate(USMUpdateStore*);
