@@ -72,7 +72,7 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
 -(void)syncTitle:(BOOL)visible {
  if(!self.button)return;
  if(self.importing){self.button.hidden=!visible;self.advanced.hidden=!visible;return;}
- if((usm_content_failed()||usm_logic_failed()||dispatch_guest_failed())&&!contentFault){
+ if((usm_content_failed()||usm_logic_failed()||dispatch_guest_failed()||usm_shader_failed())&&!contentFault){
    contentFault=YES;prestartReady=NO;badge.state=USM_UPDATE_FAILED;
    rollbackSaved=usm_update_store_mark_rollback(&store);
    [self.button refreshFromBadge:badge];self.button.accessibilityValue=rollbackSaved?@"Update fault. Restart to restore the previous release.":@"Update fault. Rollback could not be saved.";
@@ -85,7 +85,7 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  // A pack limited to a later mission may not read its new asset at the title screen.
  // Commit the healthy boot, not a claim that every replacement has been exercised. Runtime faults
  // still trigger durable rollback; manual restore handles issues not observable as VM/I/O faults.
- BOOL trialReady=titleConfirmed&&prestartReady&&!contentFault;
+ BOOL trialReady=titleConfirmed&&prestartReady&&!contentFault&&usm_shader_ready();
  if(trialReady){if(!trialSince)trialSince=now;}else trialSince=0;
  if(store.candidate&&prestartReady&&!contentFault&&trialReady&&now-trialSince>3.0&&usm_update_store_boot_good(&store)){
   badge.state=USM_UPDATE_CURRENT;[self.button refreshFromBadge:badge];self.button.enabled=YES;self.button.accessibilityValue=@"Installato; importa un aggiornamento nuovo";

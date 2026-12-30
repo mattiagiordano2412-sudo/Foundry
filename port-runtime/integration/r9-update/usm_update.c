@@ -29,6 +29,8 @@ bool usm_update_parse(const uint8_t*p,size_t n,uint32_t min,USMUpdateVerify veri
   }else if(hash==USM_PATCH_MODULE_ID){
    if(!usm_module_text_valid(p+at,size))return false;
    v.module=(USMPatchModule){p+at,size};
+  }else if(hash==USM_PATCH_SHADER_ID){
+   if(!usm_shader_record_decode(p+at,size,&v.shader))return false;
   }else if(hash==USM_PATCH_WASM_ID){
    const uint8_t*build=usm_dispatch_build_id();if(!build||!dispatch_record_decode(p+at,size,version,build,&v.guest_dispatch))return false;
   }else if(hash==USM_PATCH_LAYOUT_ID){

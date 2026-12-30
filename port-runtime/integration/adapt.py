@@ -564,3 +564,7 @@ edit('gl.c',logic_grade)
 
 # Native dispatch never uses arbitrary guest/host data; exact main game Ctx only.
 edit('android_platform.c',lambda s:exactly(exactly(s,'#include "usm_android.h"','#include "usm_android.h"\n#include "dispatch_guest.h"'),'    Ctx* c = ctx_new(4 * 1024 * 1024);\n    (void)c;', '    Ctx* c = ctx_new(4 * 1024 * 1024);\n    dispatch_guest_pin_ctx(c);'))
+
+# Postprocess/framegen source-only signed shader changes, bound to rendering thread.
+from integrate_shader import transform_gl as transform_signed_shader
+edit('gl.c',transform_signed_shader)

@@ -74,4 +74,11 @@ int main(void){
  file(BASE "/save/language.txt","99\n");language_load();assert(g_lang_letter=='e'&&g_reg[0].data[0]==0&&g_reg_dirty);
  puts("Save-case existing/new/wildcard/legacy/ambiguous path fixtures and installed-language fallback PASS");return 0;
 }
-''';src=p/'test.c';src.write_text(code);exe=p/'run';subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-Wno-format-truncation','-pthread',str(src),'-o',str(exe)],check=True);subprocess.run([str(exe)],check=True,timeout=10)
+''';src=p/'test.c';src.write_text(code);exe=p/'run'
+ extra=[]
+ if 'content_overlay.h' in paths:
+    content=root.parent/'port-runtime/update-native'
+    extra=['-I',str(content.resolve()),str((content/'content_overlay.c').resolve())]
+ subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-Wno-format-truncation','-pthread',str(src),*extra,'-o',str(exe)],check=True)
+ subprocess.run([str(exe)],check=True,timeout=10)
+

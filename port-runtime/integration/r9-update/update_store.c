@@ -10,7 +10,11 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
+#if defined(__APPLE__)
+#include <sys/mount.h>
+#else
 #include <sys/statvfs.h>
+#endif
 #include <dirent.h>
 #include <errno.h>
 
@@ -30,9 +34,14 @@ static bool remove_file(const USMUpdateStore*s,const char*n){char p[1100];return
 static bool mv(const USMUpdateStore*s,const char*a,const char*b){char p[1100],q[1100];return path(s,a,p)&&path(s,b,q)&&rename(p,q)==0&&sync_root(s);}
 #define USM_STORE_DISK_RESERVE (64ull*1024ull*1024ull)
 static bool disk_budget(const USMUpdateStore*s,uint64_t bytes){
- struct statvfs f;if(statvfs(s->root,&f))return false;
- uint64_t unit=f.f_frsize?f.f_frsize:f.f_bsize;if(!unit)return false;
- uint64_t avail=f.f_bavail>UINT64_MAX/unit?UINT64_MAX:(uint64_t)f.f_bavail*unit;
+ uint64_t blocks,unit;
+#if defined(__APPLE__)
+ struct statfs f;if(statfs(s->root,&f))return false;blocks=f.f_bavail;unit=f.f_bsize;
+#else
+ struct statvfs f;if(statvfs(s->root,&f))return false;blocks=f.f_bavail;unit=f.f_frsize?f.f_frsize:f.f_bsize;
+#endif
+ if(!unit)return false;
+ uint64_t avail=blocks>UINT64_MAX/unit?UINT64_MAX:blocks*unit;
  return bytes<=UINT64_MAX-USM_STORE_DISK_RESERVE&&avail>=bytes+USM_STORE_DISK_RESERVE;
 }
 static bool owner_regular(const struct stat*s){return S_ISREG(s->st_mode)&&s->st_nlink==1&&s->st_uid==geteuid()&&((s->st_mode&0777)==0400||(s->st_mode&0777)==0600);}
@@ -48,7 +57,7 @@ static bool save(const USMUpdateStore*s,const char*n,const uint8_t*p,size_t z){
  if(z>=1024*1024&&!disk_budget(s,z))return false;
  char t[1100],d[1100];if(!path(s,"tmp-XXXXXX",t)||!path(s,n,d))return false;
  int f=mkstemp(t);if(f<0)return false;size_t i=0;
- while(i<z){ssize_t k=write(f,p+i,z-i);if(k<=0){if(k<0&&errno==EINTR)continue;break;}i+=(size_t)k;}
+ while(i<z){size_t want=z-i;if(want>65536)want=65536;ssize_t k=write(f,p+i,want);if(k<=0){if(k<0&&errno==EINTR)continue;break;}i+=(size_t)k;}
  bool ok=i==z&&fchmod(f,0400)==0&&fsync(f)==0;if(close(f)!=0)ok=false;
  if(ok)ok=rename(t,d)==0&&sync_root(s);
  if(!ok)unlink(t);
@@ -186,7 +195,7 @@ static int stage_snapshot(USMUpdateStore*s,const uint8_t*p,size_t n,int source_f
  if(!stage_allowed(s))return 0;
  struct stat source_before,source_after;
  if(source_fd>=0){if(fstat(source_fd,&source_before)||!S_ISREG(source_before.st_mode)||source_before.st_size<=0||(uint64_t)source_before.st_size!=expected||expected>USM_UPDATE_MAX_BYTES)return 0;n=(size_t)expected;}
- else if(!p||!n||n>USM_UPDATE_MAX_BYTES)return 0;
+ else if(!p||!n||n>USM_UPDATE_MAX_BYTES||n>64u*1024u*1024u)return 0; /* Large packs must enter through fd staging. */
  if(!disk_budget(s,n))return 0;
  char tmp[1100];if(!path(s,"incoming-XXXXXX",tmp))return 0;int out=mkstemp(tmp);if(out<0)return 0;
  uint8_t buffer[65536];size_t pos=0;bool ok=true;
