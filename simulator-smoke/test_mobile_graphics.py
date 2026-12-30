@@ -29,6 +29,7 @@ with tempfile.TemporaryDirectory(prefix='usm-mobile-setting-fixture-') as td:
 #include <unistd.h>
 #include <stdarg.h>
 #include "quality_profile.h"
+#define usm_patch_value(id,fallback) (fallback)
 #define USM_DIR "%s/"
 #define CULL_ROW 5
 #define ANIM_ROW 6
