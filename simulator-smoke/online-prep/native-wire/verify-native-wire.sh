@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+libs=(-lm)
+if [[ "$(uname -s)" != Darwin ]]; then libs+=(-lcrypto);fi
+cc -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations uso2_wire.c test_uso2.c "${libs[@]}" -o "$tmp/wire"
+"$tmp/wire" "$tmp/wire.bin"
+cc -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations uso2_wire.c uso2_relay.c test_relay.c "${libs[@]}" -o "$tmp/relay"
+"$tmp/relay"
+cc -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations uso2_wire.c pose_packet.c ../palette_math.c ../pose_extract.c test_pose_packet.c "${libs[@]}" -o "$tmp/pose"
+"$tmp/pose"
+PYTHONPATH=.. python3 - "$tmp/wire.bin" <<'PY'
+from online_ref import Frame,Pose,encode,decode
+from pathlib import Path
+import sys
+key=bytes(range(32));room=b'1'*16;p=Pose(0,7.5,0,0,0,0,1,0,0,1,(0,8,20),(0,0,0))
+f=Frame(2,1,room,0xffffffff,42,p,1,2,'Player 2')
+data=Path(sys.argv[1]).read_bytes()
+assert data==encode(f,key) and decode(data,key,room)==f
+print('native wire byte-for-byte identical Python reference incl HMAC PASS')
+PY
+if [[ "$(uname -s)" == Darwin ]] && xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+ sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+ for f in uso2_wire.c uso2_relay.c pose_packet.c ../palette_math.c ../pose_extract.c; do
+  xcrun --sdk iphoneos clang -target arm64-apple-ios18.0 -isysroot "$sdk" -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations -c "$f" -o "$tmp/$(basename "$f").o"
+ done
+ echo 'Actual Apple iPhone SDK native online source objects compiled; no game/network execution claim'
+fi

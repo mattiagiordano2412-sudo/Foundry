@@ -479,3 +479,13 @@ edit('shims_kernel32.c',free_roam.kernel_readiness)
 # Verified original pause actor scope and bounded completed Resume touch.
 from pause_mobile_r8_recovery import transform_hud as pause_r8
 edit('hud_fix.c',pause_r8)
+
+# Verified native fresh Free Roam profile default, unknown/custom fallback manual.
+import auto_integration
+edit('hud_fix.c',auto_integration.hud)
+edit('shims_user32.c',auto_integration.user32)
+edit('android_platform.c',auto_integration.friendly_exit)
+
+# Exact live-audited uniform-bank revision cache. No diagnostic overhead in production.
+from uniform_epoch import transform as transform_uniform_epoch
+edit('gl.c',transform_uniform_epoch)

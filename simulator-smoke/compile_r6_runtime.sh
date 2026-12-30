@@ -64,6 +64,12 @@ for t in test_mode_vars test_session test_paths; do
 done
 simulator-smoke/out/test_mode_vars
 simulator-smoke/out/test_session
+cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_free_profile_auto.c port-runtime/integration/free_profile_auto.c -o simulator-smoke/out/test_free_profile_auto
+simulator-smoke/out/test_free_profile_auto
+cc -std=c11 -O2 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_uniform_epoch.c -o simulator-smoke/out/test_uniform_epoch
+simulator-smoke/out/test_uniform_epoch
+# Independent source-only native wire fixture: no user game assets or production multiplayer code linked.
+bash simulator-smoke/online-prep/native-wire/verify-native-wire.sh
 free_test_dir=$(mktemp -d)
 simulator-smoke/out/test_paths "$free_test_dir"
 rm -rf "$free_test_dir"
@@ -97,7 +103,7 @@ compile_target() {
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done
- for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+ for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done
