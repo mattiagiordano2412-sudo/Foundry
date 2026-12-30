@@ -1,9 +1,16 @@
 #import "UpdateCoordinator.h"
 #import "UpdateBadge.h"
 #import "ShardFetch.h"
+#include "shard_url.h"
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+#include <string.h>
 #import <Security/Security.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include "update_store.h"
+#include "objective_store.h"
 #include "logic_bridge.h"
 #include "content_overlay.h"
 #include "dispatch_guest.h"
@@ -18,6 +25,9 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
 @property(nonatomic,strong) USMUpdateButton*button;
 @property(nonatomic,strong) UIButton*advanced;
 @property(nonatomic,strong) NSString*defaultEndpoint;
+@property(nonatomic,strong) NSString*bundleEndpoint;
+@property(nonatomic,strong) NSString*privateEndpoint;
+@property(nonatomic,strong) NSURL*privateEndpointFile;
 @property(nonatomic,strong) NSString*requestedManifest;
 @property(nonatomic,strong) NSURL*externalRoot;
 @property(nonatomic,strong) NSURL*gameRoot;
@@ -28,6 +38,42 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
 @property(nonatomic) BOOL downloadRejected;
 @property(nonatomic,strong) NSURLSession*session;
 @end
+/* Accept exactly the canonical URL that the digest-only shard URL builder accepts.
+ * A local setting is only a network origin, never an update signature trust key. */
+static NSString *USMCanonicalManifest(NSString*value){
+ if(!value.length||value.length>2048)return nil;
+ NSString*s=[value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+ const char*p=s.UTF8String;
+ if(!p||[s lengthOfBytesUsingEncoding:NSUTF8StringEncoding]!=strlen(p)||!usm_shard_endpoint_matches(p,p))return nil;
+ NSURL*u=[NSURL URLWithString:s];
+ if(!u||![u.absoluteString isEqualToString:s]||u.user||u.password||u.query||u.fragment)return nil;
+ return s;
+}
+static NSString *USMReadPrivateEndpoint(NSURL*file){
+ if(!file.isFileURL)return nil;
+ int fd=open(file.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+ if(fd<0)return nil;
+ struct stat st;char bytes[2049];size_t at=0;NSString*result=nil;
+ if(!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_nlink==1&&st.st_size>0&&st.st_size<=2048){
+  size_t need=(size_t)st.st_size;
+  while(at<need){ssize_t z=read(fd,bytes+at,need-at);if(z<0&&errno==EINTR)continue;if(z<=0)break;at+=(size_t)z;}
+  char extra;ssize_t tail;do{tail=read(fd,&extra,1);}while(tail<0&&errno==EINTR);
+  if(at==need&&tail==0)result=USMCanonicalManifest([[NSString alloc]initWithBytes:bytes length:at encoding:NSUTF8StringEncoding]);
+ }
+ close(fd);return result;
+}
+static BOOL USMSavePrivateEndpoint(NSURL*file,NSString*endpoint){
+ NSString*validated=USMCanonicalManifest(endpoint);if(!file.isFileURL||!validated)return NO;
+ NSData*data=[validated dataUsingEncoding:NSUTF8StringEncoding];if(!data.length||data.length>2048)return NO;
+ NSString*previous=USMReadPrivateEndpoint(file);NSError*error=nil;
+ if(![data writeToURL:file options:(NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication) error:&error])return NO;
+ /* Confirm exact persisted setting before selecting it. Exclude from backups where supported. */
+ [file setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+ if([USMReadPrivateEndpoint(file) isEqualToString:validated])return YES;
+ if(previous.length){[[previous dataUsingEncoding:NSUTF8StringEncoding] writeToURL:file options:(NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication) error:nil];}
+ else [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+ return NO;
+}
 static USMUpdateCoordinator *runtimeCoreOwner;
 @implementation USMUpdateCoordinator
 -(instancetype)initWithController:(UIViewController*)c support:(NSURL*)base {
@@ -59,7 +105,8 @@ static USMUpdateCoordinator *runtimeCoreOwner;
  for(unsigned attempt=0;attempt<2;attempt++){
     BOOL contentOK=usm_content_prepare_scripts(&store.selected.content,game.fileSystemRepresentation,stageRoot.fileSystemRepresentation,&store.selected.scripts);
     BOOL externalOK=contentOK&&usm_external_prestart_scripts(&store.selected.shards,game.fileSystemRepresentation,externalRoot.fileSystemRepresentation,&store.selected.scripts);
-    BOOL coreOK=externalOK&&(!store.selected.version||core_prepare_verified(&store.selected));
+    BOOL objectiveOK=externalOK&&(!store.selected.duo_rules.present||drp_install([[base URLByAppendingPathComponent:@"USMObjectives" isDirectory:YES] fileSystemRepresentation]));
+    BOOL coreOK=objectiveOK&&(!store.selected.version||core_prepare_verified(&store.selected));
     if(coreOK){prestartReady=YES;break;}
     (void)core_abort_prestart();usm_external_close();usm_content_close();
     if(!store.candidate||!usm_update_store_reject_candidate(&store))break;
@@ -72,7 +119,10 @@ static USMUpdateCoordinator *runtimeCoreOwner;
  [self.button addTarget:self action:@selector(checkDefault:) forControlEvents:UIControlEventTouchUpInside];
  NSURL *endpointURL=[NSBundle.mainBundle URLForResource:@"usm-update-endpoint" withExtension:@"txt"];
  NSString *endpoint=endpointURL?[NSString stringWithContentsOfURL:endpointURL encoding:NSUTF8StringEncoding error:nil]:nil;
- if(endpoint.length<=2048)self.defaultEndpoint=[endpoint stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+ self.bundleEndpoint=USMCanonicalManifest(endpoint);
+ self.privateEndpointFile=[base URLByAppendingPathComponent:@"PrivateUpdateEndpoint.txt" isDirectory:NO];
+ self.privateEndpoint=USMReadPrivateEndpoint(self.privateEndpointFile);
+ self.defaultEndpoint=self.privateEndpoint?:self.bundleEndpoint;
  self.advanced=[UIButton buttonWithType:UIButtonTypeSystem];[self.advanced setTitle:@"⋯" forState:UIControlStateNormal];self.advanced.accessibilityLabel=@"Advanced update options";self.advanced.translatesAutoresizingMaskIntoConstraints=NO;self.advanced.hidden=YES;
  self.advanced.backgroundColor=[UIColor colorWithWhite:0 alpha:.55];self.advanced.layer.cornerRadius=22;[self.advanced addTarget:self action:@selector(pick:) forControlEvents:UIControlEventTouchUpInside];
  [c.view addSubview:self.button];[c.view addSubview:self.advanced];UILayoutGuide*safe=c.view.safeAreaLayoutGuide;
@@ -113,7 +163,16 @@ static USMUpdateCoordinator *runtimeCoreOwner;
 -(void)pick:(id)sender {
  (void)sender;if(self.button.hidden||store.candidate||self.importing)return;
  UIAlertController*a=[UIAlertController alertControllerWithTitle:@"Game updates" message:@"Signed game content and compatible gameplay modules. Native platform changes require an app upgrade." preferredStyle:UIAlertControllerStyleAlert];
- [a addAction:[UIAlertAction actionWithTitle:@"Custom HTTPS URL" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){[self enterLink];}]];
+ [a addAction:[UIAlertAction actionWithTitle:@"Imposta sorgente HTTPS privata" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){[self enterLink];}]];
+ if(self.privateEndpoint.length){
+  [a addAction:[UIAlertAction actionWithTitle:@"Rimuovi sorgente privata" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){
+   (void)x;NSError*error=nil;
+   if([NSFileManager.defaultManager removeItemAtURL:self.privateEndpointFile error:&error]||([error.domain isEqualToString:NSCocoaErrorDomain]&&error.code==NSFileNoSuchFileError)){
+    self.privateEndpoint=nil;self.defaultEndpoint=self.bundleEndpoint;
+    self.button.accessibilityValue=self.defaultEndpoint.length?@"Controlla aggiornamenti firmati":@"Importa aggiornamento firmato";
+   }else [self showEndpointError:@"Non è stato possibile rimuovere la sorgente. Nessuna impostazione è cambiata."];
+  }]];
+ }
  [a addAction:[UIAlertAction actionWithTitle:@"Import signed patch" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){[self importFile];}]];
  if(store.selected.version>USM_UPDATE_ABI&&!store.candidate){
   [a addAction:[UIAlertAction actionWithTitle:@"Restore previous verified version" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){
@@ -133,18 +192,31 @@ static USMUpdateCoordinator *runtimeCoreOwner;
  UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc]initForOpeningContentTypes:@[UTTypeData] asCopy:YES];
  picker.delegate=self;picker.allowsMultipleSelection=NO;[self.controller presentViewController:picker animated:YES completion:nil];
 }
+-(void)showEndpointError:(NSString*)message{
+ UIAlertController*a=[UIAlertController alertControllerWithTitle:@"Sorgente privata" message:message preferredStyle:UIAlertControllerStyleAlert];
+ [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+ [self.controller presentViewController:a animated:YES completion:nil];
+}
 -(void)enterLink{
- UIAlertController*a=[UIAlertController alertControllerWithTitle:@"Signed patch URL" message:nil preferredStyle:UIAlertControllerStyleAlert];
- [a addTextFieldWithConfigurationHandler:^(UITextField*f){f.placeholder=@"https://…/release.usmpatch";f.keyboardType=UIKeyboardTypeURL;f.autocapitalizationType=UITextAutocapitalizationTypeNone;}];
- [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
- [a addAction:[UIAlertAction actionWithTitle:@"Check" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){[self startRemote:a.textFields.firstObject.text];}]];
+ if(self.importing||store.candidate)return;
+ UIAlertController*a=[UIAlertController alertControllerWithTitle:@"Sorgente aggiornamenti privata" message:@"Inserisci l'indirizzo HTTPS del tuo manifesto firmato, raggiungibile senza login. Il link viene salvato solo nell'app; i blocchi vengono richiesti allo stesso server. Nessun dato del gioco viene caricato sul server. La firma di rilascio rimane obbligatoria." preferredStyle:UIAlertControllerStyleAlert];
+ [a addTextFieldWithConfigurationHandler:^(UITextField*f){f.placeholder=@"https://host.example/private/release.usmpatch";f.text=self.privateEndpoint;f.keyboardType=UIKeyboardTypeURL;f.autocapitalizationType=UITextAutocapitalizationTypeNone;f.autocorrectionType=UITextAutocorrectionTypeNo;f.spellCheckingType=UITextSpellCheckingTypeNo;}];
+ [a addAction:[UIAlertAction actionWithTitle:@"Annulla" style:UIAlertActionStyleCancel handler:nil]];
+ [a addAction:[UIAlertAction actionWithTitle:@"Salva e controlla" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){
+  (void)x;NSString*u=USMCanonicalManifest(a.textFields.firstObject.text);
+  if(!u){[self showEndpointError:@"Serve un URL HTTPS esatto, senza credenziali, query, frammenti o reindirizzamenti."];return;}
+  if(!USMSavePrivateEndpoint(self.privateEndpointFile,u)){[self showEndpointError:@"Non è stato possibile salvare la sorgente privata."];return;}
+  self.privateEndpoint=u;self.defaultEndpoint=u;[self startRemote:u];
+ }]];
  [self.controller presentViewController:a animated:YES completion:nil];
 }
 /* Utility worker only. Scope preflight to actual requested manifest, not an arbitrary redirect.
  * Local document import can consume verified cached blobs but never initiates a remote fetch. */
 -(int)stageVerifiedFD:(int)fd length:(uint64_t)n requestedManifest:(NSString*)requested{
  if(NSThread.isMainThread||fd<0)return 0;
- USMShardFetchContext*fetch=[[USMShardFetchContext alloc]initWithPinnedManifest:self.defaultEndpoint requestedManifest:requested game:self.gameRoot cache:self.externalRoot];
+ /* Public bundled endpoint remains for signed source/config updates only.
+  * Remote external blobs require explicitly selected local private endpoint; local import is cache-only. */
+ USMShardFetchContext*fetch=[[USMShardFetchContext alloc]initWithPinnedManifest:self.privateEndpoint requestedManifest:requested game:self.gameRoot cache:self.externalRoot];
  if(!fetch)return 0;
  __weak USMUpdateCoordinator*weakSelf=self;
  fetch.progress=^(uint64_t received,uint64_t total,uint32_t chunks,uint32_t count,BOOL verifying){
@@ -169,11 +241,21 @@ static USMUpdateCoordinator *runtimeCoreOwner;
 }
 -(void)startRemote:(NSString*)link{
  if(self.importing||store.candidate)return;
- NSURL*u=[NSURL URLWithString:link];if(![u.scheme.lowercaseString isEqualToString:@"https"]||u.user||u.password||!u.host.length){[self finishRemote:0];return;}
- self.requestedManifest=[link copy];
- self.importing=YES;self.button.enabled=NO;self.advanced.enabled=NO;self.downloadFile=nil;self.downloadRejected=NO;self->badge=(USMUpdateBadge){.state=USM_UPDATE_CHECKING};self.shardPhase=NO;self.patchStatus.text=@"Scarico manifesto";self.patchStatus.hidden=self.button.hidden;[self.button refreshFromBadge:self->badge];NSURLSessionConfiguration*c=[NSURLSessionConfiguration ephemeralSessionConfiguration];c.requestCachePolicy=NSURLRequestReloadIgnoringLocalCacheData;c.timeoutIntervalForRequest=20;c.timeoutIntervalForResource=1800;self.session=[NSURLSession sessionWithConfiguration:c delegate:self delegateQueue:NSOperationQueue.mainQueue];[[self.session downloadTaskWithURL:u] resume];
+ NSString*canonical=USMCanonicalManifest(link);
+ if(!canonical||![canonical isEqualToString:self.defaultEndpoint]){[self finishRemote:0];return;}
+ NSURL*u=[NSURL URLWithString:canonical];
+ self.requestedManifest=[canonical copy];
+ self.importing=YES;self.button.enabled=NO;self.advanced.enabled=NO;self.downloadFile=nil;self.downloadRejected=NO;self->badge=(USMUpdateBadge){.state=USM_UPDATE_CHECKING};self.shardPhase=NO;self.patchStatus.text=@"Scarico manifesto";self.patchStatus.hidden=self.button.hidden;[self.button refreshFromBadge:self->badge];NSURLSessionConfiguration*c=[NSURLSessionConfiguration ephemeralSessionConfiguration];c.requestCachePolicy=NSURLRequestReloadIgnoringLocalCacheData;c.timeoutIntervalForRequest=20;c.timeoutIntervalForResource=1800;c.URLCache=nil;c.HTTPCookieStorage=nil;c.URLCredentialStorage=nil;c.HTTPShouldSetCookies=NO;self.session=[NSURLSession sessionWithConfiguration:c delegate:self delegateQueue:NSOperationQueue.mainQueue];NSMutableURLRequest*r=[NSMutableURLRequest requestWithURL:u];r.HTTPMethod=@"GET";[r setValue:@"identity" forHTTPHeaderField:@"Accept-Encoding"];[[self.session downloadTaskWithRequest:r] resume];
 }
--(void)URLSession:(NSURLSession*)s task:(NSURLSessionTask*)t willPerformHTTPRedirection:(NSHTTPURLResponse*)r newRequest:(NSURLRequest*)q completionHandler:(void (^)(NSURLRequest*))done{done(nil);}
+-(void)URLSession:(NSURLSession*)s task:(NSURLSessionTask*)t willPerformHTTPRedirection:(NSHTTPURLResponse*)r newRequest:(NSURLRequest*)q completionHandler:(void (^)(NSURLRequest*))done{(void)s;(void)t;(void)r;(void)q;self.downloadRejected=YES;done(nil);}
+-(void)URLSession:(NSURLSession*)s task:(NSURLSessionTask*)t didReceiveChallenge:(NSURLAuthenticationChallenge*)challenge completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition,NSURLCredential*))done{
+ (void)s;(void)t;if([challenge.protectionSpace.authenticationMethod isEqualToString:NSURLAuthenticationMethodServerTrust])done(NSURLSessionAuthChallengePerformDefaultHandling,nil);
+ else {self.downloadRejected=YES;done(NSURLSessionAuthChallengeCancelAuthenticationChallenge,nil);}
+}
+-(void)URLSession:(NSURLSession*)s didReceiveChallenge:(NSURLAuthenticationChallenge*)challenge completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition,NSURLCredential*))done{
+ (void)s;if([challenge.protectionSpace.authenticationMethod isEqualToString:NSURLAuthenticationMethodServerTrust])done(NSURLSessionAuthChallengePerformDefaultHandling,nil);
+ else {self.downloadRejected=YES;done(NSURLSessionAuthChallengeCancelAuthenticationChallenge,nil);}
+}
 -(void)URLSession:(NSURLSession*)s downloadTask:(NSURLSessionDownloadTask*)t didWriteData:(int64_t)written totalBytesWritten:(int64_t)total totalBytesExpectedToWrite:(int64_t)expected {
  (void)s;(void)written;
  if(total<0||total>USM_UPDATE_MAX_BYTES||expected>USM_UPDATE_MAX_BYTES){
@@ -188,6 +270,7 @@ static USMUpdateCoordinator *runtimeCoreOwner;
  (void)s;
  NSNumber *size=nil;NSError*error=nil;
  if(self.downloadRejected||![(id)t.response isKindOfClass:NSHTTPURLResponse.class]||[(NSHTTPURLResponse*)t.response statusCode]!=200
+    ||![t.response.URL.absoluteString isEqualToString:self.requestedManifest]
     ||![location getResourceValue:&size forKey:NSURLFileSizeKey error:&error]
     ||size.unsignedLongLongValue==0||size.unsignedLongLongValue>USM_UPDATE_MAX_BYTES){
   self.downloadRejected=YES;return;

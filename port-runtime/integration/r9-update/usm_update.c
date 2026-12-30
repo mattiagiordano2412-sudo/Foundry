@@ -24,7 +24,9 @@ bool usm_update_parse(const uint8_t*p,size_t n,uint32_t min,USMUpdateVerify veri
   if(at>end||end-at<8)goto fail;
   uint32_t hash=rd(p+at),size=rd(p+at+4);at+=8;
   if(size>end-at || hash<=prior)goto fail;
-  if(hash==USM_PATCH_MISSION_SCRIPT_ID){
+  if(hash==USM_PATCH_DUO_RULE_ID){
+   if(!usm_duo_rule_record_decode(p+at,size,&out->duo_rules))goto fail;
+  }else if(hash==USM_PATCH_MISSION_SCRIPT_ID){
    if(!usm_script_record_decode(p+at,size,version,&out->scripts))goto fail;
   }else if(hash==USM_PATCH_SHARDS_ID){
    const uint8_t*pin=usm_catalog_build_pin();if(!pin||!usm_release_parse(p+at,size,min,pin,verify,ctx,usm_catalog_allowed,NULL,&out->shards)||out->shards.version!=version)goto fail;
@@ -33,6 +35,8 @@ bool usm_update_parse(const uint8_t*p,size_t n,uint32_t min,USMUpdateVerify veri
   }else if(hash==USM_PATCH_MODULE_ID){
    if(!usm_module_text_valid(p+at,size))goto fail;
    out->module=(USMPatchModule){p+at,size};
+  }else if(hash==USM_PATCH_UI_GRAPH_ID){
+   if(!usm_graph_decode_settings(p+at,size,&out->graph))goto fail;out->graph_present=true;
   }else if(hash==USM_PATCH_UI_DESIGN_ID){
    if(!usm_ui_design_decode(p+at,size,&out->ui_design))goto fail;
    out->ui_design_present=true;

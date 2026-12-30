@@ -129,6 +129,7 @@ duo_src=simulator-smoke/online-prep/duo-integration
  cd "$duo_src"
  python3 wire.py && python3 draw.py && python3 apple_customize.py
  python3 integrate_web_hook.py hud.c hud-r9.c && mv hud-r9.c hud.c
+ python3 integrate_objective_ui.py .
 )
 compile_target() {
  local name="$1" sdkname="$2" target="$3" sdk out f p failed=0 ok=0
@@ -146,7 +147,7 @@ compile_target() {
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done
- for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+ for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
   f=$(basename "$p" .c)
   local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
@@ -181,15 +182,16 @@ compile_target() {
      src=${entry%%:*};dst=${entry#*:}
      xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -include ios-runtime-draft/android_compat.h -c "$duo_src/$src.c" -o "$out/duo-runtime/$dst.o" > "$out/duo_$dst.log" 2>&1 || { cat "$out/duo_$dst.log"; return 1; }
    done
-   for f in menu live remote_web; do
+   for f in menu live remote_web duo_rule_session; do
      local extra=()
      if [[ "$f" == remote_web ]]; then extra=(-include ios-runtime-draft/android_compat.h); fi
      xcrun --sdk "$sdkname" clang "${duo_flags[@]}" "${extra[@]+${extra[@]}}" -c "$duo_src/$f.c" -o "$out/duo-runtime/$f.o" > "$out/duo_$f.log" 2>&1 || { cat "$out/duo_$f.log"; return 1; }
    done
    xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -fobjc-arc -Wno-deprecated-declarations -I port-runtime/ios -c "$duo_src/USMApp.m" -o "$out/duo-runtime/USMApp.o" > "$out/duo_USMApp.log" 2>&1 || { cat "$out/duo_USMApp.log"; return 1; }
+   xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -DUSM_DUO_RULES_DEV_ENABLE=1 -c port-runtime/update-native/usm_update.c -o "$out/duo-runtime/usm_update.o" > "$out/duo_usm_update.log" 2>&1 || { cat "$out/duo_usm_update.log"; return 1; }
    local base_objects=()
    for p in "$out"/*.o; do
-     case "$(basename "$p")" in hud_fix.o|gl.o|options_menu.o|USMApp.o) ;; *) base_objects+=("$p");; esac
+     case "$(basename "$p")" in hud_fix.o|gl.o|options_menu.o|USMApp.o|usm_update.o) ;; *) base_objects+=("$p");; esac
    done
    xcrun libtool -static -o "$out/libusm_duo_runtime.a" "${base_objects[@]}" "$out"/duo-runtime/*.o "$out"/duo/{lan,uso2_wire,pose_extract,palette_math,pairing,duo_link,duo_config,USMDuoLobby}.o || return 1
    xcrun nm -u "$out/libusm_duo_runtime.a" > "$out/duo_undefined_symbols.txt" || return 1

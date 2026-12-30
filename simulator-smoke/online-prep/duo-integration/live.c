@@ -44,12 +44,23 @@ _Static_assert(sizeof(float)==4 && offsetof(Packet,meta)==24 && offsetof(Packet,
 #include "lan.h"
 #include "duo_link.h"
 #include "duo_config.h"
+#include "duo_rule_session.h"
+#include "objective_runtime.h"
 static DuoLAN conn={.fd=-1};
 static DuoLink invited={.fd=-1};static bool inviteMode;static uint8_t activeRoom[16];
 static int slot;
 static unsigned char key[32], priorRoom[16];
 static bool priorRoomValid;
 static char liveName[32];
+static DRSession objectives;
+static DRRules objective_rules;
+static DRPersist objective_save={.dir=-1};
+static uint8_t objective_digest[32];
+static bool objective_opt_in,objective_store_failed,objective_saved;
+static uint64_t objective_sent,objective_city_seen;
+static float objective_pos[3];
+bool live_objectives_enabled(void){return dr_obj_enabled();}
+
 static bool setup(uint64_t now){
  DuoConfig c;extern bool duo_take_selected(DuoConfig*);
  if(duo_take_selected(&c)){
@@ -96,6 +107,49 @@ static int signPacket(const Packet*b,unsigned char*out){
  unsigned n=0;return HMAC(EVP_sha256(),key,32,(void*)b,offsetof(Packet,mac),out,&n)&&n==32;
 #endif
 }
+static bool objective_mac(const uint8_t k[32],const void*p,size_t n,uint8_t out[32]){
+#ifdef __APPLE__
+ CCHmac(kCCHmacAlgSHA256,k,32,p,n,out);return true;
+#else
+ unsigned z=0;return HMAC(EVP_sha256(),k,32,p,n,out,&z)&&z==32;
+#endif
+}
+static bool objective_ready(void){return !objective_opt_in||(!objective_store_failed&&objectives.status==DRS_READY);}
+static void objective_publish(void){
+ if(!objective_opt_in)return;unsigned status=OBJ_WAITING;uint32_t score=slot==0?objectives.state.score:objectives.remote_score;
+ if(objective_store_failed)status=OBJ_STORAGE;
+ else if(objectives.status==DRS_INCOMPATIBLE)status=OBJ_INCOMPATIBLE;
+ else if(objectives.status==DRS_EXPIRED)status=OBJ_EXPIRED;
+ else if(objectives.status==DRS_READY){
+  bool done=slot==0?objectives.state.complete:objectives.remote_complete;
+  status=done?OBJ_COMPLETE:(slot==0?!objectives.state.active:objectives.remote_expired)?OBJ_EXPIRED:OBJ_ACTIVE;
+ }
+ dr_obj_publish(status,score,&objective_rules,objective_city_seen?objective_pos:NULL);
+}
+static void objective_completed(void){
+ if(slot==0&&objectives.state.complete&&!objective_saved&&!objective_store_failed){
+  if(drp_commit(&objective_save,&objective_rules,&objectives.state))objective_saved=true;
+  else{objective_store_failed=true;objectives.status=DRS_INCOMPATIBLE;objectives.state.active=false;objectives.state.complete=false;objectives.state.score=objective_save.old.score;}
+ }
+}
+static void objective_tick(uint64_t now){
+ if(!objective_opt_in)return;
+ uint64_t ms=now/1000000;
+ if(objectives.status==DRS_OFF){
+  if(!inviteMode||!invited.pair.pinned){dr_obj_publish(OBJ_INCOMPATIBLE,0,NULL,NULL);return;}
+  uint8_t binding[32];memcpy(binding,invited.pair.client,16);memcpy(binding+16,invited.pair.host,16);
+  if(!drs_init(&objectives,&objective_rules,activeRoom,binding,objective_digest,key,slot,1,ms,objective_mac)){objective_store_failed=true;objective_publish();return;}
+  if(slot==0){
+   if(!drp_open(&objective_save,&objective_rules,objective_digest,true)){objective_store_failed=true;objectives.status=DRS_INCOMPATIBLE;}
+   else objectives.state.score=objective_save.old.score;
+  }
+ }
+ drs_tick(&objectives,ms);objective_completed();
+ if(!objective_sent||now-objective_sent>=250000000ull){
+  uint8_t p[DRS_PACKET];if(drs_send(&objectives,p,ms))send_wire(p,sizeof p);objective_sent=now;
+ }
+ objective_publish();
+}
 static int unequal(const uint8_t*a,const uint8_t*b,int n){unsigned d=0;while(n--)d|=*a++^*b++;return d!=0;}
 static bool valid(const float *m,float bound){
  for(int i=0;i<16;i++)if(!isfinite(m[i])||fabsf(m[i])>(i>=12?bound:2))return false;
@@ -112,6 +166,9 @@ static uint64_t tx,lastPulse;
 static uint32_t pulseSeq,heard;
 static unsigned lastAnim;
 void live_close(void){
+ drs_reset(&objectives);drp_close(&objective_save);memset(&objective_rules,0,sizeof objective_rules);memset(objective_digest,0,sizeof objective_digest);
+ objective_opt_in=objective_store_failed=objective_saved=false;objective_sent=objective_city_seen=0;dr_obj_reset();
+
  if(ready){if(inviteMode)duo_link_close(&invited);else duo_close(&conn);}
  memset(&web_remote,0,sizeof web_remote);memset(&web_source,0,sizeof web_source);
  inviteMode=false;memset(activeRoom,0,sizeof activeRoom);memset(liveName,0,sizeof liveName);
@@ -120,7 +177,10 @@ void live_close(void){
 }
 void live_pulse(uint64_t now){
  if(!ready||!activeRig||!online_ready(now))return;
+ objective_tick(now);
  live_receive(now,activeRig);
+ objective_completed();objective_publish();
+ if(!objective_ready())return;
  playout_poll(&stream,now/1000000);
  if(!tx||now-tx<240000000||now-lastPulse<300000000)return;
  Packet p;memset(&p,0,sizeof p);p.magic=0x324f5355;p.slot=slot;p.seq=++pulseSeq;p.index=6;
@@ -130,15 +190,19 @@ void live_pulse(uint64_t now){
 }
 bool livePose(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const float w[66][16],float out[16],float bones[66][16],unsigned *sample){
 
- if(!attempt){attempt=true;ready=setup(now);}
+ if(!attempt){attempt=true;objective_opt_in=dr_obj_rule(&objective_rules,objective_digest);ready=setup(now);}
+ if(objective_opt_in&&!ready){dr_obj_publish(OBJ_INCOMPATIBLE,0,NULL,NULL);return false;}
  if(!ready||!valid(r,5000))return false;
  activeRig=rig;
  if(!online_ready(now))return false;
+ if(objective_opt_in){objective_city_seen=now;memcpy(objective_pos,r+12,sizeof objective_pos);objective_tick(now);live_receive(now,rig);objective_completed();objective_publish();if(!objective_ready())return false;}
  if(now-tx>=33000000){
   Packet packet;memset(&packet,0,sizeof packet);packet.magic=0x324f5355;packet.slot=slot;packet.seq=++seq;packet.rig=rig;
   USO2Frame f={.kind=USO2_POSE,.world=USO2_CITY,.slot=slot,.anim=mode,.seq=seq,.tick=now/1000000};
   memcpy(f.room,activeRoom,16);memcpy(f.pos,r+12,12);f.quat[3]=1;
   memcpy(f.name,liveName,32);if(!uso2_encode(&f,key,packet.meta))return false;
+  if(objective_opt_in&&slot==0)drs_pose(&objectives,0,seq,r+12,true,now/1000000);
+  objective_completed();
   memcpy(packet.root,r,64);float rel[66][16];
   bool rigid=usm_palette_relative(r,w,66,rel)&&usm_palette_rigid_encode(rel,66,packet.payload,924);
   for(int n=0;n<(rigid?1:5);n++){
@@ -164,6 +228,8 @@ static void live_receive(uint64_t now,uint64_t rig){
  for(int i=0;i<64;i++){
   Packet b;unsigned char tag[32];
   int n=receive_wire(&b,DUO_PACKET_WIRE_SIZE,now);if(n<0)break;
+  if(n>0&&!memcmp(&b,"DRP1",4)){if(objective_opt_in){drs_receive(&objectives,(const uint8_t*)&b,DRS_PACKET,now/1000000);objective_publish();}continue;}
+  if(!objective_ready())continue;
   if(n==0||b.magic!=0x324f5355||b.slot!=1-slot||b.index>7||!signPacket(&b,tag)||unequal(tag,b.mac,32))continue;
   if(b.index==6){
    if(!memcmp(b.meta,activeRoom,16)&&uso2_newer(b.seq,heard,heard!=0)){
@@ -196,6 +262,9 @@ static void live_receive(uint64_t now,uint64_t rig){
   if(!seen||step>0){seen=!seen||step>=64?1:(seen<<step)|1;last=b.seq;}
   else seen|=1ull<<(-step);
   if(!queue_pose_anim(&stream,now/1000000,f.tick,b.seq,f.anim,b.root,partial))continue;
+  if(objective_opt_in&&slot==0&&objective_city_seen&&now>=objective_city_seen&&now-objective_city_seen<350000000ull){
+   drs_pose(&objectives,1,b.seq,b.root+12,true,now/1000000);objective_completed();objective_publish();
+  }
   if(lastAnim&&(int32_t)(b.seq-lastAnim)<=0)continue;lastAnim=b.seq;
   extern void duo_remote_name(const char*);duo_remote_name(f.name);
   if(state!=f.anim){fprintf(stderr,"[DUO] authenticated name=%s swing=%u seq=%u\n",f.name,f.anim,b.seq);state=f.anim;}

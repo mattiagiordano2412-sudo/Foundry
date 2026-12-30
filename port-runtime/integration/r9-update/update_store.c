@@ -252,3 +252,5 @@ bool usm_update_store_reject_candidate(USMUpdateStore*s){
 void usm_update_store_close(USMUpdateStore*s){if(!s)return;if(active_view==&s->selected)active_view=NULL;unmap(s->bytes,s->bytes_length);memset(s,0,sizeof *s);}
 
 const USMUIDesign*usm_patch_ui_design(void){return active_view&&active_view->ui_design_present?&active_view->ui_design:NULL;}
+
+const USMGraph*usm_patch_ui_graph(void){return active_view&&active_view->graph_present?&active_view->graph:NULL;}

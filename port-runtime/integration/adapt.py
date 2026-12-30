@@ -576,3 +576,7 @@ edit('bink.c',transform_signed_movie)
 # Signed native menu design is applied after original layout and camera changes.
 from integrate_ui_design import options as transform_signed_ui
 edit('options_menu.c',transform_signed_ui)
+
+# Signed Settings-only page graph, no graph means unchanged ID14/native menu.
+from integrate_ui_graph import options as transform_signed_graph
+edit('options_menu.c',transform_signed_graph)

@@ -40,7 +40,7 @@ target="$(uname -m)-apple-ios18.0-simulator"
 flags=(-target "$target" -isysroot "$sdk" -O1 -DUSM_UPDATE_ENABLED -DUSM_UI_TEST_ONLY -D_DARWIN_C_SOURCE -DUSM_CORE_SOURCE_TEST_EMPTY=1 -DUSM_IOS=1 -Wno-deprecated-declarations -I"$root/port-input" -I"$root/port-runtime" -I"$root/upstream/src/recomp" -I"$root/port-runtime/integration" -I"$root/port-runtime/integration/r10-logic" -I"$u")
 # If the parent signed parser gains new mandatory implementations, append
 # those same source files here (no fake verifier or graph runtime needed).
-src=("$root/port-input/pad.c" "$u/usm_update.c" "$u/update_store.c" "$u/content_overlay.c" "$u/dispatch_vm.c" "$u/dispatch_build_id.c" "$u/update_status.c" "$u/core_aggregate.c" "$u/math_contract.c" "$u/external_catalog.c" "$u/resource_overlay.c" "$u/shard_manifest.c" "$u/shard_store.c" "$u/shard_url.c" "$u/script_guard.c" "$u/script_record.c" "$u/wbk_validate.c" "$root/simulator-smoke/core-fixtures/source_test_empty.c")
+src=("$root/port-input/pad.c" "$u/usm_update.c" "$u/duo_rules.c" "$u/update_store.c" "$u/content_overlay.c" "$u/dispatch_vm.c" "$u/dispatch_build_id.c" "$u/update_status.c" "$u/core_aggregate.c" "$u/math_contract.c" "$u/external_catalog.c" "$u/resource_overlay.c" "$u/shard_manifest.c" "$u/shard_store.c" "$u/shard_url.c" "$u/script_guard.c" "$u/script_record.c" "$u/wbk_validate.c" "$root/simulator-smoke/core-fixtures/source_test_empty.c")
 objs=()
 for f in "${src[@]}"; do
  o="$out/$(basename "$f").o";xcrun --sdk iphonesimulator clang "${flags[@]}" -c "$f" -o "$o";objs+=("$o")
