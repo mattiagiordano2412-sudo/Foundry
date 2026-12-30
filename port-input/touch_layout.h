@@ -2,6 +2,8 @@
 #include "pad.h"
 #include <stddef.h>
 #include "layout_profile.h"
+#include "design_model.h"
+_Static_assert(USM_MAP==7&&USM_CENTER==8&&USM_OPTIONS==9,"signed UI action ABI");
 #ifdef USM_LOGIC_MODULES
 #include "logic_bridge.h"
 #endif
@@ -102,7 +104,17 @@ static inline size_t usm_ui_layout_context_profile(USMUIKey *keys,float l,float 
 }
 static inline size_t usm_ui_layout_context(USMUIKey *keys,float l,float t,float w,float h,USMTouchMode mode,bool bank,bool tools,uint32_t prompt,unsigned live){
 #ifdef USM_UPDATE_ENABLED
- return usm_ui_layout_context_profile(keys,l,t,w,h,mode,bank,tools,prompt,live,usm_patch_layout());
+ size_t n=usm_ui_layout_context_profile(keys,l,t,w,h,mode,bank,tools,prompt,live,usm_patch_layout());
+ const USMUIDesign*p=usm_patch_ui_design();
+ if(usm_ui_design_valid(p)&&mode==USM_TOUCH_WORLD&&!tools&&w>=380&&h>=220){
+   for(unsigned i=0;i<p->quick_count;i++){
+     const USMQuickAction*a=&p->quick[i];if(!usm_ui_quick_visible(a,live,tools))continue;
+     UIDesignRect box=usm_ui_quick_rect(l,t,w,a->slot);bool ok=box.x>=l&&box.y>=t&&box.x+box.w<=l+w&&box.y+box.h<=t+h;
+     for(size_t j=0;j<n&&ok;j++){const USMUIKey*k=&keys[j];if(k->action==a->action||(box.x<k->x+k->w+4&&box.x+box.w+4>k->x&&box.y<k->y+k->h+4&&box.y+box.h+4>k->y))ok=false;}
+     if(ok)usm_ui_add(keys,&n,a->action,box.x+24,box.y+24,48);
+   }
+ }
+ return n;
 #else
  return usm_ui_layout_context_profile(keys,l,t,w,h,mode,bank,tools,prompt,live,NULL);
 #endif
@@ -110,3 +122,4 @@ static inline size_t usm_ui_layout_context(USMUIKey *keys,float l,float t,float 
 static inline size_t usm_ui_layout(USMUIKey *keys,float l,float t,float w,float h,USMTouchMode mode,bool bank,bool tools,uint32_t prompt){
  return usm_ui_layout_context(keys,l,t,w,h,mode,bank,tools,prompt,0);
 }
+

@@ -1,8 +1,10 @@
 #pragma once
 #include "usm_update.h"
 /* Private app storage. Main thread only; immutable view lifetime until process exit. */
-typedef struct { char root[1024];uint32_t baseline;USMUpdateVerify verify;void*key;uint8_t*bytes;size_t bytes_length;USMUpdateView selected;bool candidate; } USMUpdateStore;
+typedef bool (*USMUpdatePreflight)(const USMUpdateView*,void*);
+typedef struct { USMUpdatePreflight preflight;void*preflight_ctx; char root[1024];uint32_t baseline;USMUpdateVerify verify;void*key;uint8_t*bytes;size_t bytes_length;USMUpdateView selected;bool candidate; } USMUpdateStore;
 bool usm_update_store_open(USMUpdateStore*,const char*,uint32_t,USMUpdateVerify,void*);
+void usm_update_store_set_preflight(USMUpdateStore*,USMUpdatePreflight,void*);
 bool usm_update_store_stage(USMUpdateStore*,const uint8_t*,size_t);
 /* 0 invalid/failed/replay; 1 staged or same pending version; 2 installed version >= signed release. */
 int usm_update_store_check_stage(USMUpdateStore*,const uint8_t*,size_t);

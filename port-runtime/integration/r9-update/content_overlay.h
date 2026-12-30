@@ -1,4 +1,5 @@
 #pragma once
+#include "script_record.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -17,6 +18,7 @@ typedef struct {uint32_t count;USMContentItem item[USM_CONTENT_MAX];} USMContent
 bool usm_content_parse(const uint8_t*,size_t,USMContentView*);
 /* On verified selected view, initialize once before game threads. Base must match every entry. */
 bool usm_content_prepare(const USMContentView*,const char*game_dir,const char*private_root);
+bool usm_content_prepare_scripts(const USMContentView*,const char*,const char*,const USMScriptSet*);
 void usm_content_close(void);
 /* root is app-owned dedicated ResourceStage directory, not arbitrary saves. */
 bool usm_content_cleanup(const char*root);

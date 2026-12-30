@@ -24,11 +24,18 @@ bool usm_update_parse(const uint8_t*p,size_t n,uint32_t min,USMUpdateVerify veri
   if(at>end||end-at<8)goto fail;
   uint32_t hash=rd(p+at),size=rd(p+at+4);at+=8;
   if(size>end-at || hash<=prior)goto fail;
-  if(hash==USM_PATCH_CONTENT_ID){
+  if(hash==USM_PATCH_MISSION_SCRIPT_ID){
+   if(!usm_script_record_decode(p+at,size,version,&out->scripts))goto fail;
+  }else if(hash==USM_PATCH_SHARDS_ID){
+   const uint8_t*pin=usm_catalog_build_pin();if(!pin||!usm_release_parse(p+at,size,min,pin,verify,ctx,usm_catalog_allowed,NULL,&out->shards)||out->shards.version!=version)goto fail;
+  }else if(hash==USM_PATCH_CONTENT_ID){
    if(!usm_content_parse(p+at,size,&out->content))goto fail;
   }else if(hash==USM_PATCH_MODULE_ID){
    if(!usm_module_text_valid(p+at,size))goto fail;
    out->module=(USMPatchModule){p+at,size};
+  }else if(hash==USM_PATCH_UI_DESIGN_ID){
+   if(!usm_ui_design_decode(p+at,size,&out->ui_design))goto fail;
+   out->ui_design_present=true;
   }else if(hash==USM_PATCH_SHADER_ID){
    if(!usm_shader_record_decode(p+at,size,&out->shader))goto fail;
   }else if(hash==USM_PATCH_WASM_ID){
@@ -57,6 +64,39 @@ bool usm_update_parse(const uint8_t*p,size_t n,uint32_t min,USMUpdateVerify veri
   prior=hash;at+=size;
  }
  if(at!=end)goto fail;
+ if(out->shards.version&&out->content.count){
+  const uint8_t*c=NULL;USMReleaseAsset a;
+  while(usm_release_next_asset(&out->shards,&c,&a))for(unsigned k=0;k<out->content.count;k++){
+   const USMContentItem*x=&out->content.item[k];char path[256];if(x->path_length>=sizeof path-7)goto fail;
+   memcpy(path,"romfs:/",7);memcpy(path+7,x->path,x->path_length);path[7+x->path_length]=0;
+   if(usm_catalog_lookup(path)==a.id)goto fail;
+  }
+ }
+ /* Every ID15 descriptor must identify exactly one base replacement in
+    the same signed release, with exact matching declared base SHA.
+    A descriptor alone, a new/deleted resource or cross-release approval
+    cannot authorize a script. Materializer checks its use exactly once. */
+ for(unsigned j=0;j<out->scripts.count;j++){
+  const USMScriptApproval*a=&out->scripts.item[j];unsigned matches=0;
+  size_t path_len=strlen(a->path);
+  for(unsigned k=0;k<out->content.count;k++){
+   const USMContentItem*x=&out->content.item[k];
+   if(x->path_length==path_len&&!memcmp(x->path,a->path,path_len)){
+    if(x->kind>=2||memcmp(x->base_digest,a->pack_sha256,32))goto fail;
+    matches++;
+   }
+  }
+  if(out->shards.version){const uint8_t*c=NULL;USMReleaseAsset x;
+   while(usm_release_next_asset(&out->shards,&c,&x)){
+    const char*path=usm_catalog_path(x.id);
+    if(path&&!strcmp(path,a->path)){
+     if(memcmp(x.base_sha256,a->pack_sha256,32))goto fail;
+     matches++;
+    }
+   }
+  }
+  if(matches!=1)goto fail;
+ }
  out->count=textures;return true;
 fail: memset(out,0,sizeof *out);return false;
 }

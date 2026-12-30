@@ -214,7 +214,8 @@ static bool materialize(int fd,int base,off_t base_size,const USMContentItem*x){
  uint8_t digest[32];sha_finish(&out.sha,digest);
  return (!x->output_digest||!memcmp(digest,x->output_digest,32))&&fsync(fd)==0;
 }
-bool usm_content_prepare(const USMContentView*v,const char*game,const char*root){
+bool usm_content_prepare(const USMContentView*v,const char*game,const char*root){return usm_content_prepare_scripts(v,game,root,NULL);}
+bool usm_content_prepare_scripts(const USMContentView*v,const char*game,const char*root,const USMScriptSet*scripts){
  if(dir>=0)return false;
  atomic_store(&failed,false);atomic_store(&successful_reads,0);
  bool stage_ready=usm_content_cleanup(root);
@@ -238,8 +239,10 @@ bool usm_content_prepare(const USMContentView*v,const char*game,const char*root)
   char*b=staged_names[i];movie_name(b,i,&v->item[i]);int f=openat(dir,b,O_RDWR|O_CREAT|O_EXCL,0600);if(f<0)goto fail;
   if(fstat(f,&files[i])){close(f);goto fail;}made|=UINT32_C(1)<<i;
   struct stat after;bool added=v->item[i].kind==2;
+  char policy_path[USM_CONTENT_PATH_MAX+1];memcpy(policy_path,v->item[i].path,v->item[i].path_length);policy_path[v->item[i].path_length]=0;
   unsigned movie=usm_movie_kind(v->item[i].path,v->item[i].path_length);
   bool ok=materialize(f,bases[i],added?0:original[i].st_size,&v->item[i])&&
+   usm_script_policy(policy_path,bases[i],f,v->item[i].base_digest,scripts)&&
    (!movie||usm_movie_media_pair(bases[i],f,movie))&&
    (added?base_absent(base,&v->item[i]):(fstat(bases[i],&after)==0&&times_equal(&after,&original[i])&&after.st_size==original[i].st_size))&&fchmod(f,0400)==0&&fstat(f,&files[i])==0&&files[i].st_size==(off_t)v->item[i].length;
   if(close(f))ok=false;

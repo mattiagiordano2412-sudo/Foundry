@@ -572,3 +572,7 @@ edit('gl.c',transform_signed_shader)
 # Authenticated exact original movie resources; stable staged playback leases.
 from integrate_movie_bink import transform as transform_signed_movie
 edit('bink.c',transform_signed_movie)
+
+# Signed native menu design is applied after original layout and camera changes.
+from integrate_ui_design import options as transform_signed_ui
+edit('options_menu.c',transform_signed_ui)

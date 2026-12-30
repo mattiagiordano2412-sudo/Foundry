@@ -180,7 +180,7 @@ static int stage_temp(USMUpdateStore*s,const char*tmp,bool strict){
    if(!strict&&prior.version==v.version&&oldn==n&&!memcmp(old,b,n))result=1;
    unmap(old,oldn);
   }
-  if(!result&&v.version>min){char dst[1100];if(path(s,"pending",dst)&&rename(tmp,dst)==0){
+  if(!result&&v.version>min&&(!v.shards.version||(s->preflight&&s->preflight(&v,s->preflight_ctx)))){char dst[1100];if(path(s,"pending",dst)&&rename(tmp,dst)==0){
     if(sync_root(s))result=1;
     else { /* Do not leave an uncertain stage visible after failed durability check. */
      if(unlink(dst)&&errno!=ENOENT){(void)water(s,v.version);(void)writever(s,"attempt",v.version);}
@@ -210,6 +210,7 @@ static int stage_snapshot(USMUpdateStore*s,const uint8_t*p,size_t n,int source_f
  int result=ok?stage_temp(s,tmp,strict):0;
  unlink(tmp);return result;
 }
+void usm_update_store_set_preflight(USMUpdateStore*s,USMUpdatePreflight f,void*ctx){if(s){s->preflight=f;s->preflight_ctx=ctx;}}
 bool usm_update_store_stage(USMUpdateStore*s,const uint8_t*p,size_t n){return stage_snapshot(s,p,n,-1,0,true)==1;}
 int usm_update_store_check_stage(USMUpdateStore*s,const uint8_t*p,size_t n){return stage_snapshot(s,p,n,-1,0,false);}
 int usm_update_store_check_stage_fd(USMUpdateStore*s,int fd,uint64_t expected_length){return fd<0?0:stage_snapshot(s,NULL,0,fd,expected_length,false);}
@@ -249,3 +250,5 @@ bool usm_update_store_reject_candidate(USMUpdateStore*s){
  return true;
 }
 void usm_update_store_close(USMUpdateStore*s){if(!s)return;if(active_view==&s->selected)active_view=NULL;unmap(s->bytes,s->bytes_length);memset(s,0,sizeof *s);}
+
+const USMUIDesign*usm_patch_ui_design(void){return active_view&&active_view->ui_design_present?&active_view->ui_design:NULL;}
