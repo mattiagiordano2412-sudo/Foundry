@@ -16,6 +16,13 @@ jobs:
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Validate touch, rendering regressions and compile actual iOS SDK objects
         run: bash simulator-smoke/compile_r6_runtime.sh
+      - name: ID14 synthetic UIKit simulator verification
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          set -o pipefail
+          mkdir -p simulator-smoke/out/id14-ui-smoke
+          bash simulator-smoke/id14-ui-smoke/run.sh . 2>&1 | tee simulator-smoke/out/id14-ui-smoke/ui-smoke.log
       - name: Upload source-only build evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -32,5 +39,7 @@ jobs:
             simulator-smoke/out/device/*.a
             simulator-smoke/out/device/*.txt
             simulator-smoke/out/device/LICENSE
+            simulator-smoke/out/id14-ui-smoke/ui-smoke.log
+            simulator-smoke/out/id14-ui-smoke/result.json
           retention-days: 7
           if-no-files-found: warn

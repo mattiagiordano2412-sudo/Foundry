@@ -1,4 +1,5 @@
-#pragma once
+#ifndef USM_R10_UI_DESIGN_H
+#define USM_R10_UI_DESIGN_H
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -44,3 +45,5 @@ static inline bool usm_ui_back_to_home(const USMUIDesign*p,unsigned tab){return 
  * at caller's already-observed context gate. */
 static inline bool usm_ui_quick_visible(const USMQuickAction*a,unsigned live,bool tools){return a&&!tools&&!(live&2u)&&(live&a->reveal);}
 const USMUIDesign*usm_patch_ui_design(void);
+
+#endif /* USM_R10_UI_DESIGN_H */

@@ -1,4 +1,5 @@
-#pragma once
+#ifndef USM_R10_DESIGN_MODEL_H
+#define USM_R10_DESIGN_MODEL_H
 #include "ui_design.h"
 typedef struct {float x,y,w,h;} UIDesignRect;
 typedef struct {float row_top,row_height,left,right,value,prev,next,font;unsigned rows;const USMUIDesign*p;} UIDesignGeometry;
@@ -13,3 +14,5 @@ static inline UIDesignRect usm_ui_prev_rect(UIDesignGeometry g,unsigned row){ret
 static inline UIDesignRect usm_ui_next_rect(UIDesignGeometry g,unsigned row){return (UIDesignRect){g.next,g.row_top+g.row_height*row,g.right-g.next,g.row_height};}
 static inline bool usm_ui_rect_hit(UIDesignRect r,float x,float y){return x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h;}
 static inline UIDesignRect usm_ui_quick_rect(float l,float t,float w,unsigned slot){return (UIDesignRect){l+w*.5f-84+60.f*slot,t+62,48,48};}
+
+#endif /* USM_R10_DESIGN_MODEL_H */
