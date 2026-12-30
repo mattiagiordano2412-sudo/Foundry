@@ -121,9 +121,15 @@ static bool progress(void*ctx,uint64_t verified,uint64_t total,uint32_t chunks,u
  USMShardFetchContext*c=(__bridge USMShardFetchContext*)ctx;return [c report:verified total:total chunks:chunks of:count verifying:NO];
 }
 bool USMShardPreflightApple(const USMUpdateView*v,void*ctx){
- if(!v)return false;if(!v->shards.version)return true;
+ if(!v)return false;
+ if(!v->shards.version&&!v->content.count&&!v->scripts.count)return true;
  if(NSThread.isMainThread||!ctx)return false;
  USMShardFetchContext*c=(__bridge USMShardFetchContext*)ctx;
+ if(v->content.count){
+  NSURL*resources=[[c.cache URLByDeletingLastPathComponent] URLByAppendingPathComponent:@"ResourceStage" isDirectory:YES];
+  if(![c report:0 total:0 chunks:0 of:0 verifying:YES]||!usm_content_preflight_scripts(&v->content,c.game.fileSystemRepresentation,resources.fileSystemRepresentation,&v->scripts))return false;
+ }
+ if(!v->shards.version)return true;
  if(!c.requestAllowed)return false;
  if(!usm_external_fetch_ex(&v->shards,c.cache.fileSystemRepresentation,fetch,progress,ctx))return false;
  if(![c report:v->shards.total_shards total:v->shards.total_shards chunks:v->shards.blob_count of:v->shards.blob_count verifying:YES])return false;

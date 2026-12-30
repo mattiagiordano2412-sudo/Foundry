@@ -150,6 +150,9 @@ static USMUpdateCoordinator *runtimeCoreOwner;
  fetch.progress=^(uint64_t received,uint64_t total,uint32_t chunks,uint32_t count,BOOL verifying){
   dispatch_async(dispatch_get_main_queue(),^{
    USMUpdateCoordinator*owner=weakSelf;if(!owner||!owner.importing)return;
+   if(!total){owner->badge=(USMUpdateBadge){.state=USM_UPDATE_CHECKING};
+    [owner.button refreshFromBadge:owner->badge];
+    owner.patchStatus.text=@"Verifico risorse originali";owner.patchStatus.hidden=owner.button.hidden;owner.button.accessibilityValue=owner.patchStatus.text;return;}
    if(!owner.shardPhase){owner.shardPhase=YES;owner->badge=(USMUpdateBadge){.state=USM_UPDATE_DOWNLOADING};}
    (void)usm_update_badge_progress(&owner->badge,received,total);
    [owner.button refreshFromBadge:owner->badge];

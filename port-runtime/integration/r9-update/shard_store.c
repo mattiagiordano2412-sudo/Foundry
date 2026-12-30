@@ -3,6 +3,7 @@
 #endif
 #define _POSIX_C_SOURCE 200809L
 #include "shard_store.h"
+#include "wbk_validate.h"
 #include "external_catalog.h"
 #include <string.h>
 #include <stdio.h>
@@ -127,8 +128,9 @@ bool usm_shards_import(USMShardStore*s,const USMReleaseManifest*m,uint32_t idx,i
 bool usm_shards_ready(USMShardStore*s,const USMReleaseManifest*m,USMReleaseOpenOriginal original,void*ctx){
  if(!s||!m||!original||!m->blob_count||m->blob_count>USM_RELEASE_MAX_BLOBS||!m->asset_count||m->asset_count>USM_RELEASE_MAX_ASSETS)return false;
  for(uint32_t i=0;i<m->blob_count;i++){USMReleaseBlob b;if(!usm_release_blob(m,i,&b)||!verify_blob(s,&b))return false;}
- const uint8_t*cur=NULL;for(uint32_t i=0;i<m->asset_count;i++){USMReleaseAsset a;if(!usm_release_next_asset(m,&cur,&a))return false;int f=original(ctx,a.id);if(f<0)return false;struct stat st;bool ok=base_hash(f,&a,&st);close(f);if(!ok)return false;}return true;
+ const uint8_t*cur=NULL;for(uint32_t i=0;i<m->asset_count;i++){USMReleaseAsset a;if(!usm_release_next_asset(m,&cur,&a))return false;int f=original(ctx,a.id);if(a.kind==USM_RELEASE_ADD){if(f>=0)close(f);if(f!=USM_SHARD_ORIGINAL_ABSENT)return false;}else{if(f<0)return false;struct stat st;bool ok=base_hash(f,&a,&st);close(f);if(!ok)return false;}}return true;
 }
+static bool absent_asset(USMReleaseOpenOriginal original,void*ctx,uint32_t id){int f=original(ctx,id);if(f>=0)close(f);return f==USM_SHARD_ORIGINAL_ABSENT;}
 static bool native_magic(const uint8_t*d,size_t n){if(n>=2&&(!memcmp(d,"MZ",2)||!memcmp(d,"#!",2)))return true;
  static const uint8_t magic[][4]={{0x7f,'E','L','F'},{0xcf,0xfa,0xed,0xfe},{0xce,0xfa,0xed,0xfe},{0xfe,0xed,0xfa,0xcf},{0xfe,0xed,0xfa,0xce},{0xca,0xfe,0xba,0xbe},{0xca,0xfe,0xba,0xbf},{0xbe,0xba,0xfe,0xca},{0xbf,0xba,0xfe,0xca}};
  if(n>=4)for(size_t i=0;i<sizeof magic/sizeof magic[0];i++)if(!memcmp(d,magic[i],4))return true;
@@ -137,17 +139,17 @@ static bool native_magic(const uint8_t*d,size_t n){if(n>=2&&(!memcmp(d,"MZ",2)||
 static void close_stage(USMShardStore*s){atomic_store(&s->ready,false);if(s->stage>=0){for(uint32_t i=0;i<s->made;i++){char n[16];output_name(n,i);(void)unlink_owned(s->stage,n,&s->entry[i].st);}close(s->stage);s->stage=-1;}if(*s->stage_name)cleanup_one(s->resources,s->stage_name);*s->stage_name=0;free(s->entry);s->entry=NULL;s->count=s->made=0;}
 bool usm_shards_prepare(USMShardStore*s,const USMReleaseManifest*m,USMReleaseOpenOriginal original,void*ctx){return usm_shards_prepare_scripts(s,m,original,ctx,NULL);}
 bool usm_shards_prepare_scripts(USMShardStore*s,const USMReleaseManifest*m,USMReleaseOpenOriginal original,void*ctx,const USMScriptSet*scripts){
- if(scripts&&scripts->count&&scripts->version!=m->version)return false;
+ if(scripts&&scripts->count&&(!m||scripts->version!=m->version))return false;
  if(!s||!m||!original||s->stage>=0||!m->asset_count||m->asset_count>USM_RELEASE_MAX_ASSETS||!budget(s->path,m->total_output))return false;
  atomic_store(&s->failed,false);atomic_store(&s->reads,0);s->entry=calloc(m->asset_count,sizeof *s->entry);if(!s->entry)return false;
  char path[1100];int z=snprintf(path,sizeof path,"%s/Resources/run-XXXXXX",s->path);if(z<0||(size_t)z>=sizeof path||!mkdtemp(path))goto fail;
  const char*n=strrchr(path,'/')+1;if(strlen(n)>=sizeof s->stage_name)goto fail;strcpy(s->stage_name,n);s->stage=safe_at(s->resources,n,true,NULL);if(s->stage<0)goto fail;
  const uint8_t*cur=NULL;
  for(uint32_t i=0;i<m->asset_count;i++){
-  USMReleaseAsset a;if(!usm_release_next_asset(m,&cur,&a))goto fail;int base=original(ctx,a.id);if(base<0)goto fail;struct stat orig,after;
-  if(!base_hash(base,&a,&orig)){close(base);goto fail;}
-  char fname[16];output_name(fname,i);int out=openat(s->stage,fname,O_RDWR|O_CREAT|O_EXCL,0600);if(out<0){close(base);goto fail;}
-  Entry*e=&s->entry[i];e->id=a.id;if(fstat(out,&e->st)){close(out);close(base);goto fail;}s->made=i+1;
+  USMReleaseAsset a;if(!usm_release_next_asset(m,&cur,&a))goto fail;int base=original(ctx,a.id);bool add=a.kind==USM_RELEASE_ADD;struct stat orig,after;
+  if(add){if(base>=0)close(base);if(base!=USM_SHARD_ORIGINAL_ABSENT)goto fail;}else{if(base<0)goto fail;if(!base_hash(base,&a,&orig)){close(base);goto fail;}}
+  char fname[16];output_name(fname,i);int out=openat(s->stage,fname,O_RDWR|O_CREAT|O_EXCL,0600);if(out<0){if(base>=0)close(base);goto fail;}
+  Entry*e=&s->entry[i];e->id=a.id;if(fstat(out,&e->st)){close(out);if(base>=0)close(base);goto fail;}s->made=i+1;
   SHA sha=sha_start();uint8_t prefix[4]={0};uint64_t total=0;bool ok=true;
   for(uint32_t j=0;j<a.part_count;j++){
    uint32_t idx;USMReleaseBlob b;if(!usm_release_part(&a,j,&idx)||!usm_release_blob(m,idx,&b)){ok=false;break;}
@@ -155,10 +157,13 @@ bool usm_shards_prepare_scripts(USMShardStore*s,const USMReleaseManifest*m,USMRe
    ok=st.st_size==(off_t)b.size&&stream(f,b.size,out,&sha,prefix,&total,digest)&&!memcmp(digest,b.sha256,32)&&stable_at(s->cache,hex,f,&st);close(f);if(!ok)break;
   }
   uint8_t digest[32];sha_finish(&sha,digest);
-  ok=ok&&total==a.output_size&&!memcmp(digest,a.output_sha256,32)&&!native_magic(prefix,(size_t)(total>4?4:total))&&usm_script_policy(usm_catalog_path(a.id),base,out,a.base_sha256,scripts)&&!fstat(base,&after)&&same(&orig,&after)&&fchmod(out,0400)==0&&fsync(out)==0&&fstat(out,&e->st)==0&&owned_file(&e->st)&&e->st.st_size==(off_t)a.output_size;
-  close(base);if(close(out))ok=false;if(!ok)goto fail;
+  ok=ok&&total==a.output_size&&!memcmp(digest,a.output_sha256,32)&&!native_magic(prefix,(size_t)(total>4?4:total))&&usm_wbk_gate_path(usm_catalog_path(a.id),add?-1:base,out)&&usm_script_policy(usm_catalog_path(a.id),add?-1:base,out,a.base_sha256,scripts)&&(add?absent_asset(original,ctx,a.id):(!fstat(base,&after)&&same(&orig,&after)))&&fchmod(out,0400)==0&&fsync(out)==0&&fstat(out,&e->st)==0&&owned_file(&e->st)&&e->st.st_size==(off_t)a.output_size;
+  if(base>=0)close(base);
+  if(close(out))ok=false;
+  if(!ok)goto fail;
  }
  if(cur!=m->end||fsync(s->stage)||fsync(s->resources))goto fail;
+ cur=NULL;for(uint32_t i=0;i<m->asset_count;i++){USMReleaseAsset a;if(!usm_release_next_asset(m,&cur,&a)||(a.kind==USM_RELEASE_ADD&&!absent_asset(original,ctx,a.id)))goto fail;}
  s->count=m->asset_count;atomic_store_explicit(&s->ready,true,memory_order_release);return true;
  fail:close_stage(s);return false;
 }

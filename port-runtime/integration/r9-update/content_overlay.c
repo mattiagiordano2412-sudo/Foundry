@@ -3,6 +3,7 @@
 #endif
 #define _POSIX_C_SOURCE 200809L
 #include "content_overlay.h"
+#include "wbk_validate.h"
 #include "movie_media.h"
 #include <string.h>
 #include <strings.h>
@@ -111,7 +112,7 @@ bool usm_content_parse(const uint8_t*p,size_t n,USMContentView*out){
   const uint8_t*data=p+at+q;
   if(kind==0){if(ops||stored!=z||executable(data,z))return false;}
   else if(kind==1){if(!v2||!delta_ok(data,stored,ops,z))return false;}
-  else if(kind==2){if(!v3||!new_namespace(p+at,q)||!all_zero(d,32)||ops||stored!=z||executable(data,z))return false;}
+  else if(kind==2){if(suffix(p+at,q,".WBK")||!v3||!new_namespace(p+at,q)||!all_zero(d,32)||ops||stored!=z||executable(data,z))return false;}
   else if(kind==3){if(!v3||!new_namespace(p+at,q)||!all_zero(d,32)||!all_zero(o,32)||ops||stored||z)return false;}
   else return false;
   v.item[i]=(USMContentItem){.path=p+at,.base_digest=d,.data=data,.output_digest=o,.path_length=q,.length=z,.encoded_length=stored,.kind=kind,.ops=ops};at+=q+stored;
@@ -214,6 +215,59 @@ static bool materialize(int fd,int base,off_t base_size,const USMContentItem*x){
  uint8_t digest[32];sha_finish(&out.sha,digest);
  return (!x->output_digest||!memcmp(digest,x->output_digest,32))&&fsync(fd)==0;
 }
+bool usm_content_preflight_scripts(const USMContentView*v,const char*game,const char*root,const USMScriptSet*scripts){
+ if(!v||!v->count)return true;
+ if(!game||!root||v->count>USM_CONTENT_MAX)return false;
+ const char*last=strrchr(root,'/');if(!last||strcmp(last+1,"ResourceStage"))return false;
+ struct stat root_before,base_before,st;
+ if(lstat(root,&root_before)||!owned_dir(&root_before)||lstat(game,&base_before)||!S_ISDIR(base_before.st_mode))return false;
+ int flags=O_RDONLY|O_DIRECTORY;
+#ifdef O_NOFOLLOW
+ flags|=O_NOFOLLOW;
+#endif
+ int rootfd=open(root,flags),base=open(game,flags);
+ char scratch[1024]={0};int stage=-1;bool ok=false;
+ if(rootfd<0||base<0||fstat(rootfd,&st)||!inode_eq(&root_before,&st)||!owned_dir(&st)||fstat(base,&st)||!inode_eq(&base_before,&st)||!S_ISDIR(st.st_mode))goto done;
+ uint64_t need=0,base_total=0;for(unsigned i=0;i<v->count;i++){need+=v->item[i].length;if(need>USM_CONTENT_OUTPUT_MAX)goto done;}
+ if(need&&!disk_budget(root,need))goto done;
+ int n=snprintf(scratch,sizeof scratch,"%s/content-XXXXXX",root);if(n<0||(size_t)n>=sizeof scratch||!mkdtemp(scratch)){*scratch=0;goto done;}
+ const char*leaf=strrchr(scratch,'/')+1;
+ stage=safe_at(rootfd,leaf,O_DIRECTORY);if(stage<0||fstat(stage,&st)||!owned_dir(&st))goto done;
+ for(unsigned i=0;i<v->count;i++){
+  const USMContentItem*x=&v->item[i];
+  bool added=x->kind==2;int fd=-1,out=-1;struct stat orig,after,made;
+  if(x->kind>=2){if(!base_absent(base,x))goto done;if(x->kind==3)continue;}
+  else{
+   uint8_t digest[32];fd=base_open(base,x);
+   if(fd<0)goto done;
+   if(fstat(fd,&orig)||orig.st_size<0||(uint64_t)orig.st_size>USM_CONTENT_BASE_MAX){close(fd);goto done;}
+   base_total+=(uint64_t)orig.st_size;
+   if(base_total>USM_CONTENT_BASE_MAX||!base_hash(fd,digest)||memcmp(digest,x->base_digest,32)||fstat(fd,&after)||after.st_size!=orig.st_size||!times_equal(&after,&orig)){close(fd);goto done;}
+  }
+  char path[USM_CONTENT_PATH_MAX+1],filename[16];memcpy(path,x->path,x->path_length);path[x->path_length]=0;movie_name(filename,i,x);
+  int oflags=O_RDWR|O_CREAT|O_EXCL;
+#ifdef O_NOFOLLOW
+  oflags|=O_NOFOLLOW;
+#endif
+  out=openat(stage,filename,oflags,0600);
+  if(out<0){if(fd>=0)close(fd);goto done;}
+  if(fstat(out,&made)){close(out);if(fd>=0)close(fd);goto done;}
+  unsigned movie=usm_movie_kind(x->path,x->path_length);
+  bool valid=materialize(out,fd,added?0:orig.st_size,x)&&usm_wbk_gate_path(path,fd,out)&&usm_script_policy(path,fd,out,x->base_digest,scripts)&&
+   (!movie||usm_movie_media_pair(fd,out,movie))&&
+   (added?base_absent(base,x):(fstat(fd,&after)==0&&times_equal(&after,&orig)&&after.st_size==orig.st_size))&&fstat(out,&after)==0&&after.st_size==(off_t)x->length;
+  if(close(out))valid=false;
+  if(fd>=0)close(fd);
+  if(!unlink_owned(stage,filename,&made)||!valid)goto done;
+ }
+ ok=true;
+done:
+ if(stage>=0)close(stage);
+ if(*scratch&&rootfd>=0)cleanup_one(rootfd,strrchr(scratch,'/')+1);
+ if(rootfd>=0)close(rootfd);
+ if(base>=0)close(base);
+ return ok;
+}
 bool usm_content_prepare(const USMContentView*v,const char*game,const char*root){return usm_content_prepare_scripts(v,game,root,NULL);}
 bool usm_content_prepare_scripts(const USMContentView*v,const char*game,const char*root,const USMScriptSet*scripts){
  if(dir>=0)return false;
@@ -242,6 +296,7 @@ bool usm_content_prepare_scripts(const USMContentView*v,const char*game,const ch
   char policy_path[USM_CONTENT_PATH_MAX+1];memcpy(policy_path,v->item[i].path,v->item[i].path_length);policy_path[v->item[i].path_length]=0;
   unsigned movie=usm_movie_kind(v->item[i].path,v->item[i].path_length);
   bool ok=materialize(f,bases[i],added?0:original[i].st_size,&v->item[i])&&
+   usm_wbk_gate_path(policy_path,bases[i],f)&&
    usm_script_policy(policy_path,bases[i],f,v->item[i].base_digest,scripts)&&
    (!movie||usm_movie_media_pair(bases[i],f,movie))&&
    (added?base_absent(base,&v->item[i]):(fstat(bases[i],&after)==0&&times_equal(&after,&original[i])&&after.st_size==original[i].st_size))&&fchmod(f,0400)==0&&fstat(f,&files[i])==0&&files[i].st_size==(off_t)v->item[i].length;

@@ -11,5 +11,7 @@ typedef struct {
  float minimum,maximum;
 } USMScriptApproval;
 bool usm_script_is_pcpack(const char *path);
+bool usm_script_approval_valid(const USMScriptApproval*);
+bool usm_script_check_other_asset(const char*,int,int);
 bool usm_script_guard_fd(const char *path,int base,int output,const uint8_t *signed_base_sha,
                          const USMScriptApproval *approvals,size_t count);

@@ -7,6 +7,8 @@ typedef struct USMShardStore USMShardStore;
 /* Trusted compiled/private catalog maps numeric original asset ID to exact read-only original FD.
  * It must use no-follow path traversal and own policy, not accept untrusted dynamic paths.
  * Caller returns a fresh independent fd; store closes it. */
+/* Reserved ADD only: resolver returns this on proven absent exact path and all aliases. */
+#define USM_SHARD_ORIGINAL_ABSENT (-2)
 typedef int (*USMReleaseOpenOriginal)(void *ctx,uint32_t asset_id);
 USMShardStore*usm_shards_open_ingestion(const char*external_shards_root);
 USMShardStore*usm_shards_open_store(const char*external_shards_root);

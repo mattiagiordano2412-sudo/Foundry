@@ -16,7 +16,7 @@ static inline UIDesignGeometry usm_menu_geometry(void){return usm_ui_geometry(us
 #define USM_MENU_TAB_BOTTOM 112.0f
 #define USM_MENU_ROW_TOP (usm_menu_geometry().row_top)
 #define USM_MENU_ROW_HEIGHT (usm_menu_geometry().row_height)
-#define USM_MENU_ROWS (usm_menu_geometry().rows)
+#define USM_MENU_ROWS ((int)usm_menu_geometry().rows)
 #define USM_MENU_ROW_LEFT (usm_menu_geometry().left)
 #define USM_MENU_ROW_RIGHT (usm_menu_geometry().right)
 #define USM_MENU_VALUE_LEFT (usm_menu_geometry().value)

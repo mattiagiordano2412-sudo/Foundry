@@ -24,11 +24,7 @@ bool usm_script_record_decode(const uint8_t*p,size_t n,uint32_t version,USMScrip
   /* Semantic enum 1 is publisher-reviewed positive duration/threshold scalar.
      It is NOT inferred from opcode. Strict hard domain/range, no sign flip,
      no 0/NaN/Inf, exact new bits, no arbitrary pointer/address capabilities. */
-  float old=f32(a->old_bits),v=f32(a->new_bits);
-  if(a->semantic!=1||!a->resource_hash||a->resource_size<0x72||a->resource_size>16u*1024u*1024u||a->literal_offset<0x6c||a->literal_offset&1||a->literal_offset>a->resource_size-6||
-    !nonzero(a->pack_sha256)||!nonzero(a->script_sha256)||!isfinite(old)||!isfinite(v)||!isfinite(a->minimum)||!isfinite(a->maximum)||
-    old<0.125f||old>120.f||v<0.125f||v>120.f||a->minimum<old*0.875f||a->maximum>old*1.125f||a->minimum<0.125f||a->maximum>120.f||
-    v<a->minimum||v>a->maximum||a->minimum>a->maximum||a->old_bits==a->new_bits)return false;
+  if(!nonzero(a->pack_sha256)||!nonzero(a->script_sha256)||!usm_script_approval_valid(a))return false;
   if(i){USMScriptApproval*b=&tmp.item[i-1];int cmp=strcmp(b->path,a->path);if(cmp>0||(cmp==0&&b->resource_hash>=a->resource_hash))return false;}
   at+=ROW+z;
  }
@@ -37,6 +33,6 @@ bool usm_script_record_decode(const uint8_t*p,size_t n,uint32_t version,USMScrip
 }
 bool usm_script_policy(const char*path,int base,int output,const uint8_t*sha,const USMScriptSet*s){
  if(!path)return false;
- if(!usm_script_is_pcpack(path))return true;
+ if(!usm_script_is_pcpack(path))return usm_script_check_other_asset(path,base,output);
  return usm_script_guard_fd(path,base,output,sha,s?s->item:NULL,s?s->count:0);
 }

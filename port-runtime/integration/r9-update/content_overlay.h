@@ -41,3 +41,6 @@ bool usm_content_movie_check(const USMMovieLease*);
 void usm_content_movie_release(USMMovieLease*);
 bool usm_content_movie_claimed(const char*romfs,unsigned kind);
 void usm_content_movie_fault(void);
+
+/* Detached candidate verification; never changes active stage or movie lease. */
+bool usm_content_preflight_scripts(const USMContentView*,const char*,const char*,const USMScriptSet*);

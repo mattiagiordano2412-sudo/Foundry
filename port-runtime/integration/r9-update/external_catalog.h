@@ -7,6 +7,7 @@ typedef bool (*USMExternalFetch)(void *ctx,const char digest_hex[65],uint32_t ex
 bool usm_catalog_install(const uint8_t*,size_t);
 const uint8_t *usm_catalog_build_pin(void);
 bool usm_catalog_allowed(uint32_t,void*);
+bool usm_catalog_reserved_path(uint32_t,char*,size_t);
 uint32_t usm_catalog_lookup(const char*);
 const char *usm_catalog_path(uint32_t);
 int usm_catalog_open_original(void*,uint32_t);

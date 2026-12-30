@@ -80,7 +80,7 @@ int main(void){
     content=root.parent/'port-runtime/update-native'
     extra=['-I',str(content.resolve()),str((content/'content_overlay.c').resolve())]
     if 'usm_resource_claimed' in paths:
-        extra += [str((content/(f+'.c')).resolve()) for f in ('resource_overlay','external_catalog','shard_store','shard_manifest','script_guard','script_record')]
+        extra += [str((content/(f+'.c')).resolve()) for f in ('resource_overlay','external_catalog','shard_store','shard_manifest','script_guard','script_record','wbk_validate')]
 
  subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-Wno-format-truncation','-pthread',str(src),*extra,'-o',str(exe)],check=True)
  subprocess.run([str(exe)],check=True,timeout=10)

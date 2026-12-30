@@ -35,7 +35,9 @@ static bool read_at(int fd,uint64_t pos,void*output,size_t n){
 }
 static bool sensitive(uint32_t t){return t==15||t==16||t==27||t==29||t==42||t==43;}
 bool usm_script_is_pcpack(const char*p){
- if(!p||strncasecmp(p,"Data/packs/pc/",14))return false;
+ if(!p)return false;
+ if(!strcasecmp(p,"Data/packs/SCNANIMS_PC.PAK"))return true;
+ if(strncasecmp(p,"Data/packs/pc/",14))return false;
  size_t n=strlen(p);return n>21&&!strcasecmp(p+n-7,".PCPACK");
 }
 static void free_pack(Pack*p){free(p->meta);free(p->rows);memset(p,0,sizeof*p);}
@@ -71,6 +73,14 @@ static bool known(unsigned op){
 static unsigned operand(unsigned mode){return mode>=4&&mode<=7?2:((mode>=1&&mode<=3)||(mode>=8&&mode<=11)||(mode>=15&&mode<=17)?4:0);}
 static uint32_t literal(const uint8_t*p){return (uint32_t)u16(p+2)<<16|u16(p+4);}
 static float as_float(uint32_t x){float v;memcpy(&v,&x,4);return v;}
+bool usm_script_approval_valid(const USMScriptApproval*a){
+ if(!a||!memchr(a->path,0,sizeof a->path)||!a->path[0]||a->semantic!=1||!a->resource_hash||a->resource_size<0x72||a->resource_size>SCRIPT_MAX||
+  a->literal_offset<0x6c||(a->literal_offset&1)||a->literal_offset>a->resource_size-6||a->old_bits==a->new_bits)return false;
+ float old=as_float(a->old_bits),v=as_float(a->new_bits);
+ return isfinite(old)&&isfinite(v)&&isfinite(a->minimum)&&isfinite(a->maximum)&&
+  old>=0.125f&&old<=120.f&&v>=0.125f&&v<=120.f&&a->minimum>=old*0.875f&&a->maximum<=old*1.125f&&
+  a->minimum>=0.125f&&a->maximum<=120.f&&a->minimum<=a->maximum&&v>=a->minimum&&v<=a->maximum;
+}
 static bool verify_edit(const uint8_t*b,const uint8_t*c,uint32_t n,const USMScriptApproval*a){
  if(n<0x6c||a->literal_offset<0x6c||a->literal_offset>n-6||a->resource_size!=n||
  !isfinite(a->minimum)||!isfinite(a->maximum)||a->minimum>a->maximum)return false;
@@ -94,7 +104,7 @@ static bool reviewed(const char*path,int b,int c,uint32_t base_off,const Row*r,c
   if(a)return false;
   a=&list[i];
  }
- if(!a)return false;
+ if(!a||!usm_script_approval_valid(a))return false;
  uint8_t digest[32];if(!sha_fd(b,(uint64_t)base_off+r->offset,r->size,digest)||memcmp(digest,a->script_sha256,32))return false;
  uint8_t *before=malloc(r->size),*after=malloc(r->size);bool ok=before&&after&&read_at(b,(uint64_t)base_off+r->offset,before,r->size)&&read_at(c,(uint64_t)base_off+r->offset,after,r->size)&&verify_edit(before,after,r->size,a);
  free(before);free(after);if(ok)*used|=UINT64_C(1)<<(a-list);return ok;
@@ -122,4 +132,19 @@ bool usm_script_guard_fd(const char*path,int base,int output,const uint8_t*base_
  }
  ok=used==expected;
 end:free_pack(&p);free_pack(&q);return ok;
+}
+
+/* Original aggregate catalog is a separate format: preserve it exactly until
+   a specifically verified new mission authoring schema exists. Do not let a
+   standard PCPACK be disguised as an unrelated data file. Known SCNANIMS
+   ordinary resource container is validated by usm_script_guard_fd. */
+bool usm_script_check_other_asset(const char*path,int base,int out){
+ if(!path||out<0)return false;
+ struct stat a,b;if(fstat(out,&b)||!S_ISREG(b.st_mode)||b.st_size<0)return false;
+ if(!strcasecmp(path,"Data/packs/amalga_PC.PAK")){
+  return base>=0&&!fstat(base,&a)&&S_ISREG(a.st_mode)&&a.st_size==b.st_size&&equal_span(base,0,out,0,(uint64_t)b.st_size);
+ }
+ if(b.st_size>=20){uint8_t h[20];if(!read_at(out,0,h,sizeof h))return false;
+  if(u32(h)==14&&u32(h+4)==589&&u32(h+8)==301&&u32(h+12)==585&&u32(h+16)==277)return false;}
+ return true;
 }

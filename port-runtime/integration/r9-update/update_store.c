@@ -180,7 +180,7 @@ static int stage_temp(USMUpdateStore*s,const char*tmp,bool strict){
    if(!strict&&prior.version==v.version&&oldn==n&&!memcmp(old,b,n))result=1;
    unmap(old,oldn);
   }
-  if(!result&&v.version>min&&(!v.shards.version||(s->preflight&&s->preflight(&v,s->preflight_ctx)))){char dst[1100];if(path(s,"pending",dst)&&rename(tmp,dst)==0){
+  if(!result&&v.version>min&&(!(v.shards.version||v.content.count||v.scripts.count)||(s->preflight&&s->preflight(&v,s->preflight_ctx)))){char dst[1100];if(path(s,"pending",dst)&&rename(tmp,dst)==0){
     if(sync_root(s))result=1;
     else { /* Do not leave an uncertain stage visible after failed durability check. */
      if(unlink(dst)&&errno!=ENOENT){(void)water(s,v.version);(void)writever(s,"attempt",v.version);}
