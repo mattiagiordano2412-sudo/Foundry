@@ -1,7 +1,3 @@
-# Ultimate Spider-Man Mobile — public iOS compatibility source (R11)
+# R18 source-only Apple build
 
-This repository branch contains public source-only iOS port adapters and synthetic tests. It does not contain the owner's executable, generated private AOT code or original game assets, music, data, or signing secrets, and is not a playable or published iOS game by itself.
-
-For the checkpoint inventory, precise online/wardrobe status, verified device-runtime artifacts and repeatable host QA, see [CONSOLIDATION_R11.md](CONSOLIDATION_R11.md).
-
-    python3 simulator-smoke/verify_r11_host.py --report r11-host-qa.json
+Owner-authorized source-only CI branch. Contains source overlay and no original game, assets, AOT code or binaries, signing material or IPA. The build references the pinned public runtime source and produces compatibility objects/SDK ABI metadata only. No claims of original-game cooperative gameplay or device execution.

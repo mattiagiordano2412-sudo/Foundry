@@ -1,2 +1,0 @@
-R11 mobile runtime source-only compilation.
-No user game files or signing secrets.

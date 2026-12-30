@@ -1,0 +1,332 @@
+[
+  {
+    "path": "port-input/tests/touch_layout.c",
+    "sha256": "0fc668e4e68bf646b95099f5d523060c0d5d95f470e07e045f2c76b9f37180d3",
+    "bytes": 3747
+  },
+  {
+    "path": "port-input/tests/tutorial_latch.c",
+    "sha256": "43fd02285fc9ecae98bbd3baea103c7026de1107f6299f2d0edcc5bda35dc6d2",
+    "bytes": 2779
+  },
+  {
+    "path": "port-runtime/integration/r9-update/core_aggregate.c",
+    "sha256": "a7add64b7cd6de348c1c45da9fae44d8bbf0d0e056da6ada408a2d1133a0029f",
+    "bytes": 1569
+  },
+  {
+    "path": "port-runtime/integration/r9-update/core_startup.c",
+    "sha256": "6ea9e73a39debef9c87b4baf372a66059a234d661cce885e4811f4ae31695065",
+    "bytes": 5519
+  },
+  {
+    "path": "port-runtime/wardrobe/punk_reader.inc",
+    "sha256": "7fb6304658bd837af63c03c07ec913c234a43a482e13f4a49b6d7f306f92c934",
+    "bytes": 1179
+  },
+  {
+    "path": "port-runtime/wardrobe/test_wardrobe_preservation.c",
+    "sha256": "a51e66afb630de667957d5794778ea750efd9d45f22adb9bf409d6508cc4f644",
+    "bytes": 2844
+  },
+  {
+    "path": "port-runtime/wardrobe/test_wardrobe_stock_observer.c",
+    "sha256": "ce641acd54b14e5f641c037ac0695e13da58a06975abb1e9b1bc2a30cbcdb8b3",
+    "bytes": 2141
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_art_pose.c",
+    "sha256": "a7540a1d46f8b5679816a88ef7c0ef0d8e8832a5af39749b3eca5c1f969673d8",
+    "bytes": 2304
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_art_pose.h",
+    "sha256": "36eba0ba6088594815411feff6aaa7f060b80b4129a38df3753605d7d5840be8",
+    "bytes": 250
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_bridge.c",
+    "sha256": "65134ff3a81d77590a05cfb75f911e934c03d5891738ff7555cdb02fb4ec3bac",
+    "bytes": 5792
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_bridge.h",
+    "sha256": "0fe41c6dc788a3c5e53c4f5a31264257ececcc3ca83343b294ea7de6839dd3b7",
+    "bytes": 1668
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_gl.c",
+    "sha256": "ebd8f03fa9b2265960fe32c6ccec1f7566f1a1325dcce11b1b67f82a53d2b4b8",
+    "bytes": 14042
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_gl.h",
+    "sha256": "fef3002eef7563a6901d681c35d3faf6a974e11aadd8d030b6b8f7a0f0c17abf",
+    "bytes": 1081
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_mesh.c",
+    "sha256": "928715cad510a9ec2864df3137c03e63e6d31eacc8a6810479501f96ff62e55d",
+    "bytes": 8288
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_mesh.h",
+    "sha256": "04f78de33485e554e94da79945b7f831943763d5ba3edcb9a1baebe20294e63a",
+    "bytes": 1067
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_native_ui.inc",
+    "sha256": "af725b12bd23b3cac3ac244f2a691add2973397928d0e0bdc85104e7260ddb9f",
+    "bytes": 5339
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_pose.c",
+    "sha256": "8669875382c2588bd53f741ee412122d8395e977ae426fb0131e4133168e4bff",
+    "bytes": 5795
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_pose.h",
+    "sha256": "fa4a686d1c38bd1105cf9082ff3168281131ac2a00d6a87793382b3efa7ac91c",
+    "bytes": 814
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_state.h",
+    "sha256": "dc56f9c9575df685ff2ef4992f7fb68cad0bde520313c1543eff81103ec94f20",
+    "bytes": 4180
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_stock_native.inc",
+    "sha256": "89dc40de3545274ed01018f344e6051826714b778e468512a9609ac2233be83f",
+    "bytes": 6743
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_stock_observer.h",
+    "sha256": "04db5e3b928859f32f48adce740e0cd437f6e3768aedd3ee1bc5bf48f9a051ee",
+    "bytes": 6242
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_texture.c",
+    "sha256": "79d0a12cd75c0de58d16067c893a4a8f906bb4d4b975cdc42f57a2b98fa9f37f",
+    "bytes": 2390
+  },
+  {
+    "path": "port-runtime/wardrobe/wd_gl_min.h",
+    "sha256": "f68204160fdace8a752dc24efca4a3b3c373d45c06e06c39b764bba6fc621359",
+    "bytes": 5064
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "sha256": "42985668605d58a594fec57091c4c2802d25f6c0837b6a8bfd1b18adec1ca1b9",
+    "bytes": 8739
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
+    "sha256": "f431f30a5134b1841bb55978388ec179f68dc847fc0544cd25231db246e3d527",
+    "bytes": 199197
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
+    "sha256": "bd8eca8f3828ce4b9d28175abc4ae4b28d335d66f557094ec142094ad878871c",
+    "bytes": 139786
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c",
+    "sha256": "75c22de4b0df03ed95cf9108db0e7184e1938937460edbac5e84a51811a1f1f5",
+    "bytes": 6988
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
+    "sha256": "3e8af8888ed899bda2df0c5e3edfdadfe2e035375ae022d5e17272e2e0be6c14",
+    "bytes": 66393
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/shims_user32.c",
+    "sha256": "e563e4cbed9ca1e3d84502a6c8e1c7d8a009674e57beaa0f44b5bcbd6f3fa36c",
+    "bytes": 8755
+  },
+  {
+    "path": "r11-overrides/pre/port-input/touch_layout.h",
+    "sha256": "1681389a53285247b95e83f670d180b06eaa34709829e67c132b968216624f57",
+    "bytes": 8546
+  },
+  {
+    "path": "simulator-smoke/compile_ffbink_ios.sh",
+    "sha256": "5fd54e6faae68fb0460941778c478143317ce05a0c9489a919b51d41a961f1b0",
+    "bytes": 2391
+  },
+  {
+    "path": "simulator-smoke/compile_r11_device.sh",
+    "sha256": "acae309f394d29d6a2fbae0904fab8ea7e18375eaae8918ec93a4e0d10d8cb03",
+    "bytes": 12706
+  },
+  {
+    "path": "simulator-smoke/core-fixtures/math_disabled_link_test.c",
+    "sha256": "ba5b9e8061cd96a9112308436632935d814a63dda0c347dea23af2f998f4fe6f",
+    "bytes": 1645
+  },
+  {
+    "path": "simulator-smoke/core-fixtures/test_signed_update.c",
+    "sha256": "0f87dba0cc3c1bc2d004bdc959622402b0342ec2403b4d5787b46f7d487a5c14",
+    "bytes": 4880
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/activity.inc",
+    "sha256": "bcf05e5f6f46ff9582a0650de130dedb4079abf8d71a0b5441e9d05a57414121",
+    "bytes": 5977
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/duo_rule_session.c",
+    "sha256": "66c23e40d58e64e851f36e88d3bdb68051f5ee9474d33793dc29309336023d5b",
+    "bytes": 4238
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/duo_rule_session.h",
+    "sha256": "89101b1a485f4a41c85c76823e503cf1f3dee5a3c6d562bf03a68d15af75fc82",
+    "bytes": 1032
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/live.c",
+    "sha256": "d668706f830c2d24e117e477737f9634d09c9643bba8ea2594a9d624244fbeb9",
+    "bytes": 18264
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/r18_actor_digest.h",
+    "sha256": "9f6e88d800052b391799506c5a48b7ea3f97095ee0fb6ebb15b8316b8643cd95",
+    "bytes": 1615
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/r18_original_observation.inc",
+    "sha256": "380fe119494b6977fe025003aa2ec7a83e939001dec5f81a9334f5ff75535f72",
+    "bytes": 2490
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/r18_original_witness.h",
+    "sha256": "98661e1fd1b95323d5546551f07b8477311d5c8c3203cd470e2eeb1da63de072",
+    "bytes": 7983
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/remote_web.c",
+    "sha256": "4e2698edd05e748832199f48bb1c8e7c13e787f4b24306f943f15a4c4760a7e7",
+    "bytes": 12234
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/remote_web.h",
+    "sha256": "8ad95d0bc7faae2faf11e539fcd72f53de578a72f50978fb05b3419610da0011",
+    "bytes": 373
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/web_capture.h",
+    "sha256": "5868a9c565c551079ef77b5c87b27313ae29870eabcf16232fa076146a22a3dd",
+    "bytes": 2660
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/web_path.h",
+    "sha256": "7f8cbaaed8573d09c2ded6a3433a7a0d607f02120bb3835d469c204c192b6597",
+    "bytes": 4476
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/Nearby.inc",
+    "sha256": "fd1fbc4d3ce8486c97d315cd1d557831a1f10425441de569a18f6b0219524f45",
+    "bytes": 9835
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/USMDuoLobby.m",
+    "sha256": "2d100c54322d337690d4c8f27417ffac969eb04f76a512dae654a1478486e955",
+    "bytes": 14371
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/duo_config.c",
+    "sha256": "d44574fc9989b06d2f519a5eefc4d500dc24425064dcd661d503e814451ba645",
+    "bytes": 4441
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/duo_link.c",
+    "sha256": "a544f4d21d659a15a20bd1ce8f1208b29442d61f29130a4e395d3ef30f171668",
+    "bytes": 3774
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/duo_link.h",
+    "sha256": "cebcc670e74fa80647c3bfceaac8f9e4c6c4ab7adb43deeea81aa7b13be254d7",
+    "bytes": 384
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/lobby_link.h",
+    "sha256": "ede4fe7dde50df1e7e17ad70166d05ddfb6e7c0099635f30d8e1c5a76005e663",
+    "bytes": 266
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/pairing.c",
+    "sha256": "adf51e4ab088d1699e6cbd261369b82776d7c904b697b0968ed02c75d320646b",
+    "bytes": 5121
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/pairing.h",
+    "sha256": "5bed6ad24f45d0be5b4f6f7363b5fe33127bd0832454efc4e16c4b6c61b10c52",
+    "bytes": 1335
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/playout.h",
+    "sha256": "afaf087934ea0ccd7531de1c00eca94b81be4c78332de4c789d83af7731812a5",
+    "bytes": 6232
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/room.h",
+    "sha256": "a21645ca372bdaef78a3bf5142bd47104e5fece0c38f89b4bd51a6f6c07572b1",
+    "bytes": 1220
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/stock_event_probe.h",
+    "sha256": "27f56998feea9131fc57348aa48a8f2f78afc7bfb9f22ff310ad6f473d15bf2a",
+    "bytes": 5649
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/test_playout_dex.c",
+    "sha256": "26731f09909ed46dce773c93b4ab3e9e1154ed23c1ffa2f5095cb9a2ba5d25fb",
+    "bytes": 2580
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/test_stock_event_probe.c",
+    "sha256": "1d31bf2ef9784b04a0a614b082f943b01725a029a279801403c54b665fdefde5",
+    "bytes": 2256
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/test_stock_signal_probe.c",
+    "sha256": "d64bc29412c80a2cd6c52025fc9e7b590fbf29bf343c556e5f4637e821d8934e",
+    "bytes": 1545
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/uso2_wire.c",
+    "sha256": "00c1f9aee6e3527ea38ee0af564cb8104faaa330368e7e9d40955028e512a6f8",
+    "bytes": 4196
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/verify-native-wire.sh",
+    "sha256": "e8f9a5083adc00905696cf086ea25d9a3eddb67cdebcc5005c90a7addf20349e",
+    "bytes": 3060
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/web_path.h",
+    "sha256": "7f8cbaaed8573d09c2ded6a3433a7a0d607f02120bb3835d469c204c192b6597",
+    "bytes": 4476
+  },
+  {
+    "path": "simulator-smoke/sdk_abi.py",
+    "sha256": "8b70b0db5d594e6e4e91e4b2d0cf1645262ab2fb2fb6f5803c12c457d0c8784f",
+    "bytes": 9468
+  },
+  {
+    "path": "simulator-smoke/test_audio_stream_perf.py",
+    "sha256": "c207d1309c903a910da71dbfd46b8de255c9d4d42665e0880bb545b382d0912e",
+    "bytes": 4639
+  },
+  {
+    "path": "simulator-smoke/update-native/verify_signed_update.sh",
+    "sha256": "c09c34c02ea8431a60045cd691a5a1f5ce9b8834496cb2987655bcc999e17adc",
+    "bytes": 1770
+  },
+  {
+    "path": "simulator-smoke/verify_sdk_abi.sh",
+    "sha256": "1279897f1a7663173064fbebb9cd070b6a6031026a5644aac876b286c62907f4",
+    "bytes": 6370
+  }
+]
