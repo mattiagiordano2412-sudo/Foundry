@@ -1,0 +1,278 @@
+[
+  {
+    "phase": "pre",
+    "path": "port-app/USMApp.m",
+    "sha256": "c645ee030d3d69c0f4093e69d914154b5112f1eb739c3092507f95385fdbb464",
+    "bytes": 13154
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/tutorial_semantic.h",
+    "sha256": "f2ce1b26aae3f9f8f257850604c8713b13e0ec68415aec27c82ec5d1f03e53a9",
+    "bytes": 1973
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/control_policy.h",
+    "sha256": "adaae70af2f58dc86651917f9e6235f475629dcbd788500abad80b4b3b558108",
+    "bytes": 2283
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/tutorial_semantic.inc",
+    "sha256": "62c9898a05b66a2a50b9de7813a70164d3d25e1919222bbc9e09f4f03a7949d9",
+    "bytes": 13054
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/touch_context.h",
+    "sha256": "144c14e8e3bce195ec0e9011c6316a4ff8632ef080701f3797bb83f1ff7badff",
+    "bytes": 2519
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/relative_drag.inc",
+    "sha256": "8edca8db311639be562a52c1226d33a487fce7aeaa35665c4010de2391ebb10c",
+    "bytes": 3463
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/pad.c",
+    "sha256": "5cd2879ebb5e8b0beb68845e7d834cd4f41ac57f6fa704bcd573d47e06e8272b",
+    "bytes": 23092
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/pad.h",
+    "sha256": "bd8187ac03c9748b04624aaf9d8e7b2e6cd0cd70f989ecfda9684c78e918cb36",
+    "bytes": 4887
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/USMTouchView.m",
+    "sha256": "ab198750c5c49e02cb669eedd07b4371dc4e40e687c9a48f4b0da1c0746510ad",
+    "bytes": 31380
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/touch_layout.h",
+    "sha256": "f320797029569a156975c94fa6ef58ed20037c512fa9f409860f14dbd8dfe30f",
+    "bytes": 8273
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/profile_keyboard.h",
+    "sha256": "9936e2afcbc0dd8b7831ec4fdabb23c78ed3aecf26e777a5125b30f5d75e66bf",
+    "bytes": 1811
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/qte_visible_hashes.inc",
+    "sha256": "da6d9c8e002949fe1931940b43004af8f7cb74a713620beb28d06a9dfc458ddc",
+    "bytes": 9669
+  },
+  {
+    "phase": "pre",
+    "path": "port-input/tutorial_prompts.h",
+    "sha256": "c4f375e5045fbc2fd03717313b7d4bf67261a2e9a928c8782c4b011c67e0607c",
+    "bytes": 5077
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/native_font_compact.h",
+    "sha256": "865075cbffcc2b173af96d345a0ac716820121f792420d2e64d451245f2b5d80",
+    "bytes": 934
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/prompts.c",
+    "sha256": "1d55716082b8bbd041faf0d96f0e39000d5c6c15748b57a52726fe9a037784a0",
+    "bytes": 10282
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/options_menu.c",
+    "sha256": "fe174a20467ccb58dea171c3a4ec823e1ddf2204c11aed77aa046ea13cb615e7",
+    "bytes": 53225
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/shims_user32.c",
+    "sha256": "551c5308958405879146b3aca4cf1117185fb115cdf5709876ba5d709e514920",
+    "bytes": 8381
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/native_font_validate.h",
+    "sha256": "48d4bf06243dbe232123e0fb3650688c0bf6f9e68f6870ccd3e469b12a28fd80",
+    "bytes": 1510
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/hud_fix.c",
+    "sha256": "230bbcc3cba7ff1a564f9bc4d566d942734e9bae72ab8f41a74307c0f37a2eaa",
+    "bytes": 115210
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/r11_hud_geometry.h",
+    "sha256": "71258028faa1561c6ddae86a9db6624a16f49c88322797daaf16ee17348eec08",
+    "bytes": 1093
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/gl.c",
+    "sha256": "5540a3da9c2f6715c75790bea033774fcdedf3cde41230966d47abd9d44a0663",
+    "bytes": 198808
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/menu_policy.h",
+    "sha256": "186e1a6a079611dea174f7c7844f01f4c27b924cfc0d5dd1c23787fbc70953cb",
+    "bytes": 1441
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/d3d9_null.c",
+    "sha256": "2086ba9d9cd713793047936a41af633bb99597ee00fdc78f4fe1ff7cc0ec628c",
+    "bytes": 61509
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/title_theme.h",
+    "sha256": "4aeaa58125f871c359d1398f2c9375eafb6daf59769a9955fb906b5372d3c02d",
+    "bytes": 1228
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/ios/USMGLSurface.m",
+    "sha256": "b2791f3d53e0bf089238dabbe4e6bcf945f904cac12af2367508f601e8c7e0de",
+    "bytes": 7017
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/integration/native_font_compact.h",
+    "sha256": "865075cbffcc2b173af96d345a0ac716820121f792420d2e64d451245f2b5d80",
+    "bytes": 934
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/integration/native_font_validate.h",
+    "sha256": "48d4bf06243dbe232123e0fb3650688c0bf6f9e68f6870ccd3e469b12a28fd80",
+    "bytes": 1510
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/update-native/usm_update.c",
+    "sha256": "0e024dc345564171978328ec1bf7875d4018dd7f1dd1a11393b83290c7c4c8c4",
+    "bytes": 5784
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/update-native/control_policy.h",
+    "sha256": "adaae70af2f58dc86651917f9e6235f475629dcbd788500abad80b4b3b558108",
+    "bytes": 2283
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/update-native/usm_update.h",
+    "sha256": "b915fb7ca20625a9d79d125d014109736f29bb44535c2dba553d6f6be520c65c",
+    "bytes": 2475
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/update-native/update_store.c",
+    "sha256": "6d038f14ec17f5bd7be00dbcb66b0c32c23841b6f1d5860f4090dc525c9b2647",
+    "bytes": 17879
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/update-native/UpdateBadge.m",
+    "sha256": "d9a95407ed4446f5ae08110ba7aaf5f0504922013ec4a0120162517224076811",
+    "bytes": 1816
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/update-native/title_theme.h",
+    "sha256": "4aeaa58125f871c359d1398f2c9375eafb6daf59769a9955fb906b5372d3c02d",
+    "bytes": 1228
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/update-native/UpdateCoordinator.m",
+    "sha256": "3a3457accc88384e3e0339c93281611cb1ab7910cff2dd10cb543d192be4af7d",
+    "bytes": 26727
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/integration/r9-update/usm_update.c",
+    "sha256": "0e024dc345564171978328ec1bf7875d4018dd7f1dd1a11393b83290c7c4c8c4",
+    "bytes": 5784
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/integration/r9-update/control_policy.h",
+    "sha256": "adaae70af2f58dc86651917f9e6235f475629dcbd788500abad80b4b3b558108",
+    "bytes": 2283
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/integration/r9-update/usm_update.h",
+    "sha256": "b915fb7ca20625a9d79d125d014109736f29bb44535c2dba553d6f6be520c65c",
+    "bytes": 2475
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/integration/r9-update/update_store.c",
+    "sha256": "6d038f14ec17f5bd7be00dbcb66b0c32c23841b6f1d5860f4090dc525c9b2647",
+    "bytes": 17879
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/integration/r9-update/UpdateBadge.m",
+    "sha256": "d9a95407ed4446f5ae08110ba7aaf5f0504922013ec4a0120162517224076811",
+    "bytes": 1816
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/integration/r9-update/title_theme.h",
+    "sha256": "4aeaa58125f871c359d1398f2c9375eafb6daf59769a9955fb906b5372d3c02d",
+    "bytes": 1228
+  },
+  {
+    "phase": "pre",
+    "path": "port-runtime/integration/r9-update/UpdateCoordinator.m",
+    "sha256": "3a3457accc88384e3e0339c93281611cb1ab7910cff2dd10cb543d192be4af7d",
+    "bytes": 26727
+  },
+  {
+    "phase": "post",
+    "path": "simulator-smoke/online-prep/duo-integration/USMApp.m",
+    "sha256": "a4e6612e68c17bd247ea0a37caf19b9eed8320dd75e6d330512dbb529a17ae2b",
+    "bytes": 14058
+  },
+  {
+    "phase": "post",
+    "path": "simulator-smoke/online-prep/duo-integration/options.c",
+    "sha256": "99ad32acf6368d85654c1d1808807f2f56a4e337ffb4352dd7c450b2b3ca8138",
+    "bytes": 63753
+  },
+  {
+    "phase": "post",
+    "path": "simulator-smoke/online-prep/duo-integration/menu.c",
+    "sha256": "e9e2c991a185386af6d296a339eb24c6d73ecc0431b398f9d360f7c762f56b91",
+    "bytes": 6805
+  },
+  {
+    "phase": "post",
+    "path": "simulator-smoke/online-prep/duo-integration/hud.c",
+    "sha256": "19de61bbe223e6653ccd3c8c8239ba4d7503936b583f972289434e280831b47f",
+    "bytes": 136315
+  },
+  {
+    "phase": "post",
+    "path": "simulator-smoke/online-prep/duo-integration/draw.c",
+    "sha256": "5718ec25c47cf85c0121da7566d85f18c0eefd1a0c30c8414b9f169567672f4d",
+    "bytes": 199008
+  }
+]

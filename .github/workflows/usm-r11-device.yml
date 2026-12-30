@@ -1,0 +1,28 @@
+name: USM R11 source-only Apple SDK device compile
+on:
+  push:
+    branches: [usm-r11-mobile-qa]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-15-intel
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
+      - name: Compile exact source-only R11 runtime for physical Apple device
+        run: bash simulator-smoke/compile_r11_device.sh
+      - name: Upload compiled source-only device archive and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: usm-r11-public-runtime
+          path: |
+            simulator-smoke/out/device/*.log
+            simulator-smoke/out/device/*.json
+            simulator-smoke/out/device/*.a
+            simulator-smoke/out/device/*.txt
+            simulator-smoke/out/device/LICENSE
+          retention-days: 7
+          if-no-files-found: warn
