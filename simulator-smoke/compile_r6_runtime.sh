@@ -68,6 +68,8 @@ cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/tes
 simulator-smoke/out/test_free_profile_auto
 cc -std=c11 -O2 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_uniform_epoch.c -o simulator-smoke/out/test_uniform_epoch
 simulator-smoke/out/test_uniform_epoch
+cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration port-runtime/integration/test_crowd.c -lm -o simulator-smoke/out/test_crowd
+simulator-smoke/out/test_crowd
 # Independent source-only native wire fixture: no user game assets or production multiplayer code linked.
 bash simulator-smoke/online-prep/native-wire/verify-native-wire.sh
 free_test_dir=$(mktemp -d)
@@ -106,19 +108,21 @@ compile_target() {
  local name="$1" sdkname="$2" target="$3" sdk out f p failed=0 ok=0
  sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
  out="simulator-smoke/out/$name"; mkdir -p "$out"; cp simulator-smoke/out/native-movie-test.log "$out/native_movie_test.log"
- local flags=(-target "$target" -isysroot "$sdk" -DUSM_IOS=1 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -w -fno-strict-aliasing -fwrapv -funsigned-char -I ios-runtime-draft -I port-runtime -I port-runtime/integration -I port-runtime/sync -I port-runtime/audio -I port-runtime/video -I port-runtime/egl/compat -I upstream/src/recomp -I port-input -I perf -I port-runtime/mods -I upstream/vendor/ffmpeg)
+ local flags=(-target "$target" -isysroot "$sdk" -DUSM_IOS=1 -DUSM_UPDATE_ENABLED=1 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -w -fno-strict-aliasing -fwrapv -funsigned-char -I ios-runtime-draft -I port-runtime -I port-runtime/integration -I port-runtime/update-native -I port-runtime/sync -I port-runtime/audio -I port-runtime/video -I port-runtime/egl/compat -I upstream/src/recomp -I port-input -I perf -I port-runtime/mods -I upstream/vendor/ffmpeg)
  for p in ios-runtime-draft/*.c; do
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done
- for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+ for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/update_store.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done
- for p in port-runtime/egl/ios_egl.m port-runtime/ios/USMGLSurface.m port-runtime/audio/USMAudio.m port-runtime/video/native_movie.m port-input/USMTouchView.m port-app/USMApp.m; do
+ for p in port-runtime/egl/ios_egl.m port-runtime/ios/USMGLSurface.m port-runtime/audio/USMAudio.m port-runtime/video/native_movie.m port-input/USMTouchView.m port-app/USMApp.m port-runtime/update-native/ios_verify.m port-runtime/update-native/UpdateBadge.m port-runtime/update-native/UpdateCoordinator.m; do
   f=$(basename "$p" .m)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -fobjc-arc -Wno-deprecated-declarations -I port-runtime/ios -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done
+ # The private optional density AOT patch can reference this bounded native thunk.
+ xcrun --sdk "$sdkname" clang -target "$target" -isysroot "$sdk" -c port-runtime/integration/pool_thunk.S -o "$out/pool_thunk.o" > "$out/pool_thunk.log" 2>&1 || { cat "$out/pool_thunk.log"; return 1; }
  # FFmpeg source and configuration are untouched; reuse prior verified SDK archive privately.
  # This compile-only artifact contains the changed platform runtime, never the owner's game data.
  printf '{"target":"%s","compile_success":%d,"failed":%d,"scope":"Public runtime only; no linkage or game execution"}\n' "$target" "$ok" "$failed" > "$out/runtime_compile.json"

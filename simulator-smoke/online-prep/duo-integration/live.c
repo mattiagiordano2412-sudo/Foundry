@@ -26,7 +26,13 @@ typedef struct {
  uint8_t payload[924];
  uint8_t mac[32];
 } Packet;
-_Static_assert(sizeof(Packet)<=1200,"MTU");
+enum {DUO_PACKET_WIRE_SIZE=1188};
+_Static_assert(sizeof(float)==4 && offsetof(Packet,meta)==24 && offsetof(Packet,root)==168 &&
+ offsetof(Packet,payload)==232 && offsetof(Packet,mac)==1156 && offsetof(Packet,mac)+32==DUO_PACKET_WIRE_SIZE,
+ "Canonical little-endian peer packet offsets");
+#if __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error Unsupported peer packet byte order
+#endif
 #include "lan.h"
 #include "duo_link.h"
 #include "duo_config.h"
@@ -108,9 +114,9 @@ void live_pulse(uint64_t now){
  live_receive(now,activeRig);
  playout_poll(&stream,now/1000000);
  if(!tx||now-tx<240000000||now-lastPulse<300000000)return;
- Packet p={.magic=0x324f5355,.slot=slot,.seq=++pulseSeq,.index=6};
+ Packet p;memset(&p,0,sizeof p);p.magic=0x324f5355;p.slot=slot;p.seq=++pulseSeq;p.index=6;
  memcpy(p.meta,activeRoom,16);
- if(signPacket(&p,p.mac))send_wire(&p,sizeof p);
+ if(signPacket(&p,p.mac))send_wire(&p,DUO_PACKET_WIRE_SIZE);
  lastPulse=now;
 }
 bool livePose(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const float w[66][16],float out[16],float bones[66][16],unsigned *sample){
@@ -120,7 +126,7 @@ bool livePose(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const fl
  activeRig=rig;
  if(!online_ready(now))return false;
  if(now-tx>=33000000){
-  Packet packet={.magic=0x324f5355,.slot=slot,.seq=++seq,.rig=rig};
+  Packet packet;memset(&packet,0,sizeof packet);packet.magic=0x324f5355;packet.slot=slot;packet.seq=++seq;packet.rig=rig;
   USO2Frame f={.kind=USO2_POSE,.world=USO2_CITY,.slot=slot,.anim=mode,.seq=seq,.tick=now/1000000};
   memcpy(f.room,activeRoom,16);memcpy(f.pos,r+12,12);f.quat[3]=1;
   memcpy(f.name,liveName,32);if(!uso2_encode(&f,key,packet.meta))return false;
@@ -128,7 +134,7 @@ bool livePose(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const fl
   bool rigid=usm_palette_relative(r,w,66,rel)&&usm_palette_rigid_encode(rel,66,packet.payload,924);
   for(int n=0;n<(rigid?1:5);n++){
    if(!rigid){packet.index=n+1;memset(packet.payload,0,924);memcpy(packet.payload,w+14*n,n==4?640:896);}
-   if(signPacket(&packet,packet.mac))send_wire(&packet,sizeof packet);
+   if(signPacket(&packet,packet.mac))send_wire(&packet,DUO_PACKET_WIRE_SIZE);
   }
   tx=now;
  }
@@ -142,7 +148,7 @@ bool livePose(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const fl
 static void live_receive(uint64_t now,uint64_t rig){
  for(int i=0;i<64;i++){
   Packet b;unsigned char tag[32];
-  int n=receive_wire(&b,sizeof b,now);if(n<0)break;
+  int n=receive_wire(&b,DUO_PACKET_WIRE_SIZE,now);if(n<0)break;
   if(n==0||b.magic!=0x324f5355||b.slot!=1-slot||b.index>6||!signPacket(&b,tag)||unequal(tag,b.mac,32))continue;
   if(b.index==6){
    if(!memcmp(b.meta,activeRoom,16)&&uso2_newer(b.seq,heard,heard!=0)){

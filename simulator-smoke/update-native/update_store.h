@@ -1,0 +1,11 @@
+#pragma once
+#include "usm_update.h"
+/* Private app storage. Main thread only; immutable view lifetime until process exit. */
+typedef struct { char root[1024];uint32_t baseline;USMUpdateVerify verify;void*key;uint8_t*bytes;USMUpdateView selected;bool candidate; } USMUpdateStore;
+bool usm_update_store_open(USMUpdateStore*,const char*,uint32_t,USMUpdateVerify,void*);
+bool usm_update_store_stage(USMUpdateStore*,const uint8_t*,size_t);
+bool usm_update_store_boot_good(USMUpdateStore*);
+void usm_update_store_close(USMUpdateStore*);
+/* immutable selected data; available to renderer after prestart bind */
+void usm_update_bind(const USMUpdateView*);
+const USMUpdateView*usm_update_selected(void);

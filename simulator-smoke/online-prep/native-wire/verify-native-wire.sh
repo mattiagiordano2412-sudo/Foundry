@@ -40,3 +40,11 @@ cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -Wno-deprecated-decl
 
 cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -Wno-deprecated-declarations duo_config.c pairing.c uso2_wire.c test_config.c -pthread "${libs[@]}" -o "$tmp/config"
 "$tmp/config"
+
+# Differential byte-exact jitter replay: same clock, cached transforms vs original.
+cc -std=c11 -O2 -ffp-contract=off -Wall -Wextra -Werror -DSANS_SERVO test_exact.c pose_extract.c palette_math.c -lm -o "$tmp/pose-base"
+cc -std=c11 -O2 -ffp-contract=off -Wall -Wextra -Werror test_exact.c pose_extract.c palette_math.c -lm -o "$tmp/pose-cached"
+"$tmp/pose-base" > "$tmp/pose-base.txt"
+"$tmp/pose-cached" > "$tmp/pose-cached.txt"
+cmp "$tmp/pose-base.txt" "$tmp/pose-cached.txt"
+cat "$tmp/pose-cached.txt"

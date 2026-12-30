@@ -1,0 +1,111 @@
+#pragma once
+#include "pose_extract.h"
+#include "palette_math.h"
+typedef struct {uint32_t tick,seq;float root[16],rel[66][16];} Frame;
+typedef struct {
+ Frame q[24];unsigned n,late,blends,held,disconnects,reorders;
+ int64_t offset;uint64_t arrival,pulse,first_arrival;uint32_t newest,played;
+ double jitter,delay,clock_frac;uint64_t last_present;uint32_t clock_tick;bool playing,pose_stale,connected;unsigned stale,resumes,clock_steps,clock_holds,clock_fast,clock_back,clock_trim,matrix_fallback,gap_skip;
+} Playout;
+static void compose_pose(USMOnlinePose p,float m[16]){
+ float x=p.rot[0],y=p.rot[1],z=p.rot[2],w=p.rot[3];
+ float a[16]={1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w),0,
+ 2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w),0,
+ 2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y),0,p.pos[0],p.pos[1],p.pos[2],1};
+ memcpy(m,a,64);
+}
+static bool mix_matrix(const float *a,const float *b,float t,float *dst){
+ USMOnlinePose x,y;
+ if(t<=0||t>=1){memcpy(dst,t<.5f?a:b,64);return true;}
+ if(!usm_online_matrix_pose(a,&x)||!usm_online_matrix_pose(b,&y)){memcpy(dst,t<.5f?a:b,64);return false;}
+ compose_pose(usm_online_blend(x,y,t),dst);
+ for(int i=0;i<12;i+=4){
+  float la=0,lb=0;for(int j=i;j<i+3;j++){la+=a[j]*a[j];lb+=b[j]*b[j];}
+  float len=(1-t)*sqrtf(la)+t*sqrtf(lb);for(int j=i;j<i+3;j++)dst[j]*=len;
+ }
+ return true;
+}
+static bool queue_pose(Playout *s,uint64_t ms,uint32_t tick,uint32_t seq,const float *root,const float world[66][16]){
+ Frame f={.tick=tick,.seq=seq};memcpy(f.root,root,64);
+ if(!usm_palette_relative(root,world,66,f.rel))return false;
+ if(s->playing&&(int32_t)(tick-s->played)<=0){s->late++;return false;}
+ unsigned k=s->n;
+ while(k&&(int32_t)(tick-s->q[k-1].tick)<0)k--;
+ if(k&&s->q[k-1].tick==tick)return false;
+ if(!s->n){s->offset=(int32_t)((uint32_t)ms-tick);s->delay=115;s->jitter=0;s->first_arrival=ms;}
+ else if(k==s->n){
+  int d=(int32_t)(tick-s->newest);
+  int64_t drift=(int32_t)((uint32_t)ms-tick-(uint32_t)s->offset);
+  if(drift<0)s->offset+=drift;
+  else if(drift>0&&ms>s->arrival+15)s->offset++;
+  double delta=fabs((double)(ms-s->arrival)-d);
+  s->jitter+=(fmin(delta,180.)-s->jitter)*.08;
+  s->delay+=.12*(fmin(235.,70.+2.1*s->jitter)-s->delay);
+ }else s->reorders++;
+ if(k==s->n){s->arrival=ms;s->newest=tick;}
+ if(s->n==24){if(!k)return false;memmove(s->q,s->q+1,23*sizeof f);k--;s->n--;}
+ memmove(s->q+k+1,s->q+k,(s->n-k)*sizeof f);s->q[k]=f;s->n++;s->connected=true;return true;
+}
+/* Session presence is separate from movement. A short jitter gap can hold the
+   last verified pose; an extended gap drops the visible stale mesh without
+   ending an authenticated paused session. Restart only after a new buffer. */
+static bool playout_poll(Playout*s,uint64_t ms){
+ uint64_t age=s->arrival&&ms>=s->arrival?ms-s->arrival:0;
+ uint64_t pulseAge=s->pulse&&ms>=s->pulse?ms-s->pulse:UINT64_MAX;
+ if(s->connected&&age>3200&&pulseAge>3200){
+  s->n=0;s->playing=false;s->pose_stale=false;s->connected=false;s->disconnects++;
+  fprintf(stderr,"[PLAY] disconnected %u\n",s->disconnects);return false;
+ }
+ if(s->n&&age>650){s->n=0;s->playing=false;s->pose_stale=true;s->stale++;
+  fprintf(stderr,"[PLAY] stale pose hidden, session retained %u\n",s->stale);}
+ return s->connected;
+}
+static bool present_pose(Playout*s,uint64_t ms,float*out,float bones[66][16],unsigned *sample){
+ playout_poll(s,ms);
+ if(!s->n)return false;
+ if(!s->playing){
+  /* Wait for two independent samples and their target delay before showing
+     a peer. Never draw the old pose after going through a long panel. */
+  if(s->n<2||ms-s->first_arrival<100)return false;
+  if(s->pose_stale){s->resumes++;s->pose_stale=false;fprintf(stderr,"[PLAY] pose resumed %u\n",s->resumes);}
+ }
+ uint32_t prev_tick=s->clock_tick;bool was_playing=s->playing;uint64_t prev_ms=s->last_present;
+ uint32_t desired=(uint32_t)ms-(uint32_t)s->offset-(uint32_t)s->delay;
+ /* The delay estimator changes with jitter. Do not copy its changing target
+    directly into visual time: that caused stalls and accelerated animation.
+    Advance the visual clock monotonically with a bounded 12% correction. */
+ if(!s->playing){
+  s->clock_tick=desired;s->clock_frac=0;
+ }else{
+  uint64_t wall=ms>=s->last_present?ms-s->last_present:0;
+  if(wall>100)wall=100;
+  double error=(double)(int32_t)(desired-(s->clock_tick+(uint32_t)wall));
+  double correction=fmax(-.12,fmin(.12,error/300.));
+  double advance=wall*(1.+correction)+s->clock_frac;
+  uint32_t ticks=(uint32_t)advance;
+  s->clock_frac=advance-ticks;s->clock_tick+=ticks;
+ }
+ s->last_present=ms;
+ if((int32_t)(s->clock_tick-s->q[0].tick)<0){if(was_playing)s->clock_trim++;s->clock_tick=s->q[0].tick;s->clock_frac=0;}
+ if((int32_t)(s->clock_tick-s->q[s->n-1].tick)>0){s->clock_tick=s->q[s->n-1].tick;s->clock_frac=0;}
+ uint32_t tick=s->clock_tick;
+ if(was_playing&&ms>prev_ms&&ms-prev_ms<=100){
+  int32_t step=(int32_t)(tick-prev_tick);uint64_t dt=ms-prev_ms;
+  s->clock_steps++;if(!step)s->clock_holds++;
+  if(step<0)s->clock_back++;
+  if(step>0&&(double)step>dt*1.12+1.01)s->clock_fast++;
+ }
+ unsigned k=0;while(k+1<s->n&&(int32_t)(tick-s->q[k+1].tick)>=0)k++;
+ Frame *a=s->q+k,*b=k+1<s->n?a+1:a;
+ float t=0;
+ if(a!=b&&(int32_t)(tick-a->tick)>0&&b->tick-a->tick<500){
+  float d=0;for(int j=12;j<=14;j++){float q=b->root[j]-a->root[j];d+=q*q;}
+  if(d<225){t=(float)(tick-a->tick)/(b->tick-a->tick);s->blends++;}else s->gap_skip++;
+ }
+ if(a==b&&ms-s->arrival>250)s->held++;
+ s->playing=true;s->played=a==b?a->tick:tick;
+ float rel[66][16];if(!mix_matrix(a->root,b->root,t,out))s->matrix_fallback++;
+ for(int i=0;i<66;i++)if(!mix_matrix(a->rel[i],b->rel[i],t,rel[i]))s->matrix_fallback++;
+ *sample=a->seq;
+ return usm_palette_world(out,rel,66,bones);
+}

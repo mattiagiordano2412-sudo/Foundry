@@ -495,3 +495,14 @@ import city_neon_vivid
 edit('gl.c',city_neon_vivid.gl)
 edit('d3d_cg.c',city_neon_vivid.cg)
 edit('options_menu.c',city_neon_vivid.options)
+
+# Optional adaptive Free Roam crowd, original default remains unchanged.
+import subprocess,tempfile
+with tempfile.TemporaryDirectory(prefix='usm-crowd-') as crowd_dir:
+    subprocess.run([sys.executable,str(Path(__file__).with_name('adapt_crowd.py')),str(dst),crowd_dir],check=True)
+    for f in ('native.c','gl.c','options_menu.c'):
+        shutil.copy2(Path(crowd_dir)/f,dst/f)
+
+# Optional signed local content update overlay, disabled in the absence of a
+# provisioned release public key. No update endpoint/credentials baked in.
+subprocess.run([sys.executable,str(base/'simulator-smoke/update-native/merge_r8.py'),str(base)],check=True)
