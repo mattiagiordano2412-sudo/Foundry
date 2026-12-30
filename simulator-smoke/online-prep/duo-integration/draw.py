@@ -10,9 +10,11 @@ s=s.replace(' float *xyz=dst+12;', ' extern void duo_points(const float*,const f
 s=s.replace('if(!peer_diag_on()||!remote_mesh_probe_on()', 'extern int duo_role(void);if(!duo_role()||!peer_diag_on()||!remote_mesh_probe_on()')
 p.write_text(s)
 s=(rt/'options_menu.c').read_text()
-s=s.replace('    if(!g_open&&!options_show_fps()&&!show_free)return;', '''    extern int duo_labels(char [2][32],float [2][2]);
-    char dn[2][32];float at[2][2];int labels=g_open||show_free?0:duo_labels(dn,at);
-    if(!g_open&&!options_show_fps()&&!show_free&&!labels)return;''')
+anchor='    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back)return;'
+assert s.count(anchor)==1,'R9 menu overlay anchor missing'
+s=s.replace(anchor, '''    extern int duo_labels(char [2][32],float [2][2]);
+    char dn[2][32];float at[2][2];int labels=g_open||show_free||show_pc_back?0:duo_labels(dn,at);
+    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels)return;''')
 i=s.index('        draw_rect(64,597');j=s.index('        usm_free_title_art_ready(true)',i)
 s=s[:i]+'''        extern int duo_page(void);int page=duo_page();
         for(int i=page?0:1;i<3;i++){
