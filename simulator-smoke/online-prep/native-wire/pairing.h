@@ -17,6 +17,7 @@ bool duo_invite_decode(const char*,DuoInvite*);
 void duo_pair_clear(DuoPair*);
 bool duo_pair_begin(DuoPair*,const DuoInvite*,unsigned role,DuoEndpoint expected,const uint8_t freshNonce[16],uint64_t now);
 bool duo_pair_hello(const DuoPair*,uint8_t out[DUO_PAIR_PACKET]);
+bool duo_pair_retry(const DuoPair*,uint8_t out[DUO_PAIR_PACKET]);
 /* Process a datagram from an actual source endpoint; returns true iff verified
    and a reply is generated. A valid final ACK sets pinned but has no reply.
    Host never pins before a valid challenge proof; no external discovery. */

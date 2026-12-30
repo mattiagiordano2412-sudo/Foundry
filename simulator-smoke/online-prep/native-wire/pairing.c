@@ -48,6 +48,10 @@ static bool pack(const DuoPair*p,unsigned type,uint8_t out[88]){
 bool duo_pair_hello(const DuoPair*p,uint8_t out[88]){
  return p&&p->role==1&&p->phase==DUO_PAIR_HELLO&&!p->pinned&&pack(p,DUO_PAIR_HELLO,out);
 }
+bool duo_pair_retry(const DuoPair*p,uint8_t out[88]){
+ if(!p||p->role!=1||p->pinned)return false;
+ return p->phase==DUO_PAIR_HELLO?duo_pair_hello(p,out):p->phase==DUO_PAIR_PROOF&&pack(p,DUO_PAIR_PROOF,out);
+}
 bool duo_pair_receive(DuoPair*p,DuoEndpoint e,const uint8_t*b,size_t n,const uint8_t fresh[16],uint64_t now,uint8_t out[88]){
  if(!p||!b||!out||n!=88||now>p->deadline||!lan_ip(e.ipv4)||e.port<1024||memcmp(b,"DUP1",4)||b[4]!=1||b[6]||b[7]||!eq(b+8,p->invite.room,16)||!nz(b+24,16))return false;
  uint8_t tag[32];if(!mac(p->invite.key,b,tag)||!eq(tag,b+56,32))return false;

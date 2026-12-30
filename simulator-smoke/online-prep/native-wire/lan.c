@@ -24,7 +24,7 @@ bool duo_open(DuoLAN*d,const char *ip,uint16_t local,uint16_t remote,unsigned sl
  to.sin_family=addr.sin_family=AF_INET;to.sin_port=htons(remote);addr.sin_port=htons(local);
  if(inet_pton(AF_INET,ip,&to.sin_addr)!=1)return false;
  uint32_t a=ntohl(to.sin_addr.s_addr);
- if(a==0x7f000001u)addr.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+ if(a==0x7f000001u)addr.sin_addr.s_addr=htonl(0x7f000001u);
  else if((a>>24)!=10&&(a>>20)!=0xac1&&(a>>16)!=0xc0a8)return false;
  int fd=socket(AF_INET,SOCK_DGRAM,0);if(fd<0)return false;
  if(fcntl(fd,F_SETFL,O_NONBLOCK)<0||fcntl(fd,F_SETFD,FD_CLOEXEC)<0||bind(fd,(void*)&addr,sizeof addr)<0){close(fd);return false;}
