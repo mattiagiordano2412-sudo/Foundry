@@ -1,4 +1,5 @@
-#pragma once
+#ifndef USM_R10_UI_GRAPH_SHARED_H
+#define USM_R10_UI_GRAPH_SHARED_H
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -120,3 +121,5 @@ static inline bool usm_graph_event(const USMGraph*g,USMGraphState*s,USMGraphEven
 }
 static inline bool usm_graph_back(const USMGraph*g,USMGraphState*s){const USMGraphPage*p=s?usm_graph_page(g,s->page):NULL;if(!p)return false;s->page=p->parent;s->epoch++;return true;}
 const USMGraph*usm_patch_ui_graph(void);
+
+#endif /* USM_R10_UI_GRAPH_SHARED_H */

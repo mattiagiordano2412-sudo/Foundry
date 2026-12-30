@@ -113,3 +113,6 @@ static BOOL badgeTest(UIView*parent){
 }
 @end
 int main(int argc,char**argv){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(ProbeDelegate.class));}}
+
+/* Synthetic UI fixture never addresses guest memory. */
+uint8_t *const rc_guest = NULL;

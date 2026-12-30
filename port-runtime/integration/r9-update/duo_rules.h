@@ -1,4 +1,5 @@
-#pragma once
+#ifndef USM_R10_DUO_RULES_SHARED_H
+#define USM_R10_DUO_RULES_SHARED_H
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
@@ -18,3 +19,5 @@ bool dr_observe(DRState*,const DRRules*,const DRObservation*,uint64_t host_now);
 bool dr_tick(DRState*,const DRRules*,uint64_t host_now);
 bool dr_save(const DRState*,uint8_t out[DR_SAVE_BYTES]);
 bool dr_restore(DRState*,const DRRules*,const uint8_t*,size_t);
+
+#endif /* USM_R10_DUO_RULES_SHARED_H */
