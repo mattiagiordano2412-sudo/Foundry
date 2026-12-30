@@ -68,4 +68,4 @@ int main(void){
  printf("Appended rows, defaults, %u malformed lines rejected, settings atomic roundtrip, last valid duplicate, reset, cached saved grade PASS\n",n);return 0;
 }
 '''
- src=p/'gfx.c';src.write_text(code);exe=p/'gfx';subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-pthread','-I',str(Path(__file__).resolve().parents[2]/'r8-integrated/port-runtime/integration'),str(src),'-lm','-o',str(exe)],check=True);subprocess.run([str(exe)],check=True,timeout=10)
+ src=p/'gfx.c';src.write_text(code);exe=p/'gfx';subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-pthread','-I',str(Path(__file__).resolve().parents[1]/'port-runtime/integration'),str(src),'-lm','-o',str(exe)],check=True);subprocess.run([str(exe)],check=True,timeout=10)
