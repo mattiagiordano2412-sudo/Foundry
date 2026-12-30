@@ -1,7 +1,7 @@
-name: USM R6 mobile runtime validation
+name: USM R8 device-first SDK fallback
 on:
   push:
-    branches: [usm-r6-full-mobile-source-only]
+    branches: [usm-r8-device-first]
 permissions:
   contents: read
 concurrency:
@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Validate touch, rendering regressions and compile actual iOS SDK objects
-        run: bash simulator-smoke/compile_r6_runtime.sh
+        run: bash simulator-smoke/compile_r6_device.sh
       - name: Upload source-only build evidence
         if: always()
         uses: actions/upload-artifact@v4
