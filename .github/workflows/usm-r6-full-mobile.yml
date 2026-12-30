@@ -1,7 +1,7 @@
 name: USM R10 interpreted gameplay module DEV validation
 on:
   push:
-    branches: [usm-r10-module-dev]
+    branches: [usm-r10-module-intel]
 permissions:
   contents: read
 concurrency:
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   compile:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
