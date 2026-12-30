@@ -1,6 +1,8 @@
 from pathlib import Path
 import sys
-from integrate import x
+def x(s,a,b):
+ if s.count(a)!=1:raise RuntimeError("movie anchor "+a[:120]+" count="+str(s.count(a)))
+ return s.replace(a,b)
 def transform(s):
  compact='static int open_compact(' in s
  s=x(s,'#include "android_compat.h"','#include "android_compat.h"\n#ifdef USM_UPDATE_ENABLED\n#include "content_overlay.h"\n#include "movie_media.h"\n#include <fcntl.h>\n#include <stdatomic.h>\nstatic _Atomic bool g_movie_bad=false;\nstatic bool g_movie_signed=false;\nstatic int g_signed_prefetched=0;\nstatic void movie_patch_fault(void){if(g_movie_signed){atomic_store(&g_movie_bad,true);usm_content_movie_fault();}}\n#endif')
