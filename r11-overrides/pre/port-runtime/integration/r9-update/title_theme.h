@@ -1,4 +1,6 @@
 #pragma once
+#ifndef USM_TITLE_THEME_H_DEFINED
+#define USM_TITLE_THEME_H_DEFINED
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -17,3 +19,5 @@ static inline USMTitleTheme tt_active(void){
 const USMTitleTheme*t=usm_patch_title_theme();if(tt_valid(t))return *t;
 #endif
 return tt_stock();}
+
+#endif /* USM_TITLE_THEME_H_DEFINED */

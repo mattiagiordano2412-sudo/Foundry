@@ -1,4 +1,6 @@
 #pragma once
+#ifndef USM_NATIVE_FONT_COMPACT_H_DEFINED
+#define USM_NATIVE_FONT_COMPACT_H_DEFINED
 #include "native_font_validate.h"
 #include <stdlib.h>
 #include <zlib.h>
@@ -11,3 +13,5 @@ static inline uint8_t*nf_expand(const uint8_t*data,size_t n){
  if(inflateInit(&st)!=Z_OK){free(out);return NULL;}int r=inflate(&st,Z_FINISH);bool ok=r==Z_STREAM_END&&st.avail_in==0&&st.total_out==NF_HIGH_BYTES;inflateEnd(&st);
  if(!ok||!nf_valid(out,NF_HIGH_BYTES,NULL,NULL,NULL)){free(out);return NULL;}return out;
 }
+
+#endif /* USM_NATIVE_FONT_COMPACT_H_DEFINED */

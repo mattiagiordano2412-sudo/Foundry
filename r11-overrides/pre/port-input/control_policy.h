@@ -1,4 +1,6 @@
 #pragma once
+#ifndef USM_CONTROL_POLICY_H_DEFINED
+#define USM_CONTROL_POLICY_H_DEFINED
 /* MCT1 ID18: only implemented/runtime-consumed controls, no decorative or unbound fields.
  * Existing R10 rejects this new record; a future approved native shell can use it. */
 #include <stdbool.h>
@@ -40,3 +42,5 @@ static inline USMControlPolicy mc_active(void){
 #endif
  return mc_stock();
 }
+
+#endif /* USM_CONTROL_POLICY_H_DEFINED */

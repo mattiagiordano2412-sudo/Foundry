@@ -1,4 +1,6 @@
 #pragma once
+#ifndef USM_NATIVE_FONT_VALIDATE_H_DEFINED
+#define USM_NATIVE_FONT_VALIDATE_H_DEFINED
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -21,3 +23,5 @@ static inline bool nf_is_exact_scaled(const uint8_t*base,size_t base_n,const uin
  for(unsigned i=0;i<NF_GLYPHS;i++){const uint8_t*a=base+16+NF_REC*i,*b=next+16+NF_REC*i;if(nf_u16(a)*2!=nf_u16(b)||nf_u16(a+2)*2!=nf_u16(b+2)||memcmp(a+4,b+4,10))return false;}
  return true;
 }
+
+#endif /* USM_NATIVE_FONT_VALIDATE_H_DEFINED */

@@ -14,8 +14,8 @@
   {
     "phase": "pre",
     "path": "port-input/control_policy.h",
-    "sha256": "adaae70af2f58dc86651917f9e6235f475629dcbd788500abad80b4b3b558108",
-    "bytes": 2283
+    "sha256": "0c333401bde14b85eacda4d88b3f99b64c419790a24de7d2dc75050a490b525e",
+    "bytes": 2400
   },
   {
     "phase": "pre",
@@ -80,8 +80,8 @@
   {
     "phase": "pre",
     "path": "ios-runtime-draft/native_font_compact.h",
-    "sha256": "865075cbffcc2b173af96d345a0ac716820121f792420d2e64d451245f2b5d80",
-    "bytes": 934
+    "sha256": "2f1e192bda4510336dce3b18e88de5ec54542ee99c487bfb308cc57cfe6e1ba5",
+    "bytes": 1066
   },
   {
     "phase": "pre",
@@ -104,8 +104,8 @@
   {
     "phase": "pre",
     "path": "ios-runtime-draft/native_font_validate.h",
-    "sha256": "48d4bf06243dbe232123e0fb3650688c0bf6f9e68f6870ccd3e469b12a28fd80",
-    "bytes": 1510
+    "sha256": "c5bc0c6bbacf8633ec83327209442da5987725b924fed3103076ff0957b7a5ea",
+    "bytes": 1645
   },
   {
     "phase": "pre",
@@ -140,8 +140,8 @@
   {
     "phase": "pre",
     "path": "ios-runtime-draft/title_theme.h",
-    "sha256": "4aeaa58125f871c359d1398f2c9375eafb6daf59769a9955fb906b5372d3c02d",
-    "bytes": 1228
+    "sha256": "67d20275e135464bd70d6ab743154f797c463f6a2091f46e2756a9d036e5057e",
+    "bytes": 1336
   },
   {
     "phase": "pre",
@@ -152,14 +152,14 @@
   {
     "phase": "pre",
     "path": "port-runtime/integration/native_font_compact.h",
-    "sha256": "865075cbffcc2b173af96d345a0ac716820121f792420d2e64d451245f2b5d80",
-    "bytes": 934
+    "sha256": "2f1e192bda4510336dce3b18e88de5ec54542ee99c487bfb308cc57cfe6e1ba5",
+    "bytes": 1066
   },
   {
     "phase": "pre",
     "path": "port-runtime/integration/native_font_validate.h",
-    "sha256": "48d4bf06243dbe232123e0fb3650688c0bf6f9e68f6870ccd3e469b12a28fd80",
-    "bytes": 1510
+    "sha256": "c5bc0c6bbacf8633ec83327209442da5987725b924fed3103076ff0957b7a5ea",
+    "bytes": 1645
   },
   {
     "phase": "pre",
@@ -170,8 +170,8 @@
   {
     "phase": "pre",
     "path": "port-runtime/update-native/control_policy.h",
-    "sha256": "adaae70af2f58dc86651917f9e6235f475629dcbd788500abad80b4b3b558108",
-    "bytes": 2283
+    "sha256": "0c333401bde14b85eacda4d88b3f99b64c419790a24de7d2dc75050a490b525e",
+    "bytes": 2400
   },
   {
     "phase": "pre",
@@ -194,8 +194,8 @@
   {
     "phase": "pre",
     "path": "port-runtime/update-native/title_theme.h",
-    "sha256": "4aeaa58125f871c359d1398f2c9375eafb6daf59769a9955fb906b5372d3c02d",
-    "bytes": 1228
+    "sha256": "67d20275e135464bd70d6ab743154f797c463f6a2091f46e2756a9d036e5057e",
+    "bytes": 1336
   },
   {
     "phase": "pre",
@@ -212,8 +212,8 @@
   {
     "phase": "pre",
     "path": "port-runtime/integration/r9-update/control_policy.h",
-    "sha256": "adaae70af2f58dc86651917f9e6235f475629dcbd788500abad80b4b3b558108",
-    "bytes": 2283
+    "sha256": "0c333401bde14b85eacda4d88b3f99b64c419790a24de7d2dc75050a490b525e",
+    "bytes": 2400
   },
   {
     "phase": "pre",
@@ -236,8 +236,8 @@
   {
     "phase": "pre",
     "path": "port-runtime/integration/r9-update/title_theme.h",
-    "sha256": "4aeaa58125f871c359d1398f2c9375eafb6daf59769a9955fb906b5372d3c02d",
-    "bytes": 1228
+    "sha256": "67d20275e135464bd70d6ab743154f797c463f6a2091f46e2756a9d036e5057e",
+    "bytes": 1336
   },
   {
     "phase": "pre",
