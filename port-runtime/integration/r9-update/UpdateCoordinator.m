@@ -5,6 +5,10 @@
 #include "update_store.h"
 #include "logic_bridge.h"
 #include "content_overlay.h"
+#include "dispatch_guest.h"
+#include "swing_gate.h"
+#include "dispatch_build_id.h"
+#import <CommonCrypto/CommonDigest.h>
 extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t,void*);
 @interface USMUpdateCoordinator () <UIDocumentPickerDelegate,NSURLSessionDataDelegate> {
  USMUpdateStore store; USMUpdateBadge badge; SecKeyRef key; NSTimeInterval titleSince,trialSince; BOOL prestartReady,contentFault,titleConfirmed,rollbackSaved;
@@ -31,6 +35,9 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  key=SecKeyCreateWithData((__bridge CFDataRef)der,(__bridge CFDictionaryRef)attrs,NULL);
  if(!key||SecKeyGetBlockSize(key)!=256)return self;
  NSURL *root=[base URLByAppendingPathComponent:@"USMPatches" isDirectory:YES];
+ NSURL *identityURL=[[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"game" isDirectory:YES] URLByAppendingPathComponent:@"USM.exe"];
+ NSData *identity=[NSData dataWithContentsOfURL:identityURL options:NSDataReadingMappedIfSafe error:nil];
+ if(identity.length&&identity.length<=UINT32_MAX){uint8_t digest[CC_SHA256_DIGEST_LENGTH];CC_SHA256(identity.bytes,(CC_LONG)identity.length,digest);usm_dispatch_set_build_id(digest);}
  if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return self;
  // The original native game has not started: no renderer or resource reader is active here.
  NSURL *game=[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"game" isDirectory:YES];
@@ -39,8 +46,9 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
     BOOL contentOK=usm_content_prepare(&store.selected.content,game.fileSystemRepresentation,stageRoot.fileSystemRepresentation);
     size_t moduleBytes=0;const uint8_t*module=usm_patch_module(&moduleBytes);
     BOOL logicOK=contentOK&&(!module||!moduleBytes||usm_logic_install_signed_source(module,moduleBytes));
-    if(contentOK&&logicOK){prestartReady=YES;break;}
-    usm_logic_shutdown();usm_content_close();
+    BOOL wasmOK=logicOK&&(!store.selected.guest_dispatch.count||(dispatch_guest_install_set(&store.selected.guest_dispatch)&&swing_startup_bind(&store.selected.guest_dispatch)));
+    if(contentOK&&logicOK&&wasmOK){prestartReady=YES;break;}
+    usm_logic_shutdown();usm_content_close();dispatch_guest_clear();swing_startup_clear();
     if(!store.candidate||!usm_update_store_reject_candidate(&store))break;
  }
  // A damaged old active pack or I/O failure: stock remains available; never commit the bad candidate.
@@ -59,11 +67,11 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  badge.state=prestartReady?USM_UPDATE_IDLE:USM_UPDATE_FAILED;[self.button refreshFromBadge:badge];self.button.enabled=YES;self.button.accessibilityValue=self.defaultEndpoint.length?@"Check for signed game data updates":@"Import signed update";
  return self;
 }
--(void)dealloc{usm_logic_shutdown();usm_content_close();usm_update_store_close(&store);if(key)CFRelease(key);}
+-(void)dealloc{usm_logic_shutdown();usm_content_close();dispatch_guest_clear();swing_startup_clear();usm_update_store_close(&store);if(key)CFRelease(key);}
 -(void)syncTitle:(BOOL)visible {
  if(!self.button)return;
  if(self.importing){self.button.hidden=!visible;self.advanced.hidden=!visible;return;}
- if((usm_content_failed()||usm_logic_failed())&&!contentFault){
+ if((usm_content_failed()||usm_logic_failed()||dispatch_guest_failed())&&!contentFault){
    contentFault=YES;prestartReady=NO;badge.state=USM_UPDATE_FAILED;
    rollbackSaved=usm_update_store_mark_rollback(&store);
    [self.button refreshFromBadge:badge];self.button.accessibilityValue=rollbackSaved?@"Update fault. Restart to restore the previous release.":@"Update fault. Rollback could not be saved.";
@@ -72,9 +80,9 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  self.button.hidden=!visible;self.advanced.hidden=!visible;
  NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
  if(visible){if(!titleSince)titleSince=now;if(now-titleSince>3.0)titleConfirmed=YES;}else titleSince=0;
- BOOL hasModule=store.selected.module.length>0,hasContent=store.selected.content.count>0;
- BOOL requiredReady=(!hasModule||usm_logic_successful_calls()>0)&&(!hasContent||usm_content_successful_reads()>0);
- BOOL trialReady=titleConfirmed&&requiredReady&&(visible||hasModule||hasContent);
+ BOOL hasModule=store.selected.module.length>0,hasContent=store.selected.content.count>0,hasGuest=store.selected.guest_dispatch.count>0;
+ BOOL requiredReady=(!hasModule||usm_logic_successful_calls()>0)&&(!hasContent||usm_content_successful_reads()>0)&&(!hasGuest||dispatch_guest_successful_calls()>0);
+ BOOL trialReady=titleConfirmed&&requiredReady&&(visible||hasModule||hasContent||hasGuest);
  if(trialReady){if(!trialSince)trialSince=now;}else trialSince=0;
  if(store.candidate&&prestartReady&&!contentFault&&trialReady&&now-trialSince>3.0&&usm_update_store_boot_good(&store)){
   badge.state=USM_UPDATE_CURRENT;[self.button refreshFromBadge:badge];self.button.enabled=YES;self.button.accessibilityValue=@"Installato; importa un aggiornamento nuovo";

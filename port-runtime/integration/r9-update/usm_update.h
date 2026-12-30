@@ -5,6 +5,7 @@
 #include "layout_profile.h"
 #include "patch_module.h"
 #include "content_overlay.h"
+#include "dispatch_vm.h"
 #define USM_UPDATE_MAX_BYTES (64u*1024u*1024u)
 #define USM_UPDATE_MAX_FILES 32u
 #define USM_UPDATE_ABI 9u
@@ -14,7 +15,7 @@ typedef bool (*USMUpdateVerify)(const uint8_t*,size_t,const uint8_t*,size_t,void
 typedef struct {uint32_t hash;const uint8_t*dds;size_t length;} USMUpdateItem;
 typedef enum { USM_PATCH_CAMERA_GAIN=1, USM_PATCH_CAMERA_X=2, USM_PATCH_CAMERA_Y=3, USM_PATCH_TOUCH_OPACITY=4, USM_PATCH_COLOR_GRADE=5, USM_PATCH_TOUCH_POLICY=6, USM_PATCH_CAMERA_FRAMING=7, USM_PATCH_MAX=7 } USMPatchSetting;
 typedef struct {uint32_t mask;int32_t value[USM_PATCH_MAX+1];} USMPatchSettings;
-typedef struct {uint32_t version,count;USMPatchSettings settings;bool layout_present;USMLayoutProfile layout;USMPatchModule module;USMContentView content;USMUpdateItem item[USM_UPDATE_MAX_FILES];} USMUpdateView;
+typedef struct {uint32_t version,count;USMPatchSettings settings;bool layout_present;USMLayoutProfile layout;USMPatchModule module;USMContentView content;DispatchSet guest_dispatch;USMUpdateItem item[USM_UPDATE_MAX_FILES];} USMUpdateView;
 /* Fixed canonical envelope signed over every byte through final DDS. Signature callback must
  * use pinned release RSA-2048/SHA256 public key, and fail closed if unavailable. */
 bool usm_update_parse(const uint8_t*,size_t,uint32_t minimum_version,USMUpdateVerify,void*,USMUpdateView*);

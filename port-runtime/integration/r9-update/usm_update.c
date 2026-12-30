@@ -1,5 +1,6 @@
 #include "usm_update.h"
 #include "allowlist.h"
+#include "dispatch_build_id.h"
 #include <string.h>
 static uint32_t rd(const uint8_t*p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
 static bool dds_ok(const uint8_t*p,size_t n,uint32_t hash){
@@ -28,6 +29,8 @@ bool usm_update_parse(const uint8_t*p,size_t n,uint32_t min,USMUpdateVerify veri
   }else if(hash==USM_PATCH_MODULE_ID){
    if(!usm_module_text_valid(p+at,size))return false;
    v.module=(USMPatchModule){p+at,size};
+  }else if(hash==USM_PATCH_WASM_ID){
+   const uint8_t*build=usm_dispatch_build_id();if(!build||!dispatch_record_decode(p+at,size,version,build,&v.guest_dispatch))return false;
   }else if(hash==USM_PATCH_LAYOUT_ID){
    if(!usm_layout_profile_decode(p+at,size,&v.layout))return false;
    v.layout_present=true;

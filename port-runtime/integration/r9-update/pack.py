@@ -12,6 +12,11 @@ for k,v in cfg.items():
  if k=="content_overlay":
   items[10]=encode_content(v['base_root'],v['entries'])
   continue
+ if k=="guest_wasm_record":
+  r=pathlib.Path(v).read_bytes()
+  if len(r)<48 or len(r)>2128 or r[:8]!=b"USMWASM1":raise ValueError(k)
+  items[11]=r
+  continue
  if k=="gameplay_lua":
   items[9]=encode_module(v)
   continue
@@ -23,7 +28,7 @@ for k,v in cfg.items():
  items[i]=struct.pack('<I',v)
 for d in a.dds:
  h,f=d.split('=',1);i=int(h,16)
- if i in items or i<=10:raise ValueError('duplicate/reserved')
+ if i in items or i<=11:raise ValueError('duplicate/reserved')
  items[i]=pathlib.Path(f).read_bytes()
 assert 9<a.version<=0xffffffff and 1<=len(items)<=32
 blob=b'USMDATA2'+struct.pack('<III',9,a.version,len(items))+b''.join(struct.pack('<II',i,len(v))+v for i,v in sorted(items.items()))

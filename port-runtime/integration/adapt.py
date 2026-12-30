@@ -555,3 +555,6 @@ def logic_grade(s):
  s='#include "logic_bridge.h"\n'+s
  return exactly(s,'    cached=n-warm;', '    cached=n-warm;cached=usm_logic_live_grade(c,(int)lroundf(cached*1000.f),enabled)*.001f;')
 edit('gl.c',logic_grade)
+
+# Native dispatch never uses arbitrary guest/host data; exact main game Ctx only.
+edit('android_platform.c',lambda s:exactly('#include "dispatch_guest.h"\n'+s,'    Ctx* c = ctx_new(4 * 1024 * 1024);\n    (void)c;', '    Ctx* c = ctx_new(4 * 1024 * 1024);\n    dispatch_guest_pin_ctx(c);'))
