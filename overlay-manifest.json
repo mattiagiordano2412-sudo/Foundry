@@ -116,7 +116,7 @@
   },
   {
     "path": "r11-overrides/manifest.json",
-    "sha256": "42985668605d58a594fec57091c4c2802d25f6c0837b6a8bfd1b18adec1ca1b9",
+    "sha256": "d72f039921198dcc21d729db28b9b62d2da198a7693d46ed4d42bb377789ef59",
     "bytes": 8739
   },
   {
@@ -136,8 +136,8 @@
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
-    "sha256": "3e8af8888ed899bda2df0c5e3edfdadfe2e035375ae022d5e17272e2e0be6c14",
-    "bytes": 66393
+    "sha256": "fe1e276e8ad2f2fe07f9c2666aee7e5c478937b4cd323c506b9877800892512f",
+    "bytes": 66397
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/shims_user32.c",
