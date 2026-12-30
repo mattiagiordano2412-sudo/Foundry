@@ -24,6 +24,10 @@ APPLE
 
 python3 port-runtime/adapt_rt_header.py upstream/src/recomp/rt.h port-runtime/rt.h
 mkdir -p simulator-smoke/out
+# Test the canonical generated updater, including SDKs without O_NOFOLLOW.
+cmp simulator-smoke/update-native/update_store.c port-runtime/update-native/update_store.c
+cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/update-native simulator-smoke/update-native/test_open_regular.c port-runtime/update-native/usm_update.c -o simulator-smoke/out/update-portable-open-test
+simulator-smoke/out/update-portable-open-test
 cc -std=c11 -Wall -Wextra -Werror perf/frame_metrics.c perf/tests/frame_metrics_test.c -o simulator-smoke/out/frame-metrics-test
 simulator-smoke/out/frame-metrics-test
 cc -std=c11 -Wall -Wextra -Werror port-input/tests/menu_geometry.c -lm -o simulator-smoke/out/menu-geometry-test
