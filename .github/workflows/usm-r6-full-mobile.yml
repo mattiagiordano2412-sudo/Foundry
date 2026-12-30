@@ -1,7 +1,7 @@
-name: USM R6 mobile runtime validation
+name: USM R8 ARM SDK fallback
 on:
   push:
-    branches: [usm-r6-full-mobile-source-only]
+    branches: [usm-r8-arm-sdk-fallback]
 permissions:
   contents: read
 concurrency:
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   compile:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
