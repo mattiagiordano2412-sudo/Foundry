@@ -211,7 +211,7 @@ bool usm_content_prepare(const USMContentView*v,const char*game,const char*root)
  fail:if(base>=0)close(base);for(unsigned i=0;i<v->count;i++)if(bases[i]>=0)close(bases[i]);usm_content_close();return false;
 }
 static int content_open(const char*p,int flags,bool actual){if(!p||strncmp(p,"romfs:/",7)||dir<0)return -2;const uint8_t*q=(const uint8_t*)p+7;while(*q=='/')q++;size_t z=strlen((const char*)q);
- for(unsigned i=0;i<selected.count;i++){USMContentItem*x=&selected.item[i];if(z!=x->path_length||memcmp(x->path,q,z))continue;
+ for(unsigned i=0;i<selected.count;i++){USMContentItem*x=&selected.item[i];if(!fold_equal(x->path,x->path_length,q,z))continue;
   if((flags&O_ACCMODE)!=O_RDONLY||flags&(O_CREAT|O_TRUNC|O_APPEND|O_DIRECTORY)){errno=EROFS;return -1;}
   char b[16];name(b,i);int f=safe_at(dir,b,0);struct stat st;if(f<0||fstat(f,&st)||st.st_dev!=files[i].st_dev||st.st_ino!=files[i].st_ino||st.st_size!=(off_t)x->length||st.st_nlink!=1||(st.st_mode&0222)||!times_equal(&st,&files[i])){if(f>=0)close(f);atomic_store(&failed,true);errno=EIO;return -1;}if(actual)atomic_fetch_add(&successful_reads,1);return f;
  }return -2;
