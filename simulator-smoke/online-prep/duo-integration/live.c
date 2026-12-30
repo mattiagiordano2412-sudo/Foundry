@@ -9,7 +9,15 @@
 #include <netinet/in.h>
 #include <fcntl.h>
 #include "playout.h"
-static Playout stream;
+#include "web_path.h"
+static WebQueue web_remote;static WebPath web_source;
+void live_web_source(const WebPath*w){web_source=w?*w:(WebPath){0};}
+bool live_web_sample(unsigned seq,uint64_t now,const float*r,WebPath*w){
+ if(seq!=stream.web_a||!stream.playing||!stream.n)return false;
+ bool ok=web_select_playout(&web_remote,stream.web_a,stream.web_b,stream.web_alpha,stream.web_anim_a,stream.web_anim_b,now/1000000,r,w);
+ if(!ok&&stream.web_anim_a==1){static unsigned logs;if(logs++<200){const WebSample*a=&web_remote.slots[seq%WEB_HISTORY];fprintf(stderr,"[WEBALIGN] a=%u b=%u alpha=%.3f anim=%u/%u exact=%u age=%llu dist=%.3f\n",seq,stream.web_b,stream.web_alpha,stream.web_anim_a,stream.web_anim_b,a->used&&a->seq==seq,(unsigned long long)(a->used&&now/1000000>=a->time?now/1000000-a->time:0),a->used&&a->seq==seq?(double)web_distance(a->w.p[0],r):-1.);}}
+ return ok;
+}
 #ifdef __APPLE__
 #include <CommonCrypto/CommonHMAC.h>
 #else
@@ -105,6 +113,7 @@ static uint32_t pulseSeq,heard;
 static unsigned lastAnim;
 void live_close(void){
  if(ready){if(inviteMode)duo_link_close(&invited);else duo_close(&conn);}
+ memset(&web_remote,0,sizeof web_remote);memset(&web_source,0,sizeof web_source);
  inviteMode=false;memset(activeRoom,0,sizeof activeRoom);memset(liveName,0,sizeof liveName);
  ready=attempt=false;memset(&stream,0,sizeof stream);memset(key,0,sizeof key);tx=lastPulse=0;
  activeRig=0;seq=last=building=mask=pulseSeq=heard=lastAnim=0;seen=0;rx=count=0;state=99;
@@ -136,6 +145,12 @@ bool livePose(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const fl
    if(!rigid){packet.index=n+1;memset(packet.payload,0,924);memcpy(packet.payload,w+14*n,n==4?640:896);}
    if(signPacket(&packet,packet.mac))send_wire(&packet,DUO_PACKET_WIRE_SIZE);
   }
+  if(mode&&web_source.visible){
+   packet.index=7;memset(packet.payload,0,sizeof packet.payload);
+   if(web_path_encode(&web_source,r+12,packet.payload)&&signPacket(&packet,packet.mac)){
+    if(send_wire(&packet,DUO_PACKET_WIRE_SIZE))fprintf(stderr,"[WEBTX] seq=%u first=%.3f %.3f %.3f last=%.3f %.3f %.3f\n",packet.seq,(double)web_source.p[0][0],(double)web_source.p[0][1],(double)web_source.p[0][2],(double)web_source.p[3][0],(double)web_source.p[3][1],(double)web_source.p[3][2]);
+   }
+  }
   tx=now;
  }
  live_receive(now,rig);
@@ -149,7 +164,7 @@ static void live_receive(uint64_t now,uint64_t rig){
  for(int i=0;i<64;i++){
   Packet b;unsigned char tag[32];
   int n=receive_wire(&b,DUO_PACKET_WIRE_SIZE,now);if(n<0)break;
-  if(n==0||b.magic!=0x324f5355||b.slot!=1-slot||b.index>6||!signPacket(&b,tag)||unequal(tag,b.mac,32))continue;
+  if(n==0||b.magic!=0x324f5355||b.slot!=1-slot||b.index>7||!signPacket(&b,tag)||unequal(tag,b.mac,32))continue;
   if(b.index==6){
    if(!memcmp(b.meta,activeRoom,16)&&uso2_newer(b.seq,heard,heard!=0)){
     heard=b.seq;stream.pulse=now/1000000;
@@ -160,6 +175,11 @@ static void live_receive(uint64_t now,uint64_t rig){
   if(b.rig!=rig){static bool once;if(!once)fprintf(stderr,"[LIVE] rig mismatch\n");once=true;continue;}
   USO2Frame f;
   if(!uso2_decode(b.meta,sizeof b.meta,key,activeRoom,&f)||f.slot!=b.slot||f.seq!=b.seq||memcmp(f.pos,b.root+12,12)||!valid(b.root,5000))continue;
+  if(b.index==7){
+   bool zero=true;for(size_t k=WEB_DATA_BYTES;k<sizeof b.payload;k++)if(b.payload[k]){zero=false;break;}
+   WebPath w;if(zero&&f.anim==1&&web_path_decode(b.payload,WEB_DATA_BYTES,b.root+12,&w)&&w.visible&&web_queue_add(&web_remote,b.seq,now/1000000,&w)){fprintf(stderr,"[WEBRX] seq=%u\n",b.seq);}
+   continue;
+  }
   int32_t step=(int32_t)(b.seq-last);
   if(seen&&step<=0&&(step<=-64||(seen&(1ull<<(-step)))))continue;
   if(b.index==0){
@@ -175,7 +195,7 @@ static void live_receive(uint64_t now,uint64_t rig){
   if(!ok)continue;
   if(!seen||step>0){seen=!seen||step>=64?1:(seen<<step)|1;last=b.seq;}
   else seen|=1ull<<(-step);
-  if(!queue_pose(&stream,now/1000000,f.tick,b.seq,b.root,partial))continue;
+  if(!queue_pose_anim(&stream,now/1000000,f.tick,b.seq,f.anim,b.root,partial))continue;
   if(lastAnim&&(int32_t)(b.seq-lastAnim)<=0)continue;lastAnim=b.seq;
   extern void duo_remote_name(const char*);duo_remote_name(f.name);
   if(state!=f.anim){fprintf(stderr,"[DUO] authenticated name=%s swing=%u seq=%u\n",f.name,f.anim,b.seq);state=f.anim;}

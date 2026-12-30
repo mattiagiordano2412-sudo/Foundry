@@ -1,0 +1,30 @@
+--- a/input.c
++++ b/input.c
+@@ -160,8 +160,13 @@
+     USMPad edge=usm_pad_guest_snapshot_ex(usm_now_ns(),!options_menu_is_open()&&cb>=58,!options_menu_is_open()&&cb>=24);
+     u64 guest_buttons=options_menu_is_open()?0:edge.buttons;
+ 
+-    int rx = options_menu_is_open()?0:edge.rx;
+-    int ry = options_menu_is_open()?0:edge.ry;
++    /* UIKit right drag should look right. Exact native camera view telemetry:
++       positive original Z axis turns camera forward left; positive UIKit dy
++       formerly pitched downward. Invert both defaults once here. Native Rz has
++       a larger dead zone: scale touch pitch then cap to avoid abrupt extremes.
++       Keep both explicit user Invert settings as overrides relative to these defaults. */
++    int rx = options_menu_is_open()?0:-edge.rx;
++    int ry = options_menu_is_open()?0:-edge.ry * 3;
+     if (options_get_cam_invert_x()) rx = -rx;
+     if (options_get_cam_invert_y()) ry = -ry;
+ 
+@@ -171,9 +176,10 @@
+         rx = (int)(rx * sens);
+         if (rx > 32767) rx = 32767; else if (rx < -32768) rx = -32768;
+         ry = (int)(ry * sens);
+-        if (ry > 32767) ry = 32767; else if (ry < -32768) ry = -32768;
+     }
+ 
++    if (ry > 16384) ry = 16384; else if (ry < -16384) ry = -16384;
++
+     int lx=options_menu_is_open()?0:edge.lx,ly=options_menu_is_open()?0:edge.ly;
+     movement_axes(&lx,&ly);
+     int32_t a[6] = {

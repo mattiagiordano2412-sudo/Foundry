@@ -29,12 +29,12 @@ static void pause_resume_cancel_locked(void){pause_resume_owner=pause_resume_tou
 static void pause_resume_clear_locked(void){pause_resume_cancel_locked();pause_resume_actor=pause_resume_seen=0;}
 static bool pause_resume_hit(float x,float y){return usm_native_norm(x,y)&&x>=24.f/640.f&&x<=616.f/640.f&&y>=410.f/480.f&&y<=478.f/480.f;}
 
-static int swing_state=-1;static uint64_t swing_seen;
+static int swing_state=-1;static uint64_t swing_seen,combat_seen;
 static uint64_t clock_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
 static uint64_t held_locked(void){uint64_t b=0;for(unsigned i=0;i<MAX_CONTACTS;i++)b|=contacts[i].active;return b;}
 static void ft_clear_locked(void);
 static void clear_camera_locked(void);
-static void clear_edges_locked(void){pause_resume_clear_locked();swing_state=-1;swing_seen=0;gesture_hint=0;gesture_seen=gesture_start=0;ft_clear_locked();clear_camera_locked();memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
+static void clear_edges_locked(void){pause_resume_clear_locked();swing_state=-1;swing_seen=0;combat_seen=0;gesture_hint=0;gesture_seen=gesture_start=0;ft_clear_locked();clear_camera_locked();memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
 static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
 static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
 
@@ -222,6 +222,16 @@ bool usm_pad_actual_swing(void){
 }
 
 
+
+bool usm_pad_spider_known(void){
+ pthread_mutex_lock(&lock);bool known=touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state>=0&&usm_motion_fresh(clock_ns(),swing_seen);pthread_mutex_unlock(&lock);return known;
+}
+void usm_pad_observe_combat(bool near){
+ pthread_mutex_lock(&lock);if(near&&touch_mode==USM_TOUCH_WORLD&&!menu_open)combat_seen=clock_ns();pthread_mutex_unlock(&lock);
+}
+bool usm_pad_actual_combat(void){
+ pthread_mutex_lock(&lock);uint64_t t=clock_ns();bool near=touch_mode==USM_TOUCH_WORLD&&!menu_open&&combat_seen&&t>=combat_seen&&t-combat_seen<400000000ull;pthread_mutex_unlock(&lock);return near;
+}
 
 void usm_pad_menu_set_open(bool open) {
  pthread_mutex_lock(&lock);

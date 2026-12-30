@@ -506,3 +506,27 @@ with tempfile.TemporaryDirectory(prefix='usm-crowd-') as crowd_dir:
 # Optional signed local content update overlay, disabled in the absence of a
 # provisioned release public key. No update endpoint/credentials baked in.
 subprocess.run([sys.executable,str(base/'simulator-smoke/update-native/merge_r8.py'),str(base)],check=True)
+
+# R9: exact mobile camera, native menu route and contextual HUD. Source only.
+r9dir=Path(__file__).resolve().parent
+from r9_hud import transform as r9_hud
+from menu_crisp import gl as r9_crisp_gl, options as r9_crisp_options, controls as r9_crisp_controls, hud as r9_crisp_hud, pause_footer as r9_crisp_pause, user32 as r9_crisp_user32, input_poll as r9_crisp_input
+for patchname in ('r9-camera.patch','framing.patch'):
+    subprocess.run(['patch','-p1','-d',str(dst),'-i',str(r9dir/patchname)],check=True)
+edit('hud_fix.c',r9_hud)
+edit('hud_fix.c',lambda s:exactly(s,'static float g_radar_yoff;', '''#ifdef USM_UPDATE_ENABLED
+#include "layout_profile.h"
+#endif
+static float usm_layout_radar_center(void){
+#ifdef USM_UPDATE_ENABLED
+ const USMLayoutProfile*p=usm_patch_layout();if(p&&usm_layout_profile_valid(p))return p->radar_center;
+#endif
+ return 92.f;
+}
+static float g_radar_yoff;''').replace('g_radar_yoff=UnY(&h,92.f)-cy;','g_radar_yoff=UnY(&h,usm_layout_radar_center())-cy;'))
+edit('gl.c',r9_crisp_gl)
+edit('options_menu.c',lambda s:r9_crisp_controls(r9_crisp_options(s)))
+edit('hud_fix.c',r9_crisp_hud)
+edit('shims_user32.c',r9_crisp_user32)
+edit('input.c',r9_crisp_input)
+subprocess.run([sys.executable,str(r9dir/'r9-update/apply_platform.py'),'ios',str(dst),str(base/'port-input'),str(base/'port-runtime/update-native')],check=True)

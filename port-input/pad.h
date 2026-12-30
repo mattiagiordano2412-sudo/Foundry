@@ -25,6 +25,10 @@ int usm_pad_hero_slot_get(void);
 /* Read-only original traversal state; affects visual emphasis only. */
 void usm_pad_observe_swing(int state);
 bool usm_pad_actual_swing(void);
+bool usm_pad_spider_known(void);
+/* Positive-only native nearby last-attacker cue, expiring automatically. */
+void usm_pad_observe_combat(bool near);
+bool usm_pad_actual_combat(void);
 /* Thread-safe touch events for the original-font settings overlay. */
 typedef struct { float x,y; int scroll; } USMMenuTouch;
 void usm_pad_menu_set_open(bool open);

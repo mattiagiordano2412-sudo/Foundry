@@ -7,13 +7,15 @@
 #include <stdio.h>
 #include "pose_extract.h"
 #include "palette_math.h"
+#include "playout_clock.h"
 typedef struct {USMOnlinePose p;float scale[3];bool valid;} BlendCache;
-typedef struct {uint32_t tick,seq;float root[16],rel[66][16];BlendCache rootCache,boneCache[66];} Frame;
+typedef struct {uint32_t tick,seq;unsigned anim;float root[16],rel[66][16];BlendCache rootCache,boneCache[66];} Frame;
 typedef struct {
  Frame pool[24];uint8_t order[24];unsigned n,late,blends,held,disconnects,reorders;
  int64_t offset;uint64_t arrival,pulse,first_arrival;uint32_t newest,played;
- double jitter,delay,clock_frac;uint64_t last_present;uint32_t clock_tick;bool playing,pose_stale,connected;unsigned stale,resumes,clock_steps,clock_holds,clock_fast,clock_back,clock_trim,matrix_fallback,gap_skip;
+ double jitter,delay,clock_frac;uint32_t web_a,web_b;float web_alpha;unsigned web_anim_a,web_anim_b;uint64_t last_present;uint32_t clock_tick;bool playing,pose_stale,connected;unsigned stale,resumes,clock_steps,clock_holds,clock_fast,clock_back,clock_trim,matrix_fallback,gap_skip;
 } Playout;
+static Playout stream;
 static void compose_pose(USMOnlinePose p,float m[16]){
  float x=p.rot[0],y=p.rot[1],z=p.rot[2],w=p.rot[3];
  float a[16]={1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w),0,
@@ -33,8 +35,8 @@ static bool mix_matrix(const float *a,const float *b,const BlendCache*x,const Bl
  for(int i=0;i<3;i++){float len=(1-t)*x->scale[i]+t*y->scale[i];for(int j=0;j<3;j++)dst[i*4+j]*=len;}
  return true;
 }
-static bool queue_pose(Playout *s,uint64_t ms,uint32_t tick,uint32_t seq,const float *root,const float world[66][16]){
- Frame f={.tick=tick,.seq=seq};memcpy(f.root,root,64);
+static bool queue_pose_anim(Playout *s,uint64_t ms,uint32_t tick,uint32_t seq,unsigned anim,const float *root,const float world[66][16]){
+ Frame f={.tick=tick,.seq=seq,.anim=anim};memcpy(f.root,root,64);
  if(!usm_palette_relative(root,world,66,f.rel))return false;
  if(s->playing&&(int32_t)(tick-s->played)<=0){s->late++;return false;}
  unsigned k=s->n;
@@ -58,6 +60,7 @@ static bool queue_pose(Playout *s,uint64_t ms,uint32_t tick,uint32_t seq,const f
  memmove(s->order+k+1,s->order+k,s->n-k);s->order[k]=(uint8_t)freeSlot;
  s->pool[freeSlot]=f;s->n++;s->connected=true;return true;
 }
+static bool queue_pose(Playout *s,uint64_t ms,uint32_t tick,uint32_t seq,const float *root,const float world[66][16]){return queue_pose_anim(s,ms,tick,seq,0,root,world);}
 /* Session presence is separate from movement. A short jitter gap can hold the
    last verified pose; an extended gap drops the visible stale mesh without
    ending an authenticated paused session. Restart only after a new buffer. */
@@ -81,7 +84,7 @@ static bool present_pose(Playout*s,uint64_t ms,float*out,float bones[66][16],uns
   if(s->n<2||ms-s->first_arrival<100)return false;
   if(s->pose_stale){s->resumes++;s->pose_stale=false;fprintf(stderr,"[PLAY] pose resumed %u\n",s->resumes);}
  }
- uint32_t prev_tick=s->clock_tick;bool was_playing=s->playing;uint64_t prev_ms=s->last_present;
+ uint32_t prev_tick=s->clock_tick;bool was_playing=s->playing;uint64_t prev_ms=s->last_present;bool controlled_rebase=false;
  uint32_t desired=(uint32_t)ms-(uint32_t)s->offset-(uint32_t)s->delay;
  /* The delay estimator changes with jitter. Do not copy its changing target
     directly into visual time: that caused stalls and accelerated animation.
@@ -89,19 +92,15 @@ static bool present_pose(Playout*s,uint64_t ms,float*out,float bones[66][16],uns
  if(!s->playing){
   s->clock_tick=desired;s->clock_frac=0;
  }else{
-  uint64_t wall=ms>=s->last_present?ms-s->last_present:0;
-  if(wall>100)wall=100;
-  double error=(double)(int32_t)(desired-(s->clock_tick+(uint32_t)wall));
-  double correction=fmax(-.12,fmin(.12,error/300.));
-  double advance=wall*(1.+correction)+s->clock_frac;
-  uint32_t ticks=(uint32_t)advance;
-  s->clock_frac=advance-ticks;s->clock_tick+=ticks;
+  uint64_t wall=ms>=s->last_present?ms-s->last_present:0;bool rebased=false;
+  s->clock_tick=usm_playout_clock_step(s->clock_tick,desired,wall,&s->clock_frac,&rebased);
+  if(rebased){s->clock_trim++;controlled_rebase=true;}
  }
  s->last_present=ms;
  if((int32_t)(s->clock_tick-at(s,0)->tick)<0){if(was_playing)s->clock_trim++;s->clock_tick=at(s,0)->tick;s->clock_frac=0;}
  if((int32_t)(s->clock_tick-at(s,s->n-1)->tick)>0){s->clock_tick=at(s,s->n-1)->tick;s->clock_frac=0;}
  uint32_t tick=s->clock_tick;
- if(was_playing&&ms>prev_ms&&ms-prev_ms<=100){
+ if(was_playing&&!controlled_rebase&&ms>prev_ms&&ms-prev_ms<=100){
   int32_t step=(int32_t)(tick-prev_tick);uint64_t dt=ms-prev_ms;
   s->clock_steps++;if(!step)s->clock_holds++;
   if(step<0)s->clock_back++;
@@ -116,7 +115,8 @@ static bool present_pose(Playout*s,uint64_t ms,float*out,float bones[66][16],uns
  }
  if(a==b&&ms-s->arrival>250)s->held++;
  s->playing=true;s->played=a==b?a->tick:tick;
- float rel[66][16];if(!mix_matrix(a->root,b->root,&a->rootCache,&b->rootCache,t,out))s->matrix_fallback++;
+ float rel[66][16];bool root_mixed=mix_matrix(a->root,b->root,&a->rootCache,&b->rootCache,t,out);if(!root_mixed)s->matrix_fallback++;
+ s->web_a=a->seq;s->web_b=b->seq;s->web_alpha=root_mixed?t:(t<.5f?0.f:1.f);s->web_anim_a=a->anim;s->web_anim_b=b->anim;
  for(int i=0;i<66;i++)if(!mix_matrix(a->rel[i],b->rel[i],&a->boneCache[i],&b->boneCache[i],t,rel[i]))s->matrix_fallback++;
  *sample=a->seq;
  return usm_palette_world(out,rel,66,bones);

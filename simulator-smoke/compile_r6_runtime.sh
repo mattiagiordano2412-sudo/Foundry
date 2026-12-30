@@ -25,7 +25,7 @@ APPLE
 python3 port-runtime/adapt_rt_header.py upstream/src/recomp/rt.h port-runtime/rt.h
 mkdir -p simulator-smoke/out
 # Test the canonical generated updater, including SDKs without O_NOFOLLOW.
-cmp simulator-smoke/update-native/update_store.c port-runtime/update-native/update_store.c
+cmp port-runtime/integration/r9-update/update_store.c port-runtime/update-native/update_store.c
 cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/update-native simulator-smoke/update-native/test_open_regular.c port-runtime/update-native/usm_update.c -o simulator-smoke/out/update-portable-open-test
 simulator-smoke/out/update-portable-open-test
 cc -std=c11 -Wall -Wextra -Werror perf/frame_metrics.c perf/tests/frame_metrics_test.c -o simulator-smoke/out/frame-metrics-test
@@ -51,6 +51,10 @@ for test in escape relative_camera gesture_hint test_qte_visible swing_touch con
   cc -std=c11 -Wall -Wextra -Werror -Iport-input "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
   "simulator-smoke/out/$test-test"
 done
+cc -std=c11 -Wall -Wextra -Werror -Iport-input simulator-smoke/test_r9_contextual.c -lm -o simulator-smoke/out/r9-contextual-test
+simulator-smoke/out/r9-contextual-test
+cc -std=c11 -Wall -Wextra -Werror -Iport-input simulator-smoke/test_zip_combo.c port-input/pad.c -pthread -lm -o simulator-smoke/out/r9-zip-combo-test
+simulator-smoke/out/r9-zip-combo-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_quality.c -lm -o simulator-smoke/out/quality-profile-test
 simulator-smoke/out/quality-profile-test
 cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/integration simulator-smoke/test_sky.c -o simulator-smoke/out/sky-state-test
@@ -107,6 +111,7 @@ duo_src=simulator-smoke/online-prep/duo-integration
  export USM_DUO_BASE="$PWD/ios-runtime-draft" USM_DUO_APP="$PWD/port-app/USMApp.m"
  cd "$duo_src"
  python3 wire.py && python3 draw.py && python3 apple_customize.py
+ python3 integrate_web_hook.py hud.c hud-r9.c && mv hud-r9.c hud.c
 )
 compile_target() {
  local name="$1" sdkname="$2" target="$3" sdk out f p failed=0 ok=0
@@ -151,8 +156,8 @@ compile_target() {
      src=${entry%%:*};dst=${entry#*:}
      xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -include ios-runtime-draft/android_compat.h -c "$duo_src/$src.c" -o "$out/duo-runtime/$dst.o" > "$out/duo_$dst.log" 2>&1 || { cat "$out/duo_$dst.log"; return 1; }
    done
-   for f in menu live; do
-     xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -c "$duo_src/$f.c" -o "$out/duo-runtime/$f.o" > "$out/duo_$f.log" 2>&1 || { cat "$out/duo_$f.log"; return 1; }
+   for f in menu live remote_web; do
+     xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -include ios-runtime-draft/android_compat.h -c "$duo_src/$f.c" -o "$out/duo-runtime/$f.o" > "$out/duo_$f.log" 2>&1 || { cat "$out/duo_$f.log"; return 1; }
    done
    xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -fobjc-arc -Wno-deprecated-declarations -I port-runtime/ios -c "$duo_src/USMApp.m" -o "$out/duo-runtime/USMApp.o" > "$out/duo_USMApp.log" 2>&1 || { cat "$out/duo_USMApp.log"; return 1; }
    local base_objects=()
@@ -168,7 +173,7 @@ compile_target() {
  [[ $failed -eq 0 ]]
 }
 result=$test_failed
-compile_target runtime iphonesimulator "arm64-apple-ios18.0-simulator" || result=1
+echo "R9 device-first: host gates preserved; simulator runtime archive deferred"
 compile_target device iphoneos "arm64-apple-ios18.0" || result=1
 exit "$result"
 

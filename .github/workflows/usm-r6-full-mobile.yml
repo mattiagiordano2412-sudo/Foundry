@@ -1,7 +1,7 @@
-name: USM R6 mobile runtime validation
+name: USM R9 mobile device-first runtime validation
 on:
   push:
-    branches: [usm-r6-full-mobile-source-only]
+    branches: [usm-r9-mobile-polish-source-only]
 permissions:
   contents: read
 concurrency:
