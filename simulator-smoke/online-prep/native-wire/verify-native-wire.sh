@@ -23,13 +23,16 @@ print('native wire byte-for-byte identical Python reference incl HMAC PASS')
 PY
 if [[ "$(uname -s)" == Darwin ]] && xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
  sdk=$(xcrun --sdk iphoneos --show-sdk-path)
- for f in uso2_wire.c uso2_relay.c pose_packet.c ../palette_math.c ../pose_extract.c; do
-  xcrun --sdk iphoneos clang -target arm64-apple-ios18.0 -isysroot "$sdk" -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations -c "$f" -o "$tmp/$(basename "$f").o"
+ for f in uso2_wire.c uso2_relay.c pose_packet.c lan.c pairing.c ../palette_math.c ../pose_extract.c; do
+  xcrun --sdk iphoneos clang -target arm64-apple-ios18.0 -isysroot "$sdk" -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -Wno-deprecated-declarations -c "$f" -o "$tmp/$(basename "$f").o"
  done
  echo 'Actual Apple iPhone SDK native online source objects compiled; no game/network execution claim'
 fi
 
 cc -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations lan.c uso2_wire.c test_lan.c "${libs[@]}" -o "$tmp/lan"
 "$tmp/lan"
-cc -std=c11 -Wall -Wextra -Werror palette_math.c pose_extract.c test_playout.c -lm -o "$tmp/playout"
+cc -std=c11 -Wall -Wextra -Werror palette_math.c pose_extract.c test_playout_dex.c -lm -o "$tmp/playout"
 "$tmp/playout"
+
+cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -Wno-deprecated-declarations pairing.c test_pairing.c "${libs[@]}" -o "$tmp/pairing"
+"$tmp/pairing"
