@@ -15,7 +15,7 @@ typedef struct {
  int64_t offset;uint64_t arrival,pulse,first_arrival;uint32_t newest,played;
  double jitter,delay,clock_frac;uint32_t web_a,web_b;float web_alpha;unsigned web_anim_a,web_anim_b;uint64_t last_present;uint32_t clock_tick;bool playing,pose_stale,connected;unsigned stale,resumes,clock_steps,clock_holds,clock_fast,clock_back,clock_trim,matrix_fallback,gap_skip;
 } Playout;
-static Playout stream;
+static Playout stream __attribute__((unused));
 static void compose_pose(USMOnlinePose p,float m[16]){
  float x=p.rot[0],y=p.rot[1],z=p.rot[2],w=p.rot[3];
  float a[16]={1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w),0,
