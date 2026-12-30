@@ -2,6 +2,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <math.h>
+#ifdef USM_LOGIC_MODULES
+#include "logic_bridge.h"
+#endif
 /* Wall-time pacing. Keep the existing ±12% correction on ordinary frames.
    If a real render stall leaves visual time far behind authenticated target,
    rebase only forwards to a recent *actual* interpolation window.
@@ -18,5 +21,8 @@ static inline uint32_t usm_playout_clock_step(uint32_t tick,uint32_t desired,uin
  double correction=fmax(-.12,fmin(.12,error/300.));
  double advance=wall*(1.+correction)+*fraction;
  uint32_t steps=(uint32_t)advance;*fraction=advance-steps;
+#ifdef USM_LOGIC_MODULES
+ steps=usm_logic_live_network(behind,(unsigned)wall,steps);
+#endif
  return tick+steps;
 }

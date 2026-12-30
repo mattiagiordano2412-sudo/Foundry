@@ -15,6 +15,7 @@ void usm_logic_free(USMLogicVM *vm);
 bool usm_logic_run(USMLogicVM *vm,USMLogicEvent event,const int32_t *args,size_t count,int32_t *out,size_t outputs);
 size_t usm_logic_heap_peak(const USMLogicVM *vm);
 unsigned usm_logic_failures(const USMLogicVM *vm);
+uint32_t usm_logic_exports(const USMLogicVM *vm);
 /* Real R9 camera seam. Invoked after exact original touch snapshots, before
    writing native guest axes. A malformed script never changes fallback. */
 bool usm_logic_camera(USMLogicVM *vm,int rx,int ry,int invert_x,int invert_y,int gain_permille,int *x,int *y);

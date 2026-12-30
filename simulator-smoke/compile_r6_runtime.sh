@@ -41,7 +41,7 @@ for t in test_logic_vm test_bridge; do
 done
 # Test the canonical generated updater, including SDKs without O_NOFOLLOW.
 cmp port-runtime/integration/r9-update/update_store.c port-runtime/update-native/update_store.c
-cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/update-native simulator-smoke/update-native/test_open_regular.c port-runtime/update-native/usm_update.c -o simulator-smoke/out/update-portable-open-test
+cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/update-native simulator-smoke/update-native/test_open_regular.c port-runtime/update-native/usm_update.c port-runtime/update-native/content_overlay.c -o simulator-smoke/out/update-portable-open-test
 simulator-smoke/out/update-portable-open-test
 cc -std=c11 -Wall -Wextra -Werror perf/frame_metrics.c perf/tests/frame_metrics_test.c -o simulator-smoke/out/frame-metrics-test
 simulator-smoke/out/frame-metrics-test
@@ -144,7 +144,7 @@ compile_target() {
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done
- for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/update_store.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+ for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
  done

@@ -545,3 +545,13 @@ def logic_crowd(s):
  a='    if (LDF32(0x937ff8) > cap) STF32(0x937ff8, cap);'
  return exactly(s,a,'    float limited=LDF32(a);if(isfinite(limited)&&limited>=0.f&&limited<=1.f&&isfinite(cap)&&cap>=0.f&&cap<=1.f&&pool>=10&&pool<=12){\n      int adjusted=0;if(usm_logic_live_crowd((int)lroundf(limited*1000.f),(int)lroundf(cap*1000.f),pool,pool==12&&options_crowd_busy()&&usm_crowd_headroom(),&adjusted))STF32(a,fminf(limited,adjusted*.001f));\n    }\n    if (LDF32(0x937ff8) > cap) STF32(0x937ff8, cap);')
 edit('native.c',logic_crowd)
+
+# Content was authenticated/prepared by the iOS coordinator before game threads.
+content_input=dst/'android_platform.c';content_output=dst/'android_platform.content.tmp'
+subprocess.run([sys.executable,str(r9dir/'integrate_content.py'),'--prestart',str(content_input),str(content_output)],check=True)
+content_output.replace(content_input)
+# Dynamic signed ambience: only in the existing positively classified 3D world fog path.
+def logic_grade(s):
+ s='#include "logic_bridge.h"\n'+s
+ return exactly(s,'    cached=n-warm;', '    cached=n-warm;cached=usm_logic_live_grade(c,(int)lroundf(cached*1000.f),enabled)*.001f;')
+edit('gl.c',logic_grade)

@@ -23,7 +23,9 @@ bool usm_update_parse(const uint8_t*p,size_t n,uint32_t min,USMUpdateVerify veri
   if(at>end||end-at<8)return false;
   uint32_t hash=rd(p+at),size=rd(p+at+4);at+=8;
   if(size>end-at || hash<=prior)return false;
-  if(hash==USM_PATCH_MODULE_ID){
+  if(hash==USM_PATCH_CONTENT_ID){
+   if(!usm_content_parse(p+at,size,&v.content))return false;
+  }else if(hash==USM_PATCH_MODULE_ID){
    if(!usm_module_text_valid(p+at,size))return false;
    v.module=(USMPatchModule){p+at,size};
   }else if(hash==USM_PATCH_LAYOUT_ID){

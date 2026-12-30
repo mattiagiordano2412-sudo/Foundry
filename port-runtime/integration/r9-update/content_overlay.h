@@ -1,0 +1,28 @@
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <sys/stat.h>
+#define USM_PATCH_CONTENT_ID 10u
+#define USM_CONTENT_MAX 32u
+#define USM_CONTENT_PATH_MAX 191u
+#define USM_CONTENT_OUTPUT_MAX (512u*1024u*1024u)
+#define USM_CONTENT_BASE_MAX (1024u*1024u*1024u)
+#define USM_CONTENT_OP_MAX 16384u
+#define USM_CONTENT_TOTAL_OP_MAX 65536u
+#define USM_CONTENT_DISK_RESERVE (64u*1024u*1024u)
+typedef struct { const uint8_t *path,*base_digest,*data,*output_digest; uint32_t path_length,length,encoded_length,kind,ops; } USMContentItem;
+typedef struct {uint32_t count;USMContentItem item[USM_CONTENT_MAX];} USMContentView;
+/* ID10 CTN1 remains valid. CTN2 has length, stored length, kind, op-count, base and output SHA256; see README. */
+bool usm_content_parse(const uint8_t*,size_t,USMContentView*);
+/* On verified selected view, initialize once before game threads. Base must match every entry. */
+bool usm_content_prepare(const USMContentView*,const char*game_dir,const char*private_root);
+void usm_content_close(void);
+/* root is app-owned dedicated ResourceStage directory, not arbitrary saves. */
+bool usm_content_cleanup(const char*root);
+bool usm_content_failed(void);
+uint32_t usm_content_successful_reads(void);
+/* -2 absent, -1 found but rejected, >=0 independent read-only regular descriptor. */
+int usm_content_open(const char*romfs,int flags);
+/* Metadata-only checks never advance successful resource-read count. */
+int usm_content_probe(const char*romfs,int flags);

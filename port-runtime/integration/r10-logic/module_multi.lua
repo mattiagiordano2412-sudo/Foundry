@@ -12,7 +12,13 @@ end,context=function(action,live,baseline,forced)
  -- Programmatically reveal punch and kick when positive airborne+combat both occur.
  if live&1~=0 and live&4~=0 and (action==2 or action==3) then return 1 end
  return baseline
-end,crowd=function(native,cap,pool,extra)
+end,qte=function(meter) if meter<500 then return 2,24,750,48 else return 1,20,650,52 end end,crowd=function(native,cap,pool,extra)
  if extra==0 and pool==12 then return math.floor(math.min(native,cap)*0.92) end
  return math.min(native,cap)
+end,render=function(r,g,b,stock,mode)
+ if b>r+15 and r+g+b<180 then return math.min(1000,stock+150) end
+ return stock
+end,network=function(behind,wall,stock)
+ if behind>180 then return math.min(math.floor(wall*1.10),stock+1) end
+ return stock
 end}

@@ -6,7 +6,7 @@
 #include <string.h>
 #include <limits.h>
 #include <math.h>
-struct USMLogicVM{lua_State *L;size_t used,peak;unsigned remaining,failures;int module;bool disabled;};
+struct USMLogicVM{lua_State *L;size_t used,peak;unsigned remaining,failures;uint32_t exports;int module;bool disabled;};
 static const char* names[USM_LOGIC_EVENT_COUNT]={"camera","context","qte","movement","swing","combat","crowd","render","network"};
 static void *bounded_alloc(void*ud,void*p,size_t old,size_t n){USMLogicVM*v=ud;if(!p)old=0;if(!n){free(p);v->used-=old;return NULL;}if(n>USM_LOGIC_HEAP||old>v->used||n>USM_LOGIC_HEAP-(v->used-old))return NULL;void*q=realloc(p,n);if(q){v->used=v->used-old+n;if(v->used>v->peak)v->peak=v->used;}return q;}
 static void quota(lua_State*L,lua_Debug*ar){(void)ar;USMLogicVM*v=*(USMLogicVM**)lua_getextraspace(L);if(v->remaining<=512){v->remaining=0;luaL_error(L,"instruction budget exceeded");}v->remaining-=512;}
@@ -21,7 +21,7 @@ static int init_module(lua_State*L){InitArgs*a=lua_touserdata(L,1);if(!a)return 
   if(lua_type(L,-2)!=LUA_TSTRING)return luaL_error(L,"invalid module key");
   size_t len=0;const char*k=lua_tolstring(L,-2,&len);
   if(len==3&&!memcmp(k,"abi",3)){if(!lua_isinteger(L,-1)||lua_tointeger(L,-1)!=USM_LOGIC_ABI)return luaL_error(L,"incompatible module ABI");abi=true;}
-  else{bool valid=false;for(unsigned i=0;i<USM_LOGIC_EVENT_COUNT;i++)if(len==strlen(names[i])&&!memcmp(k,names[i],len))valid=true;if(!valid||!lua_isfunction(L,-1))return luaL_error(L,"invalid module callback");n++;}
+  else{bool valid=false;for(unsigned i=0;i<USM_LOGIC_EVENT_COUNT;i++)if(len==strlen(names[i])&&!memcmp(k,names[i],len)){valid=true;a->v->exports|=1u<<i;}if(!valid||!lua_isfunction(L,-1))return luaL_error(L,"invalid module callback");n++;}
   lua_pop(L,1);
  }
  if(!abi||!n)return luaL_error(L,"missing ABI or callbacks");
@@ -37,6 +37,7 @@ fail: usm_logic_free(v);return NULL;
 void usm_logic_free(USMLogicVM*v){if(v){if(v->L)lua_close(v->L);free(v);}}
 size_t usm_logic_heap_peak(const USMLogicVM*v){return v?v->peak:0;}
 unsigned usm_logic_failures(const USMLogicVM*v){return v?v->failures:0;}
+uint32_t usm_logic_exports(const USMLogicVM*v){return v?v->exports:0;}
 typedef struct {USMLogicEvent event;const int32_t*args;size_t count,outputs;int32_t result[8];bool present;} CallArgs;
 static int invoke_module(lua_State*L){CallArgs*a=lua_touserdata(L,1);USMLogicVM*v=*(USMLogicVM**)lua_getextraspace(L);if(!a||!v)return luaL_error(L,"invalid call");
  if(!lua_checkstack(L,24))return luaL_error(L,"stack cap");

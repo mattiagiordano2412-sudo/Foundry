@@ -4,9 +4,10 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include "update_store.h"
 #include "logic_bridge.h"
+#include "content_overlay.h"
 extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t,void*);
 @interface USMUpdateCoordinator () <UIDocumentPickerDelegate,NSURLSessionDataDelegate> {
- USMUpdateStore store; USMUpdateBadge badge; SecKeyRef key; NSTimeInterval titleSince;
+ USMUpdateStore store; USMUpdateBadge badge; SecKeyRef key; NSTimeInterval titleSince,trialSince; BOOL prestartReady,contentFault,titleConfirmed,rollbackSaved;
 }
 @property(nonatomic,weak) UIViewController*controller;
 @property(nonatomic,strong) USMUpdateButton*button;
@@ -20,6 +21,8 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
 -(instancetype)initWithController:(UIViewController*)c support:(NSURL*)base {
  if(!(self=[super init]))return nil;
  self.controller=c;
+ NSURL *stageRoot=[base URLByAppendingPathComponent:@"ResourceStage" isDirectory:YES];
+ (void)usm_content_cleanup(stageRoot.fileSystemRepresentation);
  // Release provisioning must put the pinned DER RSA public key in the signed app bundle.
  NSURL *url=[NSBundle.mainBundle URLForResource:@"usm-update-release-key" withExtension:@"der"];
  NSData *der=url?[NSData dataWithContentsOfURL:url]:nil;
@@ -29,14 +32,19 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  if(!key||SecKeyGetBlockSize(key)!=256)return self;
  NSURL *root=[base URLByAppendingPathComponent:@"USMPatches" isDirectory:YES];
  if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return self;
+ // The original native game has not started: no renderer or resource reader is active here.
+ NSURL *game=[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"game" isDirectory:YES];
  usm_update_bind(&store.selected);
- size_t moduleBytes=0;const uint8_t*module=usm_patch_module(&moduleBytes);
- if(module&&moduleBytes&&!usm_logic_install_signed_source(module,moduleBytes)){
-    usm_logic_shutdown();
-    if(store.candidate&&usm_update_store_reject_candidate(&store)){
-      module=usm_patch_module(&moduleBytes);if(module&&moduleBytes)(void)usm_logic_install_signed_source(module,moduleBytes);
-    }
+ for(unsigned attempt=0;attempt<2;attempt++){
+    BOOL contentOK=usm_content_prepare(&store.selected.content,game.fileSystemRepresentation,stageRoot.fileSystemRepresentation);
+    size_t moduleBytes=0;const uint8_t*module=usm_patch_module(&moduleBytes);
+    BOOL logicOK=contentOK&&(!module||!moduleBytes||usm_logic_install_signed_source(module,moduleBytes));
+    if(contentOK&&logicOK){prestartReady=YES;break;}
+    usm_logic_shutdown();usm_content_close();
+    if(!store.candidate||!usm_update_store_reject_candidate(&store))break;
  }
+ // A damaged old active pack or I/O failure: stock remains available; never commit the bad candidate.
+ if(!prestartReady){usm_update_bind(NULL);if(store.selected.version>USM_UPDATE_ABI)rollbackSaved=usm_update_store_mark_rollback(&store);}
 
  self.button=[[USMUpdateButton alloc]initWithFrame:CGRectZero];self.button.hidden=YES;
  [self.button addTarget:self action:@selector(checkDefault:) forControlEvents:UIControlEventTouchUpInside];
@@ -48,18 +56,27 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  [c.view addSubview:self.button];[c.view addSubview:self.advanced];UILayoutGuide*safe=c.view.safeAreaLayoutGuide;
  [NSLayoutConstraint activateConstraints:@[[self.button.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],[self.button.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],[self.advanced.trailingAnchor constraintEqualToAnchor:self.button.leadingAnchor constant:-4],[self.advanced.bottomAnchor constraintEqualToAnchor:self.button.bottomAnchor],[self.advanced.widthAnchor constraintEqualToConstant:44],[self.advanced.heightAnchor constraintEqualToConstant:44]]];
  // This offline build knows only the locally staged version, not remote availability.
- badge.state=USM_UPDATE_IDLE;[self.button refreshFromBadge:badge];self.button.enabled=YES;self.button.accessibilityValue=self.defaultEndpoint.length?@"Check for signed game data updates":@"Import signed update";
+ badge.state=prestartReady?USM_UPDATE_IDLE:USM_UPDATE_FAILED;[self.button refreshFromBadge:badge];self.button.enabled=YES;self.button.accessibilityValue=self.defaultEndpoint.length?@"Check for signed game data updates":@"Import signed update";
  return self;
 }
--(void)dealloc{usm_logic_shutdown();usm_update_store_close(&store);if(key)CFRelease(key);}
+-(void)dealloc{usm_logic_shutdown();usm_content_close();usm_update_store_close(&store);if(key)CFRelease(key);}
 -(void)syncTitle:(BOOL)visible {
  if(!self.button)return;
+ if(self.importing){self.button.hidden=!visible;self.advanced.hidden=!visible;return;}
+ if((usm_content_failed()||usm_logic_failed())&&!contentFault){
+   contentFault=YES;prestartReady=NO;badge.state=USM_UPDATE_FAILED;
+   rollbackSaved=usm_update_store_mark_rollback(&store);
+   [self.button refreshFromBadge:badge];self.button.accessibilityValue=rollbackSaved?@"Update fault. Restart to restore the previous release.":@"Update fault. Rollback could not be saved.";
+   // Selected data is immutable while the real game runs. The interpreter already falls back to native logic.
+ }
  self.button.hidden=!visible;self.advanced.hidden=!visible;
- if(!visible){titleSince=0;return;}
  NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
- if(!titleSince)titleSince=now;
- // Keep candidate uncommitted until stable confirmed title rendered continuously.
- if(store.candidate&&now-titleSince>3.0&&usm_update_store_boot_good(&store)){
+ if(visible){if(!titleSince)titleSince=now;if(now-titleSince>3.0)titleConfirmed=YES;}else titleSince=0;
+ BOOL hasModule=store.selected.module.length>0,hasContent=store.selected.content.count>0;
+ BOOL requiredReady=(!hasModule||usm_logic_successful_calls()>0)&&(!hasContent||usm_content_successful_reads()>0);
+ BOOL trialReady=titleConfirmed&&requiredReady&&(visible||hasModule||hasContent);
+ if(trialReady){if(!trialSince)trialSince=now;}else trialSince=0;
+ if(store.candidate&&prestartReady&&!contentFault&&trialReady&&now-trialSince>3.0&&usm_update_store_boot_good(&store)){
   badge.state=USM_UPDATE_CURRENT;[self.button refreshFromBadge:badge];self.button.enabled=YES;self.button.accessibilityValue=@"Installato; importa un aggiornamento nuovo";
  }
 }
