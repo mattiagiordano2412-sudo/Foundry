@@ -1,0 +1,320 @@
+--- a/port-runtime/integration/r10-logic/logic_bridge.c
++++ b/port-runtime/integration/r10-logic/logic_bridge.c
+@@ -16,7 +16,7 @@
+ bool usm_logic_live_movement(int raw_x,int raw_y,int fx,int fy,int*x,int*y){if(!x||!y)return false;int32_t args[4]={raw_x,raw_y,fx,fy},o[2];if(!usm_logic_live_event(USM_LOGIC_MOVEMENT,args,4,o,2))return false;if(o[0]<-32767||o[0]>32767||o[1]<-32767||o[1]>32767||hypot((double)o[0],(double)o[1])>32768.0){invalidate();return false;}*x=o[0];*y=o[1];return true;}
+ bool usm_logic_live_context(int action,unsigned live,bool baseline,bool forced){if(forced||live==0||action<0||action>=6)return baseline;int32_t args[4]={action,(int32_t)live,baseline,forced},o;if(!usm_logic_live_event(USM_LOGIC_CONTEXT,args,4,&o,1) )return baseline;if(o<0||o>1){invalidate();return baseline;}/* Known positive context, preserve original traversal and prompts; scripts can reveal optional actions. */if(baseline&&!o)return baseline;return o!=0;}
+ bool usm_logic_live_crowd(int native,int cap,unsigned pool,bool extra,int*out){if(!out||native<0||native>1000||cap<0||cap>1000||pool<10||pool>12)return false;int32_t args[4]={native,cap,(int32_t)pool,extra},o;if(!usm_logic_live_event(USM_LOGIC_CROWD,args,4,&o,1) )return false;if(o<0||o>native||o>cap){invalidate();return false;}*out=o;return true;}
+-USMQTEPolicy usm_logic_qte_policy(int meter){USMQTEPolicy fallback={-1,20,1200,48};if(meter<0||meter>1000)return fallback;int32_t args[1]={meter},o[4];if(!usm_logic_live_event(USM_LOGIC_QTE,args,1,o,4))return fallback;if(o[0]<0||o[0]>2||o[1]<12||o[1]>45||o[2]<350||o[2]>1500||o[3]<40||o[3]>56){invalidate();return fallback;}return(USMQTEPolicy){o[0],o[1],o[2],o[3]};}
+-bool usm_logic_qte_accept(USMQTEPolicy p,int d,int ms,bool inside){if(!inside)return false;if(p.mode==-1||p.mode==0)return true;if(d<0||d>160||ms<0||ms>3000||p.mode<0||p.mode>2||p.swipe_points<12||p.swipe_points>45)return false;bool swipe=d>=p.swipe_points&&ms>=40&&ms<=1500;return p.mode==2||swipe;}
++USMQTEPolicy usm_logic_qte_policy(int meter){/* Trusted built-in R10 module_multi.lua policy; signed updates may override it. */if(meter<0||meter>1000)return(USMQTEPolicy){-1,20,1200,48};USMQTEPolicy fallback=meter<500?(USMQTEPolicy){2,24,750,48}:(USMQTEPolicy){1,20,650,52};int32_t args[1]={meter},o[4];if(!usm_logic_live_event(USM_LOGIC_QTE,args,1,o,4))return fallback;if(o[0]<0||o[0]>2||o[1]<12||o[1]>45||o[2]<350||o[2]>1500||o[3]<40||o[3]>56){invalidate();return fallback;}return(USMQTEPolicy){o[0],o[1],o[2],o[3]};}
++bool usm_logic_qte_accept(USMQTEPolicy p,int d,int ms,bool inside){if(!inside||d<0||d>160||ms<0||ms>3000)return false;if(p.mode==-1||p.mode==0)return true;if(p.mode<0||p.mode>2||p.swipe_points<12||p.swipe_points>45)return false;bool swipe=d>=p.swipe_points&&ms>=40&&ms<=1500;return p.mode==2||swipe;}
+ int usm_logic_live_grade(unsigned rgb,int stock,int mode){if(stock<-1000||stock>1000||mode<2||mode>3)return stock;int32_t args[5]={(rgb>>16)&255,(rgb>>8)&255,rgb&255,stock,mode},o;if(!usm_logic_live_event(USM_LOGIC_RENDER,args,5,&o,1))return stock;if(o<-1000||o>1000){invalidate();return stock;}return o;}
+ unsigned usm_logic_live_network(int behind,unsigned wall,unsigned stock){if(!wall||wall>250||stock>281||behind<-10000||behind>10000)return stock;int32_t args[3]={behind,(int32_t)wall,(int32_t)stock},o;if(!usm_logic_live_event(USM_LOGIC_NETWORK,args,3,&o,1))return stock;unsigned lo=wall*88/100,hi=(wall*112+99)/100+1;if(o<0||(unsigned)o<lo||(unsigned)o>hi){invalidate();return stock;}return(unsigned)o;}
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -2,8 +2,8 @@
+   {
+     "phase": "pre",
+     "path": "port-app/USMApp.m",
+-    "sha256": "c645ee030d3d69c0f4093e69d914154b5112f1eb739c3092507f95385fdbb464",
+-    "bytes": 13154
++    "sha256": "86769a3720d118151ac20ba33d15c41e185ec67ba5ec54f8add99a0c9277bdf1",
++    "bytes": 13296
+   },
+   {
+     "phase": "pre",
+@@ -50,8 +50,8 @@
+   {
+     "phase": "pre",
+     "path": "port-input/USMTouchView.m",
+-    "sha256": "ab198750c5c49e02cb669eedd07b4371dc4e40e687c9a48f4b0da1c0746510ad",
+-    "bytes": 31380
++    "sha256": "0321d231e98810e61aacbe08fb7a52e20ea7c65b7a234f5de182787f03e73393",
++    "bytes": 32443
+   },
+   {
+     "phase": "pre",
+@@ -110,14 +110,14 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/hud_fix.c",
+-    "sha256": "230bbcc3cba7ff1a564f9bc4d566d942734e9bae72ab8f41a74307c0f37a2eaa",
+-    "bytes": 115210
++    "sha256": "79054299a5c5ebbbdca94d4865a1a8d4637833a312f579ca6d2f7e3f4f34d783",
++    "bytes": 117067
+   },
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/r11_hud_geometry.h",
+-    "sha256": "71258028faa1561c6ddae86a9db6624a16f49c88322797daaf16ee17348eec08",
+-    "bytes": 1093
++    "sha256": "c1b9d00cdf4f46d53d5b40beb42ffa724f209c5bae32c8dd5e3cf70a71b8a73a",
++    "bytes": 2258
+   },
+   {
+     "phase": "pre",
+@@ -248,8 +248,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/USMApp.m",
+-    "sha256": "a4e6612e68c17bd247ea0a37caf19b9eed8320dd75e6d330512dbb529a17ae2b",
+-    "bytes": 14058
++    "sha256": "fb272cb39824a3e8f8683f2956e3d6726e2263073a93eefa476902776f9c64be",
++    "bytes": 14200
+   },
+   {
+     "phase": "post",
+@@ -266,8 +266,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/hud.c",
+-    "sha256": "bd8eca8f3828ce4b9d28175abc4ae4b28d335d66f557094ec142094ad878871c",
+-    "bytes": 139786
++    "sha256": "de6a6df5e5994d9a4b2bf4811d4da9d3831be46d7db01e3f0da8069748ba5c74",
++    "bytes": 141643
+   },
+   {
+     "phase": "post",
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
+@@ -37,6 +37,8 @@
+  USMQualitySize q;if(!usm_quality_config(b.width,b.height,native,(int)quality,&q))return NO;
+  int w=q.w,h=q.h;
+  UIEdgeInsets ins=surface.safeAreaInsets; double safeW=b.width-2*fmax(ins.left,ins.right);
++ extern void usm_loading_safe_area(float,float);
++ usm_loading_safe_area((float)(640.0*ins.right/b.width),(float)(480.0*ins.bottom/b.height));
+  double hud=fmax(4./3.,fmin((double)w/h,safeW/b.height));
+  NSString *res=[NSString stringWithFormat:@"%dx%d\n",w,h];
+  NSString *hudText=[NSString stringWithFormat:@"%.6f\n",hud];
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
+@@ -1774,13 +1774,41 @@
+  }
+  return n&&n<128?fmaxf(right,advance)*sx-left*sx:0;
+ }
++/* Only loading art, independently of profile/gameplay HUD. UIKit sends the
++   actual normalized right/bottom safe-area insets before the guest starts. */
++static _Atomic float loading_safe_right=24.f,loading_safe_bottom=24.f;
++void usm_loading_safe_area(float right,float bottom){
++ if(isfinite(right)&&right>=0&&right<=160.f)atomic_store(&loading_safe_right,right);
++ if(isfinite(bottom)&&bottom>=0&&bottom<=120.f)atomic_store(&loading_safe_bottom,bottom);
++}
++static bool r19_loading_layout(USMR19Loading*r){
++ Hud h={1.f,1.f,0.f,1.f};hud_get(&h);
++ return usm_r19_loading_layout(h.sx,h.sy,h.off,atomic_load(&loading_safe_right),atomic_load(&loading_safe_bottom),r);
++}
+ static bool r11_loading_text_reflow(uint32_t sp){
+- Hud h;float hx=hud_get(&h)?h.sx:1.f;
+- USMR11Loading r;float sx=LDF32(sp+28),sy=LDF32(sp+32),w=frontend_run_width(sp);
+- if(!usm_r11_loading_geometry(w,hx,sx,sy,&r))return false;
+- STF32(sp+12,title_unx(r.x));STF32(sp+16,title_uny(r.y));
+- STF32(sp+28,sx*r.f);STF32(sp+32,sy*r.f);return true;
+-}
++ USMR19Loading r;float x=LDF32(sp+12),y=LDF32(sp+16),sx=LDF32(sp+28),sy=LDF32(sp+32);
++ if(!r19_loading_layout(&r)||!isfinite(x)||!isfinite(y)||!isfinite(sx)||!isfinite(sy)||x<320.f||x>580.f||y<350.f||y>448.f||sx<=0||sy<=0||sx>4.f||sy>4.f)return false;
++ /* Prefer the measured original localized glyph run; fit it to the full
++    bar span so no translation can cross the safe edge. If the stock font
++    descriptor is unavailable, preserve its original alignment by affine. */
++ float f=fminf(r.f,4.f/fmaxf(sx,sy)),w=frontend_run_width(sp),tx=usm_r19_loading_x(&r,x);
++ if(isfinite(w)&&w>0.f){f=fminf(f,204.f*r.f/w);tx=r.rx-w*f;}
++ if(!isfinite(f)||f<=0.f)return false;
++ STF32(sp+12,tx);STF32(sp+16,usm_r19_loading_y(&r,y));
++ STF32(sp+28,sx*f);STF32(sp+32,sy*f);return true;
++}
++static bool r19_loading_bar_reflow(Ctx*c,uint32_t q){
++ uint32_t sp=c->esp,p=c->esi;
++ if(!title_mem(sp,20)||LD32(sp)!=0x6160ccu||!title_mem(q,0x64)||usm_press_start_active()||
++   (!title_panel_name(p,"mm_loading_bar_01")&&!title_panel_name(p,"mm_loading_bar_02")&&!title_panel_name(p,"mm_loading_bar_gauge")))return false;
++ USMR19Loading r;if(!r19_loading_layout(&r))return false;
++ for(unsigned i=0;i<4;i++){float x=LDF32(q+20*i),y=LDF32(q+20*i+4);
++  if(!isfinite(x)||!isfinite(y)||x<330.f||x>580.f||y<400.f||y>455.f)return false;
++ }
++ for(unsigned i=0;i<4;i++){STF32(q+20*i,usm_r19_loading_x(&r,LDF32(q+20*i)));STF32(q+20*i+4,usm_r19_loading_y(&r,LDF32(q+20*i+4)));}
++ return true;
++}
++
+ static float frontend_fit(uint32_t sp,float f,float available){
+  Hud h;float hx=hud_get(&h)?h.sx:1.f,w=frontend_run_width(sp);
+  return w>0&&hx>.1f?fminf(f,available/(w*hx)):f;
+@@ -2016,7 +2044,7 @@
+  }
+ 
+  uint32_t q=title_mem(c->esp,8)?LD32(c->esp+4):0,save[16];bool changed=false;
+- if(title_mem(q,0x64)){for(unsigned i=0;i<4;i++){for(unsigned j=0;j<4;j++)save[i*4+j]=LD32(q+20*i+4*j);}changed=pause_resume_quad(c,q)||r8_mini_quad(c,q)||pause_quad_reflow(c,q)||frontend_spider_reflow(c,q)||profile_quad_reflow(c,q)||title_quad_reflow(c,q)||load_quad_reflow(c,q)||tutorial_quad_reflow(c,q);}
++ if(title_mem(q,0x64)){for(unsigned i=0;i<4;i++){for(unsigned j=0;j<4;j++)save[i*4+j]=LD32(q+20*i+4*j);}changed=r19_loading_bar_reflow(c,q)||pause_resume_quad(c,q)||r8_mini_quad(c,q)||pause_quad_reflow(c,q)||frontend_spider_reflow(c,q)||profile_quad_reflow(c,q)||title_quad_reflow(c,q)||load_quad_reflow(c,q)||tutorial_quad_reflow(c,q);}
+  title_original_77afe0(c);
+  if(changed)for(unsigned i=0;i<4;i++){for(unsigned j=0;j<4;j++)ST32(q+20*i+4*j,save[i*4+j]);}
+ }
+--- a/r11-overrides/pre/ios-runtime-draft/hud_fix.c
++++ b/r11-overrides/pre/ios-runtime-draft/hud_fix.c
+@@ -1437,13 +1437,41 @@
+  }
+  return n&&n<128?fmaxf(right,advance)*sx-left*sx:0;
+ }
++/* Only loading art, independently of profile/gameplay HUD. UIKit sends the
++   actual normalized right/bottom safe-area insets before the guest starts. */
++static _Atomic float loading_safe_right=24.f,loading_safe_bottom=24.f;
++void usm_loading_safe_area(float right,float bottom){
++ if(isfinite(right)&&right>=0&&right<=160.f)atomic_store(&loading_safe_right,right);
++ if(isfinite(bottom)&&bottom>=0&&bottom<=120.f)atomic_store(&loading_safe_bottom,bottom);
++}
++static bool r19_loading_layout(USMR19Loading*r){
++ Hud h={1.f,1.f,0.f,1.f};hud_get(&h);
++ return usm_r19_loading_layout(h.sx,h.sy,h.off,atomic_load(&loading_safe_right),atomic_load(&loading_safe_bottom),r);
++}
+ static bool r11_loading_text_reflow(uint32_t sp){
+- Hud h;float hx=hud_get(&h)?h.sx:1.f;
+- USMR11Loading r;float sx=LDF32(sp+28),sy=LDF32(sp+32),w=frontend_run_width(sp);
+- if(!usm_r11_loading_geometry(w,hx,sx,sy,&r))return false;
+- STF32(sp+12,title_unx(r.x));STF32(sp+16,title_uny(r.y));
+- STF32(sp+28,sx*r.f);STF32(sp+32,sy*r.f);return true;
+-}
++ USMR19Loading r;float x=LDF32(sp+12),y=LDF32(sp+16),sx=LDF32(sp+28),sy=LDF32(sp+32);
++ if(!r19_loading_layout(&r)||!isfinite(x)||!isfinite(y)||!isfinite(sx)||!isfinite(sy)||x<320.f||x>580.f||y<350.f||y>448.f||sx<=0||sy<=0||sx>4.f||sy>4.f)return false;
++ /* Prefer the measured original localized glyph run; fit it to the full
++    bar span so no translation can cross the safe edge. If the stock font
++    descriptor is unavailable, preserve its original alignment by affine. */
++ float f=fminf(r.f,4.f/fmaxf(sx,sy)),w=frontend_run_width(sp),tx=usm_r19_loading_x(&r,x);
++ if(isfinite(w)&&w>0.f){f=fminf(f,204.f*r.f/w);tx=r.rx-w*f;}
++ if(!isfinite(f)||f<=0.f)return false;
++ STF32(sp+12,tx);STF32(sp+16,usm_r19_loading_y(&r,y));
++ STF32(sp+28,sx*f);STF32(sp+32,sy*f);return true;
++}
++static bool r19_loading_bar_reflow(Ctx*c,uint32_t q){
++ uint32_t sp=c->esp,p=c->esi;
++ if(!title_mem(sp,20)||LD32(sp)!=0x6160ccu||!title_mem(q,0x64)||usm_press_start_active()||
++   (!title_panel_name(p,"mm_loading_bar_01")&&!title_panel_name(p,"mm_loading_bar_02")&&!title_panel_name(p,"mm_loading_bar_gauge")))return false;
++ USMR19Loading r;if(!r19_loading_layout(&r))return false;
++ for(unsigned i=0;i<4;i++){float x=LDF32(q+20*i),y=LDF32(q+20*i+4);
++  if(!isfinite(x)||!isfinite(y)||x<330.f||x>580.f||y<400.f||y>455.f)return false;
++ }
++ for(unsigned i=0;i<4;i++){STF32(q+20*i,usm_r19_loading_x(&r,LDF32(q+20*i)));STF32(q+20*i+4,usm_r19_loading_y(&r,LDF32(q+20*i+4)));}
++ return true;
++}
++
+ static float frontend_fit(uint32_t sp,float f,float available){
+  Hud h;float hx=hud_get(&h)?h.sx:1.f,w=frontend_run_width(sp);
+  return w>0&&hx>.1f?fminf(f,available/(w*hx)):f;
+@@ -1679,7 +1707,7 @@
+  }
+ 
+  uint32_t q=title_mem(c->esp,8)?LD32(c->esp+4):0,save[16];bool changed=false;
+- if(title_mem(q,0x64)){for(unsigned i=0;i<4;i++){for(unsigned j=0;j<4;j++)save[i*4+j]=LD32(q+20*i+4*j);}changed=pause_resume_quad(c,q)||r8_mini_quad(c,q)||pause_quad_reflow(c,q)||frontend_spider_reflow(c,q)||profile_quad_reflow(c,q)||title_quad_reflow(c,q)||load_quad_reflow(c,q)||tutorial_quad_reflow(c,q);}
++ if(title_mem(q,0x64)){for(unsigned i=0;i<4;i++){for(unsigned j=0;j<4;j++)save[i*4+j]=LD32(q+20*i+4*j);}changed=r19_loading_bar_reflow(c,q)||pause_resume_quad(c,q)||r8_mini_quad(c,q)||pause_quad_reflow(c,q)||frontend_spider_reflow(c,q)||profile_quad_reflow(c,q)||title_quad_reflow(c,q)||load_quad_reflow(c,q)||tutorial_quad_reflow(c,q);}
+  title_original_77afe0(c);
+  if(changed)for(unsigned i=0;i<4;i++){for(unsigned j=0;j<4;j++)ST32(q+20*i+4*j,save[i*4+j]);}
+ }
+--- a/r11-overrides/pre/ios-runtime-draft/r11_hud_geometry.h
++++ b/r11-overrides/pre/ios-runtime-draft/r11_hud_geometry.h
+@@ -12,6 +12,21 @@
+  *out=(USMR11Loading){610.f-w*hx*f,422.f,f};
+  return out->x>=420.f-0.01f&&out->x<=610.f&&out->y>=0&&out->y<480;
+ }
++/* R19: source loading bar's projected screenshot verified stock right 560,
++   bottom 436 on guest canvas. Affine transform keeps its three panels and
++   fill ratio aligned, with genuine UIKit right/bottom safe margins.
++   Coordinates here remain guest logical units; hx/hy are HUD projection. */
++typedef struct {float rx,by,f;} USMR19Loading;
++static inline bool usm_r19_loading_layout(float hx,float hy,float hudoff,float safeRight,float safeBottom,USMR19Loading*out){
++ if(!out||!isfinite(hx)||!isfinite(hy)||!isfinite(hudoff)||!isfinite(safeRight)||!isfinite(safeBottom)||hx<.2f||hx>1.f||hy<.2f||hy>1.f||hudoff<0||hudoff>1280||safeRight<0||safeRight>160||safeBottom<0||safeBottom>120)return false;
++ float right=fminf(640.f-safeRight,320.f+(320.f+hudoff)*hx)-14.f;
++ float bottom=480.f-safeBottom-12.f;
++ if(right<490.f||right>626.f||bottom<350.f||bottom>468.f)return false;
++ *out=(USMR19Loading){320.f+(right-320.f)/hx,240.f+(bottom-240.f)/hy,1.25f};
++ return true;
++}
++static inline float usm_r19_loading_x(const USMR19Loading*r,float x){return r->rx+(x-560.f)*r->f;}
++static inline float usm_r19_loading_y(const USMR19Loading*r,float y){return r->by+(y-436.f)*r->f;}
+ /* Old signed ID8 tuning still takes effect as a relative offset. Native
+    viewport observed top/bottom center offsets -44/+45; move away from
+    top-right stacked mission HUD and stay above lower action cluster. */
+--- a/r11-overrides/pre/port-app/USMApp.m
++++ b/r11-overrides/pre/port-app/USMApp.m
+@@ -33,6 +33,8 @@
+  USMQualitySize q;if(!usm_quality_config(b.width,b.height,native,(int)quality,&q))return NO;
+  int w=q.w,h=q.h;
+  UIEdgeInsets ins=surface.safeAreaInsets; double safeW=b.width-2*fmax(ins.left,ins.right);
++ extern void usm_loading_safe_area(float,float);
++ usm_loading_safe_area((float)(640.0*ins.right/b.width),(float)(480.0*ins.bottom/b.height));
+  double hud=fmax(4./3.,fmin((double)w/h,safeW/b.height));
+  NSString *res=[NSString stringWithFormat:@"%dx%d\n",w,h];
+  NSString *hudText=[NSString stringWithFormat:@"%.6f\n",hud];
+--- a/r11-overrides/pre/port-input/USMTouchView.m
++++ b/r11-overrides/pre/port-input/USMTouchView.m
+@@ -55,6 +55,7 @@
+ @implementation USMTouchToken
+ @end
+ @interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,mapUI,profileBackUI,pauseResumeUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; unsigned liveLayout; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox; unsigned gestureCue; USMQTEPolicy qtePolicy; }
++- (CGRect)escapeBox;
+ @end
+ @implementation USMTouchView
+ - (instancetype)initWithFrame:(CGRect)frame {
+@@ -115,7 +116,7 @@
+  }
+  if(self.isFirstResponder&&!usm_profile_active()){[self resignFirstResponder];usm_profile_clear_keys();}
+  uint64_t now=touchNow();
+- float level=0;uint64_t epoch=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&[qteIcons[0] isKindOfClass:UIImage.class])?usm_pad_escape_target(&level):0;
++ float level=0;uint64_t epoch=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen)?usm_pad_escape_target(&level):0;
+  if(epoch!=meterTag){qtePolicy=usm_logic_qte_policy(isfinite(level)?(int)lroundf(MAX(0,MIN(1,level))*1000.f):0);}
+  if(epoch!=meterTag||needle!=level){meterTag=epoch;needle=level;[self setNeedsDisplay];}
+  if(meterTag)[self setNeedsDisplay];
+@@ -127,9 +128,10 @@
+  // Never move a hit target beneath a held finger; promote requested actions after releases.
+  unsigned live=(actual?USM_UI_LIVE_SWING:0)|(meterTag?USM_UI_LIVE_ESCAPE:0)|(usm_pad_actual_combat()?USM_UI_LIVE_COMBAT:0)|(usm_pad_spider_known()?USM_UI_LIVE_SPIDER:0);
+  if(!menuShown&&(p!=promptMask||live!=liveLayout)&&![self buttonIsHeld]){promptMask=p;liveLayout=live;[self rebuildKeys];}
++ meterBox=meterTag?[self escapeBox]:CGRectZero; // keep hit geometry current before the next paint
+ }
+ - (CGRect)menuCanvas{CGFloat w=self.bounds.size.width,h=self.bounds.size.height;CGFloat q=MIN(w/USM_MENU_WIDTH,h/USM_MENU_HEIGHT);return CGRectMake((w-USM_MENU_WIDTH*q)/2,(h-USM_MENU_HEIGHT*q)/2,USM_MENU_WIDTH*q,USM_MENU_HEIGHT*q);}
+-- (void)resetTouchGeometry { [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;usm_pad_reset(); }
++- (void)resetTouchGeometry { [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;meterTag=lastTap=0;meterBox=CGRectZero;needle=0;gestureCue=0;usm_pad_reset(); }
+ - (void)resetInput { if(self.isFirstResponder)[self resignFirstResponder];usm_profile_clear_keys();[self resetTouchGeometry];[self rebuildKeys]; }
+ - (void)layoutSubviews {
+  [super layoutSubviews];CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);if(CGRectIsEmpty(b))return;
+@@ -282,6 +284,16 @@
+  }
+ }
+ - (void)deleteBackward{if(usm_profile_active())usm_profile_key_enqueue(8);}
++/* Asset failure must never disable the original escape input. Use a
++   native semantic symbol only when the user's recovered art is missing. */
++- (void)drawQTEArt:(NSUInteger)sprite inRect:(CGRect)box alpha:(CGFloat)alpha {
++ id art=qteIcons[sprite];
++ if([art isKindOfClass:UIImage.class]){[(UIImage*)art drawInRect:box blendMode:kCGBlendModeNormal alpha:alpha];return;}
++ NSArray *names=@[@"hand.tap.fill",@"burst.fill",@"circle.circle.fill",@"arrow.right",@"bolt.fill",@"scope"];
++ UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:box.size.width*.72 weight:UIImageSymbolWeightBold];
++ UIImage *symbol=[[UIImage systemImageNamed:names[sprite] withConfiguration:cfg] imageWithTintColor:[UIColor colorWithRed:.98 green:.79 blue:.17 alpha:1] renderingMode:UIImageRenderingModeAlwaysOriginal];
++ if(symbol){CGSize z=symbol.size;CGFloat f=MIN(box.size.width/z.width,box.size.height/z.height);z.width*=f;z.height*=f;[symbol drawInRect:CGRectMake(CGRectGetMidX(box)-z.width/2,CGRectGetMidY(box)-z.height/2,z.width,z.height) blendMode:kCGBlendModeNormal alpha:alpha];}
++}
+ /* Short contextual teaching cues use the approved artwork; input and success
+    are controlled solely by the original action. Not a simulated QTE meter. */
+ - (void)drawGestureCue {
+@@ -293,7 +305,7 @@
+  else for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==action){p=CGPointMake(CGRectGetMinX(keys[i].box)-26,CGRectGetMidY(keys[i].box));found=YES;break;}
+  if(!found)return;
+  double phase=fmod(touchNow()/1000000000.,1.2)/1.2;CGFloat opacity=.50+.32*sin(M_PI*phase);CGFloat shift=lateral?20*(phase-.5):0;
+- id art=qteIcons[sprite];if([art isKindOfClass:UIImage.class])[(UIImage*)art drawInRect:CGRectMake(p.x-20+shift,p.y-20,40,40) blendMode:kCGBlendModeNormal alpha:opacity];
++ [self drawQTEArt:sprite inRect:CGRectMake(p.x-20+shift,p.y-20,40,40) alpha:opacity];
+ }
+ - (void)drawRect:(CGRect)rect {
+  (void)rect;if(menuShown||(!mapUI&&!profileBackUI&&!pauseResumeUI&&usm_ui_suppress(loadingUI,modalUI,startUI,contextMode==USM_TOUCH_NATIVE_MENU,directUI,toolsOpen))){meterBox=CGRectZero;return;}
+@@ -321,9 +333,9 @@
+   uint64_t now=touchNow();CGFloat phase=(lastTap&&now>=lastTap)?MIN(1.,(now-lastTap)/210000000.):1.;
+   id pulse=qteIcons[2];if([pulse isKindOfClass:UIImage.class])[(UIImage*)pulse drawInRect:CGRectMake(center.x-26,center.y-26,52,52) blendMode:kCGBlendModeNormal alpha:.9];
+   id burst=qteIcons[1];if(phase<1&&[burst isKindOfClass:UIImage.class]){CGFloat z=30+20*phase;[(UIImage*)burst drawInRect:CGRectMake(center.x-z/2,center.y-z/2,z,z) blendMode:kCGBlendModeNormal alpha:1-phase];}
+-  id hand=qteIcons[qtePolicy.mode==1?3:0];CGFloat bump=phase<1?sin(M_PI*phase)*3:0;CGFloat icon=qtePolicy.icon_points>=40&&qtePolicy.icon_points<=56?qtePolicy.icon_points:48;
++  CGFloat bump=phase<1?sin(M_PI*phase)*3:0;CGFloat icon=qtePolicy.icon_points>=40&&qtePolicy.icon_points<=56?qtePolicy.icon_points:48;
+   CGFloat shift=qtePolicy.mode==1?16*sin(2*M_PI*fmod(touchNow()/1000000.,MAX(350,qtePolicy.period_ms))/MAX(350,qtePolicy.period_ms)):0;
+-  if([hand isKindOfClass:UIImage.class])[(UIImage*)hand drawInRect:CGRectMake(center.x-icon*.5f+shift,center.y-43-bump,icon,icon) blendMode:kCGBlendModeNormal alpha:.96];
++  [self drawQTEArt:qtePolicy.mode==1?3:0 inRect:CGRectMake(center.x-icon*.5f+shift,center.y-43-bump,icon,icon) alpha:.96];
+  }
+ 
+  NSArray *icons=@[@"arrow.up",@"hand.tap.fill",@"hand.raised.fingers.spread.fill",@"figure.kickboxing",@"bolt.fill",@"point.topleft.down.to.point.bottomright.curvepath.fill",@"pause.fill",@"map.fill",@"scope",@"gearshape.fill"];
+--- a/simulator-smoke/shell_fixture.m
++++ b/simulator-smoke/shell_fixture.m
+@@ -16,6 +16,7 @@
+ bool usm_direct_menu_active(void){return direct;}
+ bool usm_tutorial_pointer_active(void){return modal;}
+ bool usm_loading_active(void){return loading;}
++void usm_loading_safe_area(float right,float bottom){(void)right;(void)bottom;}
+ bool usm_press_start_active(void){return start;}
+ bool usm_press_start_request(void){if(!start)return false;start=false;return true;}
+ bool usm_mini_hint_active(void){return false;}

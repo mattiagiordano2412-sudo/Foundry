@@ -1,0 +1,56 @@
+[
+  {
+    "path": "port-runtime/integration/r10-logic/logic_bridge.c",
+    "before": "300a6c17f9a8486c8c66d31fc6c81c27c5faf2aff733b0e0f12c76509a54c47a",
+    "after": "99315822c60b6881a8e711a58b5e6595119935e88fb3ea86c4fb372c6594ca56",
+    "bytes": 4271
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "d72f039921198dcc21d729db28b9b62d2da198a7693d46ed4d42bb377789ef59",
+    "after": "10adfca69474b9cb9bec5cd12c014a2cab3fc9524bcc7f67fc6cdd95e9506640",
+    "bytes": 8739
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m",
+    "before": "a4e6612e68c17bd247ea0a37caf19b9eed8320dd75e6d330512dbb529a17ae2b",
+    "after": "fb272cb39824a3e8f8683f2956e3d6726e2263073a93eefa476902776f9c64be",
+    "bytes": 14200
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
+    "before": "bd8eca8f3828ce4b9d28175abc4ae4b28d335d66f557094ec142094ad878871c",
+    "after": "de6a6df5e5994d9a4b2bf4811d4da9d3831be46d7db01e3f0da8069748ba5c74",
+    "bytes": 141643
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/hud_fix.c",
+    "before": "230bbcc3cba7ff1a564f9bc4d566d942734e9bae72ab8f41a74307c0f37a2eaa",
+    "after": "79054299a5c5ebbbdca94d4865a1a8d4637833a312f579ca6d2f7e3f4f34d783",
+    "bytes": 117067
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/r11_hud_geometry.h",
+    "before": "71258028faa1561c6ddae86a9db6624a16f49c88322797daaf16ee17348eec08",
+    "after": "c1b9d00cdf4f46d53d5b40beb42ffa724f209c5bae32c8dd5e3cf70a71b8a73a",
+    "bytes": 2258
+  },
+  {
+    "path": "r11-overrides/pre/port-app/USMApp.m",
+    "before": "c645ee030d3d69c0f4093e69d914154b5112f1eb739c3092507f95385fdbb464",
+    "after": "86769a3720d118151ac20ba33d15c41e185ec67ba5ec54f8add99a0c9277bdf1",
+    "bytes": 13296
+  },
+  {
+    "path": "r11-overrides/pre/port-input/USMTouchView.m",
+    "before": "ab198750c5c49e02cb669eedd07b4371dc4e40e687c9a48f4b0da1c0746510ad",
+    "after": "0321d231e98810e61aacbe08fb7a52e20ea7c65b7a234f5de182787f03e73393",
+    "bytes": 32443
+  },
+  {
+    "path": "simulator-smoke/shell_fixture.m",
+    "before": "2c059eab4ddcf38e8721464976d6dc402c847f0ed3b0c9f49fc9eedcef3c235c",
+    "after": "b08fd06d8d5e136d90b80a8394d5d93f9150da1923f321b0ea4a42e89c6992f9",
+    "bytes": 7212
+  }
+]
