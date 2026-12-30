@@ -10,7 +10,7 @@
 #include "dispatch_build_id.h"
 #import <CommonCrypto/CommonDigest.h>
 extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t,void*);
-@interface USMUpdateCoordinator () <UIDocumentPickerDelegate,NSURLSessionDataDelegate> {
+@interface USMUpdateCoordinator () <UIDocumentPickerDelegate,NSURLSessionDownloadDelegate> {
  USMUpdateStore store; USMUpdateBadge badge; SecKeyRef key; NSTimeInterval titleSince,trialSince; BOOL prestartReady,contentFault,titleConfirmed,rollbackSaved;
 }
 @property(nonatomic,weak) UIViewController*controller;
@@ -18,7 +18,8 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
 @property(nonatomic,strong) UIButton*advanced;
 @property(nonatomic,strong) NSString*defaultEndpoint;
 @property(nonatomic) BOOL importing;
-@property(nonatomic,strong) NSMutableData*download;
+@property(nonatomic,strong) NSURL*downloadFile;
+@property(nonatomic) BOOL downloadRejected;
 @property(nonatomic,strong) NSURLSession*session;
 @end
 @implementation USMUpdateCoordinator
@@ -114,20 +115,49 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
 -(void)startRemote:(NSString*)link{
  if(self.importing||store.candidate)return;
  NSURL*u=[NSURL URLWithString:link];if(![u.scheme.lowercaseString isEqualToString:@"https"]||u.user||u.password||!u.host.length){[self finishRemote:0];return;}
- self.importing=YES;self.button.enabled=NO;self.advanced.enabled=NO;self.download=[NSMutableData data];self->badge.state=USM_UPDATE_CHECKING;[self.button refreshFromBadge:self->badge];NSURLSessionConfiguration*c=[NSURLSessionConfiguration ephemeralSessionConfiguration];c.requestCachePolicy=NSURLRequestReloadIgnoringLocalCacheData;c.timeoutIntervalForRequest=20;c.timeoutIntervalForResource=120;self.session=[NSURLSession sessionWithConfiguration:c delegate:self delegateQueue:NSOperationQueue.mainQueue];[[self.session dataTaskWithURL:u] resume];
+ self.importing=YES;self.button.enabled=NO;self.advanced.enabled=NO;self.downloadFile=nil;self.downloadRejected=NO;self->badge.state=USM_UPDATE_CHECKING;[self.button refreshFromBadge:self->badge];NSURLSessionConfiguration*c=[NSURLSessionConfiguration ephemeralSessionConfiguration];c.requestCachePolicy=NSURLRequestReloadIgnoringLocalCacheData;c.timeoutIntervalForRequest=20;c.timeoutIntervalForResource=120;self.session=[NSURLSession sessionWithConfiguration:c delegate:self delegateQueue:NSOperationQueue.mainQueue];[[self.session downloadTaskWithURL:u] resume];
 }
 -(void)URLSession:(NSURLSession*)s task:(NSURLSessionTask*)t willPerformHTTPRedirection:(NSHTTPURLResponse*)r newRequest:(NSURLRequest*)q completionHandler:(void (^)(NSURLRequest*))done{done(nil);}
--(void)URLSession:(NSURLSession*)s dataTask:(NSURLSessionDataTask*)t didReceiveResponse:(NSURLResponse*)r completionHandler:(void (^)(NSURLSessionResponseDisposition))done{
- NSInteger status=[(NSHTTPURLResponse*)r statusCode];done(status==200&&r.expectedContentLength<=USM_UPDATE_MAX_BYTES?NSURLSessionResponseAllow:NSURLSessionResponseCancel);
+-(void)URLSession:(NSURLSession*)s downloadTask:(NSURLSessionDownloadTask*)t didWriteData:(int64_t)written totalBytesWritten:(int64_t)total totalBytesExpectedToWrite:(int64_t)expected {
+ (void)s;(void)written;
+ if(total<0||total>USM_UPDATE_MAX_BYTES||expected>USM_UPDATE_MAX_BYTES){
+  self.downloadRejected=YES;[t cancel];return;
+ }
+ self->badge.state=USM_UPDATE_DOWNLOADING;
+ if(expected>0)usm_update_badge_progress(&self->badge,total,expected);
+ [self.button refreshFromBadge:self->badge];
 }
--(void)URLSession:(NSURLSession*)s dataTask:(NSURLSessionDataTask*)t didReceiveData:(NSData*)d{
- if(d.length>USM_UPDATE_MAX_BYTES-self.download.length){[t cancel];return;}[self.download appendData:d];
- self->badge.state=USM_UPDATE_DOWNLOADING;int64_t n=t.countOfBytesExpectedToReceive;if(n>0)usm_update_badge_progress(&self->badge,self.download.length,n);[self.button refreshFromBadge:self->badge];
+-(void)URLSession:(NSURLSession*)s downloadTask:(NSURLSessionDownloadTask*)t didFinishDownloadingToURL:(NSURL*)location {
+ (void)s;
+ NSNumber *size=nil;NSError*error=nil;
+ if(self.downloadRejected||![(id)t.response isKindOfClass:NSHTTPURLResponse.class]||[(NSHTTPURLResponse*)t.response statusCode]!=200
+    ||![location getResourceValue:&size forKey:NSURLFileSizeKey error:&error]
+    ||size.unsignedLongLongValue==0||size.unsignedLongLongValue>USM_UPDATE_MAX_BYTES){
+  self.downloadRejected=YES;return;
+ }
+ // NSURLSession owns location only while this callback executes. Move it into app-private
+ // temporary storage; never retain an unverified download as the active update.
+ NSURL*dst=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"USM-download-%@.tmp",NSUUID.UUID.UUIDString]]];
+ if(![NSFileManager.defaultManager moveItemAtURL:location toURL:dst error:&error]){
+  self.downloadRejected=YES;return;
+ }
+ self.downloadFile=dst;
 }
 -(void)URLSession:(NSURLSession*)s task:(NSURLSessionTask*)t didCompleteWithError:(NSError*)error{
- NSData*d=self.download;self.download=nil;[s finishTasksAndInvalidate];self.session=nil;
- if(error){[self finishRemote:NO];return;}
- dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{int ok=usm_update_store_check_stage(&self->store,d.bytes,d.length);dispatch_async(dispatch_get_main_queue(),^{[self finishRemote:ok];});});
+ (void)t;
+ NSURL*file=self.downloadFile;self.downloadFile=nil;[s finishTasksAndInvalidate];self.session=nil;
+ if(error||self.downloadRejected||!file){
+  if(file)[NSFileManager.defaultManager removeItemAtURL:file error:nil];
+  [self finishRemote:0];return;
+ }
+ dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
+  @autoreleasepool {
+   NSData*d=[NSData dataWithContentsOfURL:file options:NSDataReadingMappedAlways error:nil];
+   int ok=d.length&&d.length<=USM_UPDATE_MAX_BYTES?usm_update_store_check_stage(&self->store,d.bytes,d.length):0;
+   [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+   dispatch_async(dispatch_get_main_queue(),^{[self finishRemote:ok];});
+  }
+ });
 }
 -(void)finishRemote:(int)ok{
  self.importing=NO;self->badge.state=ok==1?USM_UPDATE_STAGED:ok==2?USM_UPDATE_CURRENT:USM_UPDATE_FAILED;[self.button refreshFromBadge:self->badge];self.button.enabled=YES;self.advanced.enabled=YES;
@@ -142,22 +172,8 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
   [u getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
   unsigned long long total=size.unsignedLongLongValue;BOOL ok=NO;
   if(total>0&&total<=USM_UPDATE_MAX_BYTES){
-   NSFileHandle*f=[NSFileHandle fileHandleForReadingFromURL:u error:nil];
-   NSMutableData*d=[NSMutableData dataWithCapacity:(NSUInteger)MIN(total,1u<<20)];
-   if(f){
-    NSError*error=nil;
-    while(d.length<total){
-     NSUInteger want=(NSUInteger)MIN((unsigned long long)(64u<<10),total-d.length);
-     NSData*chunk=[f readDataUpToLength:want error:&error];
-     if(!chunk.length||error||chunk.length>want)break;
-     [d appendData:chunk];
-     NSUInteger loaded=d.length;
-     dispatch_async(dispatch_get_main_queue(),^{self->badge.state=USM_UPDATE_DOWNLOADING;usm_update_badge_progress(&self->badge,loaded,total);[self.button refreshFromBadge:self->badge];});
-    }
-    NSData*trailer=[f readDataUpToLength:1 error:&error];
-    [f closeAndReturnError:nil];
-    if(!error&&d.length==total&&trailer.length==0)ok=usm_update_store_stage(&self->store,d.bytes,d.length);
-   }
+   NSData*d=[NSData dataWithContentsOfURL:u options:NSDataReadingMappedAlways error:nil];
+   if(d.length==total)ok=usm_update_store_stage(&self->store,d.bytes,d.length);
   }
   if(access)[u stopAccessingSecurityScopedResource];
   dispatch_async(dispatch_get_main_queue(),^{
