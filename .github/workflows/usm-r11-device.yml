@@ -6,7 +6,11 @@ permissions:
   contents: read
 jobs:
   compile:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
@@ -17,7 +21,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: usm-r11-public-runtime
+          name: usm-r11-public-runtime-${{ matrix.runner }}
           path: |
             simulator-smoke/out/device/*.log
             simulator-smoke/out/device/*.json

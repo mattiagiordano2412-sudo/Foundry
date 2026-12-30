@@ -200,8 +200,8 @@
   {
     "phase": "pre",
     "path": "port-runtime/update-native/UpdateCoordinator.m",
-    "sha256": "3a3457accc88384e3e0339c93281611cb1ab7910cff2dd10cb543d192be4af7d",
-    "bytes": 26727
+    "sha256": "4a6433130ffd049650c8aad0ca6f0d61cb8582cbe8488c22ec51932187e4a1ee",
+    "bytes": 28027
   },
   {
     "phase": "pre",
@@ -242,8 +242,8 @@
   {
     "phase": "pre",
     "path": "port-runtime/integration/r9-update/UpdateCoordinator.m",
-    "sha256": "3a3457accc88384e3e0339c93281611cb1ab7910cff2dd10cb543d192be4af7d",
-    "bytes": 26727
+    "sha256": "4a6433130ffd049650c8aad0ca6f0d61cb8582cbe8488c22ec51932187e4a1ee",
+    "bytes": 28027
   },
   {
     "phase": "post",
@@ -274,5 +274,17 @@
     "path": "simulator-smoke/online-prep/duo-integration/draw.c",
     "sha256": "5718ec25c47cf85c0121da7566d85f18c0eefd1a0c30c8414b9f169567672f4d",
     "bytes": 199008
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/fps60.c",
+    "sha256": "aa0e3b4b6e5d785ee0b708f0bebbf0812abdbeb319ad80229e9772b00a84b6d1",
+    "bytes": 9806
+  },
+  {
+    "phase": "pre",
+    "path": "ios-runtime-draft/wall_native_gate.h",
+    "sha256": "42a4220e5767c86a3dc752f959dc71a2db0de9abbe1f0f61fc89a1424c21c3b4",
+    "bytes": 1274
   }
 ]

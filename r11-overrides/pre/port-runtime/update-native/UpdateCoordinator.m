@@ -74,6 +74,8 @@ static BOOL USMSavePrivateEndpoint(NSURL*file,NSString*endpoint){
  else [NSFileManager.defaultManager removeItemAtURL:file error:nil];
  return NO;
 }
+typedef struct{const char*game;const char*stage;} USMBundlePreflight;
+static bool USMBundledPreflight(const USMUpdateView*v,void*raw){const USMBundlePreflight*c=raw;return v&&c&&v->content.count&&!v->shards.version&&!v->scripts.count&&!v->core_present&&!v->module.length&&!v->duo_rules.present&&usm_content_preflight_scripts(&v->content,c->game,c->stage,&v->scripts);}
 static USMUpdateCoordinator *runtimeCoreOwner;
 @implementation USMUpdateCoordinator
 -(instancetype)initWithController:(UIViewController*)c support:(NSURL*)base {
@@ -98,8 +100,19 @@ static USMUpdateCoordinator *runtimeCoreOwner;
  NSURL *externalRoot=[base URLByAppendingPathComponent:@"ExternalShards" isDirectory:YES];
  self.externalRoot=externalRoot;
  if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return self;
- // The original native game has not started: no renderer or resource reader is active here.
+ // Optional app-bundled signed release, applied through the same monotonic store.
+ // Never restage a rejected/high-water version, override newer data, or swap live readers.
  NSURL *game=[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"game" isDirectory:YES];
+ NSURL *bundled=[NSBundle.mainBundle URLForResource:@"usm-bundled-release" withExtension:@"usmpatch"];
+ if(bundled&&!store.candidate){
+  NSData *data=[NSData dataWithContentsOfURL:bundled options:NSDataReadingMappedIfSafe error:nil];
+  USMBundlePreflight context={game.fileSystemRepresentation,stageRoot.fileSystemRepresentation};
+  usm_update_store_set_preflight(&store,USMBundledPreflight,&context);
+  int result=data.length&&data.length<=USM_UPDATE_MAX_BYTES?usm_update_store_check_stage(&store,data.bytes,data.length):0;
+  usm_update_store_set_preflight(&store,NULL,NULL);
+  if(result==1){usm_update_store_close(&store);if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return self;}
+ }
+ // The original native game has not started: no renderer or resource reader is active here.
  self.gameRoot=game;
  usm_update_bind(&store.selected);
  for(unsigned attempt=0;attempt<2;attempt++){
