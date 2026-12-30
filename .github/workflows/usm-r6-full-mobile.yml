@@ -1,7 +1,7 @@
-name: USM R9 mobile device-first runtime validation
+name: USM R9 Apple Silicon device fallback
 on:
   push:
-    branches: [usm-r9-mobile-polish-source-only]
+    branches: [usm-r9-arm-fallback]
 permissions:
   contents: read
 concurrency:
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   compile:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
