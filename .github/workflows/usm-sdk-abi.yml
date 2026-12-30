@@ -1,0 +1,56 @@
+name: USM public-only iPhoneOS SDK ABI metadata
+on:
+  push:
+    paths:
+      - .github/workflows/usm-sdk-abi.yml
+      - simulator-smoke/sdk_abi.py
+      - simulator-smoke/verify_sdk_abi.sh
+  workflow_dispatch:
+    inputs:
+      existing_run_id:
+        description: Optional successful public Apple runtime CI run ID (reuse exact source-only archive)
+        required: false
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  abi:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install public YAML parser
+        run: python3 -m pip install --break-system-packages 'PyYAML==6.0.3'
+      - name: Reuse exact public runtime archives when requested
+        if: github.event_name == 'push' || inputs.existing_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: usm-r11-public-runtime-macos-15
+          run-id: ${{ inputs.existing_run_id || '52852779381' }}
+          github-token: ${{ github.token }}
+          path: simulator-smoke/out
+      - name: Compile exact public runtime on Apple SDK
+        if: github.event_name == 'workflow_dispatch' && inputs.existing_run_id == ''
+        run: bash simulator-smoke/compile_r11_device.sh
+      - name: Compile public Bink codec
+        if: github.event_name == 'workflow_dispatch' && inputs.existing_run_id == ''
+        run: bash simulator-smoke/compile_ffbink_ios.sh upstream/vendor/ffmpeg simulator-smoke/out/ffbink
+      - name: Compile public experimental co-op
+        if: github.event_name == 'workflow_dispatch' && inputs.existing_run_id == ''
+        run: bash simulator-smoke/compile_coop4_ios.sh
+      - name: Extract exact SDK ABI metadata and validate both real SDK and subset linker inputs
+        run: bash simulator-smoke/verify_sdk_abi.sh simulator-smoke/out simulator-smoke/sdk-abi-output
+      - name: Upload public ABI metadata and text audit only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: usm-iphoneos-arm64-sdk-abi-metadata
+          path: |
+            simulator-smoke/sdk-abi-output/sdk-abi.json
+            simulator-smoke/sdk-abi-output/*-version.txt
+            simulator-smoke/sdk-abi-output/*-install-names.txt
+            simulator-smoke/sdk-abi-output/*-load-commands.txt
+            simulator-smoke/sdk-abi-output/validation.txt
+          retention-days: 7
+          if-no-files-found: warn
