@@ -41,7 +41,7 @@ if kind=='android':
 elif kind=='ios':
  # Existing sources use same file names, preserve build include paths.
  dest=pathlib.Path(sys.argv[4])
- for n in ('allowlist.h','usm_update.c','usm_update.h','update_store.c','update_store.h','ios_verify.m','UpdateBadge.h','UpdateBadge.m','UpdateCoordinator.h','UpdateCoordinator.m','update_status.h','update_status.c','layout_profile.h'):
+ for n in ('allowlist.h','usm_update.c','usm_update.h','update_store.c','update_store.h','ios_verify.m','UpdateBadge.h','UpdateBadge.m','UpdateCoordinator.h','UpdateCoordinator.m','update_status.h','update_status.c','layout_profile.h','patch_module.h'):
   shutil.copyfile(root/n,dest/n)
  p=ui/'USMTouchView.m';prepend(p,'#ifdef USM_UPDATE_ENABLED\n#include "update_store.h"\n#else\n#define usm_patch_value(id,fallback) (fallback)\n#endif')
  swap(p,'CGFloat opacity=usm_ui_opacity(a,active,world?promptMask:0,world&&meterTag,world&&swinging);','''CGFloat opacity=usm_ui_opacity(a,active,world?promptMask:0,world&&meterTag,world&&swinging);

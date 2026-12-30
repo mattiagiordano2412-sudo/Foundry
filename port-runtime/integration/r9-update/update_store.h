@@ -7,6 +7,8 @@ bool usm_update_store_stage(USMUpdateStore*,const uint8_t*,size_t);
 /* 0 invalid/failed/replay; 1 staged or same pending version; 2 installed version >= signed release. */
 int usm_update_store_check_stage(USMUpdateStore*,const uint8_t*,size_t);
 bool usm_update_store_boot_good(USMUpdateStore*);
+/* Prestart only, after disposing any VM consuming candidate bytes. Retains watermark. */
+bool usm_update_store_reject_candidate(USMUpdateStore*);
 void usm_update_store_close(USMUpdateStore*);
 /* immutable selected data; available to renderer after prestart bind */
 void usm_update_bind(const USMUpdateView*);

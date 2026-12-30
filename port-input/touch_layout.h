@@ -2,6 +2,9 @@
 #include "pad.h"
 #include <stddef.h>
 #include "layout_profile.h"
+#ifdef USM_LOGIC_MODULES
+#include "logic_bridge.h"
+#endif
 /* Pure rectangle geometry: UIKit and the host tests share the exact hit targets.
    x/y/w/h are the safe landscape viewport in points, not drawable pixels. */
 enum {USM_UI_BANK=USM_ACTION_COUNT,USM_UI_TOOLS,USM_UI_WEBZIP,USM_UI_MAX_KEYS=12};
@@ -80,6 +83,9 @@ static inline size_t usm_ui_layout_context_profile(USMUIKey *keys,float l,float 
  for(unsigned i=0;i<6;i++){
    int slot=actions[i];bool visible=usm_ui_show_world(slot,live,tools,prompt);
    if(!visible&&profile&&!(live&USM_UI_LIVE_ESCAPE)&&(profile->slot[slot].reveal&live))visible=true;
+#ifdef USM_LOGIC_MODULES
+   visible=usm_logic_live_context(slot,live,visible,tools||(prompt&(1u<<slot))||(live&USM_UI_LIVE_ESCAPE));
+#endif
    if(!visible)continue;
    int a=slot;if(a==USM_ZIP&&(live&USM_UI_LIVE_SPIDER))a=USM_UI_WEBZIP;
    if(profile)usm_ui_add_layout_slot(keys,&n,a,(unsigned)slot,rx,by,step,s,profile);

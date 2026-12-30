@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 import argparse,struct,pathlib,json,subprocess
 from encode_layout import encode as encode_layout
+from encode_module import encode_module
 p=argparse.ArgumentParser()
 p.add_argument('--key',required=True);p.add_argument('--version',type=int,required=True);p.add_argument('--config',type=pathlib.Path,required=True);p.add_argument('--dds',action='append',default=[],help='HEXHASH=path');p.add_argument('out',type=pathlib.Path)
 a=p.parse_args();cfg=json.loads(a.config.read_text())
 keys={'camera_gain':(1,50,150),'invert_x':(2,0,1),'invert_y':(3,0,1),'touch_opacity':(4,35,100),'color_grade':(5,0,3),'touch_policy':(6,0,1),'camera_framing':(7,100,112)}
 items={}
 for k,v in cfg.items():
+ if k=="gameplay_lua":
+  items[9]=encode_module(v)
+  continue
  if k=="layout_profile":
   items[8]=encode_layout(v)
   continue
@@ -15,7 +19,7 @@ for k,v in cfg.items():
  items[i]=struct.pack('<I',v)
 for d in a.dds:
  h,f=d.split('=',1);i=int(h,16)
- if i in items or i<=8:raise ValueError('duplicate/reserved')
+ if i in items or i<=9:raise ValueError('duplicate/reserved')
  items[i]=pathlib.Path(f).read_bytes()
 assert 9<a.version<=0xffffffff and 1<=len(items)<=32
 blob=b'USMDATA2'+struct.pack('<III',9,a.version,len(items))+b''.join(struct.pack('<II',i,len(v))+v for i,v in sorted(items.items()))

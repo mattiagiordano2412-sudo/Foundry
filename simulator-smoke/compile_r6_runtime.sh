@@ -11,6 +11,14 @@ test "$(git rev-parse FETCH_HEAD)" = 6a400c34d961136130b5cdc5237336f87fc0f2f5
 git checkout FETCH_HEAD -- src/android src/recomp LICENSE vendor/ffmpeg
 cd ..
 python3 port-runtime/integration/adapt.py
+# Interpreter-only Lua, exact official release checksum; no JIT or OS binding.
+mkdir -p simulator-smoke/lua-source
+curl -fsSL https://www.lua.org/ftp/lua-5.4.9.tar.gz -o simulator-smoke/lua-source/lua.tar.gz
+(cd simulator-smoke/lua-source && printf '%s  %s\n' 2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6 lua.tar.gz | shasum -a 256 -c - && tar xf lua.tar.gz)
+lua_src="$PWD/simulator-smoke/lua-source/lua-5.4.9/src"
+logic_src="$PWD/port-runtime/integration/r10-logic"
+lua_core=(lapi lcode lctype ldebug ldo ldump lfunc lgc llex lmem lobject lopcodes lparser lstate lstring ltable ltm lundump lvm lzio lauxlib lmathlib)
+
 cat >> upstream/vendor/ffmpeg/config.h <<'APPLE'
 #ifdef __APPLE__
 #undef HAVE_MALLOC_H
@@ -24,6 +32,13 @@ APPLE
 
 python3 port-runtime/adapt_rt_header.py upstream/src/recomp/rt.h port-runtime/rt.h
 mkdir -p simulator-smoke/out
+mkdir -p simulator-smoke/out/lua-host
+for f in "${lua_core[@]}"; do cc -O2 -std=c99 -I "$lua_src" -c "$lua_src/$f.c" -o "simulator-smoke/out/lua-host/$f.o"; done
+ar rcs simulator-smoke/out/lua-host/liblua.a simulator-smoke/out/lua-host/*.o
+for t in test_logic_vm test_bridge; do
+ cc -O2 -std=c11 -Wall -Wextra -Werror -I "$lua_src" "$logic_src/logic_vm.c" "$logic_src/logic_bridge.c" "$logic_src/$t.c" simulator-smoke/out/lua-host/liblua.a -pthread -lm -o "simulator-smoke/out/$t"
+ (cd "$logic_src" && "$OLDPWD/simulator-smoke/out/$t")
+done
 # Test the canonical generated updater, including SDKs without O_NOFOLLOW.
 cmp port-runtime/integration/r9-update/update_store.c port-runtime/update-native/update_store.c
 cc -std=c11 -Wall -Wextra -Werror -Iport-runtime/update-native simulator-smoke/update-native/test_open_regular.c port-runtime/update-native/usm_update.c -o simulator-smoke/out/update-portable-open-test
@@ -117,7 +132,14 @@ compile_target() {
  local name="$1" sdkname="$2" target="$3" sdk out f p failed=0 ok=0
  sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
  out="simulator-smoke/out/$name"; mkdir -p "$out"; cp simulator-smoke/out/native-movie-test.log "$out/native_movie_test.log"
- local flags=(-target "$target" -isysroot "$sdk" -DUSM_IOS=1 -DUSM_UPDATE_ENABLED=1 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -w -fno-strict-aliasing -fwrapv -funsigned-char -I ios-runtime-draft -I port-runtime -I port-runtime/integration -I port-runtime/update-native -I port-runtime/sync -I port-runtime/audio -I port-runtime/video -I port-runtime/egl/compat -I upstream/src/recomp -I port-input -I perf -I port-runtime/mods -I upstream/vendor/ffmpeg)
+ local flags=(-target "$target" -isysroot "$sdk" -DUSM_IOS=1 -DUSM_UPDATE_ENABLED=1 -DUSM_LOGIC_MODULES=1 -DRC_RELEASE -DUSM_OPENGL -O1 -g0 -w -fno-strict-aliasing -fwrapv -funsigned-char -I "$logic_src" -I "$lua_src" -I ios-runtime-draft -I port-runtime -I port-runtime/integration -I port-runtime/update-native -I port-runtime/sync -I port-runtime/audio -I port-runtime/video -I port-runtime/egl/compat -I upstream/src/recomp -I port-input -I perf -I port-runtime/mods -I upstream/vendor/ffmpeg)
+ for f in "${lua_core[@]}"; do
+  xcrun --sdk "$sdkname" clang -target "$target" -isysroot "$sdk" -std=c99 -O2 -I "$lua_src" -c "$lua_src/$f.c" -o "$out/lua_$f.o" || return 1
+ done
+ for f in logic_vm logic_bridge; do
+  xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$logic_src/$f.c" -o "$out/$f.o" || return 1
+ done
+
  for p in ios-runtime-draft/*.c; do
   f=$(basename "$p" .c)
   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
@@ -157,7 +179,9 @@ compile_target() {
      xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -include ios-runtime-draft/android_compat.h -c "$duo_src/$src.c" -o "$out/duo-runtime/$dst.o" > "$out/duo_$dst.log" 2>&1 || { cat "$out/duo_$dst.log"; return 1; }
    done
    for f in menu live remote_web; do
-     xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -include ios-runtime-draft/android_compat.h -c "$duo_src/$f.c" -o "$out/duo-runtime/$f.o" > "$out/duo_$f.log" 2>&1 || { cat "$out/duo_$f.log"; return 1; }
+     local extra=()
+     if [[ "$f" == remote_web ]]; then extra=(-include ios-runtime-draft/android_compat.h); fi
+     xcrun --sdk "$sdkname" clang "${duo_flags[@]}" "${extra[@]+${extra[@]}}" -c "$duo_src/$f.c" -o "$out/duo-runtime/$f.o" > "$out/duo_$f.log" 2>&1 || { cat "$out/duo_$f.log"; return 1; }
    done
    xcrun --sdk "$sdkname" clang "${duo_flags[@]}" -fobjc-arc -Wno-deprecated-declarations -I port-runtime/ios -c "$duo_src/USMApp.m" -o "$out/duo-runtime/USMApp.o" > "$out/duo_USMApp.log" 2>&1 || { cat "$out/duo_USMApp.log"; return 1; }
    local base_objects=()

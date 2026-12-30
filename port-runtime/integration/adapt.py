@@ -530,3 +530,18 @@ edit('hud_fix.c',r9_crisp_hud)
 edit('shims_user32.c',r9_crisp_user32)
 edit('input.c',r9_crisp_input)
 subprocess.run([sys.executable,str(r9dir/'r9-update/apply_platform.py'),'ios',str(dst),str(base/'port-input'),str(base/'port-runtime/update-native')],check=True)
+
+# R10 development: interpreter-based gameplay modules, private signature-verified source only.
+def logic_input(s):
+ s='#include "logic_bridge.h"\n'+s
+ a='    int lx=options_menu_is_open()?0:edge.lx,ly=options_menu_is_open()?0:edge.ly;'
+ s=exactly(s,a,'    if(!options_menu_is_open()&&usm_pad_context_mode()==USM_TOUCH_WORLD){\n        int px=rx,py=ry;\n        if(usm_logic_live_camera(edge.rx,edge.ry,options_get_cam_invert_x(),options_get_cam_invert_y(),(int)lroundf(sens*1000.f),&px,&py)){rx=px;ry=py;}\n    }\n    int lx=options_menu_is_open()?0:edge.lx,ly=options_menu_is_open()?0:edge.ly;')
+ return exactly(s,'    movement_axes(&lx,&ly);', '    movement_axes(&lx,&ly);\n    if(!options_menu_is_open()&&usm_pad_context_mode()==USM_TOUCH_WORLD){int px=lx,py=ly;if(usm_logic_live_movement(edge.lx,edge.ly,lx,ly,&px,&py)){lx=px;ly=py;}}\n')
+edit('input.c',logic_input)
+
+# Scripted crowd budget cannot exceed the real native, pressure-tested density budget.
+def logic_crowd(s):
+ s='#include "logic_bridge.h"\n'+s
+ a='    if (LDF32(0x937ff8) > cap) STF32(0x937ff8, cap);'
+ return exactly(s,a,'    float limited=LDF32(a);if(isfinite(limited)&&limited>=0.f&&limited<=1.f&&isfinite(cap)&&cap>=0.f&&cap<=1.f&&pool>=10&&pool<=12){\n      int adjusted=0;if(usm_logic_live_crowd((int)lroundf(limited*1000.f),(int)lroundf(cap*1000.f),pool,pool==12&&options_crowd_busy()&&usm_crowd_headroom(),&adjusted))STF32(a,fminf(limited,adjusted*.001f));\n    }\n    if (LDF32(0x937ff8) > cap) STF32(0x937ff8, cap);')
+edit('native.c',logic_crowd)

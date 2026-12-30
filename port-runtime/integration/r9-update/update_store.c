@@ -13,6 +13,7 @@
 static const USMUpdateView*active_view;
 void usm_update_bind(const USMUpdateView*v){active_view=v;}
 const USMUpdateView*usm_update_selected(void){return active_view;}
+const uint8_t*usm_patch_module(size_t*length){if(length)*length=active_view?active_view->module.length:0;return active_view?active_view->module.text:NULL;}
 const USMLayoutProfile*usm_patch_layout(void){return active_view&&active_view->layout_present?&active_view->layout:NULL;}
 int32_t usm_patch_value(USMPatchSetting id,int32_t fallback){return active_view&&id>0&&id<=USM_PATCH_MAX&&(active_view->settings.mask&(1u<<id))?active_view->settings.value[id]:fallback;}
 static bool path(const USMUpdateStore*s,const char*n,char*out){int l=snprintf(out,1100,"%s/%s",s->root,n);return l>0&&l<1100;}
@@ -58,4 +59,18 @@ int usm_update_store_check_stage(USMUpdateStore*s,const uint8_t*p,size_t n){
  return usm_update_store_stage(s,p,n)?1:0;
 }
 bool usm_update_store_boot_good(USMUpdateStore*s){if(!s)return false;if(!s->candidate)return true;if(!mv(s,"pending","active"))return false;drop(s,"attempt");s->candidate=false;return true;}
+bool usm_update_store_reject_candidate(USMUpdateStore*s){
+ if(!s||!s->candidate)return false;
+ /* No live renderer/VM readers allowed; caller disposes any candidate VM first. */
+ uint8_t*previous=NULL;USMUpdateView old={0};load(s,"active",s->baseline,&previous,&old);
+ char pending_path[1100];if(!path(s,"pending",pending_path)||(unlink(pending_path)&&errno!=ENOENT)){free(previous);return false;}
+ /* Keep attempt marker until deletion persists; a crash before this point still rolls back. */
+ int dir=open(s->root,O_RDONLY);if(dir<0){free(previous);return false;}
+ int sync=fsync(dir);close(dir);if(sync){free(previous);return false;}
+ drop(s,"attempt");
+ bool bound=active_view==&s->selected;if(bound)active_view=NULL;
+ free(s->bytes);s->bytes=previous;s->selected=old;s->candidate=false;
+ if(bound)active_view=&s->selected;
+ return true;
+}
 void usm_update_store_close(USMUpdateStore*s){if(!s)return;if(active_view==&s->selected)active_view=NULL;free(s->bytes);memset(s,0,sizeof *s);}

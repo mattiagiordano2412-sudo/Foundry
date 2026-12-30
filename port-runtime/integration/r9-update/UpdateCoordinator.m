@@ -3,6 +3,7 @@
 #import <Security/Security.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include "update_store.h"
+#include "logic_bridge.h"
 extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t,void*);
 @interface USMUpdateCoordinator () <UIDocumentPickerDelegate,NSURLSessionDataDelegate> {
  USMUpdateStore store; USMUpdateBadge badge; SecKeyRef key; NSTimeInterval titleSince;
@@ -29,6 +30,14 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  NSURL *root=[base URLByAppendingPathComponent:@"USMPatches" isDirectory:YES];
  if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return self;
  usm_update_bind(&store.selected);
+ size_t moduleBytes=0;const uint8_t*module=usm_patch_module(&moduleBytes);
+ if(module&&moduleBytes&&!usm_logic_install_signed_source(module,moduleBytes)){
+    usm_logic_shutdown();
+    if(store.candidate&&usm_update_store_reject_candidate(&store)){
+      module=usm_patch_module(&moduleBytes);if(module&&moduleBytes)(void)usm_logic_install_signed_source(module,moduleBytes);
+    }
+ }
+
  self.button=[[USMUpdateButton alloc]initWithFrame:CGRectZero];self.button.hidden=YES;
  [self.button addTarget:self action:@selector(checkDefault:) forControlEvents:UIControlEventTouchUpInside];
  NSURL *endpointURL=[NSBundle.mainBundle URLForResource:@"usm-update-endpoint" withExtension:@"txt"];
@@ -42,7 +51,7 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
  badge.state=USM_UPDATE_IDLE;[self.button refreshFromBadge:badge];self.button.enabled=YES;self.button.accessibilityValue=self.defaultEndpoint.length?@"Check for signed game data updates":@"Import signed update";
  return self;
 }
--(void)dealloc{usm_update_store_close(&store);if(key)CFRelease(key);}
+-(void)dealloc{usm_logic_shutdown();usm_update_store_close(&store);if(key)CFRelease(key);}
 -(void)syncTitle:(BOOL)visible {
  if(!self.button)return;
  self.button.hidden=!visible;self.advanced.hidden=!visible;
@@ -60,7 +69,7 @@ extern bool USMVerifySignedPackApple(const uint8_t*,size_t,const uint8_t*,size_t
 }
 -(void)pick:(id)sender {
  (void)sender;if(self.button.hidden||store.candidate||self.importing)return;
- UIAlertController*a=[UIAlertController alertControllerWithTitle:@"Game updates" message:@"Only signed game data; engine updates require a new app." preferredStyle:UIAlertControllerStyleAlert];
+ UIAlertController*a=[UIAlertController alertControllerWithTitle:@"Game updates" message:@"Signed game content and compatible gameplay modules. Native platform changes require an app upgrade." preferredStyle:UIAlertControllerStyleAlert];
  [a addAction:[UIAlertAction actionWithTitle:@"Custom HTTPS URL" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){[self enterLink];}]];
  [a addAction:[UIAlertAction actionWithTitle:@"Import signed patch" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){[self importFile];}]];
  [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];

@@ -23,7 +23,10 @@ bool usm_update_parse(const uint8_t*p,size_t n,uint32_t min,USMUpdateVerify veri
   if(at>end||end-at<8)return false;
   uint32_t hash=rd(p+at),size=rd(p+at+4);at+=8;
   if(size>end-at || hash<=prior)return false;
-  if(hash==USM_PATCH_LAYOUT_ID){
+  if(hash==USM_PATCH_MODULE_ID){
+   if(!usm_module_text_valid(p+at,size))return false;
+   v.module=(USMPatchModule){p+at,size};
+  }else if(hash==USM_PATCH_LAYOUT_ID){
    if(!usm_layout_profile_decode(p+at,size,&v.layout))return false;
    v.layout_present=true;
   }else if(hash<=USM_PATCH_MAX){
