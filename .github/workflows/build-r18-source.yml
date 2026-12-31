@@ -279,6 +279,11 @@ jobs:
           /tmp/usm-r27-pref
           clang -std=c11 -D_DARWIN_C_SOURCE -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input -Iport-runtime/update-native port-input/tests/camera_owner_stall.c r11-overrides/pre/port-input/pad.c -pthread -lm -o /tmp/usm-r27-orbit
           /tmp/usm-r27-orbit
+          clang -std=c11 -fsanitize=undefined port-runtime/wardrobe/test_ham_draw_patch.c -lm -o /tmp/usm-r27-ham-draw
+          /tmp/usm-r27-ham-draw
+          clang -std=c11 -fsanitize=undefined port-runtime/wardrobe/test_ham_retarget.c port-runtime/wardrobe/ham_retarget.c -lm -o /tmp/usm-r27-ham-retarget
+          /tmp/usm-r27-ham-retarget
+          python3 simulator-smoke/test_ham_draw_queue.py
           python3 simulator-smoke/test_r21_integration_contract.py
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK

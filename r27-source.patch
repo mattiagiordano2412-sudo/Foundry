@@ -136,8 +136,17 @@
  }
 --- a/port-runtime/integration/r9-update/resource_overlay.c
 +++ b/port-runtime/integration/r9-update/resource_overlay.c
-@@ -12,14 +12,53 @@
+@@ -6,20 +6,98 @@
+ #include <string.h>
+ #include <strings.h>
+ #include <stdatomic.h>
++#include <pthread.h>
+ #include <CommonCrypto/CommonDigest.h>
+ #include "external_catalog.h"
+ #include "content_overlay.h"
  #include "rebel_native_asset.h"
++#include "ham_native_pose.h"
++#include "ham_retarget.h"
  extern char g_game_dir[512];
  extern bool usm_free_mode_active(void);
 -static _Atomic bool rebel_armed,rebel_read;
@@ -165,7 +174,43 @@
 + int f=open(q,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);if(f<0)return -1;struct stat st;unsigned char hdr[32];
 + if(fstat(f,&st)||!S_ISREG(st.st_mode)||(uint64_t)st.st_size!=c->size||pread(f,hdr,sizeof hdr,0)!=sizeof hdr||hdr[0]!=14||hdr[1]||hdr[2]||hdr[3]){close(f);return -1;}return f;
 +}
++static pthread_mutex_t ham_bind_lock=PTHREAD_MUTEX_INITIALIZER;
++static _Atomic bool ham_bind_ready;
++static float ham_source_pivots[66][3];
++bool usm_ham_native_pose_ready(void){
++ if(atomic_load_explicit(&ham_bind_ready,memory_order_acquire))return true;
++ static const unsigned char asset[32]={0x5c,0xe7,0x30,0xf2,0xc5,0x8c,0x45,0x17,0xe9,0x95,0x24,0xfa,0xb5,0xa0,0x50,0x14,0x1b,0x3b,0x29,0xa9,0x41,0xe7,0xd7,0xf2,0xa0,0xd1,0x31,0xa1,0x1e,0xde,0xc5,0x99};
++ static const unsigned char bind_sha[32]={0x04,0x30,0xfc,0xc9,0x4b,0xd1,0xa5,0x3d,0xa8,0x6c,0x78,0xaa,0x4a,0xe8,0xaf,0xa1,0x70,0x25,0x61,0xbc,0x75,0x12,0x6e,0xf6,0xf8,0x36,0xb8,0xd2,0x7b,0x49,0xee,0x9c};
++ bool ok=false;pthread_mutex_lock(&ham_bind_lock);
++ if(atomic_load(&ham_bind_ready)){ok=true;goto done;}
++ char path[1024];int k=snprintf(path,sizeof path,"%s/Data/packs/pc/HAM_VIEWER.WDR",g_game_dir);
++ if(k<0||(size_t)k>=sizeof path)goto done;
++ int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);if(fd<0)goto done;
++ struct stat st;unsigned char hdr[4],buf[32768],digest[32],bd[32];float bind[66][16];
++ if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size!=9056648||
++    pread(fd,hdr,4,0)!=4||memcmp(hdr,"WDR1",4)||pread(fd,bind,sizeof bind,32)!=sizeof bind){close(fd);goto done;}
++ CC_SHA256_CTX hash;CC_SHA256_Init(&hash);ssize_t n;uint64_t total=0;
++ while((n=read(fd,buf,sizeof buf))>0){CC_SHA256_Update(&hash,buf,(CC_LONG)n);total+=(uint64_t)n;}
++ close(fd);CC_SHA256_Final(digest,&hash);
++ if(n!=0||total!=9056648u||memcmp(digest,asset,32)||!CC_SHA256((const unsigned char*)bind,(CC_LONG)sizeof bind,bd)||memcmp(bd,bind_sha,32))goto done;
++ /* This is the exact uniform vertical translation used in the authenticated
++  * native passive mesh. Model dimensions/pivots themselves come from its
++  * private WDR file, not embedded derived proprietary data. */
++ ok=usm_ham_pivots(bind,-0.796102642f,ham_source_pivots);
++ if(ok)atomic_store_explicit(&ham_bind_ready,true,memory_order_release);
++ done:pthread_mutex_unlock(&ham_bind_lock);return ok;
++}
++bool usm_ham_native_pose_apply(const float stock_skin[66][16],float out[66][16]){
++ if(!atomic_load_explicit(&ham_bind_ready,memory_order_acquire))return false;
++ return usm_ham_retarget(stock_skin,ham_source_pivots,out);
++}
++bool usm_ham_native_pose_rest(float out[66][16]){
++ if(!atomic_load_explicit(&ham_bind_ready,memory_order_acquire))return false;
++ float neutral[66][16]={{0}};for(unsigned i=0;i<66;i++)neutral[i][0]=neutral[i][5]=neutral[i][10]=neutral[i][15]=1.f;
++ return usm_ham_retarget(neutral,ham_source_pivots,out);
++}
 +bool usm_custom_native_ready(unsigned row){
++ if(row==USM_HAM_PREF_ROW&&!usm_ham_native_pose_ready())return false;
 + const USMNativeCosmetic*c=cosmetic(row);int fd=cosmetic_file(c);if(fd<0)return false;
 + CC_SHA256_CTX hash;CC_SHA256_Init(&hash);unsigned char b[32768],digest[32];uint64_t total=0;ssize_t n;
 + while((n=read(fd,b,sizeof b))>0){CC_SHA256_Update(&hash,b,(CC_LONG)n);total+=(uint64_t)n;}
@@ -200,15 +245,281 @@
 +bool usm_resource_claimed(const char*p){if(rebel_carrier(p)&&usm_free_mode_active()&&atomic_load(&armed_row))return true;if(usm_content_claimed(p))return true;int f=usm_external_probe(p,O_RDONLY);if(f>=0)close(f);return f!=-2;}
 --- /dev/null
 +++ b/port-runtime/wardrobe/custom_native_catalog.inc
-@@ -0,0 +1,8 @@
+@@ -0,0 +1,9 @@
 +/* Exact SHA and geometry of the original R26 Rebel are retained.
 + * Additional passive asset entries are generated from the final verified private pack manifest. */
 +static const USMNativeCosmetic native_cosmetics[]={
 + {USM_REBEL_PREF_ROW,USM_REBEL_NATIVE_SIZE,{USM_REBEL_NATIVE_SEC0,USM_REBEL_NATIVE_SEC1,USM_REBEL_NATIVE_SEC2},USM_REBEL_NATIVE_TRIS,"REBEL_NATIVE.PCPACK",{0x87,0x37,0x50,0x36,0x4c,0x29,0x87,0x32,0x3e,0xc2,0x96,0xe8,0x96,0x0a,0x76,0x15,0x7c,0xee,0xbd,0x54,0x29,0xcb,0x3f,0xad,0x4d,0x55,0x47,0xda,0x22,0x68,0xde,0xc2}},
 + {USM_STEALTH_PREF_ROW,1372160u,{10,10,10},7108u,"STEALTH_NATIVE.PCPACK",{0xbe,0xd5,0x26,0x01,0x98,0xe2,0x70,0x3b,0x69,0x72,0x10,0x44,0xb7,0xe9,0xf4,0x76,0xab,0x50,0x34,0x3e,0xd7,0xc9,0xfa,0xdf,0xbe,0x38,0xa6,0xc8,0xc1,0x19,0x7c,0x55}},
 + {USM_FUTURE_PREF_ROW,1372160u,{10,10,10},7108u,"FUTURE_NATIVE.PCPACK",{0x4c,0x55,0x25,0xea,0xd0,0xc9,0x39,0x88,0xb9,0xb0,0xbd,0xb4,0x5a,0xc1,0xbd,0x0a,0xd4,0xaa,0x3f,0x1e,0x38,0xa3,0x51,0xcf,0x01,0x4a,0x48,0x4e,0xc3,0xdf,0x60,0x38}},
-+ {USM_SUPERIOR_PREF_ROW,1372160u,{10,10,10},7108u,"SUPERIOR_NATIVE.PCPACK",{0x90,0x71,0x23,0x3d,0x99,0x29,0x4d,0x93,0x38,0xd6,0xc9,0x84,0xa9,0xd3,0xe0,0x41,0xef,0xba,0x11,0xa6,0x5b,0x32,0x62,0xe7,0xbf,0xde,0x9f,0x34,0x29,0x8c,0xfb,0x44}}
++ {USM_SUPERIOR_PREF_ROW,1372160u,{10,10,10},7108u,"SUPERIOR_NATIVE.PCPACK",{0x90,0x71,0x23,0x3d,0x99,0x29,0x4d,0x93,0x38,0xd6,0xc9,0x84,0xa9,0xd3,0xe0,0x41,0xef,0xba,0x11,0xa6,0x5b,0x32,0x62,0xe7,0xbf,0xde,0x9f,0x34,0x29,0x8c,0xfb,0x44}},
++ {USM_HAM_PREF_ROW,1372160u,{7,7,7},10472u,"HAM_NATIVE.PCPACK",{0xd2,0x21,0x55,0xb5,0xd2,0xcd,0xdc,0xc7,0x73,0xad,0xea,0x6f,0x4a,0x7e,0x03,0x2d,0x11,0xd2,0xdb,0x87,0x3f,0xf6,0xb7,0x08,0x47,0x59,0x89,0x74,0xc1,0x81,0x85,0xf2}}
 +};
+--- /dev/null
++++ b/port-runtime/wardrobe/ham_draw_patch.h
+@@ -0,0 +1,45 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++#include <stddef.h>
++#include <math.h>
++#include <string.h>
++/* Recorder-local bounded GPU constant override. Not a guest memory write.
++ * First four registers hold the stock camera clip matrix and are excluded.
++ * Every override is tied to the exact next section draw and must prove the
++ * actual native shader bank is the stock matrix we computed for it. */
++enum {USM_HAM_MAX_SECTION_BONES=20,USM_HAM_MAX_VC=96,USM_HAM_MATRIX_ROWS=3,USM_HAM_FIRST_REGISTER=11};
++typedef struct {
++ unsigned first,count;
++ float expected[USM_HAM_MAX_SECTION_BONES*USM_HAM_MATRIX_ROWS][4];
++ float replacement[USM_HAM_MAX_SECTION_BONES*USM_HAM_MATRIX_ROWS][4];
++} USMHamDrawPatch;
++static inline bool usm_ham_affine_valid(const float m[16]){
++ if(!m)return false;
++ for(unsigned i=0;i<16;i++)if(!isfinite(m[i])||fabsf(m[i])>100.f)return false;
++ return fabsf(m[3])<.001f&&fabsf(m[7])<.001f&&fabsf(m[11])<.001f&&fabsf(m[15]-1.f)<.001f;
++}
++static inline bool usm_ham_section_bounds(unsigned first,unsigned n){
++ return n&&n<=USM_HAM_MAX_SECTION_BONES&&first==USM_HAM_FIRST_REGISTER&&first<USM_HAM_MAX_VC&&n*USM_HAM_MATRIX_ROWS<=USM_HAM_MAX_VC-first;
++}
++static inline bool usm_ham_build_patch(USMHamDrawPatch*out,unsigned first,unsigned n,const uint16_t *ids,
++ const float stock[66][16],const float retargeted[66][16]){
++ if(!out)return false;memset(out,0,sizeof *out);
++ if(!ids||!stock||!retargeted||!usm_ham_section_bounds(first,n))return false;
++ for(unsigned j=0;j<n;j++){
++  unsigned k=ids[j];if(k>=66||!usm_ham_affine_valid(stock[k])||!usm_ham_affine_valid(retargeted[k]))return false;
++  for(unsigned col=0;col<3;col++)for(unsigned row=0;row<4;row++){
++   out->expected[3*j+col][row]=stock[k][4*row+col];
++   out->replacement[3*j+col][row]=retargeted[k][4*row+col];
++  }
++ }
++ out->first=first;out->count=3*n;return true;
++}
++static inline bool usm_ham_match_patch(const USMHamDrawPatch*p,const float bank[USM_HAM_MAX_VC][4]){
++ if(!p||!bank||!p->count||p->count%3u||!usm_ham_section_bounds(p->first,p->count/3u))return false;
++ for(unsigned i=0;i<p->count;i++)for(unsigned j=0;j<4;j++){
++  float x=bank[p->first+i][j],a=p->expected[i][j],b=p->replacement[i][j];
++  if(!isfinite(x)||!isfinite(a)||!isfinite(b)||fabsf(a)>100.f||fabsf(b)>100.f||fabsf(x-a)>.002f+.0002f*fabsf(a))return false;
++ }
++ return true;
++}
+--- /dev/null
++++ b/port-runtime/wardrobe/ham_native_pose.h
+@@ -0,0 +1,7 @@
++#pragma once
++#include <stdbool.h>
++/* Passive private WDR1 model binding; no executable loading or game writes.
++ * True only after exact file and bind SHA checks against bundled asset. */
++bool usm_ham_native_pose_ready(void);
++bool usm_ham_native_pose_apply(const float stock_skin[66][16],float out[66][16]);
++bool usm_ham_native_pose_rest(float out[66][16]);
+--- /dev/null
++++ b/port-runtime/wardrobe/ham_retarget.c
+@@ -0,0 +1,103 @@
++#include "ham_retarget.h"
++#include "ham_retarget_profile.h"
++#include <math.h>
++#include <string.h>
++#define PI 3.14159265358979323846f
++static float dot(const float*a,const float*b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
++static void cross(const float*a,const float*b,float*r){r[0]=a[1]*b[2]-a[2]*b[1];r[1]=a[2]*b[0]-a[0]*b[2];r[2]=a[0]*b[1]-a[1]*b[0];}
++static bool unit(float*a){float n=dot(a,a);if(!isfinite(n)||n<1e-8f)return false;float x=1.f/sqrtf(n);for(unsigned i=0;i<3;i++)a[i]*=x;return true;}
++/* Accept only near-rigid original skin rotations, normalize tiny captured
++ * float drift. Never accept reflection, scale, shear or malformed matrix. */
++static bool rotation(const float*m,float*r){
++ for(unsigned i=0;i<16;i++)if(!isfinite(m[i])||fabsf(m[i])>8.f)return false;
++ if(fabsf(m[3])>.003f||fabsf(m[7])>.003f||fabsf(m[11])>.003f||fabsf(m[15]-1.f)>.003f)return false;
++ for(unsigned i=0;i<3;i++)for(unsigned j=0;j<3;j++)r[3*i+j]=m[4*i+j];
++ float nx=dot(r,r),ny=dot(r+3,r+3),nz=dot(r+6,r+6),c[3];cross(r,r+3,c);
++ if(fabsf(nx-1)>.075f||fabsf(ny-1)>.075f||fabsf(nz-1)>.075f||
++    fabsf(dot(r,r+3))>.06f||fabsf(dot(r,r+6))>.06f||fabsf(dot(r+3,r+6))>.06f||
++    dot(c,r+6)<.875f)return false;
++ if(!unit(r))return false;
++ float z=dot(r,r+3);for(unsigned j=0;j<3;j++)r[3+j]-=z*r[j];
++ if(!unit(r+3))return false;
++ cross(r,r+3,r+6);return unit(r+6);
++}
++static void mul3(const float*a,const float*b,float*r){float q[9];for(unsigned i=0;i<3;i++)for(unsigned j=0;j<3;j++){q[3*i+j]=0;for(unsigned k=0;k<3;k++)q[3*i+j]+=a[3*i+k]*b[3*k+j];}memcpy(r,q,sizeof q);}
++static void mul3_transpose(const float*a,const float*b,float*r){float q[9];for(unsigned i=0;i<3;i++)for(unsigned j=0;j<3;j++)q[3*i+j]=dot(a+3*i,b+3*j);memcpy(r,q,sizeof q);}
++static void mul4(const float*a,const float*b,float*r){float q[16];for(unsigned i=0;i<4;i++)for(unsigned j=0;j<4;j++){q[4*i+j]=0;for(unsigned k=0;k<4;k++)q[4*i+j]+=a[4*i+k]*b[4*k+j];}memcpy(r,q,sizeof q);}
++static bool quaternion(const float*r,float*q){
++ float tr=r[0]+r[4]+r[8],s;
++ if(tr>0){s=2.f*sqrtf(fmaxf(0.f,tr+1.f));if(s<1e-6f)return false;q[3]=s*.25f;q[0]=(r[7]-r[5])/s;q[1]=(r[2]-r[6])/s;q[2]=(r[3]-r[1])/s;}
++ else if(r[0]>r[4]&&r[0]>r[8]){s=2.f*sqrtf(fmaxf(0.f,1.f+r[0]-r[4]-r[8]));if(s<1e-6f)return false;q[3]=(r[7]-r[5])/s;q[0]=s*.25f;q[1]=(r[1]+r[3])/s;q[2]=(r[2]+r[6])/s;}
++ else if(r[4]>r[8]){s=2.f*sqrtf(fmaxf(0.f,1.f+r[4]-r[0]-r[8]));if(s<1e-6f)return false;q[3]=(r[2]-r[6])/s;q[0]=(r[1]+r[3])/s;q[1]=s*.25f;q[2]=(r[5]+r[7])/s;}
++ else{s=2.f*sqrtf(fmaxf(0.f,1.f+r[8]-r[0]-r[4]));if(s<1e-6f)return false;q[3]=(r[3]-r[1])/s;q[0]=(r[2]+r[6])/s;q[1]=(r[5]+r[7])/s;q[2]=s*.25f;}
++ float n=0;for(unsigned i=0;i<4;i++)n+=q[i]*q[i];if(!isfinite(n)||n<1e-8f)return false;
++ float factor=(q[3]<0?-1.f:1.f)/sqrtf(n);for(unsigned i=0;i<4;i++)q[i]*=factor;return true;
++}
++static void rot_quat(const float*q,float*r){
++ const float x=q[0],y=q[1],z=q[2],w=q[3];
++ r[0]=1-2*(y*y+z*z);r[1]=2*(x*y-z*w);r[2]=2*(x*z+y*w);
++ r[3]=2*(x*y+z*w);r[4]=1-2*(x*x+z*z);r[5]=2*(y*z-x*w);
++ r[6]=2*(x*z-y*w);r[7]=2*(y*z+x*w);r[8]=1-2*(x*x+y*y);
++}
++static bool local_joint(unsigned i,const float rotations[66][9],float*r){
++ unsigned parent=(unsigned)ham_parents[i];float actual[9],delta[9],q[4],dr[9];
++ if(!i){memcpy(r,rotations[0],9*sizeof(float));return true;}
++ if(parent>=i)return false;
++ mul3_transpose(rotations[i],rotations[parent],actual);
++ mul3_transpose(actual,ham_baseline[i],delta);
++ if(!quaternion(delta,q))return false;
++ float half=atan2f(sqrtf(q[0]*q[0]+q[1]*q[1]+q[2]*q[2]),q[3]),angle=2.f*half;
++ float f=ham_gain[i];float limit=ham_limit_deg[i]*(PI/180.f);
++ if(angle>1e-6f&&f>limit/angle)f=limit/angle;
++ /* Smoothly suppress a non-root extreme close to 180 degrees where the
++  * shortest-arc axis becomes ambiguous, rather than snapping sign. */
++ if(angle>2.7f)f*=fmaxf(0.f,(PI-angle)/(PI-2.7f));
++ if(angle<1e-6f||f<=0){memcpy(r,ham_baseline[i],9*sizeof(float));goto constrain_shoulder;}
++ float den=sinf(half);if(fabsf(den)<1e-7f)return false;
++ float k=sinf(half*f)/den;
++ q[0]*=k;q[1]*=k;q[2]*=k;q[3]=cosf(half*f);rot_quat(q,dr);mul3(dr,ham_baseline[i],r);
++ constrain_shoulder:
++ /* The pig's compact, wide shoulder sockets cannot lower the arm as far
++  * as Classic. Constrain the actual outward arm direction, not the root:
++  * the elbow still bends and the shoulder can lift; the upper arm cannot
++  * fold through the original armpit or twist across the broad head. */
++ if(i==8||i==32){
++  float sign=i==8?-1.f:1.f,d[3]={sign*r[0],sign*r[1],sign*r[2]},t[3],axis[3];
++  t[1]=fmaxf(d[1],-.30f);t[2]=fmaxf(-.15f,fminf(.15f,d[2]));
++  t[0]=sign*sqrtf(fmaxf(0.f,1.f-t[1]*t[1]-t[2]*t[2]));
++  cross(d,t,axis);float len=sqrtf(dot(axis,axis));
++  if(len>1e-7f){float theta=.5f*atan2f(len,fmaxf(-1.f,fminf(1.f,dot(d,t))));float k2=sinf(theta)/len;
++   float cq[4]={axis[0]*k2,axis[1]*k2,axis[2]*k2,cosf(theta)},cr[9];rot_quat(cq,cr);mul3_transpose(r,cr,r);
++  }
++ }
++ return true;
++}
++bool usm_ham_pivots(const float source_bind[66][16],float shift_y,float out[66][3]){
++ if(!source_bind||!out||!isfinite(shift_y)||fabsf(shift_y)>2.f)return false;
++ float result[66][3];for(unsigned i=0;i<66;i++){
++  const float*m=source_bind[i];for(unsigned j=0;j<16;j++)if(!isfinite(m[j])||fabsf(m[j])>5.f)return false;
++  /* Private Ham viewer uses identity axes and actual source-pivot translations.
++   * Do not accidentally accept a stock inverse bind or malformed skeleton. */
++  for(unsigned r=0;r<3;r++)for(unsigned c=0;c<4;c++)if(fabsf(m[4*r+c]-(r==c?1.f:0.f))>1e-5f)return false;
++  if(fabsf(m[15]-1.f)>1e-5f)return false;
++  for(unsigned j=0;j<3;j++)result[i][j]=m[12+j]+(j==1?shift_y:0.f);
++ }
++ memcpy(out,result,sizeof result);return true;
++}
++bool usm_ham_retarget(const float stock_skin[66][16],const float source_pivots[66][3],float out[66][16]){
++ if(!stock_skin||!source_pivots||!out)return false;
++ float rotations[66][9],result[66][16];
++ for(unsigned i=0;i<66;i++){
++  if(!rotation(stock_skin[i],rotations[i]))return false;
++  for(unsigned j=0;j<3;j++)if(!isfinite(source_pivots[i][j])||fabsf(source_pivots[i][j])>5.f)return false;
++ }
++ for(unsigned i=0;i<66;i++){
++  float r[9],L[16]={0};if(!local_joint(i,rotations,r))return false;L[15]=1.f;
++  const float*p=source_pivots[i];
++  for(unsigned j=0;j<3;j++){for(unsigned k=0;k<3;k++)L[4*j+k]=r[3*j+k];L[12+j]=p[j]-(p[0]*r[j]+p[1]*r[3+j]+p[2]*r[6+j]);}
++  if(!i){for(unsigned j=0;j<3;j++)L[12+j]+=.35f*stock_skin[0][12+j];memcpy(result[i],L,sizeof L);}
++  else mul4(L,result[(unsigned)ham_parents[i]],result[i]);
++  for(unsigned j=0;j<16;j++)if(!isfinite(result[i][j])||fabsf(result[i][j])>10.f)return false;
++ }
++ memcpy(out,result,sizeof result);return true;
++}
+--- /dev/null
++++ b/port-runtime/wardrobe/ham_retarget.h
+@@ -0,0 +1,22 @@
++#pragma once
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++#define USM_HAM_BONES 66u
++/* Pure host-space transform. Input must already be the exact original
++ * validated local skin matrices (original bind_inverse * live_pose *
++ * inverse_actor_root), normalized affine with no guest metadata.
++ * source_pivots come from verified private Ham WDR1 bind translations, with
++ * the same uniform vertical shift encoded by the native candidate pack.
++ * Output is local affine skin matrices in row-vector layout. On any failure
++ * output is unchanged and no graphics/guest/global state is mutated.
++ */
++bool usm_ham_retarget(const float stock_skin[USM_HAM_BONES][16],
++                      const float source_pivots[USM_HAM_BONES][3],
++                      float out[USM_HAM_BONES][16]);
++/* Extract normalized source pivot translations from the already fully
++ * authenticated private viewer bind. The caller must enforce exact file and
++ * bind digest; this helper does not establish identity. shift_y must match
++ * the exact candidate native geometry translation. */
++bool usm_ham_pivots(const float source_bind[USM_HAM_BONES][16],
++                    float shift_y,float out[USM_HAM_BONES][3]);
+--- /dev/null
++++ b/port-runtime/wardrobe/ham_retarget_profile.h
+@@ -0,0 +1,73 @@
++/* Pure source-authored Ham local rotation envelope; no game data. */
++#pragma once
++static const signed char ham_parents[66]={-1,0,1,2,3,4,5,3,7,8,9,10,11,12,10,14,15,10,17,18,10,20,21,10,23,24,10,10,10,10,10,3,31,32,33,34,35,36,34,38,39,34,41,42,34,44,45,34,47,48,34,34,34,34,34,34,34,34,0,58,59,60,0,62,63,64};
++static const float ham_baseline[66][9]={
++ {1.000000000f,0.000000000f,0.000000000f,0.000000000f,1.000000000f,0.000000000f,0.000000000f,0.000000000f,1.000000000f},
++ {0.999910891f,-0.013351372f,0.000000000f,0.013346166f,0.999521077f,-0.027921639f,0.000372792f,0.027919151f,0.999610126f},
++ {0.999946117f,-0.010384525f,-0.000000000f,0.010376158f,0.999140561f,-0.040131792f,0.000416750f,0.040129635f,0.999194384f},
++ {0.999701500f,-0.000000001f,-0.024432177f,-0.001363843f,0.998440742f,-0.055804834f,0.024394082f,0.055821508f,0.998142660f},
++ {0.999340594f,0.020942416f,0.029659737f,-0.017440330f,0.993353903f,-0.113770679f,-0.031845253f,0.113178402f,0.993064225f},
++ {0.999999940f,-0.000000005f,-0.000000000f,-0.000000005f,0.999999940f,0.000000001f,-0.000000000f,0.000000001f,1.000000000f},
++ {0.999999940f,-0.000000005f,-0.000000000f,-0.000000005f,0.999999940f,0.000000001f,-0.000000000f,0.000000001f,1.000000000f},
++ {1.000000000f,-0.000000003f,0.000000001f,-0.000000003f,1.000000000f,0.000000002f,0.000000001f,0.000000002f,0.999999940f},
++ {0.939692557f,0.342020154f,0.000000003f,-0.342020094f,0.939692616f,0.000000002f,0.000000001f,0.000000002f,0.999999940f},
++ {0.776039124f,0.615661502f,-0.136836603f,-0.606308222f,0.788010776f,0.106908478f,0.173648179f,0.000000012f,0.984807670f},
++ {0.998629510f,0.000000014f,0.052335970f,0.000000015f,1.000000000f,-0.000000022f,-0.052335918f,-0.000000006f,0.998629391f},
++ {0.999390781f,0.000000036f,0.034899529f,0.000000014f,1.000000000f,-0.000000006f,-0.034899469f,-0.000000002f,0.999390662f},
++ {0.998629510f,0.052335989f,0.000000024f,-0.052335937f,0.998629630f,-0.000000013f,0.000000034f,-0.000000002f,0.999999881f},
++ {0.998629391f,0.052335966f,0.000000019f,-0.052335963f,0.998629510f,-0.000000009f,0.000000024f,-0.000000013f,0.999999881f},
++ {0.997184992f,0.074978769f,0.000000027f,-0.074978709f,0.997185171f,-0.000000023f,0.000000022f,-0.000000006f,0.999999821f},
++ {0.995724499f,0.092370570f,0.000000036f,-0.092370600f,0.995724618f,-0.000000010f,0.000000027f,-0.000000023f,0.999999821f},
++ {0.998810291f,0.048762593f,0.000000034f,-0.048762646f,0.998810351f,-0.000000017f,0.000000036f,-0.000000010f,0.999999821f},
++ {0.996778846f,0.080199003f,0.000000024f,-0.080198899f,0.996778905f,-0.000000007f,0.000000022f,-0.000000006f,0.999999821f},
++ {0.995227396f,0.097582974f,0.000000012f,-0.097582810f,0.995227456f,-0.000000010f,0.000000024f,-0.000000007f,0.999999821f},
++ {0.998638630f,0.052161772f,0.000000032f,-0.052161552f,0.998638690f,-0.000000014f,0.000000012f,-0.000000010f,0.999999821f},
++ {0.996345162f,0.085416920f,0.000000020f,-0.085416883f,0.996345401f,-0.000000012f,0.000000022f,-0.000000006f,0.999999821f},
++ {0.994702697f,0.102792561f,0.000000018f,-0.102792524f,0.994702816f,-0.000000015f,0.000000020f,-0.000000012f,0.999999821f},
++ {0.998455286f,0.055560123f,0.000000017f,-0.055560090f,0.998455346f,-0.000000021f,0.000000018f,-0.000000015f,0.999999821f},
++ {0.995884418f,0.090632610f,0.000000030f,-0.090632543f,0.995884478f,-0.000000028f,0.000000022f,-0.000000006f,0.999999821f},
++ {0.994150996f,0.107999362f,0.000000028f,-0.107999340f,0.994151115f,-0.000000026f,0.000000030f,-0.000000028f,0.999999821f},
++ {0.998260498f,0.058957934f,0.000000025f,-0.058957882f,0.998260617f,-0.000000027f,0.000000028f,-0.000000026f,0.999999821f},
++ {0.999999940f,0.000000014f,0.000000022f,0.000000014f,1.000000000f,-0.000000006f,0.000000022f,-0.000000006f,0.999999821f},
++ {0.784063637f,-0.606308222f,0.132795453f,0.614817679f,0.788010776f,-0.032221217f,-0.085108228f,0.106908478f,0.990619481f},
++ {0.998629510f,0.000000015f,-0.052335918f,0.000000014f,1.000000000f,-0.000000006f,0.052335970f,-0.000000022f,0.998629391f},
++ {0.998629510f,0.000000015f,-0.052335918f,0.000000014f,1.000000000f,-0.000000006f,0.052335970f,-0.000000022f,0.998629391f},
++ {0.784063637f,-0.606308222f,0.132795453f,0.614817679f,0.788010776f,-0.032221217f,-0.085108228f,0.106908478f,0.990619481f},
++ {1.000000000f,-0.000000003f,0.000000001f,-0.000000003f,1.000000000f,0.000000002f,0.000000001f,0.000000002f,0.999999940f},
++ {0.939692676f,-0.342020124f,0.000000005f,0.342020154f,0.939692676f,0.000000004f,0.000000001f,0.000000002f,0.999999940f},
++ {0.776039124f,-0.615661561f,0.136836603f,0.606308281f,0.788010836f,0.106908485f,-0.173648179f,-0.000000006f,0.984807670f},
++ {0.998629570f,-0.000000044f,-0.052336007f,-0.000000048f,1.000000238f,-0.000000034f,0.052335925f,-0.000000026f,0.998629332f},
++ {0.999390900f,-0.000000103f,-0.034899537f,-0.000000044f,1.000000238f,-0.000000026f,0.034899466f,-0.000000024f,0.999390662f},
++ {0.998629689f,-0.052336078f,-0.000000034f,0.052335843f,0.998629689f,-0.000000024f,-0.000000039f,-0.000000024f,0.999999821f},
++ {0.998629689f,-0.052336104f,-0.000000034f,0.052335851f,0.998629630f,-0.000000030f,-0.000000034f,-0.000000024f,0.999999821f},
++ {0.997185230f,-0.074978799f,-0.000000040f,0.074978694f,0.997185290f,-0.000000031f,-0.000000033f,-0.000000026f,0.999999762f},
++ {0.995724797f,-0.092370652f,-0.000000049f,0.092370592f,0.995724857f,-0.000000034f,-0.000000040f,-0.000000031f,0.999999762f},
++ {0.998810530f,-0.048762619f,-0.000000052f,0.048762552f,0.998810470f,-0.000000039f,-0.000000049f,-0.000000034f,0.999999762f},
++ {0.996778965f,-0.080199018f,-0.000000038f,0.080198862f,0.996779144f,-0.000000025f,-0.000000033f,-0.000000026f,0.999999762f},
++ {0.995227516f,-0.097583055f,-0.000000033f,0.097582825f,0.995227695f,-0.000000036f,-0.000000038f,-0.000000025f,0.999999762f},
++ {0.998638868f,-0.052161787f,-0.000000021f,0.052161563f,0.998638928f,-0.000000042f,-0.000000033f,-0.000000036f,0.999999762f},
++ {0.996345341f,-0.085416988f,-0.000000034f,0.085416913f,0.996345460f,-0.000000038f,-0.000000033f,-0.000000026f,0.999999762f},
++ {0.994702816f,-0.102792621f,-0.000000033f,0.102792487f,0.994703054f,-0.000000043f,-0.000000034f,-0.000000038f,0.999999762f},
++ {0.998455405f,-0.055560201f,-0.000000044f,0.055560015f,0.998455584f,-0.000000046f,-0.000000033f,-0.000000043f,0.999999762f},
++ {0.995884538f,-0.090632610f,-0.000000044f,0.090632521f,0.995884657f,-0.000000032f,-0.000000033f,-0.000000026f,0.999999762f},
++ {0.994151115f,-0.107999407f,-0.000000022f,0.107999325f,0.994151175f,-0.000000036f,-0.000000044f,-0.000000032f,0.999999762f},
++ {0.998260558f,-0.058957983f,-0.000000038f,0.058957849f,0.998260677f,-0.000000032f,-0.000000022f,-0.000000036f,0.999999762f},
++ {1.000000000f,-0.000000044f,-0.000000033f,-0.000000044f,1.000000238f,-0.000000026f,-0.000000033f,-0.000000026f,0.999999762f},
++ {0.784063578f,0.606308281f,-0.132795453f,-0.614817798f,0.788010836f,-0.032221232f,0.085108206f,0.106908485f,0.990619421f},
++ {0.998629570f,-0.000000048f,0.052335925f,-0.000000044f,1.000000238f,-0.000000026f,-0.052336007f,-0.000000034f,0.998629332f},
++ {0.998629570f,-0.000000048f,0.052335925f,-0.000000044f,1.000000238f,-0.000000026f,-0.052336007f,-0.000000034f,0.998629332f},
++ {0.784063578f,0.606308281f,-0.132795453f,-0.614817798f,0.788010836f,-0.032221232f,0.085108206f,0.106908485f,0.990619421f},
++ {0.526498735f,0.839258969f,-0.135807201f,-0.845905304f,0.533118367f,0.015140664f,0.085108206f,0.106908485f,0.990619421f},
++ {0.526498735f,0.839258969f,-0.135807201f,-0.845905304f,0.533118367f,0.015140664f,0.085108206f,0.106908485f,0.990619421f},
++ {0.526498735f,0.839258969f,-0.135807201f,-0.845905304f,0.533118367f,0.015140664f,0.085108206f,0.106908485f,0.990619421f},
++ {0.999506533f,-0.031378422f,0.001424886f,0.031410757f,0.998477638f,-0.045340601f,0.000000000f,0.045362987f,0.998970568f},
++ {0.999999940f,-0.000000001f,0.000000000f,0.000000001f,0.996194720f,0.087155737f,-0.000000000f,-0.087155737f,0.996194720f},
++ {0.999999940f,0.000000001f,-0.000000000f,-0.000000004f,0.999122858f,-0.041875653f,-0.000000000f,0.041875653f,0.999122918f},
++ {0.999999940f,-0.000000004f,-0.000000000f,-0.000000004f,1.000000119f,0.000000000f,-0.000000000f,0.000000000f,1.000000119f},
++ {0.999780655f,0.020911774f,0.001132541f,-0.020942420f,0.998317599f,0.054066949f,0.000000000f,-0.054078810f,0.998536646f},
++ {1.000000000f,-0.000000002f,-0.000000000f,-0.000000001f,0.998134673f,0.061048541f,-0.000000000f,-0.061048530f,0.998134732f},
++ {1.000000000f,-0.000000001f,-0.000000000f,-0.000000001f,0.993372560f,-0.114937127f,-0.000000000f,0.114937134f,0.993372679f},
++ {1.000000000f,-0.000000001f,-0.000000000f,-0.000000001f,0.999999762f,-0.000000007f,-0.000000000f,-0.000000007f,0.999999881f},
++};
++static const float ham_gain[66]={1.00000000f,0.60000000f,0.60000000f,0.60000000f,0.30000000f,0.30000000f,0.30000000f,0.03000000f,0.32000000f,0.20000000f,0.20000000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.03000000f,0.32000000f,0.20000000f,0.20000000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.01800000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.13000000f,0.30000000f,0.25000000f,0.10000000f,0.13000000f,0.30000000f,0.25000000f,0.10000000f};
++static const float ham_limit_deg[66]={180.00000000f,18.00000000f,18.00000000f,18.00000000f,10.00000000f,10.00000000f,10.00000000f,1.50000000f,15.00000000f,18.00000000f,10.00000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,1.50000000f,15.00000000f,18.00000000f,10.00000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,1.20000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,0.00000000f,10.00000000f,25.00000000f,12.00000000f,4.00000000f,10.00000000f,25.00000000f,12.00000000f,4.00000000f};
 --- a/port-runtime/wardrobe/rebel_native_asset.h
 +++ b/port-runtime/wardrobe/rebel_native_asset.h
 @@ -14,3 +14,15 @@
@@ -256,12 +567,12 @@
 + assert(usm_custom_native_ready(USM_STEALTH_PREF_ROW));
 + assert(usm_custom_native_ready(USM_FUTURE_PREF_ROW));
 + assert(usm_custom_native_ready(USM_SUPERIOR_PREF_ROW));
++ assert(usm_custom_native_ready(USM_HAM_PREF_ROW));
 + assert(!usm_custom_native_arm(USM_STEALTH_PREF_ROW));
 + assert(usm_resource_open(carrier,O_RDONLY)==-2);
 + free_mode=true;
 + for(unsigned row=USM_REBEL_PREF_ROW;row<=USM_CUSTOM_PREF_MAX;row++){
-+  if(row==USM_HAM_PREF_ROW){assert(!usm_custom_native_ready(row));continue;}
-+  unsigned sections=row==USM_REBEL_PREF_ROW?13:10,triangles=row==USM_REBEL_PREF_ROW?10700:7108;
++  unsigned sections=row==USM_REBEL_PREF_ROW?13:row==USM_HAM_PREF_ROW?7:10,triangles=row==USM_REBEL_PREF_ROW?10700:row==USM_HAM_PREF_ROW?10472:7108;
 +  assert(usm_custom_native_arm(row)&&usm_custom_native_read_row()==-1);
 +  assert(usm_resource_open("romfs:/Data/packs/pc/ULTIMATE_SPIDERMAN.PCPACK",O_RDONLY)==-2);
 +  assert(usm_resource_claimed(carrier));
@@ -281,7 +592,7 @@
 +}
 --- /dev/null
 +++ b/port-runtime/wardrobe/test_custom_preferences.c
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,37 @@
 +#include "wardrobe_bridge.h"
 +#include "rebel_native_asset.h"
 +#include <assert.h>
@@ -294,7 +605,7 @@
 + assert(usm_wardrobe_input(0x201,x,y,t));assert(usm_wardrobe_input(0x202,x,y,t+1));
 +}
 +int main(int argc,char**argv){
-+ if(argc==2){usm_wardrobe_custom_capability(USM_FUTURE_PREF_ROW,true);usm_wardrobe_free_preferences(argv[1]);assert(usm_wardrobe_free_stock_choice()==USM_FUTURE_PREF_ROW);return 0;}
++ if(argc>=2){unsigned row=argc==3?USM_HAM_PREF_ROW:USM_FUTURE_PREF_ROW;usm_wardrobe_custom_capability(row,true);usm_wardrobe_free_preferences(argv[1]);assert(usm_wardrobe_free_stock_choice()==(int)row);return 0;}
 + char tmp[64]="/tmp/usm-r27-pref-XXXXXX";assert(mkdtemp(tmp));char campaign[128],saved[128],cmd[512],story[160];snprintf(campaign,sizeof campaign,"%s/story",tmp);assert(!mkdir(campaign,0700));snprintf(story,sizeof story,"%s/save",campaign);FILE*f=fopen(story,"wb");assert(f&&fputs("STORY",f)>=0&&!fclose(f));
 + uint64_t t=1000000000;WDState s;WDLayout l;
 + usm_wardrobe_custom_capability(USM_STEALTH_PREF_ROW,true);usm_wardrobe_custom_capability(USM_FUTURE_PREF_ROW,true);
@@ -313,9 +624,60 @@
 + assert(usm_wardrobe_equipped(WD_MODE_FREE)==WD_FUTURE);
 + assert(!usm_wardrobe_native_observe(WD_MODE_DUO,10,20,1,1u<<WD_CLASSIC,WD_FUTURE,true));
 + snprintf(cmd,sizeof cmd,"%s %s",argv[0],campaign);assert(system(cmd)==0);
++ usm_wardrobe_custom_capability(USM_HAM_PREF_ROW,true);tap(l.card[WD_HAM],t+10);assert(usm_wardrobe_free_stock_choice()==USM_HAM_PREF_ROW);
++ snprintf(cmd,sizeof cmd,"%s %s ham",argv[0],campaign);assert(system(cmd)==0);
 + f=fopen(story,"rb");char b[6]={0};assert(f&&fread(b,1,5,f)==5&&!strcmp(b,"STORY")&&!fclose(f));
 + snprintf(saved,sizeof saved,"%s/USMFreeRoam/wardrobe-stock.txt",tmp);unlink(saved);char d[128];snprintf(d,sizeof d,"%s/USMFreeRoam",tmp);rmdir(d);unlink(story);rmdir(campaign);rmdir(tmp);
 + puts("Custom costume preferences: Stealth/Future direct choice, Superior gated until native validation, actual-equipped gate, save reload and unchanged Story PASS");
++}
+--- /dev/null
++++ b/port-runtime/wardrobe/test_ham_draw_patch.c
+@@ -0,0 +1,22 @@
++#include "ham_draw_patch.h"
++#include <assert.h>
++#include <stdio.h>
++static void ident(float m[16]){memset(m,0,64);m[0]=m[5]=m[10]=m[15]=1;}
++int main(void){
++ float stock[66][16],retarget[66][16],vc[96][4]={{0}},before[96][4];
++ for(unsigned i=0;i<66;i++){ident(stock[i]);ident(retarget[i]);stock[i][12]=(float)i/10.f;retarget[i][12]=(float)i/20.f;}
++ uint16_t ids[3]={5,12,65};USMHamDrawPatch p;
++ assert(!usm_ham_build_patch(&p,3,3,ids,stock,retarget));
++ assert(!usm_ham_build_patch(&p,90,3,ids,stock,retarget));
++ assert(usm_ham_build_patch(&p,11,3,ids,stock,retarget)&&p.first==11&&p.count==9);
++ for(unsigned i=0;i<p.count;i++)memcpy(vc[p.first+i],p.expected[i],16);
++ memcpy(before,vc,sizeof before);
++ assert(usm_ham_match_patch(&p,vc));assert(!memcmp(before,vc,sizeof vc));
++ assert(p.replacement[0][3]==retarget[5][12]);
++ vc[12][1]+=.1f;assert(!usm_ham_match_patch(&p,vc));vc[12][1]-=.1f;
++ vc[11][0]=NAN;assert(!usm_ham_match_patch(&p,vc));
++ assert(!usm_ham_build_patch(&p,11,3,(uint16_t[]){5,99,2},stock,retarget));
++ assert(!p.count);
++ assert(!usm_ham_match_patch(&p,before));
++ puts("Ham section plan: translated matrix packing, clip/slot bounds, exact expected bank, immutable stock state, nonfinite and untrusted palette rejection PASS");
++}
+--- /dev/null
++++ b/port-runtime/wardrobe/test_ham_retarget.c
+@@ -0,0 +1,21 @@
++#include "ham_retarget.h"
++#include <assert.h>
++#include <math.h>
++#include <stdio.h>
++#include <string.h>
++int main(void){
++ float bind[66][16]={{0}},stock[66][16]={{0}},p[66][3],out[66][16],saved[66][16];
++ for(unsigned i=0;i<66;i++){
++  bind[i][0]=bind[i][5]=bind[i][10]=bind[i][15]=1;
++  stock[i][0]=stock[i][5]=stock[i][10]=stock[i][15]=1;
++  bind[i][12]=(float)i*.004f;bind[i][13]=(float)i*.01f;
++ }
++ assert(usm_ham_pivots(bind,-.4f,p));assert(fabsf(p[65][1]-.25f)<.00001f);
++ assert(usm_ham_retarget(stock,p,out));
++ for(unsigned i=0;i<66;i++)for(unsigned j=0;j<16;j++)assert(isfinite(out[i][j]));
++ memcpy(saved,out,sizeof out);
++ stock[8][0]=NAN;assert(!usm_ham_retarget(stock,p,out)&&!memcmp(saved,out,sizeof out));
++ stock[8][0]=2;assert(!usm_ham_retarget(stock,p,out)&&!memcmp(saved,out,sizeof out));
++ bind[3][3]=.1f;assert(!usm_ham_pivots(bind,0,p));
++ puts("Pure Ham retarget: finite synthetic affine output, invalid matrix rejection, unchanged output on failure PASS");
 +}
 --- /dev/null
 +++ b/port-runtime/wardrobe/test_wardrobe_extra_layout.c
@@ -559,7 +921,7 @@
  
 --- a/port-runtime/wardrobe/wardrobe_free_entry.inc
 +++ b/port-runtime/wardrobe/wardrobe_free_entry.inc
-@@ -7,12 +7,21 @@
+@@ -7,16 +7,25 @@
  static struct {WDStockScope seen;uint64_t domain,armed_at,seen_at,dispatched_at,candidate_at;uint32_t candidate_hero;int requested,actual;unsigned stage;bool swap_seen,swap_return;} wd_entry;
  /* stage: 1 waiting, 2 original script queued, 3 verified, 4 failed. */
  static uint64_t wd_entry_domain(void){const char*p=usm_free_prepared_path();if(!p)return 0;uint64_t h=UINT64_C(1469598103934665603);for(unsigned i=0;i<512;i++){unsigned char ch=(unsigned char)p[i];if(!ch)return h;h^=ch;h*=UINT64_C(1099511628211);}return 0;}
@@ -583,7 +945,12 @@
  /* Actual current local hero, independent of title choice and swap success.
   * Cache only exact original draw ABI, require the same live hero/world when
   * native pause portrait is submitted. Story and Free Roam remain independent. */
-@@ -25,7 +34,7 @@
+-static struct {uint32_t world,hero;int costume;bool free_mode;uint64_t at;} wd_current;
++static struct {uint32_t world,hero,mesh,palette;int costume;bool free_mode;uint64_t at;} wd_current;
+ static void wd_current_observe(Ctx*c){
+  if(!c||!title_mem(c->esp,20)||LD32(c->esp)!=0x4f9bb8u||!title_mem(0x95c770u,4))return;
+  uint32_t w=LD32(0x95c770u);if(!title_mem(w,0x23c)||LD32(w+0x238u)!=1u)return;
+@@ -25,10 +34,10 @@
   if(!title_mem(mesh,0x40)||!title_mem(params,32)||matrix!=LD32(hero+0x14)||!title_mem(matrix,64)||LD32(params)!=0x44)return;
   uint32_t name=LD32(mesh);if(!title_mem(name,32))return;
   unsigned bones=LD32(mesh+0x10),sections=LD32(mesh+8);int row=wd_stock_mesh_row(LD32(name),bones,sections);
@@ -591,7 +958,11 @@
 + row=wd_entry_verified_row(row,LD32(name),bones,sections,LD32(mesh+0x3c));
   if(row<0||LD32(params+4)!=bones||!title_mem(LD32(mesh+0x14),bones*64u)||!title_mem(LD32(params+8),bones*64u))return;
   int id=wd_entry_preview_row(row);if(id<0)return;
-  wd_current.world=w;wd_current.hero=hero;wd_current.costume=id;wd_current.free_mode=usm_free_mode_active();wd_current.at=usm_now_ns();
+- wd_current.world=w;wd_current.hero=hero;wd_current.costume=id;wd_current.free_mode=usm_free_mode_active();wd_current.at=usm_now_ns();
++ wd_current.world=w;wd_current.hero=hero;wd_current.mesh=mesh;wd_current.palette=LD32(params+8);wd_current.costume=id;wd_current.free_mode=usm_free_mode_active();wd_current.at=usm_now_ns();
+ }
+ static int wd_current_portrait(void){
+  if(!wd_current.at||!title_mem(0x95c770u,4)||wd_current.free_mode!=usm_free_mode_active())return -1;
 @@ -42,7 +51,7 @@
   WDStockScope s=wd_stock_scope(c);uint32_t sp=c->esp;
   if(!wd_entry_same(&s)||!title_mem(s.world,0x23c)||LD32(s.world+0x230u)!=s.hero||LD32(s.world+0x238u)!=1u||c->esi!=s.hero||!title_mem(sp,20)||LD32(sp)!=0x4f9bb8u){pthread_mutex_unlock(&wd_stock_lock);return;}
@@ -886,22 +1257,66 @@
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "18dcf2ae7ff7bf6c47c14164c771f05ab52934c16fd1dfd9648760aeffc4f837",
 -    "bytes": 184993
-+    "sha256": "818dbcefe4c09babd47af4d0f982b72416f8cefddf79b97842b509c3a041dc0b",
-+    "bytes": 185161
++    "sha256": "9430d90fe45977c93029fb8e065963dee66ccdd49e2cc87ae4ea72cda52dd3ef",
++    "bytes": 188515
    },
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/draw.c",
 -    "sha256": "c055ccd99bbf185c524f77d4998c71b933e5264f16050652e83d18d213bd4138",
 -    "bytes": 204646
-+    "sha256": "f31cdfbe7e501188799a97839abed2f49c295e151a850279c226a8cafc6c0089",
-+    "bytes": 205052
++    "sha256": "b7861f03bbaf3a46c189612a4aae9d97b440720cdb9911e5e40157f1b513f16a",
++    "bytes": 206900
    },
    {
      "phase": "pre",
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
-@@ -3185,16 +3185,27 @@
+@@ -385,6 +385,23 @@
+ void duo_next(int tag){duo_pending=tag;}
+ static _Atomic bool crime_pending;
+ void usm_original_crime_next(void){atomic_store(&crime_pending,true);}
++/* Patch the recorder's own submitted vertex constants for precisely one
++ * verified Ham section. The guest state and every other draw stay intact. */
++#include "ham_draw_patch.h"
++static _Thread_local USMHamDrawPatch ham_pending_patch;
++static _Thread_local bool ham_pending_valid;
++void usm_ham_patch_next(const USMHamDrawPatch*p){
++ ham_pending_valid=false;
++ if(!p||!p->count||p->count%3u||!usm_ham_section_bounds(p->first,p->count/3u))return;
++ ham_pending_patch=*p;ham_pending_valid=true;
++}
++static bool ham_take_patch(USMHamDrawPatch*p,const float bank[USM_HAM_MAX_VC][4]){
++ if(!ham_pending_valid)return false;
++ ham_pending_valid=false;
++ if(!usm_ham_match_patch(&ham_pending_patch,bank))return false;
++ *p=ham_pending_patch;return true;
++}
++
+ 
+ static uint32_t g_world_draws;  /* this frame's fogged, depth-writing full-view draws (recording side) */
+ static _Atomic uint32_t g_world_back;   /* times the world view came back (after a mission, the map, a cutscene) */
+@@ -3125,6 +3142,19 @@
+     }
+ }
+ static void send_patch(uint32_t a,uint32_t b){PatchSpan s={a,b-a};send_patches(&s,1);}
++/* Submit an independent C_PATCH record before/after a single cosmetic draw.
++ * Do not change g_main, g_sent, guest matrices or the regular dirty bitmap.
++ * The restore record returns g_rst to the exact stock state, including the
++ * uniform epoch, before any subsequent unrelated draw can consume it. */
++static void ham_queue_bank(const USMHamDrawPatch*p,bool replacement){
++ if(!p||!p->count||p->count%3u||!usm_ham_section_bounds(p->first,p->count/3u))return;
++ uint32_t n=p->count*16u,a=(uint32_t)offsetof(D3DState,vsc)+p->first*16u;
++ if(a>sizeof g_sent||n>sizeof g_sent-a)return;
++ uint8_t*q=push(C_PATCH,8+n);uint32_t one=1;uint16_t off=(uint16_t)a,len=(uint16_t)n;
++ memcpy(q,&one,4);memcpy(q+4,&off,2);memcpy(q+6,&len,2);
++ memcpy(q+8,replacement?(const void*)p->replacement:(const uint8_t*)g_main+a,n);
++}
++
+ static void stage_patch(PatchSpan* spans,unsigned*n,uint32_t a,uint32_t b){
+     spans[(*n)++]=(PatchSpan){a,b-a};
+     if(*n==PATCH_BATCH){send_patches(spans,*n);*n=0;}
+@@ -3185,16 +3215,27 @@
  
  void gl_init(uint32_t bw, uint32_t bh) {
      if (!g_render_started) {
@@ -938,6 +1353,41 @@
          pthread_t w;
          if (!pthread_create(&w,NULL,watchdog,NULL)) pthread_detach(w);
      }
+@@ -3651,7 +3692,9 @@
+              uint32_t minv, uint32_t numv) {
+     GLenum mode;
+     int count = count_of(prim, n, &mode);
+-    if (!count) return;
++    if (!count) {ham_pending_valid=false;return;}
++    USMHamDrawPatch ham_draw;
++    bool ham_override=ham_take_patch(&ham_draw,(const float (*)[4])g_main->vsc);
+     /* "record" in the report: every 8th draw is timed and counts 8 times (two clock syscalls per draw cost the worker) */
+     static uint32_t timed;
+     uint64_t t = ++timed & 7 ? 0 : now_us(), t0 = t;
+@@ -3707,6 +3750,7 @@
+         d->nofog = usm_city_draw_night_flags(far == 2 && !m->rs[14],g_world_fog&&m->rs[28],!!g_cutscene,
+                                                  rc_guest?LD32(0x91e000u):USM_SKY_UNKNOWN);
+         d->idx = idx ? (int32_t)((const uint8_t*)idx - (uint8_t*)ib->bits[0]) : -1;
++        if(ham_override)ham_queue_bank(&ham_draw,true);
+         memcpy(push(C_DRAW,DRAW_GPU_BYTES),d,DRAW_GPU_BYTES);
+     } else {
+         /* the vertices used: an indexed draw's from its indices (MinIndex/NumVertices are hints drivers ignore, and
+@@ -3744,6 +3788,7 @@
+         }
+         uint32_t ioff = size;
+         if (idx) size += count * isz;
++        if(ham_override)ham_queue_bank(&ham_draw,true);
+         DrawCmd* d = push(C_DRAW, size);
+         memset(d, 0, sizeof *d);
+         d->prim = prim, d->n = n, d->client = 1, d->idx32 = (uint8_t)idx32, d->idx = idx ? (int32_t)ioff : -1;
+@@ -3766,6 +3811,7 @@
+         d->icon = icon_quad(e, ne, q, d, nv);
+         g_client_draws++;
+     }
++    if(ham_override)ham_queue_bank(&ham_draw,false);
+     RT(2);
+     /* Upload commands own their copies before these CPU mirrors are released. */
+     for (int i = 0; i < 4; i++) {
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 @@ -413,7 +413,7 @@
@@ -949,7 +1399,76 @@
   usm_wardrobe_title_sync_visual(usm_title_actor,title&&duo_page()==TITLE_MAIN&&!usm_free_mode_active(),title_pointer_ready(usm_title_actor),usm_now_ns());
  #ifdef USM_UPDATE_ENABLED
   atomic_store(&update_title_seen,title?usm_now_ns():0);
-@@ -1517,6 +1517,7 @@
+@@ -1082,6 +1082,54 @@
+ static PeerRigSectionProof peer_section_proof;
+ static _Atomic uintptr_t peer_section_owner;
+ static bool original_crime_skin_match(Ctx*c);
++#if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
++#include "ham_draw_patch.h"
++#include "ham_native_pose.h"
++extern void usm_ham_patch_next(const USMHamDrawPatch*);
++static _Thread_local struct {
++ uint64_t at;uint32_t mesh,palette;
++ float stock[66][16],retargeted[66][16];bool valid;
++} ham_pose_cache;
++/* Same existing local-player draw and original section constant call.
++ * Read original matrices only; emit a separate recorder-local patch after
++ * original upload, never overwrite guest actor/bone/palette or game state. */
++static bool wd_ham_prepare_section(Ctx*c,USMHamDrawPatch*out){
++ extern int duo_role(void);
++ if(!c||!out||wd_current_portrait()!=WD_HAM||!wd_current.free_mode||duo_role()||
++    usm_custom_native_read_row()!=USM_HAM_PREF_ROW||!title_mem(c->esp,16))return false;
++ uint64_t now=usm_now_ns();if(!wd_current.at||now<wd_current.at||now-wd_current.at>175000000ull)return false;
++ uint32_t first=LD32(c->esp+4),node=LD32(c->esp+8),remap=LD32(c->esp+12);
++ if(!title_mem(node,0x98)||!title_mem(remap,16))return false;
++ uint32_t mesh=LD32(node+0x88),params=LD32(node+0x90),n=LD32(remap+8),ids=LD32(remap+0xc);
++ if(mesh!=wd_current.mesh||!title_mem(mesh,0x40)||!title_mem(params,32)||LD32(params)!=0x44||LD32(params+4)!=66||
++    !usm_ham_section_bounds(first,n)||!title_mem(ids,n*2))return false;
++ uint32_t palette=LD32(params+8),bind=LD32(mesh+0x14),name=LD32(mesh);
++ if(palette!=wd_current.palette||!title_mem(palette,66*64u)||!title_mem(bind,66*64u)||!title_mem(name,32)||
++    !usm_custom_native_mesh(USM_HAM_PREF_ROW,LD32(name),LD32(mesh+0x10),LD32(mesh+8),LD32(mesh+0x3c)))return false;
++ uint32_t invaddr=LD32(node+0x80);
++ if(!title_mem(invaddr,64)||!title_mem(node,64))return false;
++ uint16_t section[20];for(unsigned i=0;i<n;i++){section[i]=LD16(ids+2*i);if(section[i]>=66)return false;}
++ if(!ham_pose_cache.valid||ham_pose_cache.at!=wd_current.at||ham_pose_cache.mesh!=mesh||ham_pose_cache.palette!=palette){
++  bool previous=ham_pose_cache.valid&&ham_pose_cache.mesh==mesh&&ham_pose_cache.palette==palette;
++  ham_pose_cache.valid=false;float root[16],inv[16],check[16];
++  remote_matrix(node,root);remote_matrix(invaddr,inv);
++  for(unsigned i=0;i<16;i++)if(!isfinite(root[i])||!isfinite(inv[i]))return false;
++  remote_mul(root,inv,check);
++  for(unsigned i=0;i<16;i++)if(i%4!=3&&(!isfinite(check[i])||fabsf(check[i]-(i%5==0?1.f:0.f))>.02f))return false;
++  for(unsigned k=0;k<66;k++){
++   float b[16],p[16],tmp[16];remote_matrix(bind+k*64u,b);remote_matrix(palette+k*64u,p);
++   remote_mul(b,p,tmp);remote_mul(tmp,inv,ham_pose_cache.stock[k]);
++   float*m=ham_pose_cache.stock[k];m[3]=m[7]=m[11]=0;m[15]=1;
++   if(!usm_ham_affine_valid(m))return false;
++  }
++  if(!usm_ham_native_pose_apply(ham_pose_cache.stock,ham_pose_cache.retargeted)&&!previous){
++   if(!usm_ham_native_pose_rest(ham_pose_cache.retargeted))return false;
++  }
++  ham_pose_cache.at=wd_current.at;ham_pose_cache.mesh=mesh;ham_pose_cache.palette=palette;ham_pose_cache.valid=true;
++ }
++ return usm_ham_build_patch(out,first,n,section,ham_pose_cache.stock,ham_pose_cache.retargeted);
++}
++#endif
+ void __wrap_f_772810(Ctx*c){
+  bool crime_skin=original_crime_skin_match(c);
+  uint32_t node=0,remap=0,mesh=0,params=0,n=0,ids=0,cap=0,first=0,palette=0,bind=0;bool match=false;uint64_t hash=1469598103934665603ull;unsigned max=0;
+@@ -1108,7 +1156,13 @@
+  bool peer=title_mem(node,0x98)&&title_mem(params,32)&&LD32(params)==0x44&&LD32(params+4)==66&&peer_palette_known(LD32(params+8))&&n&&n<=20&&title_mem(ids,n*2);
+  if(peer)for(unsigned i=0;i<n;i++)if(LD16(ids+2*i)>=66){peer=false;break;}
+  uint32_t pp=peer?LD32(params+8):0;
++#if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
++ USMHamDrawPatch ham_patch;bool ham_ok=wd_ham_prepare_section(c,&ham_patch);
++#endif
+  __real_f_772810(c);
++#if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
++ usm_ham_patch_next(ham_ok?&ham_patch:NULL);
++#endif
+  if(crime_skin){extern void usm_original_crime_next(void);usm_original_crime_next();}
+  if(peer||match){extern int remote_tag(uint32_t);extern void duo_next(int);duo_next(peer?remote_tag(pp):1);} if(peer){static _Atomic unsigned total;unsigned t=atomic_fetch_add(&total,1)+1;peer_gpu_generation(pp,c->tls[0],t);if(t<=20||t%100==0)vlog("[PEERGPU] consumed=%u palette=%08x section_bones=%u first=%u\n",t,pp,n,first);}
+  if(match&&title_mem(node+0x80,4)&&title_mem(LD32(node+0x80),64)&&title_mem(0x972b20u,n*48)){
+@@ -1517,6 +1571,7 @@
  #endif
      crime_radar_scope=true;crime_radar_view_valid=false;WITH_OFFSET(fo_641990, off);
  #if defined(USM_SONAR_NATIVE_RADAR)
@@ -1143,6 +1662,15 @@
  xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-runtime/integration simulator-smoke/test_renderer_host.c -o simulator-smoke/out/renderer-host-test
  simulator-smoke/out/renderer-host-test
  xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -DUSM_TEST_INPUT_UI_R11 -I port-input -I ios-runtime-draft port-input/tests/input_ui_contract.c port-input/pad.c -lm -o simulator-smoke/out/input-ui-contract-test
+@@ -117,7 +120,7 @@
+   local mixer_flags=(); if [[ "$f" == sound ]]; then mixer_flags=(-ffp-contract=off); fi
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${mixer_flags[@]+${mixer_flags[@]}}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+- for p in port-runtime/integration/engine_lifecycle.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c port-input/sonar_service.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/wardrobe/ham_retarget.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c port-input/sonar_service.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+   f=$(basename "$p" .c)
+   local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
 --- a/simulator-smoke/online-prep/duo-integration/original_crime_completion.h
 +++ b/simulator-smoke/online-prep/duo-integration/original_crime_completion.h
 @@ -46,8 +46,13 @@
@@ -1337,6 +1865,57 @@
    resetWorld(overlay);usm_pad_observe_swing(0);usm_pad_note_prompt(1u<<USM_PUNCH,fixtureNow());contextual=contextual&&overlay.visibleActionCount==6;
  
    /* Real UIKit input and draw: an observed original crime is enough to
+--- /dev/null
++++ b/simulator-smoke/test_ham_draw_queue.py
+@@ -0,0 +1,48 @@
++"""Compile the actual scoped host recorder functions against an isolated FIFO."""
++from pathlib import Path
++import tempfile,subprocess
++root=Path(__file__).resolve().parents[1]
++src=(root/'r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c').read_text()
++def extract(name):
++ start=src.index(name);a=src.index('{',start);depth=1;i=a+1
++ while depth:
++  if src[i]=='{':depth+=1
++  if src[i]=='}':depth-=1
++  i+=1
++ return src[start:i]
++h=extract('static void ham_queue_bank(')
++assert 'g_main->vsc' not in h and 'g_sent=' not in h
++d=src[src.index('void gl_draw(uint32_t prim'):]
++first=d.index('if(ham_override)ham_queue_bank(&ham_draw,true);')
++second=d.index('if(ham_override)ham_queue_bank(&ham_draw,true);',first+1)
++end=d.index('if(ham_override)ham_queue_bank(&ham_draw,false);')
++assert first<d.index('push(C_DRAW,DRAW_GPU_BYTES)',first)<second<d.index('push(C_DRAW, size)',second)<end
++assert d.index('if (far == 1)')<first
++program=r'''
++#include "ham_draw_patch.h"
++#include <assert.h>
++#include <stdio.h>
++typedef struct {float pre[4];float vsc[96][4];} D3DState;
++static D3DState mainstate,g_sent,*g_main=&mainstate;
++enum{C_PATCH=1};
++static unsigned count=0,sizes[2];static unsigned char queue[2][2048];
++static void*push(unsigned type,unsigned size){assert(type==C_PATCH&&count<2&&size<=sizeof queue[0]);sizes[count]=size;return queue[count++];}
++'''+h+r'''
++int main(void){
++ for(unsigned i=0;i<96;i++)for(unsigned j=0;j<4;j++)mainstate.vsc[i][j]=(float)(i*4+j);
++ g_sent=mainstate;D3DState before=mainstate;
++ USMHamDrawPatch p={.first=11,.count=6};
++ for(unsigned i=0;i<p.count;i++)for(unsigned j=0;j<4;j++)p.replacement[i][j]=(float)(i*4+j)*.01f;
++ ham_queue_bank(&p,true);ham_queue_bank(&p,false);
++ assert(count==2&&sizes[0]==8+6*16&&sizes[0]==sizes[1]);
++ for(unsigned i=0;i<2;i++){unsigned n;uint16_t off,len;memcpy(&n,queue[i],4);memcpy(&off,queue[i]+4,2);memcpy(&len,queue[i]+6,2);assert(n==1&&off==offsetof(D3DState,vsc)+11*16&&len==6*16);}
++ assert(!memcmp(queue[0]+8,p.replacement,6*16));assert(!memcmp(queue[1]+8,before.vsc[11],6*16));
++ assert(!memcmp(&mainstate,&before,sizeof before)&&!memcmp(&g_sent,&before,sizeof before));
++ puts("Actual Ham draw queue: exact paired scope and stock state immutable PASS");
++}
++'''
++with tempfile.TemporaryDirectory() as td:
++ p=Path(td)/'test.c';p.write_text(program)
++ binary=Path(td)/'test'
++ subprocess.run(['cc','-std=c11','-fsanitize=undefined','-I'+str(root/'port-runtime/wardrobe'),str(p),'-o',str(binary)],check=True)
++ subprocess.run([str(binary)],check=True)
 --- a/simulator-smoke/test_r21_integration_contract.py
 +++ b/simulator-smoke/test_r21_integration_contract.py
 @@ -67,7 +67,7 @@
