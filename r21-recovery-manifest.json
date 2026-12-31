@@ -608,8 +608,8 @@
   {
     "path": "simulator-smoke/shell_test.sh",
     "before": "dd09639c45f688a5d5531075d9b9a91a56048b633db0e9935a9747fc682d771d",
-    "after": "7e5725d9546fc86206d50eef7fb002667175baa2c71b0b3776d27f7862e7293a",
-    "bytes": 7810
+    "after": "94a2ff5f1bc00347cdf4273a5d08365c080da2b5aa7772330072be1357c89446",
+    "bytes": 10170
   },
   {
     "path": "simulator-smoke/test_city_event_heading.c",

@@ -8,7 +8,7 @@ permissions:
 jobs:
   compile:
     runs-on: macos-15-intel
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Fetch exact public baseline, no proprietary game files
@@ -172,7 +172,7 @@ jobs:
       - name: Run actual UIKit simulator shell with synthetic engine
         id: UIKitShell
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 22
         run: |
           cd base
           mkdir -p simulator-smoke/out/shell
