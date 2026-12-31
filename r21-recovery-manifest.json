@@ -290,7 +290,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "881836850a93709ee72599ebc9f9fa7dbe40bda2a861a9addf7096cde2bc1774",
-    "after": "79f0849d2eadbdea4754ae4ad89005a270d3f56277340d114e75fd9cc77c4daf",
+    "after": "de304d66e2c08752fd27b00f8aaee44981d25bd65f0916a4085af671c86268f9",
     "bytes": 10223
   },
   {
@@ -314,8 +314,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
-    "after": "5ff9e22742b3db7502453d8efa31966b9f5da921bf4978b693a7a97e8d7ac14f",
-    "bytes": 162740
+    "after": "6a059fa7aaaec7b3f88fec3f39f8212c2903a4ec5a6b0a0f3666107419c529f6",
+    "bytes": 166137
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c",
@@ -326,8 +326,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
     "before": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
-    "after": "4983d7e59ce4068b65472a744f0f1b8ebda5015724ac001b2bf2c273558f2953",
-    "bytes": 84848
+    "after": "8479731a115df6e456f74b3732342181d290e67abb8a915b79ad989486394d98",
+    "bytes": 84895
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/teammate_guide.h",
@@ -432,6 +432,12 @@
     "bytes": 14909
   },
   {
+    "path": "simulator-smoke/online-prep/duo-integration/city_alert_kind.h",
+    "before": null,
+    "after": "b49679bba729e3d5b90bf04a2a0f31ca3cfce041ed6475d8286886e0b9726e2d",
+    "bytes": 753
+  },
+  {
     "path": "simulator-smoke/online-prep/duo-integration/crime_marker_geometry.h",
     "before": null,
     "after": "f04bb958b3e700dde2c1238d5a1345a479e8bb4dabcf6dbf1da55b656d21e916",
@@ -518,8 +524,14 @@
   {
     "path": "simulator-smoke/online-prep/duo-integration/peer_rig_family.h",
     "before": null,
-    "after": "4d7ac9f3ede7ee2ee421487d5ad3e88686fdb62c9700c233d21b67b33fc8a545",
-    "bytes": 9896
+    "after": "c3e89e7707a5e85e934f37a3c1652d642e83da662e098d1cbe044b6895732b49",
+    "bytes": 13124
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/save_done_gesture.h",
+    "before": null,
+    "after": "2beaa91e6c1aa035350a021e72d072450d2f4cd5b760b69b4f7c0d72d9484fd0",
+    "bytes": 1132
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/Nearby.inc",
@@ -594,6 +606,12 @@
     "bytes": 7787
   },
   {
+    "path": "simulator-smoke/test_city_event_heading.c",
+    "before": null,
+    "after": "5884126b08e1f48211e0d9ba7151e5a7de639b47950e14e42a33380060b0af52",
+    "bytes": 862
+  },
+  {
     "path": "simulator-smoke/test_city_light_night.c",
     "before": null,
     "after": "7379e73047fa647a0ca93b2c19667670fabbce0ddea48d290e103f88fed55198",
@@ -666,10 +684,16 @@
     "bytes": 3364
   },
   {
+    "path": "simulator-smoke/test_peer_rig_inverse.c",
+    "before": null,
+    "after": "68acc238760d98218f29e103ac4520a97d88bd498ab70038e175985e3b5916ee",
+    "bytes": 2502
+  },
+  {
     "path": "simulator-smoke/test_r21_integration_contract.py",
     "before": null,
-    "after": "048118b2cb77f27396aa91e54c839d87a8d995a4bb35e2fc202fa55c4fcf1b1b",
-    "bytes": 5189
+    "after": "52c4d51417ac67e8a14702567eb86428d2868ee70669dce29fe6d54b535e6382",
+    "bytes": 5440
   },
   {
     "path": "simulator-smoke/test_render_pause_gate.py",
@@ -682,6 +706,12 @@
     "before": null,
     "after": "c106b443c1545a9db6e56eee1a9cd5bad4d6313f681ce9449a0b5ea4cbaf8260",
     "bytes": 8749
+  },
+  {
+    "path": "simulator-smoke/test_save_done.c",
+    "before": null,
+    "after": "d81fbb819221a630d59b24c41ba4804ae47ca0e5ef02b44a5e9ce2c2e8fee07f",
+    "bytes": 1666
   },
   {
     "path": "simulator-smoke/test_session_paths_r21.c",

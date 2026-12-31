@@ -131,6 +131,10 @@ jobs:
           /tmp/usm-room-queue-r21
           clang -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_terminal_reconnect.c -o /tmp/usm-terminal-reconnect-r21
           /tmp/usm-terminal-reconnect-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_save_done.c -o /tmp/usm-save-done-r21
+          /tmp/usm-save-done-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_city_event_heading.c -o /tmp/usm-city-event-heading-r21
+          /tmp/usm-city-event-heading-r21
           python3 simulator-smoke/test_terminal_delegate_source.py simulator-smoke/online-prep/native-wire/Nearby.inc
           python3 simulator-smoke/test_render_pause_gate.py
           python3 simulator-smoke/test_texture_scratch_oom.py
