@@ -7,4 +7,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: usm-host-loader
-      - run: echo ok
+      - run: bash usm-host/build-engine-dylib.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Engine-dylib
+          path: Engine.dylib
