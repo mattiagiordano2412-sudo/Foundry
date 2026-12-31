@@ -1,0 +1,134 @@
+[
+  {
+    "path": "port-app/Info.plist",
+    "before": "b091aee3dd3beb6d41673141dd6c89bd122d12e3784f5a7cd2a68b4270bcafa5",
+    "after": "c684e8ffa3e88025068d040098d6861659af355db0c3e13af185976b14eebe13",
+    "bytes": 1384
+  },
+  {
+    "path": "port-input/scan_controller.h",
+    "before": null,
+    "after": "84ccd6d6d7efa97899e283c7250bd2fd8f6a64376e74d844a4c6a69e60d23da4",
+    "bytes": 1956
+  },
+  {
+    "path": "port-input/scan_map_types.h",
+    "before": null,
+    "after": "02e53f7e91e55ca0db917011b21ba4e61d393e89f843ed69f47937034ae98db1",
+    "bytes": 597
+  },
+  {
+    "path": "port-input/sonar_radar.h",
+    "before": null,
+    "after": "34c88167c6b58e29d3e3937ce71021cd6293e7e8a45ab949a3058c7931b8a51e",
+    "bytes": 490
+  },
+  {
+    "path": "port-input/sonar_service.c",
+    "before": null,
+    "after": "c79750131618dd61409d51868251afaf8c98d5a42444f7243c637624c2168d10",
+    "bytes": 1458
+  },
+  {
+    "path": "port-input/tests/city_hud_placement.c",
+    "before": "6b7e2523a444fa19ef6a263795182624fc29261cfe507e3b427411d1a720a8ab",
+    "after": "6a021c194af0f5bbde8d2aee6e00ae28fc7a2f2c2b6c25879cc814a9793086b7",
+    "bytes": 2664
+  },
+  {
+    "path": "port-input/tests/sonar_service.c",
+    "before": null,
+    "after": "761f36ab7f8e128419dd3ccc69d24e2b0ba5f9168ba08e458a07e985222ae00c",
+    "bytes": 1313
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "65d73d5663b025ef578a0f3b2e351a7fd376753c937992a17bc32b86c77f5129",
+    "after": "afc14b3a34f996179cbe6c603d7c067e0c96dc64d4a336696ee96f03ecfa3509",
+    "bytes": 10224
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
+    "before": "e658cdcc7ec8fe49b02adf0cf1563d370a0e3e41de15f2ed4f4022e4e1108187",
+    "after": "18dcf2ae7ff7bf6c47c14164c771f05ab52934c16fd1dfd9648760aeffc4f837",
+    "bytes": 184993
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
+    "before": "b6dec84179e73222e3616c3471bdbef693eb178f797b9c87416ac21a467912f9",
+    "after": "faaabf89bbc43688c9ce0fe182740c8fcca5abaf7497b7f14c530668a39dbcfc",
+    "bytes": 90467
+  },
+  {
+    "path": "r11-overrides/pre/port-input/USMTouchView.m",
+    "before": "eec9fd4587fe38e04cf4ae0e165e11fd15391da8ef1e9b1f7d1ede4eaaf5ca2e",
+    "after": "42ab00d945fe73c61c04d1e659e1605df8145c7d400b33b4be2517c22f0cf058",
+    "bytes": 52490
+  },
+  {
+    "path": "r11-overrides/pre/port-input/hud_placement.h",
+    "before": "5cb64640f3b034ff21157d9a93048591772e5b0580abd4fce69c705acee6e55d",
+    "after": "e1df4678ce06e7f52c07bb555a08ba58ac678e3e724a373d7930acb7e2f506a6",
+    "bytes": 4532
+  },
+  {
+    "path": "simulator-smoke/compile_r11_device.sh",
+    "before": "91593c2808e9a657e5e6ee8c30ba743246185052e287aaba8ed47c867fbcbc7c",
+    "after": "e9e5cdfb1b1201d9c90ab6815cf4e49d5e792ec0bfdd5c0bbfadf7a9593ef7d1",
+    "bytes": 17723
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc",
+    "before": "bd37de913d68d390426eea95269c2096ec594f576eb595fa122890e9e70215b9",
+    "after": "5a6a72f28662333f88c041e88c40f35e0176fa8a332264c9d4a636c8b50e1cb9",
+    "bytes": 14007
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/scan_native_marker_projection.h",
+    "before": null,
+    "after": "4d31b3a9ac57612130d9f348fd543b49546c529fd9647e23e9b7af9ff917ff0b",
+    "bytes": 4957
+  },
+  {
+    "path": "simulator-smoke/partition_static_modules.py",
+    "before": "c1e5a330e0677b045d89454c7f9be95cdc4711059242edc6106ffd2ad359052b",
+    "after": "ac5c0409aa1abc60c453bf1466dda366be8215c0c17816f4b505d318a6d1d934",
+    "bytes": 3033
+  },
+  {
+    "path": "simulator-smoke/shell_test.sh",
+    "before": "4ba2663f5c634003c3a9e516d95d3c234318164b37043f9d13e8e0c4f08c7eec",
+    "after": "d1727c281b8fec67ccf08d235bf508d56158aadbcbf8508691a484a2e24630fa",
+    "bytes": 10900
+  },
+  {
+    "path": "simulator-smoke/test_native_marker_projection.c",
+    "before": null,
+    "after": "c7ba6b1c35eecc95f4ad528c9375543d69bc20624c13198fbd580d331f53e656",
+    "bytes": 2044
+  },
+  {
+    "path": "simulator-smoke/test_r21_integration_contract.py",
+    "before": "f22558de5e6ddee19a0e34c82ad2648fb07f75b6dc390920eea5abf21931c6a7",
+    "after": "0c135d2353fbdacf3764e428bd4290b980b10d0f38920f0654c79d23efe470af",
+    "bytes": 7219
+  },
+  {
+    "path": "simulator-smoke/test_sonar_draw.py",
+    "before": null,
+    "after": "628ce7aa9ff80ba0f7f8b915780c5932e16d672ffd6d4afadd2ebf4736c6f8f6",
+    "bytes": 2669
+  },
+  {
+    "path": "simulator-smoke/test_static_module_partition.py",
+    "before": "3d33d6ef2b212b94cd5987d20faede506730afcdd4ce8a09bf36a19a556b61fa",
+    "after": "e13acb86ff8d9e14c5aa850564b4667ab92fcb05bc05575c005be596475463a4",
+    "bytes": 2941
+  },
+  {
+    "path": "simulator-smoke/test_stock_alert_rig.c",
+    "before": "baad53f197412c817fb9c19fe01dc06ec13afb61babd75ab0808e0932ed1604a",
+    "after": "fff9c70107e0ba58c1e8741c9579b9893c72158675efc9636375dac075ef4fe5",
+    "bytes": 10380
+  }
+]

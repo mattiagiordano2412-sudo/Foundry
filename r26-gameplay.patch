@@ -1,0 +1,892 @@
+--- a/port-app/Info.plist
++++ b/port-app/Info.plist
+@@ -8,8 +8,8 @@
+ <key>CFBundleName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundleDisplayName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundlePackageType</key><string>APPL</string>
+-<key>CFBundleShortVersionString</key><string>1.25</string>
+-<key>CFBundleVersion</key><string>25</string>
++<key>CFBundleShortVersionString</key><string>1.26</string>
++<key>CFBundleVersion</key><string>26</string>
+ <key>LSRequiresIPhoneOS</key><true/>
+ <key>MinimumOSVersion</key><string>18.0</string>
+ <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+--- /dev/null
++++ b/port-input/scan_controller.h
+@@ -0,0 +1,29 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++#include <math.h>
++/* All coordinates are normalized actual radar viewport bounds, not guessed
++ * touch positions. This layer emits only a local scan: no gamepad commands. */
++#define USM_SCAN_RADAR_TTL_NS UINT64_C(250000000)
++#define USM_SCAN_COOLDOWN_NS UINT64_C(4000000000)
++#define USM_SCAN_DURATION_NS UINT64_C(3200000000)
++#define USM_SCAN_WAVE_NS UINT64_C(900000000)
++typedef struct { float left,top,right,bottom;uint64_t at,start,last; } USMScanController;
++typedef struct { float radius_phase,ring_alpha,marker_alpha; } USMScanFrame;
++static inline bool usm_scan_radar_observe(USMScanController*s,float l,float t,float r,float b,uint64_t now){
++ if(!s||!now||!isfinite(l)||!isfinite(t)||!isfinite(r)||!isfinite(b)||l<0||t<0||r>1||b>1||r-l<.02f||b-t<.02f||r-l>.6f||b-t>.6f){if(s)s->at=0;return false;}
++ s->left=l;s->top=t;s->right=r;s->bottom=b;s->at=now;return true;
++}
++static inline bool usm_scan_radar_contains(const USMScanController*s,float x,float y,uint64_t now){return s&&s->at&&now>=s->at&&now-s->at<=USM_SCAN_RADAR_TTL_NS&&isfinite(x)&&isfinite(y)&&x>=s->left&&x<=s->right&&y>=s->top&&y<=s->bottom;}
++static inline bool usm_scan_trigger(USMScanController*s,float x,float y,uint64_t now,bool allowed){
++ if(!allowed||!usm_scan_radar_contains(s,x,y,now)||(s->last&&(now<s->last||now-s->last<USM_SCAN_COOLDOWN_NS)))return false;
++ s->start=s->last=now;return true;
++}
++static inline void usm_scan_cancel(USMScanController*s){if(s){s->at=0;s->start=0;}}
++static inline bool usm_scan_frame(const USMScanController*s,uint64_t now,USMScanFrame*out){
++ if(!s||!out||!s->start||now<s->start||now-s->start>=USM_SCAN_DURATION_NS)return false;
++ float age=(float)(now-s->start),phase=fminf(age/(float)USM_SCAN_WAVE_NS,1.f);
++ out->radius_phase=phase;out->ring_alpha=.7f*(1.f-phase)*(1.f-phase);
++ float fade=fminf(1.f,(float)(USM_SCAN_DURATION_NS-(now-s->start))/900000000.f);
++ out->marker_alpha=fade;return true;
++}
+--- /dev/null
++++ b/port-input/scan_map_types.h
+@@ -0,0 +1,11 @@
++#pragma once
++#include <stdint.h>
++#include <stdbool.h>
++/* Plain value types shared by static host input and native radar renderer. */
++#define USM_SCAN_MAP_MAX 64u
++#define USM_SCAN_RADIUS 70.f
++#define USM_SCAN_RING_SEGMENTS 64u
++#define USM_SCAN_FRAME_NS 175000000ull
++typedef enum { USM_SCAN_MAP_OTHER=1, USM_SCAN_MAP_VERIFIED_CRIME=2 } USMScanMapKind;
++typedef struct { float world[3],raw_xy[2],map_xy[2]; USMScanMapKind kind; } USMScanMapPoint;
++typedef struct { uint64_t stamp,generation; unsigned count; float viewport[4]; bool overflow; USMScanMapPoint point[USM_SCAN_MAP_MAX]; } USMScanMapFrame;
+--- /dev/null
++++ b/port-input/sonar_radar.h
+@@ -0,0 +1,10 @@
++#pragma once
++#include "scan_map_types.h"
++#include "scan_controller.h"
++/* Real radar renderer publishes one complete frame. UI never reads game pointers.
++ * The scan is local, consumes only a tap, and changes no pad state. */
++void usm_sonar_publish(const USMScanMapFrame *frame);
++bool usm_sonar_hit(float x,float y,uint64_t now);
++bool usm_sonar_tap(float x,float y,uint64_t now);
++void usm_sonar_cancel(void);
++bool usm_sonar_snapshot(uint64_t now,USMScanMapFrame *frame,USMScanFrame *phase);
+--- /dev/null
++++ b/port-input/sonar_service.c
+@@ -0,0 +1,30 @@
++#include "sonar_radar.h"
++#include <pthread.h>
++#include <string.h>
++static pthread_mutex_t sonar_lock=PTHREAD_MUTEX_INITIALIZER;
++static USMScanController sonar;
++static USMScanMapFrame current;
++void usm_sonar_publish(const USMScanMapFrame *frame){
++ pthread_mutex_lock(&sonar_lock);
++ if(!frame||!frame->stamp||frame->count>USM_SCAN_MAP_MAX||
++    !usm_scan_radar_observe(&sonar,frame->viewport[0]/640.f,frame->viewport[1]/480.f,frame->viewport[2]/640.f,frame->viewport[3]/480.f,frame->stamp)){
++  memset(&current,0,sizeof current);usm_scan_cancel(&sonar);
++ }else current=*frame;
++ pthread_mutex_unlock(&sonar_lock);
++}
++bool usm_sonar_hit(float x,float y,uint64_t now){
++ pthread_mutex_lock(&sonar_lock);bool ok=usm_scan_radar_contains(&sonar,x,y,now);pthread_mutex_unlock(&sonar_lock);return ok;
++}
++bool usm_sonar_tap(float x,float y,uint64_t now){
++ pthread_mutex_lock(&sonar_lock);bool ok=usm_scan_trigger(&sonar,x,y,now,true);pthread_mutex_unlock(&sonar_lock);return ok;
++}
++void usm_sonar_cancel(void){
++ pthread_mutex_lock(&sonar_lock);usm_scan_cancel(&sonar);memset(&current,0,sizeof current);pthread_mutex_unlock(&sonar_lock);
++}
++bool usm_sonar_snapshot(uint64_t now,USMScanMapFrame *frame,USMScanFrame *phase){
++ if(!frame||!phase)return false;
++ pthread_mutex_lock(&sonar_lock);
++ bool ok=current.stamp&&now>=current.stamp&&now-current.stamp<=USM_SCAN_FRAME_NS&&usm_scan_frame(&sonar,now,phase);
++ if(ok)*frame=current;
++ pthread_mutex_unlock(&sonar_lock);return ok;
++}
+--- a/port-input/tests/city_hud_placement.c
++++ b/port-input/tests/city_hud_placement.c
+@@ -17,6 +17,12 @@
+   for(unsigned tools=0;tools<2;tools++){
+    USMHUDGeometry g=world(w[0],w[1],w[2],w[3],tools);USMHUDRect a,b,m;
+    usm_pad_hud_geometry_publish(&g);USMHUDGeometry copy;assert(usm_pad_hud_geometry_snapshot(&copy)&&copy.kind==1&&copy.count==g.count);
++   for(unsigned guide=0;guide<2;guide++)for(unsigned compare=0;compare<2;compare++){
++    USMHUDRect row={0},status={0},discard={0};if(guide)assert(hud_center_rows(&copy,true,false,&status,&discard));
++    assert(hud_compact_crime_row(&copy,guide,status,compare,&row));
++    assert(hud_rect_clear(&copy,row)&&(!guide||!hud_rect_overlap(row,status)));
++    assert(row.w<=296&&row.h<=58&&row.x+row.w<=copy.safe.x+copy.safe.w*.5f);
++   }
+    for(unsigned status=0;status<2;status++)for(unsigned crime=0;crime<2;crime++)if(status||crime){
+     assert(hud_center_rows(&copy,status,crime,&a,&b));
+     if(status)assert(hud_rect_clear(&copy,a));if(crime)assert(hud_rect_clear(&copy,b));if(status&&crime)assert(!hud_rect_overlap(a,b));
+--- /dev/null
++++ b/port-input/tests/sonar_service.c
+@@ -0,0 +1,16 @@
++#include "sonar_radar.h"
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++int main(void){
++ const uint64_t sec=1000000000ull;
++ USMScanMapFrame f={0},o={0};USMScanFrame phase={0};f.stamp=sec;f.count=1;f.viewport[0]=480;f.viewport[1]=20;f.viewport[2]=620;f.viewport[3]=150;
++ f.point[0].kind=USM_SCAN_MAP_VERIFIED_CRIME;f.point[0].map_xy[0]=.9f;f.point[0].map_xy[1]=.2f;
++ assert(!usm_sonar_tap(.9,.2,sec));usm_sonar_publish(&f);assert(usm_sonar_hit(.9,.2,sec));assert(!usm_sonar_hit(.2,.2,sec));
++ assert(usm_sonar_tap(.9,.2,sec)&&!usm_sonar_tap(.9,.2,sec+1));assert(usm_sonar_snapshot(sec,&o,&phase)&&o.count==1&&o.point[0].kind==USM_SCAN_MAP_VERIFIED_CRIME&&phase.radius_phase==0);
++ assert(!usm_sonar_snapshot(sec+USM_SCAN_FRAME_NS+1,&o,&phase));
++ f.stamp=sec+500000000;usm_sonar_publish(&f);assert(usm_sonar_snapshot(f.stamp,&o,&phase)&&phase.radius_phase>0&&phase.radius_phase<1);
++ usm_sonar_cancel();assert(!usm_sonar_hit(.9,.2,f.stamp)&&!usm_sonar_snapshot(f.stamp,&o,&phase));
++ f.stamp=2*sec;usm_sonar_publish(&f);assert(!usm_sonar_tap(.9,.2,f.stamp));f.stamp=5*sec;usm_sonar_publish(&f);assert(usm_sonar_tap(.9,.2,f.stamp));
++ usm_sonar_publish(NULL);assert(!usm_sonar_snapshot(f.stamp,&o,&phase));puts("Sonar: exact radar touch, no stale frame, cooldown, fade, cancel and real crime marker PASS");
++}
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -50,8 +50,8 @@
+   {
+     "phase": "pre",
+     "path": "port-input/USMTouchView.m",
+-    "sha256": "eec9fd4587fe38e04cf4ae0e165e11fd15391da8ef1e9b1f7d1ede4eaaf5ca2e",
+-    "bytes": 50823
++    "sha256": "42ab00d945fe73c61c04d1e659e1605df8145c7d400b33b4be2517c22f0cf058",
++    "bytes": 52490
+   },
+   {
+     "phase": "pre",
+@@ -254,8 +254,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/options.c",
+-    "sha256": "b6dec84179e73222e3616c3471bdbef693eb178f797b9c87416ac21a467912f9",
+-    "bytes": 87339
++    "sha256": "faaabf89bbc43688c9ce0fe182740c8fcca5abaf7497b7f14c530668a39dbcfc",
++    "bytes": 90467
+   },
+   {
+     "phase": "post",
+@@ -266,8 +266,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/hud.c",
+-    "sha256": "e658cdcc7ec8fe49b02adf0cf1563d370a0e3e41de15f2ed4f4022e4e1108187",
+-    "bytes": 183923
++    "sha256": "18dcf2ae7ff7bf6c47c14164c771f05ab52934c16fd1dfd9648760aeffc4f837",
++    "bytes": 184993
+   },
+   {
+     "phase": "post",
+@@ -326,8 +326,8 @@
+   {
+     "phase": "pre",
+     "path": "port-input/hud_placement.h",
+-    "sha256": "5cb64640f3b034ff21157d9a93048591772e5b0580abd4fce69c705acee6e55d",
+-    "bytes": 3777
++    "sha256": "e1df4678ce06e7f52c07bb555a08ba58ac678e3e724a373d7930acb7e2f506a6",
++    "bytes": 4532
+   },
+   {
+     "phase": "pre",
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
+@@ -122,6 +122,15 @@
+ static bool crime_radar_scope,crime_radar_view_valid;
+ static float crime_radar_view[4];
+ static void original_crime_radar_project(Ctx*,uint32_t,uint32_t);
++#if defined(USM_IOS) && defined(USM_DUO_EXPERIMENTAL)
++#define USM_SONAR_NATIVE_RADAR 1
++#include "sonar_radar.h"
++#include "scan_native_marker_projection.h"
++/* Same owner thread as the original DrawRadar scope. Publish only once
++ * after all authentic marker callbacks, never a partial frame. */
++static _Thread_local USMScanMapFrame sonar_capture;
++static _Thread_local bool sonar_capture_active;
++#endif
+ 
+ #include <stdatomic.h>
+ 
+@@ -198,7 +207,11 @@
+         STF32(sp + 8, HudY(&h, t + g_radar_yoff));
+         STF32(sp + 12, HudX(&h, r + 1.0f + g_woff) - 1.0f);  /* nglSetViewport takes inclusive right and bottom */
+         STF32(sp + 16, HudY(&h, b + 1.0f + g_radar_yoff) - 1.0f);
+-        if(crime_radar_scope){for(unsigned i=0;i<4;i++)crime_radar_view[i]=LDF32(sp+4+4*i);crime_radar_view_valid=true;}
++        if(crime_radar_scope){for(unsigned i=0;i<4;i++)crime_radar_view[i]=LDF32(sp+4+4*i);crime_radar_view_valid=true;
++#if defined(USM_SONAR_NATIVE_RADAR)
++          if(sonar_capture_active)(void)usm_scan_map_begin(&sonar_capture,usm_now_ns(),crime_radar_view);
++#endif
++        }
+     }
+     fo_76b6d0(c);
+ }
+@@ -1474,7 +1487,12 @@
+     Hud h;
+     if (!w || !HUD_BB(h)) { fo_641990(c); return; }
+     uint32_t anim = LD32(w + 0x3A0);
+-    if (!LD8(w + 0x3A8) && !(anim && LD8(anim + 0x2D))) { fo_641990(c); return; }
++    if (!LD8(w + 0x3A8) && !(anim && LD8(anim + 0x2D))) {
++#if defined(USM_SONAR_NATIVE_RADAR)
++      usm_sonar_publish(NULL);
++#endif
++      fo_641990(c); return;
++    }
+     if(usm_pad_context_mode()==USM_TOUCH_WORLD&&usm_combat_cue(radar_cue_read,NULL,NULL)==USM_CUE_PRIOR_ATTACKER_NEAR)usm_pad_observe_combat(true);
+     uint32_t panel = LD32(w + 0x39C);
+     float off = !panel ? 0.0f : (LDF32(panel + 0x14) < 320.0f ? -h.off : h.off);  /* PanelQuad::GetCenterX */
+@@ -1492,7 +1510,17 @@
+       static unsigned count;if(count++<8)vlog("[R9RADAR] anchor=%.2f %.2f yoff=%.2f\n",(double)cx,(double)cy,(double)g_radar_yoff);
+ #endif
+     }
+-    crime_radar_scope=true;crime_radar_view_valid=false;WITH_OFFSET(fo_641990, off);crime_radar_scope=crime_radar_view_valid=false;g_radar_yoff=previous;
++    
++#if defined(USM_SONAR_NATIVE_RADAR)
++    memset(&sonar_capture,0,sizeof sonar_capture);
++    sonar_capture_active=usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_loading_active()&&!pause_recent()&&!title_recent()&&!profile_recent()&&!tutorial_recent();
++#endif
++    crime_radar_scope=true;crime_radar_view_valid=false;WITH_OFFSET(fo_641990, off);
++#if defined(USM_SONAR_NATIVE_RADAR)
++    usm_sonar_publish(sonar_capture_active&&sonar_capture.stamp?&sonar_capture:NULL);
++    sonar_capture_active=false;
++#endif
++    crime_radar_scope=crime_radar_view_valid=false;g_radar_yoff=previous;
+ }
+ 
+ void f_60cf40(Ctx* c) {  /* fe_distance_race::Draw: the whole animated widget at the right-hand boundary */
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
+@@ -1030,6 +1030,8 @@
+ extern bool usm_original_race_progress_map_snapshot(USMRaceProgress*);
+ extern bool usm_original_bonus_progress_map_snapshot(USMBonusProgress*);
+ #include "hud_placement.h"
++#include "sonar_radar.h"
++#include "scan_native_marker_projection.h"
+ extern bool usm_original_progress_map_snapshot(USMOriginalProgress*);
+ extern bool usm_native_map_active(void);
+ extern bool usm_original_crime_overlay_snapshot(USMOriginalCrimeAlert*,float[2],bool*,float[2],bool*,char[32]);
+@@ -1055,6 +1057,42 @@
+  crime_triangle(x,y,size+5,.018f,.012f,.02f,1);
+  crime_triangle(x,y,size,.75f,.025f,.045f,1);flush_verts(0);
+  draw_text_box(x-size*.32f,y-size*.17f,size*.64f,size*.53f,size/31.f,"!",1,1,.95f,.84f,1);flush_verts(1);
++}
++/* Slight expansion of the actual radar marker coordinate field. Original
++ * city imagery remains untouched; no synthetic map or unverified marker. */
++static void sonar_draw_line(float x0,float y0,float x1,float y1,float alpha){
++ if(s_vert_count+6>4096)return;float dx=x1-x0,dy=y1-y0,len=hypotf(dx,dy);if(!isfinite(len)||len<.1f)return;
++ float px=-dy/len*1.25f,py=dx/len*1.25f;MenuVert*v=&s_verts[s_vert_count];
++ const float r=.30f,g=.82f,b=1.f;
++ v[0]=(MenuVert){x0+px,y0+py,0,0,r,g,b,alpha};v[1]=(MenuVert){x0-px,y0-py,0,0,r,g,b,alpha};v[2]=(MenuVert){x1+px,y1+py,0,0,r,g,b,alpha};
++ v[3]=v[2];v[4]=v[1];v[5]=(MenuVert){x1-px,y1-py,0,0,r,g,b,alpha};s_vert_count+=6;
++}
++static void sonar_draw(const USMScanMapFrame*f,const USMScanFrame*p,const USMHUDGeometry*g){
++ if(!f||!p||!g||g->kind!=1||!f->stamp||g->safe.w<128||g->safe.h<128)return;
++ float sx=f->viewport[0]*2.f,sy=f->viewport[1]*1.5f,sw=(f->viewport[2]-f->viewport[0])*2.f,sh=(f->viewport[3]-f->viewport[1])*1.5f;
++ float scale=1.f+.70f*p->radius_phase;
++ float w=fminf(sw*scale,g->safe.w-12.f),h=fminf(sh*scale,g->safe.h-12.f);
++ if(!isfinite(w)||!isfinite(h)||w<24||h<24)return;
++ float x=sx+sw*.5f>=640.f?sx+sw-w:sx;float y=sy+sh*.5f>=360.f?sy+sh-h:sy;
++ x=fmaxf(g->safe.x+6.f,fminf(x,g->safe.x+g->safe.w-w-6.f));y=fmaxf(g->safe.y+6.f,fminf(y,g->safe.y+g->safe.h-h-6.f));
++ float rect[4]={x/1280.f,y/720.f,(x+w)/1280.f,(y+h)/720.f};
++ float cx=x+w*.5f,cy=y+h*.5f,phase=p->radius_phase;
++ if(p->ring_alpha>.01f&&phase>.01f){
++  for(unsigned i=0;i<48;i++){float a=6.28318530718f*i/48.f,b=6.28318530718f*(i+1)/48.f;
++   float x0=cx+w*.49f*phase*cosf(a),y0=cy+h*.49f*phase*sinf(a),x1=cx+w*.49f*phase*cosf(b),y1=cy+h*.49f*phase*sinf(b);
++   USMHUDRect box={fminf(x0,x1)-2.f,fminf(y0,y1)-2.f,fabsf(x1-x0)+4.f,fabsf(y1-y0)+4.f};
++   if(hud_rect_clear(g,box))sonar_draw_line(x0,y0,x1,y1,p->ring_alpha);
++  }flush_verts(0);
++ }
++ for(unsigned i=0;i<f->count&&i<USM_SCAN_MAP_MAX;i++){
++  const USMScanMapPoint*m=&f->point[i];float xy[2];if(!usm_scan_map_expand_xy(f,m,rect,xy))continue;
++  float mx=xy[0]*1280.f,my=xy[1]*720.f;
++  float distance=hypotf((mx-cx)/(w*.5f),(my-cy)/(h*.5f));if(p->radius_phase+0.001f<fminf(1.f,distance))continue;
++  if(!hud_rect_clear(g,(USMHUDRect){mx-13.f,my-13.f,26.f,26.f}))continue;
++  if(m->kind==USM_SCAN_MAP_VERIFIED_CRIME){crime_triangle(mx,my,25.f,.018f,.012f,.02f,p->marker_alpha);crime_triangle(mx,my,20.f,.82f,.04f,.05f,p->marker_alpha);flush_verts(0);draw_text_box(mx-6.f,my-4.f,12.f,12.f,.65f,"!",1,1,.95f,.84f,p->marker_alpha);flush_verts(1);}
++  else{draw_rect(mx-4.f,my-4.f,8.f,8.f,.55f,.89f,1.f,p->marker_alpha);}
++ }
++ flush_verts(0);
+ }
+ void options_menu_render(uint32_t screen_w,uint32_t screen_h){
+     const unsigned wd_scope=usm_wardrobe_frame_flags();const uint64_t wd_now=wd_now_ns();
+@@ -1072,8 +1110,10 @@
+     if(!guideWorld)labels=0;
+     extern bool dr_obj_text(char*);extern bool dr_obj_enabled(void);
+     extern bool activity_text(char*);char objective[160];bool objectiveVisible=!g_open&&!show_free&&!show_pc_back&&usm_free_mode_active()&&usm_pad_context_mode()==USM_TOUCH_WORLD&&(activity_text(objective)||dr_obj_text(objective));
++    USMScanMapFrame sonar_frame={0};USMScanFrame sonar_phase={0};
++    const bool sonar_visible=!g_open&&!show_free&&!show_pc_back&&usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_loading_active()&&usm_sonar_snapshot(wd_now,&sonar_frame,&sonar_phase);
+     USMOriginalCrimeAlert crime;float crime_xy[2]={0},crime_radar[2]={0};bool crime_marker=false,radar_marker=false;char crime_title[32]={0};
+-    bool crimeVisible=!g_open&&!show_free&&!show_pc_back&&usm_free_mode_active()&&usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_loading_active()&&usm_original_crime_overlay_snapshot(&crime,crime_xy,&crime_marker,crime_radar,&radar_marker,crime_title);
++    bool crimeVisible=!g_open&&!show_free&&!show_pc_back&&usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_loading_active()&&usm_original_crime_overlay_snapshot(&crime,crime_xy,&crime_marker,crime_radar,&radar_marker,crime_title);
+     USMOriginalProgress city_progress={0};USMRaceProgress race_progress={0};USMBonusProgress bonus_progress={0};
+     const bool showMapProgress=!g_open&&!show_free&&!show_pc_back&&usm_native_map_active();
+     const bool progressVisible=showMapProgress&&usm_original_progress_map_snapshot(&city_progress);
+@@ -1085,7 +1125,7 @@
+     unsigned pauseSuit=0;WDRect pausePortrait={0};bool showPausePortrait=!g_open&&!show_free&&!show_pc_back&&usm_wardrobe_pause_frame(&pauseSuit,&pausePortrait);
+     if(crimeVisible)objectiveVisible=false; /* never substitute a custom room task for actual crime */
+     bool showHealthPortrait=!g_open&&!show_free&&!show_pc_back&&usm_wardrobe_health_frame(&pauseSuit,&pausePortrait);
+-    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible&&!guideWorld&&!crimeVisible&&!progressVisible&&!raceProgressVisible&&!bonusProgressVisible&&!showPausePortrait&&!showHealthPortrait)return;
++    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible&&!guideWorld&&!crimeVisible&&!sonar_visible&&!progressVisible&&!raceProgressVisible&&!bonusProgressVisible&&!showPausePortrait&&!showHealthPortrait)return;
+ 
+     init_gui_gl();
+     if(!s_prog||!s_font_tex){usm_free_title_art_ready(false);usm_wardrobe_renderer_ready(false);usm_wardrobe_presented(false,wd_now);return;}
+@@ -1224,6 +1264,7 @@
+         cleanup_gui_gl_state();return;
+     }usm_free_title_art_ready(false);}
+     USMHUDGeometry hud_geometry={0};(void)usm_pad_hud_geometry_snapshot(&hud_geometry);
++    if(sonar_visible)sonar_draw(&sonar_frame,&sonar_phase,&hud_geometry);
+     USMHUDRect progress_box={0},crime_box={0},status_box={0},marker_box={0};
+     bool world_marker_drawn=false;
+     char status[112]={0},connection_status[112]={0};float status_width=294.f;
+@@ -1260,12 +1301,12 @@
+       float left,right,top,bottom;text_bounds(status,&left,&right,&top,&bottom);
+       status_width=fminf(500.f,fmaxf(294.f,(right-left)*1.3f+14.f));
+     }
+-    bool hud_rows=hud_center_rows_width(&hud_geometry,guideWorld,crimeVisible||objectiveVisible,status_width,&status_box,&crime_box);
++    bool hud_rows=hud_center_rows_width(&hud_geometry,guideWorld,objectiveVisible,status_width,&status_box,&crime_box);
+     if(!hud_rows&&guideWorld&&status_width>294.f){
+       /* A crowded HUD may not admit the optional comparison; connection
+          state is always more important than a tiny/truncated extra label. */
+       snprintf(status,sizeof status,"%s",connection_status);
+-      hud_rows=hud_center_rows(&hud_geometry,guideWorld,crimeVisible||objectiveVisible,&status_box,&crime_box);
++      hud_rows=hud_center_rows(&hud_geometry,guideWorld,objectiveVisible,&status_box,&crime_box);
+     }
+     bool drawRaceProgress=false;
+     const bool baseProgressVisible=hud_map_progress_panel(&hud_geometry,progressVisible,raceProgressVisible,&progress_box,&drawRaceProgress);
+@@ -1348,6 +1389,7 @@
+       }
+       flush_verts(1);
+     }
++    bool crime_banner_drawn=false;
+     if(crimeVisible){
+       unsigned locale=city_overlay_locale();
+       bool specific_crime=usm_city_alert_specific_crime(crime_title);
+@@ -1365,20 +1407,23 @@
+         if(used<sizeof crime_subtitle)snprintf(crime_subtitle+used,sizeof crime_subtitle-used," / P%u %s",seat+1,compared[seat]==USOEC_SAME_AUTHORED_KEY?same_id[locale]:other_id[locale]);
+        }
+       }
+-      if(hud_rows){
++      crime_banner_drawn=hud_compact_crime_row(&hud_geometry,guideWorld&&hud_rows,status_box,guideWorld,&crime_box);
++      if(crime_banner_drawn){
+        float x=crime_box.x,y=crime_box.y;
+-       draw_rect(x,y,crime_box.w,72,.025f,.012f,.02f,.96f);draw_rect(x+6,y+6,crime_box.w-12,60,.60f,.025f,.045f,.98f);draw_rect(x+6,y+6,8,60,1.f,.72f,.22f,1);flush_verts(0);
++       draw_rect(x,y,crime_box.w,crime_box.h,.025f,.012f,.02f,.76f);draw_rect(x,y,3,crime_box.h,.88f,.055f,.065f,1);flush_verts(0);
++       crime_icon(x+22,y+20,26.f);
+        char crime_headline[96];
+-       if(specific_crime)snprintf(crime_headline,sizeof crime_headline,"%s / %s",alert_headline,dist);
+-       else snprintf(crime_headline,sizeof crime_headline,"%s",alert_headline);
+-       draw_text_box(x+24,y+6,crime_box.w-48,31,s_original_font?1.70f:1.55f,crime_headline,1,1,.95f,.84f,1);
+-       draw_text_box(x+24,y+36,crime_box.w-48,28,1.3f,crime_subtitle,1,1,.89f,.7f,1);flush_verts(1);
++       const char*name=specific_crime?city_crime_title(crime_title,locale):alert_headline;
++       snprintf(crime_headline,sizeof crime_headline,"%s  %s",name,dist);
++       draw_text_box(x+40,y+3,crime_box.w-46,34,1.10f,crime_headline,0,1,.95f,.84f,1);
++       if(guideWorld)draw_text_box(x+40,y+35,crime_box.w-46,20,.85f,crime_subtitle,0,1,.89f,.7f,1);
++       flush_verts(1);
+       }
+-      if(crime_marker&&hud_crime_marker(&hud_geometry,crime_xy,crime_box,status_box,guideWorld&&hud_rows,hud_rows,&marker_box)){
++      if(crime_marker&&hud_crime_marker(&hud_geometry,crime_xy,crime_box,status_box,guideWorld&&hud_rows,crime_banner_drawn,&marker_box)){
+        float x=marker_box.x+45.f,y=marker_box.y+24.f;world_marker_drawn=true;
+-       crime_icon(x,y,46.f);
+-       draw_rect(x-45,y+22,90,25,.025f,.012f,.02f,.92f);flush_verts(0);
+-       draw_text_box(x-45,y+22,90,25,1.10f,dist,1,1,.98f,.90f,1);flush_verts(1);
++       crime_icon(x,y,32.f);
++       draw_rect(x-38,y+16,76,21,.025f,.012f,.02f,.71f);flush_verts(0);
++       draw_text_box(x-38,y+16,76,21,.95f,dist,1,1,.98f,.90f,1);flush_verts(1);
+       }
+       /* Highlight only the exact existing stock radar marker identified
+        * from native projection. Never invent a radar dot. */
+@@ -1405,7 +1450,7 @@
+        if(fabsf(x-prevX)<208.f&&fabsf(y-prevY)<70.f)y=y<360.f?y+72.f:y-72.f;
+        prevX=x;prevY=y;
+        USMHUDRect guide_box={x-100,y-27,200,54};
+-       if(!hud_rect_clear(&hud_geometry,guide_box)||(hud_rows&&hud_rect_overlap(guide_box,status_box))||((crimeVisible||objectiveVisible)&&hud_rows&&hud_rect_overlap(guide_box,crime_box))||(world_marker_drawn&&hud_rect_overlap(guide_box,marker_box)))continue;
++       if(!hud_rect_clear(&hud_geometry,guide_box)||(hud_rows&&hud_rect_overlap(guide_box,status_box))||((crime_banner_drawn||(objectiveVisible&&hud_rows))&&hud_rect_overlap(guide_box,crime_box))||(world_marker_drawn&&hud_rect_overlap(guide_box,marker_box)))continue;
+        char label[60];snprintf(label,sizeof label,"%s  %.0f m",gn[i],guide[i].metres);
+        draw_rect(x-100,y-27,200,54,.05f,.025f,.025f,.90f);
+        draw_rect(x-100,y-27,4,54,.9f,.19f,.15f,1);flush_verts(0);
+@@ -1433,7 +1478,7 @@
+       float x=nx[k],y=ny[k],w=nw[k];
+       USMHUDRect label_box={x-w/2,y-20,w,40};
+       if(!hud_rect_clear(&hud_geometry,label_box)||(guideWorld&&hud_rows&&hud_rect_overlap(label_box,status_box))||
+-         ((crimeVisible||objectiveVisible)&&hud_rows&&hud_rect_overlap(label_box,crime_box))||(world_marker_drawn&&hud_rect_overlap(label_box,marker_box)))continue;
++         ((crime_banner_drawn||(objectiveVisible&&hud_rows))&&hud_rect_overlap(label_box,crime_box))||(world_marker_drawn&&hud_rect_overlap(label_box,marker_box)))continue;
+       draw_rect(x-w/2,y-20,w,40,.025,.015,.018,.76);flush_verts(0);
+       draw_text_box(x-w/2+4,y-18,w-8,36,1.56f,dn[k],1,1,k?.76:1,k?.4:1,1);flush_verts(1);
+      }
+--- a/r11-overrides/pre/port-input/USMTouchView.m
++++ b/r11-overrides/pre/port-input/USMTouchView.m
+@@ -5,6 +5,8 @@
+ #endif
+ #import "USMTouchView.h"
+ #include "input_ui_contract.h"
++#include "sonar_radar.h"
++#import <AudioToolbox/AudioToolbox.h>
+ #include "native_menu_pointer.h"
+ extern bool usm_native_map_active(void);
+ extern bool usm_native_pause_back_available(void);
+@@ -66,9 +68,9 @@
+ #include <math.h>
+ 
+ typedef struct { int action; CGRect box; } Key;
+-typedef NS_ENUM(NSInteger, Role){RoleStart,RoleEscape,RoleButton,RoleMove,RoleMoveStandby,RoleCamera,RoleMenu,RoleUiTap,RoleNativePointer,RoleProfileKeyboard,RoleBoost,RoleNativeEdge};
++typedef NS_ENUM(NSInteger, Role){RoleStart,RoleEscape,RoleButton,RoleMove,RoleMoveStandby,RoleCamera,RoleMenu,RoleUiTap,RoleNativePointer,RoleProfileKeyboard,RoleBoost,RoleNativeEdge,RoleSonar};
+ @interface USMTouchToken : NSObject
+-@property(nonatomic) uint64_t ident,escapeTag,escapeBegan;
++@property(nonatomic) uint64_t ident,escapeTag,escapeBegan,sonarBegan;
+ @property(nonatomic) USMQTEPolicy escapePolicy;
+ @property(nonatomic) Role role;
+ @property(nonatomic) int action;
+@@ -84,7 +86,7 @@
+ @implementation USMMapAccessibilityElement
+ - (BOOL)accessibilityActivate{return self.activateBlock?self.activateBlock():NO;}
+ @end
+-@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; BOOL startupSuspended; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,mapUI,profileBackUI,pauseResumeUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback,*combatFeedback,*escapeFeedback; UISelectionFeedbackGenerator *selectionFeedback; uint64_t keyReveal[USM_UI_WEBZIP+1],pauseBegan; USMMapAccessibilityElement *mapAccessibility; NSArray *comicIcons; BOOL alternateBank,toolsOpen; unsigned liveLayout,stockState; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox,boostBox; unsigned gestureCue; USMQTEPolicy qtePolicy; }
++@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; BOOL startupSuspended; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,mapUI,profileBackUI,pauseResumeUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback,*combatFeedback,*escapeFeedback; UISelectionFeedbackGenerator *selectionFeedback; uint64_t keyReveal[USM_UI_WEBZIP+1],pauseBegan; USMMapAccessibilityElement *mapAccessibility; NSArray *comicIcons; BOOL alternateBank,toolsOpen; unsigned liveLayout,stockState; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox,boostBox; unsigned gestureCue; USMQTEPolicy qtePolicy; SystemSoundID sonarPing; BOOL sonarSoundAttempted; }
+ - (CGRect)escapeBox;
+ - (CGRect)nativeBoostBox;
+ - (BOOL)activateNativeMapClose;
+@@ -109,12 +111,16 @@
+  if(startupSuspended==suspended)return;startupSuspended=suspended;
+  [self resetInput];if(!suspended)[self syncMenuMode];[self setNeedsDisplay];
+ }
+-- (void)dealloc{[modeTimer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];usm_input_ui_v1()->reset();}
++- (void)dealloc{[modeTimer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];usm_input_ui_v1()->reset();usm_sonar_cancel();if(sonarPing)AudioServicesDisposeSystemSoundID(sonarPing);}
+ - (void)onInactive:(NSNotification*)note{(void)note;[self resetInput];}
+ - (void)didMoveToWindow{[super didMoveToWindow];[modeTimer invalidate];modeTimer=nil;if(!self.window){[self resetInput];return;}__weak USMTouchView *weakSelf=self;modeTimer=[NSTimer scheduledTimerWithTimeInterval:0.033 repeats:YES block:^(NSTimer*t){USMTouchView *v=weakSelf;if(!v){[t invalidate];return;}[v syncMenuMode];}];}
+ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*1000000000ull+(uint64_t)t.tv_nsec;}
+ - (void)setGuestCanvasWidth:(int)width height:(int)height {if(width>0&&height>0){guestWidth=width;guestHeight=height;}}
+ - (BOOL)nativePointerPoint:(CGPoint)p clamp:(BOOL)clamp x:(float*)x y:(float*)y {CGRect b=self.bounds;return usm_native_map_point(b.origin.x,b.origin.y,b.size.width,b.size.height,guestWidth,guestHeight,p.x,p.y,clamp,x,y);}
++- (void)playSonarPing {
++ if(!sonarSoundAttempted){sonarSoundAttempted=YES;NSURL *u=[NSBundle.mainBundle URLForResource:@"sonar-ping" withExtension:@"wav"];if(u&&AudioServicesCreateSystemSoundID((__bridge CFURLRef)u,&sonarPing)!=noErr)sonarPing=0;}
++ if(sonarPing)AudioServicesPlaySystemSound(sonarPing);
++}
+ - (BOOL)buttonIsHeld{for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleButton)return YES;return NO;}
+ - (BOOL)canRevealDuringHold:(unsigned)live prompt:(uint32_t)prompt{
+  if(contextMode!=USM_TOUCH_WORLD||menuShown||loadingUI||modalUI||startUI||mapUI||meterTag||toolsOpen||!(live&USM_UI_LIVE_COMBAT))return NO;
+@@ -195,6 +201,7 @@
+  BOOL m=usm_input_ui_v1()->menu_is_open();USMTouchMode c=usm_input_ui_v1()->context_mode();
+  BOOL loading=usm_loading_active(),modal=usm_tutorial_pointer_active(),start=usm_press_start_active();
+  BOOL map=usm_touch_map_visible(m,loading,modal,start,c,usm_native_map_active());
++ if(m||loading||modal||start||map||c!=USM_TOUCH_WORLD)usm_sonar_cancel();
+  unsigned stock=!map&&!m&&!loading&&!modal&&!start&&c==USM_TOUCH_NATIVE_MENU?usm_wd_stock_menu_state():0;
+  BOOL back=!stock&&!map&&!m&&!loading&&!modal&&!start&&c==USM_TOUCH_NATIVE_MENU&&usm_profile_back_available();
+  BOOL resume=!stock&&!map&&!m&&!loading&&!modal&&!start&&c==USM_TOUCH_NATIVE_MENU&&usm_pause_resume_available();
+@@ -276,7 +283,7 @@
+  if(changedDynamic)[self publishHUDGeometry];
+ }
+ - (CGRect)menuCanvas{CGFloat w=self.bounds.size.width,h=self.bounds.size.height;CGFloat q=MIN(w/USM_MENU_WIDTH,h/USM_MENU_HEIGHT);return CGRectMake((w-USM_MENU_WIDTH*q)/2,(h-USM_MENU_HEIGHT*q)/2,USM_MENU_WIDTH*q,USM_MENU_HEIGHT*q);}
+-- (void)resetTouchGeometry { [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;pauseBegan=0;memset(keyReveal,0,sizeof keyReveal);meterTag=lastTap=0;meterBox=boostBox=CGRectZero;needle=0;gestureCue=0;usm_input_ui_v1()->reset(); }
++- (void)resetTouchGeometry { usm_sonar_cancel(); [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;pauseBegan=0;memset(keyReveal,0,sizeof keyReveal);meterTag=lastTap=0;meterBox=boostBox=CGRectZero;needle=0;gestureCue=0;usm_input_ui_v1()->reset(); }
+ - (void)resetInput { if(self.isFirstResponder)[self resignFirstResponder];usm_profile_clear_keys();[self resetTouchGeometry];[self rebuildKeys]; }
+ - (void)layoutSubviews {
+  [super layoutSubviews];CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);if(CGRectIsEmpty(b))return;
+@@ -354,6 +361,12 @@
+     else usm_input_ui_v1()->button(v.ident,(USMAction)a,true);
+     [self emitHaptic:usm_touch_haptic_for(v.action)];hit=YES;break;
+   }
++  if(!hit&&contextMode==USM_TOUCH_WORLD&&!loadingUI&&!modalUI&&!startUI&&!mapUI&&!meterTag&&!toolsOpen){
++   float x=0,y=0;uint64_t t=touchNow();
++   if([self nativePointerPoint:p clamp:NO x:&x y:&y]&&usm_sonar_hit(x,y,t)){
++    v.role=RoleSonar;v.anchor=p;v.sonarBegan=t;[tokens setObject:v forKey:touch];continue;
++   }
++  }
+   if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&usm_profile_active()){
+     float x=0,y=0;
+     if([self nativePointerPoint:p clamp:NO x:&x y:&y]&&usm_profile_keyboard_hit(x,y)){
+@@ -388,6 +401,7 @@
+  (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleBoost)continue;CGPoint p=[touch locationInView:self];v.lastPoint=p;
+   /* Tap-only UI actions must not rearm after a drag leaves their target.
+      Native pointer, hold/slide traversal and QTE have independent gestures. */
++  if(v.role==RoleSonar){float x=0,y=0;if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)>=18||![self nativePointerPoint:p clamp:NO x:&x y:&y]||!usm_sonar_hit(x,y,touchNow()))v.tapCanceled=YES;continue;}
+   if(v.role==RoleStart){if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)>=30)v.tapCanceled=YES;continue;}
+   if(v.role==RoleNativeEdge){continue;}
+   if(v.role==RoleUiTap){
+@@ -468,6 +482,13 @@
+  [self syncMenuMode];BOOL rebuild=NO;
+  for(UITouch *touch in touches){
+   USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;
++  if(v.role==RoleSonar){
++   CGPoint p=[touch locationInView:self];float x=0,y=0;uint64_t t=touchNow();
++   if(commit&&!v.tapCanceled&&contextMode==USM_TOUCH_WORLD&&!loadingUI&&!modalUI&&!startUI&&!mapUI&&!meterTag&&!toolsOpen&&
++      t>=v.sonarBegan&&t-v.sonarBegan<=600000000ull&&hypot(p.x-v.anchor.x,p.y-v.anchor.y)<18&&
++      [self nativePointerPoint:p clamp:NO x:&x y:&y]&&usm_sonar_tap(x,y,t)){[self playSonarPing];[self emitHaptic:USM_HAPTIC_INTERFACE];}
++   [tokens removeObjectForKey:touch];continue; // no gamepad or camera event.
++  }
+   if(v.role==RoleEscape&&commit&&v.escapeTag==meterTag){
+    CGPoint p=[touch locationInView:self];uint64_t t=touchNow();int ms=(int)MIN(3001ull,t>=v.escapeBegan?(t-v.escapeBegan)/1000000ull:3001ull);int d=(int)MIN(161.,hypot(p.x-v.anchor.x,p.y-v.anchor.y));
+    if(usm_logic_qte_accept(v.escapePolicy,d,ms,[self insideEscape:p])&&usm_input_ui_v1()->escape_tap(v.escapeTag)){lastTap=t;[self emitHaptic:USM_HAPTIC_ESCAPE];}
+--- a/r11-overrides/pre/port-input/hud_placement.h
++++ b/r11-overrides/pre/port-input/hud_placement.h
+@@ -22,6 +22,18 @@
+ }
+ static inline bool hud_center_rows(const USMHUDGeometry*g,bool status,bool crime,USMHUDRect*status_out,USMHUDRect*crime_out){
+  return hud_center_rows_width(g,status,crime,294,status_out,crime_out);
++}
++/* Compact side notification avoids the main view and reserves native
++ * touch targets. If neither side has room, the genuine marker/radar
++ * still provides the cue; never cover a gameplay key. */
++static inline bool hud_compact_crime_row(const USMHUDGeometry*g,bool guide,USMHUDRect status,bool comparison,USMHUDRect*out){
++ if(!g||g->kind!=1||!out)return false;
++ const float w=comparison?296.f:244.f,h=comparison?58.f:40.f;
++ for(unsigned side=0;side<2;side++)for(float y=g->safe.y+132.f;y<=g->safe.y+276.f;y+=12.f){
++  USMHUDRect r={(side?g->safe.x+g->safe.w-w-12.f:g->safe.x+12.f),y,w,h};
++  USMHUDRect clear={r.x-4.f,r.y-4.f,r.w+8.f,r.h+8.f};
++  if(hud_rect_clear(g,clear)&&(!guide||!hud_rect_overlap(clear,status))){*out=r;return true;}
++ }return false;
+ }
+ static inline bool hud_map_panel(const USMHUDGeometry*g,USMHUDRect*out){
+  if(!g||g->kind!=2||!out)return false;USMHUDRect r={g->safe.x+16,g->safe.y+16,460,160};if(!hud_rect_clear(g,r))return false;*out=r;return true;
+--- a/simulator-smoke/compile_r11_device.sh
++++ b/simulator-smoke/compile_r11_device.sh
+@@ -64,6 +64,11 @@
+ # Guard the original mobile control contract on every exact source build
+ # (these are host tests, not physical-device gameplay).
+ export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-input port-input/tests/sonar_service.c port-input/sonar_service.c -lm -o simulator-smoke/out/sonar-service-test
++simulator-smoke/out/sonar-service-test
++xcrun --sdk macosx clang -std=c11 -O1 -fsanitize=undefined -Iport-input -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_native_marker_projection.c -lm -o simulator-smoke/out/sonar-markers-test
++simulator-smoke/out/sonar-markers-test
++python3 simulator-smoke/test_sonar_draw.py
+ xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-runtime/integration simulator-smoke/test_renderer_host.c -o simulator-smoke/out/renderer-host-test
+ simulator-smoke/out/renderer-host-test
+ xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -DUSM_TEST_INPUT_UI_R11 -I port-input -I ios-runtime-draft port-input/tests/input_ui_contract.c port-input/pad.c -lm -o simulator-smoke/out/input-ui-contract-test
+@@ -112,7 +117,7 @@
+   local mixer_flags=(); if [[ "$f" == sound ]]; then mixer_flags=(-ffp-contract=off); fi
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${mixer_flags[@]+${mixer_flags[@]}}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+- for p in port-runtime/integration/engine_lifecycle.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c port-input/sonar_service.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+   f=$(basename "$p" .c)
+   local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+--- a/simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc
++++ b/simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc
+@@ -2,6 +2,7 @@
+    No synthetic incident, score, spawn or guest data write. */
+ #include "original_crime_alert.h"
+ #include "original_crime_completion.h"
++#include "city_alert_kind.h"
+ #include "teammate_guide.h"
+ #include "crime_marker_geometry.h"
+ #include "wardrobe_stock_live.h"
+@@ -17,6 +18,8 @@
+ static pthread_mutex_t crime_lock=PTHREAD_MUTEX_INITIALIZER;
+ static _Atomic uintptr_t crime_owner;
+ static _Atomic bool crime_valid,race_valid;
++/* Keep campaign observations cosmetic and separate from room event keys. */
++static _Atomic bool crime_scope_free;
+ static uint32_t race_script,race_instance;
+ static uint64_t race_at;
+ static USMOriginalCrimeAlert crime_current;
+@@ -36,7 +39,11 @@
+ /* f_770360 original local hero draw callsite. Do not depend on room setup or
+    the remote peer renderer's active-mission guard. */
+ static void original_crime_observe(Ctx*c){
+- if((!usm_original_crime_alert_read&&!usm_original_race_current_read)||!usm_free_mode_active()){crime_clear();pthread_mutex_lock(&crime_lock);crime_completion=(UOCCState){0};crime_complete_visual=false;pthread_mutex_unlock(&crime_lock);atomic_store(&crime_owner,0);return;}
++ const bool free_scope=usm_free_mode_active();
++ if(!usm_original_crime_alert_read&&(!free_scope||!usm_original_race_current_read)){crime_clear();return;}
++ if(atomic_load(&crime_scope_free)!=free_scope||(!free_scope&&(title_recent()||profile_recent()))){
++  crime_clear();pthread_mutex_lock(&crime_lock);crime_completion=(UOCCState){0};crime_complete_visual=false;crime_attempt=0;pthread_mutex_unlock(&crime_lock);atomic_store(&crime_owner,0);atomic_store(&crime_scope_free,free_scope);
++ }
+  if(usm_pad_context_mode()!=USM_TOUCH_WORLD||usm_loading_active()||tutorial_recent()||pause_recent()||title_recent()||profile_recent()){crime_clear();return;}
+  if(!title_mem(0x96ff99u,2)||LD8(0x96ff99u)||LD8(0x96ff9au)){crime_clear();return;}
+  if(!c||!title_mem(c->esp,20)||LD32(c->esp)!=0x4f9bb8u||!title_mem(0x95c770u,4))return;
+@@ -64,8 +71,25 @@
+   * stock authored event is permitted; race has no marker/timer/win path. */
+  USMOriginalCrimeAlert next={0};uint32_t rs=0,ri=0;
+  UOCCSample before={0},after={0};bool rb=uocc_read(web_read_guest,NULL,&before);
+- bool crime=usm_original_crime_alert_read&&usm_original_crime_alert_read(web_read_guest,NULL,model+12,&next)&&next.script&&next.instance;
+- bool race=usm_original_race_current_read&&usm_original_race_current_read(web_read_guest,NULL,&rs,&ri)&&rs&&ri;
++ /* Campaign only: require a stable, active stock event around the exact
++  * authored crime provider. Unknown/busy/story-mission-only samples are
++  * omitted, never replaced with an invented incident. Race/room behavior
++  * stays scoped to Free Roam. No stock mission is started or changed. */
++ USMStockMissionSnapshot story_before={0},story_after={0};
++ bool story_ready=free_scope||(usm_stock_mission_snapshot(web_read_guest,NULL,&story_before)&&
++  story_before.active&&!story_before.busy&&story_before.trigger_known&&story_before.trigger_token);
++ bool crime=story_ready&&usm_original_crime_alert_read&&usm_original_crime_alert_read(web_read_guest,NULL,model+12,&next)&&next.script&&next.instance;
++ if(crime&&!free_scope)crime=usm_stock_mission_snapshot(web_read_guest,NULL,&story_after)&&
++  story_after.active&&!story_after.busy&&story_after.trigger_known&&
++  story_before.manager_token==story_after.manager_token&&story_before.active_token==story_after.active_token&&story_before.trigger_token==story_after.trigger_token;
++ if(crime&&!free_scope){
++  char kind[32]={0};
++  /* Other authored city-event families are not automatically crimes.
++   * In Story, prefer no notification to mislabeling a story objective. */
++  crime=usm_original_crime_alert_title&&usm_original_crime_alert_title(next.script,kind);
++  kind[31]=0;crime=crime&&usm_city_alert_specific_crime(kind);
++ }
++ bool race=free_scope&&usm_original_race_current_read&&usm_original_race_current_read(web_read_guest,NULL,&rs,&ri)&&rs&&ri;
+  bool ra=uocc_read(web_read_guest,NULL,&after);
+  if(rb&&ra&&!before.active&&!after.active){pthread_mutex_lock(&crime_lock);uocc_observe(&crime_completion,&before,&after,0,0);crime_complete_visual=false;pthread_mutex_unlock(&crime_lock);}
+  if(crime==race){crime_clear();return;}
+@@ -100,16 +124,30 @@
+  * calls ProjectPoint at 62a537. Capture only that exact native matching
+  * marker and its real projected/clamped viewport position. */
+ static void original_crime_radar_project(Ctx*c,uint32_t marker,uint32_t res){
+- if(!c||!atomic_load(&crime_valid)||!title_mem(marker,0x28)||!title_mem(res,12)||!LD8(marker+0x24)||!LD8(marker+0x25))return;
++ if(!c||!title_mem(marker,0x28)||!title_mem(res,12)||!LD8(marker+0x24)||!LD8(marker+0x25))return;
++#if defined(USM_SONAR_NATIVE_RADAR)
++ if(!sonar_capture_active&&!atomic_load(&crime_valid))return;
++#else
++ if(!atomic_load(&crime_valid))return;
++#endif
+  float world[3]={LDF32(marker+0x14),LDF32(marker+0x18),LDF32(marker+0x1c)};
+  float raw[2]={LDF32(res),LDF32(res+4)},xy[2];if(!uoc_radar_xy(crime_radar_view,raw,xy))return;
+  pthread_mutex_lock(&crime_lock);uint64_t now=usm_now_ns();
+- if(atomic_load(&crime_valid)&&tg_fresh(now,crime_at,350000000ull)&&uoc_radar_matches(world,crime_current.position)){memcpy(crime_radar_xy,xy,sizeof xy);crime_radar_at=now;}
++ bool matched=atomic_load(&crime_valid)&&tg_fresh(now,crime_at,350000000ull)&&uoc_radar_matches(world,crime_current.position);
++ if(matched){memcpy(crime_radar_xy,xy,sizeof xy);crime_radar_at=now;}
++#if defined(USM_SONAR_NATIVE_RADAR)
++ bool crime=false;
++ if(matched&&!crime_complete_visual&&atomic_load(&crime_scope_free)==usm_free_mode_active()&&usm_original_crime_alert_title){char kind[32]={0};bool found=usm_original_crime_alert_title(crime_current.script,kind);kind[31]=0;crime=found&&usm_city_alert_specific_crime(kind);}
++#endif
+  pthread_mutex_unlock(&crime_lock);
++#if defined(USM_SONAR_NATIVE_RADAR)
++ /* Reuse the already validated world/raw values above; no new guest read. */
++ if(sonar_capture_active)(void)usm_scan_map_write(&sonar_capture,world,raw,crime?USM_SCAN_MAP_VERIFIED_CRIME:USM_SCAN_MAP_OTHER);
++#endif
+ }
+ bool usm_original_crime_overlay_snapshot(USMOriginalCrimeAlert*out,float xy[2],bool*marker,float radar[2],bool*radar_marker,char title[32]){
+  if(!out||!xy||!marker||!radar||!radar_marker||!title)return false;*marker=*radar_marker=false;title[0]=0;if(!atomic_load(&crime_valid))return false;
+- pthread_mutex_lock(&crime_lock);uint64_t now=usm_now_ns();bool fresh=atomic_load(&crime_valid)&&!crime_complete_visual&&tg_fresh(now,crime_at,350000000ull);if(fresh){*out=crime_current;
++ pthread_mutex_lock(&crime_lock);uint64_t now=usm_now_ns();bool fresh=atomic_load(&crime_valid)&&atomic_load(&crime_scope_free)==usm_free_mode_active()&&!crime_complete_visual&&tg_fresh(now,crime_at,350000000ull);if(fresh){*out=crime_current;
+   if(usm_original_crime_alert_title)(void)usm_original_crime_alert_title(out->script,title);
+   title[31]=0;
+   if(tg_fresh(now,crime_radar_at,TG_FRESH_NS)){memcpy(radar,crime_radar_xy,sizeof crime_radar_xy);*radar_marker=true;}
+@@ -128,7 +166,7 @@
+  *script=*instance=0;
+  if(!atomic_load(&crime_valid))return false;
+  pthread_mutex_lock(&crime_lock);
+- bool fresh=atomic_load(&crime_valid)&&!atomic_load(&race_valid)&&tg_fresh(usm_now_ns(),crime_at,350000000ull)&&crime_current.script&&crime_current.instance;
++ bool fresh=usm_free_mode_active()&&atomic_load(&crime_scope_free)&&atomic_load(&crime_valid)&&!atomic_load(&race_valid)&&tg_fresh(usm_now_ns(),crime_at,350000000ull)&&crime_current.script&&crime_current.instance;
+  if(fresh){*script=crime_current.script;*instance=crime_current.instance;}
+  pthread_mutex_unlock(&crime_lock);return fresh;
+ }
+@@ -139,7 +177,7 @@
+  if(!script||!instance)return false;*script=*instance=0;
+  if(!atomic_load(&race_valid))return false;
+  pthread_mutex_lock(&crime_lock);
+- bool fresh=atomic_load(&race_valid)&&!atomic_load(&crime_valid)&&tg_fresh(usm_now_ns(),race_at,350000000ull)&&race_script&&race_instance;
++ bool fresh=usm_free_mode_active()&&atomic_load(&crime_scope_free)&&atomic_load(&race_valid)&&!atomic_load(&crime_valid)&&tg_fresh(usm_now_ns(),race_at,350000000ull)&&race_script&&race_instance;
+  if(fresh){*script=race_script;*instance=race_instance;}
+  pthread_mutex_unlock(&crime_lock);return fresh;
+ }
+--- /dev/null
++++ b/simulator-smoke/online-prep/duo-integration/scan_native_marker_projection.h
+@@ -0,0 +1,67 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++#include <math.h>
++#include <string.h>
++#include "crime_marker_geometry.h"
++#include "teammate_guide.h"
++/* Caller supplies typed values from the original DrawRadar observer only.
++ * No process/guest pointer, memory reads, identity guess or marker synthesis.
++ * Build a fresh frame, then publish it atomically under existing render lock.
++ * Keep `OTHER` when authentic marker semantic is not known. */
++#include "scan_map_types.h"
++static inline bool usm_scan_map_begin_generation(USMScanMapFrame*f,uint64_t now,uint64_t generation,const float view[4]) {
++ if(!f)return false;memset(f,0,sizeof *f);if(!view||!now||!generation)return false;
++ float center[2]={(view[0]+view[2])*.5f,(view[1]+view[3])*.5f},xy[2];if(!uoc_radar_xy(view,center,xy))return false;
++ memcpy(f->viewport,view,sizeof f->viewport);f->stamp=now;f->generation=generation;return true;
++}
++static inline bool usm_scan_map_begin(USMScanMapFrame*f,uint64_t now,const float view[4]){return usm_scan_map_begin_generation(f,now,now,view);}
++static inline bool usm_scan_map_write(USMScanMapFrame*f,const float world[3],const float raw[2],USMScanMapKind kind) {
++ if(!f||!f->stamp||!f->generation||f->count>USM_SCAN_MAP_MAX||!world||!raw||(kind!=USM_SCAN_MAP_OTHER&&kind!=USM_SCAN_MAP_VERIFIED_CRIME))return false;
++ for(unsigned k=0;k<3;k++)if(!isfinite(world[k])||fabsf(world[k])>5000.f)return false;
++ float xy[2];if(!uoc_radar_xy(f->viewport,raw,xy))return false;
++ for(unsigned i=0;i<f->count;i++){
++  const float*p=f->point[i].world;
++  if(fabsf(world[0]-p[0])<.05f&&fabsf(world[1]-p[1])<.05f&&fabsf(world[2]-p[2])<.05f){
++   if(kind==USM_SCAN_MAP_VERIFIED_CRIME)f->point[i].kind=kind;
++   memcpy(f->point[i].raw_xy,raw,sizeof f->point[i].raw_xy);memcpy(f->point[i].map_xy,xy,sizeof xy);return true;
++  }
++ }
++ if(f->count>=USM_SCAN_MAP_MAX){f->overflow=true;return false;}
++ USMScanMapPoint*p=&f->point[f->count++];memcpy(p->world,world,sizeof p->world);memcpy(p->raw_xy,raw,sizeof p->raw_xy);memcpy(p->map_xy,xy,sizeof xy);p->kind=kind;return true;
++}
++/* Source's existing HUD calls its reported world-distance metres. Here the
++ * scan is a horizontal world-plane radius, not vertical altitude. Icons use
++ * the true camera clip when in front and in bounds; offscreen => no world icon. */
++static inline bool usm_scan_map_distance(const USMScanMapPoint*p,const float hero[3],float*out){
++ if(!p||!hero||!out)return false;for(unsigned i=0;i<3;i++)if(!isfinite(hero[i])||!isfinite(p->world[i]))return false;
++ float d=hypotf(p->world[0]-hero[0],p->world[2]-hero[2]);if(!isfinite(d)||d>USM_SCAN_RADIUS)return false;*out=d;return true;
++}
++static inline bool usm_scan_world_xy(const float model[16],const float clip[16],const float point[3],float xy[2]){
++ if(!model||!clip||!point||!xy)return false;float p[4];if(!tg_project(model,clip,point,p)||p[3]<=.15f||p[2]<0.f||p[2]>p[3]||fabsf(p[0])>p[3]||fabsf(p[1])>p[3])return false;
++ xy[0]=.5f+.5f*p[0]/p[3];xy[1]=.5f-.5f*p[1]/p[3];return true;
++}
++/* Matrix source must certify same-frame hero model + matching shader clip.
++ * Only current model/clip pair can be used, independent of MapFrame age.
++ * No arbitrary screen radius or fake player center. Use projected segments
++ * whose endpoints are both visible; never join across invalid samples. */
++static inline bool usm_scan_ring_point(const float model[16],const float clip[16],const float origin[3],float radius,unsigned i,float xy[2]){
++ if(!origin||!isfinite(radius)||radius<0.f||radius>USM_SCAN_RADIUS||i>USM_SCAN_RING_SEGMENTS)return false;
++ const float theta=6.28318530718f*(float)i/(float)USM_SCAN_RING_SEGMENTS;
++ const float point[3]={origin[0]+radius*cosf(theta),origin[1],origin[2]+radius*sinf(theta)};return usm_scan_world_xy(model,clip,point,xy);
++}
++/* Remap the actual captured, clamped native radar marker into an enlarged
++ * rectangle. `rect` is normalized [left,top,right,bottom] in target canvas.
++ * Apply the exact same affine transform to the real radar image/viewport;
++ * this remap alone does not provide any map texture or geography. */
++static inline bool usm_scan_map_expand_xy(const USMScanMapFrame*f,const USMScanMapPoint*p,const float rect[4],float xy[2]){
++ if(!f||!f->stamp||!f->generation||f->count>USM_SCAN_MAP_MAX||!p||!rect||!xy)return false;
++ for(unsigned k=0;k<4;k++)if(!isfinite(rect[k])||rect[k]<0.f||rect[k]>1.f)return false;
++ if(rect[2]<=rect[0]||rect[3]<=rect[1])return false;
++ float dx=f->viewport[2]-f->viewport[0],dy=f->viewport[3]-f->viewport[1];
++ if(!isfinite(dx)||!isfinite(dy)||dx<24.f||dy<24.f)return false;
++ float x=(p->map_xy[0]*640.f-f->viewport[0])/dx,y=(p->map_xy[1]*480.f-f->viewport[1])/dy;
++ if(!isfinite(x)||!isfinite(y)||x<0.f||x>1.f||y<0.f||y>1.f)return false;
++ xy[0]=rect[0]+x*(rect[2]-rect[0]);xy[1]=rect[1]+y*(rect[3]-rect[1]);return true;
++}
++static inline bool usm_scan_map_fresh(const USMScanMapFrame*f,uint64_t now){return f&&f->generation&&f->count<=USM_SCAN_MAP_MAX&&tg_fresh(now,f->stamp,USM_SCAN_FRAME_NS);}
+--- a/simulator-smoke/partition_static_modules.py
++++ b/simulator-smoke/partition_static_modules.py
+@@ -9,11 +9,11 @@
+ MODULES={
+     'host': {'USMApp.o','UpdateCoordinator.o','UpdateBadge.o','ShardFetch.o','ios_verify.o','USMDuoLobby.o'},
+     'renderer': {'USMGLSurface.o','ios_egl.o'},
+-    'input': {'USMTouchView.o','pad.o'},
++    'input': {'USMTouchView.o','pad.o','sonar_service.o'},
+     'audio': {'USMAudio.o','pcm_ring.o'},
+     'media': {'native_movie.o'},
+ }
+-REQUIRED={'USMApp.o','USMGLSurface.o','ios_egl.o','USMTouchView.o','pad.o','USMAudio.o','pcm_ring.o','native_movie.o','engine_lifecycle.o'}
++REQUIRED={'USMApp.o','USMGLSurface.o','ios_egl.o','USMTouchView.o','pad.o','USMAudio.o','pcm_ring.o','native_movie.o','engine_lifecycle.o','sonar_service.o'}
+ 
+ def partition(paths):
+     names={}
+--- a/simulator-smoke/shell_test.sh
++++ b/simulator-smoke/shell_test.sh
+@@ -38,8 +38,8 @@
+ # pad and preset. Only the absent guest engine, native stock observations,
+ # signed update and network providers are explicit synthetic fixture stubs.
+ xcrun --sdk iphonesimulator clang "${flags[@]}" -fobjc-arc \
+- "$post/USMApp.m" simulator-smoke/shell_fixture.m port-runtime/integration/engine_lifecycle.c "$pre/USMTouchView.m" "$pre/pad.c" port-runtime/ios/USMGLSurface.m port-runtime/mods/mod_preset.c \
+--framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework OpenGLES -framework GameController -o "$app/USM"
++ "$post/USMApp.m" simulator-smoke/shell_fixture.m port-runtime/integration/engine_lifecycle.c "$pre/USMTouchView.m" "$pre/pad.c" port-input/sonar_service.c port-runtime/ios/USMGLSurface.m port-runtime/mods/mod_preset.c \
++-framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework OpenGLES -framework GameController -framework AudioToolbox -o "$app/USM"
+ xcrun simctl list devices available -j > "$out/devices.json"
+ sim=${USM_SHELL_SIM_UDID:-$(python3 - "$out/devices.json" <<'PY'
+ import json,re,sys
+--- /dev/null
++++ b/simulator-smoke/test_native_marker_projection.c
+@@ -0,0 +1,14 @@
++#include "scan_native_marker_projection.h"
++#include <assert.h>
++#include <stdio.h>
++int main(void){
++ USMScanMapFrame frame;float v[4]={480,10,635,160}, raw[2]={620,100};float world[3]={10,2,0},hero[3]={0,100,0},d=-1;
++ assert(usm_scan_map_begin_generation(&frame,100,7,v)&&frame.generation==7);assert(usm_scan_map_write(&frame,world,raw,USM_SCAN_MAP_OTHER)&&frame.count==1);assert(usm_scan_map_write(&frame,world,raw,USM_SCAN_MAP_VERIFIED_CRIME)&&frame.count==1&&frame.point[0].kind==USM_SCAN_MAP_VERIFIED_CRIME);
++ float expanded[2],rect[4]={.4f,.1f,.9f,.6f}; assert(usm_scan_map_expand_xy(&frame,&frame.point[0],rect,expanded));assert(fabsf(expanded[0]-(.4f+(620.f-480.f)/155.f*.5f))<.0001f);assert(fabsf(expanded[1]-(.1f+(100.f-10.f)/150.f*.5f))<.0001f);assert(frame.point[0].raw_xy[0]==620.f);assert(usm_scan_map_distance(&frame.point[0],hero,&d)&&d==10.f);world[0]=80;assert(usm_scan_map_write(&frame,world,raw,USM_SCAN_MAP_OTHER)&&!usm_scan_map_distance(&frame.point[1],hero,&d));world[0]=NAN;assert(!usm_scan_map_write(&frame,world,raw,USM_SCAN_MAP_OTHER));assert(usm_scan_map_fresh(&frame,100)&&!usm_scan_map_fresh(&frame,100+USM_SCAN_FRAME_NS+1));
++ float model[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};float clip[16]={.01f,0,0,0,0,.01f,0,0,0,0,.01f,.5f,0,0,0,1};float origin[3]={0,0,0},xy[2];
++ assert(usm_scan_ring_point(model,clip,origin,70,0,xy)&&fabsf(xy[0]-.85f)<1e-5f&&fabsf(xy[1]-.5f)<1e-5f);assert(!usm_scan_ring_point(model,clip,origin,71,0,xy));clip[15]=-1.f;assert(!usm_scan_ring_point(model,clip,origin,70,0,xy));
++ for(unsigned i=2;i<USM_SCAN_MAP_MAX;i++){world[0]=(float)i;world[1]=8;assert(usm_scan_map_write(&frame,world,raw,USM_SCAN_MAP_OTHER));}
++ world[0]=200;assert(!usm_scan_map_write(&frame,world,raw,USM_SCAN_MAP_OTHER)&&frame.overflow&&frame.count==USM_SCAN_MAP_MAX);
++ frame.count=USM_SCAN_MAP_MAX+1;assert(!usm_scan_map_write(&frame,world,raw,USM_SCAN_MAP_OTHER)&&!usm_scan_map_fresh(&frame,100));
++ puts("Native marker typed collection, radius, real matrix projection and invalid/offscreen rejection PASS (fixture)");
++}
+--- a/simulator-smoke/test_r21_integration_contract.py
++++ b/simulator-smoke/test_r21_integration_contract.py
+@@ -67,7 +67,7 @@
+ info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
+ assert info['CFBundleIdentifier']=='org.usm.personal'
+ assert info['UILaunchScreen']=={}
+-assert info['CFBundleShortVersionString']=='1.25' and info['CFBundleVersion']=='25'
++assert info['CFBundleShortVersionString']=='1.26' and info['CFBundleVersion']=='26'
+ assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
+ over=root/'r11-overrides'
+ manifest=json.loads((over/'manifest.json').read_text())
+--- /dev/null
++++ b/simulator-smoke/test_sonar_draw.py
+@@ -0,0 +1,35 @@
++"""Compile the actual sonar marker overlay against typed native-radar fixtures."""
++from pathlib import Path
++import tempfile,subprocess
++root=Path(__file__).resolve().parents[1]
++s=(root/'r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c').read_text()
++a=s.index('static void sonar_draw_line(');b=s.index('void options_menu_render(',a)
++head=r'''
++#include <assert.h>
++#include <stdio.h>
++#include <math.h>
++#include "sonar_radar.h"
++#include "scan_native_marker_projection.h"
++#include "hud_placement.h"
++typedef struct {float x,y,u,v,r,g,b,a;} MenuVert;
++static MenuVert s_verts[4096];static int s_vert_count;
++static unsigned lines,triangles,points,labels;static float icon_x,icon_y;
++static void flush_verts(int texture){(void)texture; if(s_vert_count){assert(s_vert_count<=4096);lines++;s_vert_count=0;}}
++static void crime_triangle(float x,float y,float size,float r,float g,float b,float a){(void)size;(void)r;(void)g;(void)b;assert(isfinite(x)&&isfinite(y)&&a>0);triangles++;icon_x=x;icon_y=y;}
++static void draw_rect(float x,float y,float w,float h,float r,float g,float b,float a){(void)w;(void)h;(void)r;(void)g;(void)b;assert(isfinite(x)&&isfinite(y)&&a>0);points++;}
++static void draw_text_box(float x,float y,float w,float h,float scale,const char*s,int center,float r,float g,float b,float a){(void)x;(void)y;(void)w;(void)h;(void)scale;(void)center;(void)r;(void)g;(void)b;assert(*s=='!'&&a>0);labels++;}
++'''
++tail=r'''
++int main(void){
++ USMScanMapFrame f={0};float view[4]={480,30,610,140},p0[2]={550,85},p1[2]={570,92},w0[3]={10,0,20},w1[3]={12,0,21};
++ assert(usm_scan_map_begin(&f,100,view));assert(usm_scan_map_write(&f,w0,p0,USM_SCAN_MAP_VERIFIED_CRIME));assert(usm_scan_map_write(&f,w1,p1,USM_SCAN_MAP_OTHER));
++ USMHUDGeometry g={.kind=1,.safe={0,0,1280,720}};
++ USMScanFrame p={.radius_phase=.8f,.ring_alpha=.5f,.marker_alpha=.8f};
++ sonar_draw(&f,&p,&g);assert(lines>0&&triangles==2&&points==1&&labels==1);assert(icon_x>640&&icon_y<360);
++ unsigned old=triangles;g.kind=2;sonar_draw(&f,&p,&g);assert(triangles==old);
++ puts("Actual sonar marker overlay: authentic typed crime and neutral radar marker, expanded ring, native-menu suppression PASS (synthetic geometry)");
++}
++'''
++with tempfile.TemporaryDirectory() as d:
++ d=Path(d);inp=d/'test.c';out=d/'test';inp.write_text(head+s[a:b]+tail)
++ subprocess.run(['cc','-std=c11','-O1','-fsanitize=undefined','-I'+str(root/'port-input'),'-I'+str(root/'r11-overrides/pre/port-input'),'-I'+str(root/'simulator-smoke/online-prep/duo-integration'),'-I'+str(root/'r11-overrides/post/simulator-smoke/online-prep/duo-integration'),str(inp),'-lm','-o',str(out)],check=True);subprocess.run([str(out)],check=True)
+--- a/simulator-smoke/test_static_module_partition.py
++++ b/simulator-smoke/test_static_module_partition.py
+@@ -7,7 +7,7 @@
+ root=Path(__file__).resolve().parent.parent
+ with TemporaryDirectory() as d:
+  d=Path(d); obj=d/'obj';obj.mkdir()
+- sources={'engine_lifecycle.o':'port-runtime/integration/engine_lifecycle.c','pad.o':'r11-overrides/pre/port-input/pad.c','pcm_ring.o':'port-runtime/audio/pcm_ring.c'}
++ sources={'engine_lifecycle.o':'port-runtime/integration/engine_lifecycle.c','pad.o':'r11-overrides/pre/port-input/pad.c','pcm_ring.o':'port-runtime/audio/pcm_ring.c','sonar_service.o':'port-input/sonar_service.c'}
+  names=['USMApp.o','USMGLSurface.o','ios_egl.o','USMTouchView.o','native_movie.o','UpdateCoordinator.o','USMDuoLobby.o']
+  for n,s in sources.items():
+   subprocess.run(['cc','-std=c11','-O1','-pthread','-I'+str(root/'port-runtime/integration'),'-I'+str(root/'port-input'),'-I'+str(root/'r11-overrides/pre/port-input'),'-c',str(root/s),'-o',str(obj/n)],check=True)
+@@ -17,7 +17,7 @@
+  paths=list(obj.glob('*.o'))
+  receipt=archive(paths,d/'modules','gnu')
+  assert receipt['libusm_engine_static.a']==['engine_lifecycle.o']
+- assert receipt['libusm_input_static.a']==['USMTouchView.o','pad.o']
++ assert receipt['libusm_input_static.a']==['USMTouchView.o','pad.o','sonar_service.o']
+  assert receipt['libusm_audio_static.a']==['USMAudio.o','pcm_ring.o']
+  assert receipt['libusm_renderer_static.a']==['USMGLSurface.o','ios_egl.o']
+  try:partition(paths+[paths[0]])
+--- a/simulator-smoke/test_stock_alert_rig.c
++++ b/simulator-smoke/test_stock_alert_rig.c
+@@ -43,7 +43,8 @@
+ bool usm_original_race_current_read(USMOriginalCrimeRead r,void*c,uint32_t*script,uint32_t*instance){
+  (void)r;(void)c;if(!race_provider)return false;*script=7;*instance=8;return true;
+ }
+-bool usm_original_crime_alert_title(uint32_t script,char out[32]){if(script!=2)return false;strcpy(out,"FIXTURE");return true;}
++static bool title_is_crime=false;
++bool usm_original_crime_alert_title(uint32_t script,char out[32]){if(script!=2)return false;strcpy(out,title_is_crime?"ROBBERY":"FIXTURE");return true;}
+ #include "original_crime_overlay.inc"
+ int main(void){
+  const uint32_t w=0x10000,h=0x20000,mesh=0x30000,mat=0x31000,par=0x32000,nam=0x33000,pal=0x34000,sp=0x35000,node=0x36000,remap=0x37000,ids=0x38000,marker=0x39000,res=0x40000,bind=0x42000;
+@@ -105,5 +106,29 @@
+  assert(usm_original_race_active_key(&sk,&ik)&&sk==7&&ik==8);
+  race_provider=false;provider=true;fake_now+=110000000ull;original_crime_observe(&c);
+  assert(usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ // Campaign enters the same exact owner-only provider path; never export
++ // a campaign occurrence to room event/race APIs. Existing fixture is
++ // synthetic; no gameplay or private provider result is asserted here.
++ world=false;
++ assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ fake_now+=110000000ull;original_crime_observe(&c);
++ assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title)); /* unclassified city event is not a crime */
++ title_is_crime=true;
++ fake_now+=110000000ull;original_crime_observe(&c);
++ assert(usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title)&&!strcmp(title,"ROBBERY"));
++ assert(!usm_original_crime_active_key(&sk,&ik)&&!usm_original_race_active_key(&sk,&ik));
++ provider=false;race_provider=true;fake_now+=110000000ull;original_crime_observe(&c);
++ assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title)&&!usm_original_race_active_key(&sk,&ik));
++ provider=true;race_provider=false;put(0x50000+0x3c,1);fake_now+=110000000ull;original_crime_observe(&c);
++ assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ put(0x50000+0x3c,0);put(0x50000+0x40,0);fake_now+=110000000ull;original_crime_observe(&c);
++ assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ put(0x50000+0x40,0x51000);fake_now+=110000000ull;original_crime_observe(&c);
++ assert(usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ fput(0x617b8,6);fake_now+=110000000ull;original_crime_observe(&c);
++ assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ world=true;fake_now+=110000000ull;original_crime_observe(&c);
++ assert(usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title)&&usm_original_crime_active_key(&sk,&ik));
++ puts("Campaign cosmetic gate fixture: actual-provider-positive only, busy/idle/provider-negative omitted, no room event key, completion/mode reset PASS");
+  puts("Read-only crime hero gate: all 18 exact stock PCM LODs, 66/67 bones, wrong sections/IDs/bind/palette rejected, existing radar/expiry fixture PASS");
+ }
