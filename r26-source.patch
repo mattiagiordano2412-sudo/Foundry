@@ -1,0 +1,2072 @@
+--- a/port-app/USMApp.m
++++ b/port-app/USMApp.m
+@@ -1,7 +1,7 @@
+ #import <UIKit/UIKit.h>
+ #import "USMGLSurface.h"
+ #import "USMTouchView.h"
+-#include "ios_platform_api.h"
++#include "engine_lifecycle.h"
+ #include "mod_preset.h"
+ #include "quality_profile.h"
+ #include <math.h>
+@@ -53,6 +53,20 @@
+ -(void)copyDiagnostics:(UIGestureRecognizer *)gesture;
+ @end
+ static __weak USMController *activeController;
++static void USMEngineEnded(const char *reason);
++static const USMEngineLifecycleV1 *engine;
++static BOOL USMEngineBind(void){
++ const USMEngineLifecycleV1 *api=usm_engine_lifecycle_v1();
++ if(!api||api->abi_version!=USM_ENGINE_ABI_V1||api->size<sizeof(*api)||!api->bind_host||!api->start||!api->set_active)return NO;
++ const USMEngineHostV1 host={USM_ENGINE_ABI_V1,sizeof(USMEngineHostV1),USMEngineEnded};
++ if(!api->bind_host(&host))return NO;
++ engine=api;return YES;
++}
++static void USMEngineSetActive(BOOL value,float hz){if(engine)engine->set_active(value?1u:0u,hz);}
++static BOOL USMEngineStart(const char *game,const char *save,int w,int h){
++ const USMEngineStartV1 params={USM_ENGINE_ABI_V1,sizeof(USMEngineStartV1),game,save,(uint32_t)w,(uint32_t)h};
++ return engine&&engine->start(&params);
++}
+ @implementation USMController
+ -(BOOL)prefersStatusBarHidden { return YES; }
+ // During the active game, protect long two-thumb gestures from an accidental
+@@ -91,10 +105,10 @@
+  ]];
+ }
+ -(void)viewDidAppear:(BOOL)animated {
+- [super viewDidAppear:animated];self.appeared=YES;[self startIfReady];
++ [super viewDidAppear:animated];if(!engine&&!USMEngineBind()){[self showError:@"Motore incompatibile."];return;}self.appeared=YES;[self startIfReady];
+ }
+ -(void)showError:(NSString *)reason {
+- self.ended=YES;self.playing=NO;[self.touch resetInput];usm_ios_gl_set_active(false);usm_ios_game_set_active(false,0);
++ self.ended=YES;self.playing=NO;[self.touch resetInput];usm_ios_gl_set_active(false);USMEngineSetActive(false,0);
+  self.touch.hidden=YES;self.surface.hidden=YES;self.status.hidden=NO;
+  self.status.text=[NSString stringWithFormat:@"%@\nTocca per copiare il log. Chiudi e riapri l'app per una nuova sessione.",reason?:@"Sessione terminata."];
+ }
+@@ -136,16 +150,16 @@
+  int rw=0,rh=0;if(!USMRenderConfig(self.surface,save,&rw,&rh,&error)){[self showError:@"Impossibile configurare la risoluzione mobile."];return;}
+  [self.touch setGuestCanvasWidth:rw height:rh];
+  usm_ios_gl_set_view(self.surface);usm_ios_gl_set_active(true);
+- usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
+- BOOL ok=usm_ios_game_start(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
++ USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
++ BOOL ok=USMEngineStart(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
+  if(!ok){[self showError:@"Avvio non riuscito."];return;}
+  self.started=YES;self.playing=YES;
+ }
+--(void)pause {self.playing=NO;if(!self.started||self.ended)return;[self.touch resetInput];usm_ios_game_set_active(false,0);usm_ios_gl_set_active(false);}
+--(void)resume {if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;}
++-(void)pause {self.playing=NO;if(!self.started||self.ended)return;[self.touch resetInput];USMEngineSetActive(false,0);usm_ios_gl_set_active(false);}
++-(void)resume {if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;}
+ -(void)endSession:(NSString*)reason { [self showError:reason]; }
+ @end
+-void usm_ios_session_end(const char*reason){
++static void USMEngineEnded(const char*reason){
+  NSString *message=reason?[NSString stringWithUTF8String:reason]:@"Sessione terminata.";
+  dispatch_async(dispatch_get_main_queue(),^{[activeController endSession:message];});
+ }
+--- a/port-input/USMTouchView.m
++++ b/port-input/USMTouchView.m
+@@ -1,5 +1,6 @@
+ #import "USMTouchView.h"
+-#include "pad.h"
++#include "input_ui_contract.h"
++#include "native_menu_pointer.h"
+ #include "menu_layout.h"
+ #include "touch_layout.h"
+ #include "swing_drag.h"
+@@ -62,7 +63,7 @@
+ }
+ - (NSUInteger)loadedComicIconCount{NSUInteger n=0;for(id im in comicIcons)if([im isKindOfClass:UIImage.class])n++;return n;}
+ - (NSUInteger)visibleActionCount{[self syncMenuMode];return menuShown?0:keyCount;}
+-- (void)dealloc{[modeTimer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];usm_pad_reset();}
++- (void)dealloc{[modeTimer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];usm_input_ui_v1()->reset();}
+ - (void)onInactive:(NSNotification*)note{(void)note;[self resetInput];}
+ - (void)didMoveToWindow{[super didMoveToWindow];[modeTimer invalidate];modeTimer=nil;if(!self.window){[self resetInput];return;}__weak USMTouchView *weakSelf=self;modeTimer=[NSTimer scheduledTimerWithTimeInterval:0.033 repeats:YES block:^(NSTimer*t){USMTouchView *v=weakSelf;if(!v){[t invalidate];return;}[v syncMenuMode];}];}
+ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*1000000000ull+(uint64_t)t.tv_nsec;}
+@@ -82,38 +83,38 @@
+  [self setNeedsDisplay];
+ }
+ - (void)syncMenuMode{
+- BOOL m=usm_pad_menu_is_open();USMTouchMode c=usm_pad_context_mode();
++ BOOL m=usm_input_ui_v1()->menu_is_open();USMTouchMode c=usm_input_ui_v1()->context_mode();
+  BOOL loading=usm_loading_active(),modal=usm_tutorial_pointer_active(),start=usm_press_start_active();
+  BOOL direct=c==USM_TOUCH_NATIVE_MENU&&(usm_direct_menu_active()||modal);
+  if(m!=menuShown||c!=contextMode||loading!=loadingUI||modal!=modalUI||start!=startUI){
+   menuShown=m;contextMode=c;directUI=direct;loadingUI=loading;modalUI=modal;startUI=start;
+-  for(USMTouchToken*v in tokens.objectEnumerator)usm_pad_cancel(v.ident);
++  for(USMTouchToken*v in tokens.objectEnumerator)usm_input_ui_v1()->cancel(v.ident);
+   [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;
+   toolsOpen=NO;promptMask=0;liveLayout=0;[self rebuildKeys];
+  }
+  if(direct!=directUI){
+   // A verified direct screen may arrive while UI is still showing an old controller.
+   // Cancel the prior owner now instead of leaving invisible active hit targets.
+-  if(direct){for(USMTouchToken*v in tokens.objectEnumerator)usm_pad_cancel(v.ident);[tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;}
++  if(direct){for(USMTouchToken*v in tokens.objectEnumerator)usm_input_ui_v1()->cancel(v.ident);[tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;}
+   if(!tokens.count){directUI=direct;[self rebuildKeys];}
+  }
+  if(self.isFirstResponder&&!usm_profile_active()){[self resignFirstResponder];usm_profile_clear_keys();}
+  uint64_t now=touchNow();
+- float level=0;uint64_t epoch=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&[qteIcons[0] isKindOfClass:UIImage.class])?usm_pad_escape_target(&level):0;
++ float level=0;uint64_t epoch=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&[qteIcons[0] isKindOfClass:UIImage.class])?usm_input_ui_v1()->escape_target(&level):0;
+  if(epoch!=meterTag){qtePolicy=usm_logic_qte_policy(isfinite(level)?(int)lroundf(MAX(0,MIN(1,level))*1000.f):0);}
+  if(epoch!=meterTag||needle!=level){meterTag=epoch;needle=level;[self setNeedsDisplay];}
+  if(meterTag)[self setNeedsDisplay];
+- unsigned cue=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&!meterTag)?usm_pad_gesture_hint_at(now):0;
++ unsigned cue=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&!meterTag)?usm_input_ui_v1()->gesture_hint_at(now):0;
+  if(cue!=gestureCue||cue){gestureCue=cue;[self setNeedsDisplay];}
+- BOOL actual=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&usm_pad_actual_swing();
++ BOOL actual=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&usm_input_ui_v1()->actual_swing();
+  if(actual!=actualSwing){actualSwing=actual;[self setNeedsDisplay];}
+- uint32_t p=usm_pad_prompt_at(now);
++ uint32_t p=usm_input_ui_v1()->prompt_at(now);
+  // Never move a hit target beneath a held finger; promote requested actions after releases.
+- unsigned live=(actual?USM_UI_LIVE_SWING:0)|(meterTag?USM_UI_LIVE_ESCAPE:0)|(usm_pad_actual_combat()?USM_UI_LIVE_COMBAT:0)|(usm_pad_spider_known()?USM_UI_LIVE_SPIDER:0);
++ unsigned live=(actual?USM_UI_LIVE_SWING:0)|(meterTag?USM_UI_LIVE_ESCAPE:0)|(usm_input_ui_v1()->actual_combat()?USM_UI_LIVE_COMBAT:0)|(usm_input_ui_v1()->spider_known()?USM_UI_LIVE_SPIDER:0);
+  if(!menuShown&&(p!=promptMask||live!=liveLayout)&&![self buttonIsHeld]){promptMask=p;liveLayout=live;[self rebuildKeys];}
+ }
+ - (CGRect)menuCanvas{CGFloat w=self.bounds.size.width,h=self.bounds.size.height;CGFloat q=MIN(w/USM_MENU_WIDTH,h/USM_MENU_HEIGHT);return CGRectMake((w-USM_MENU_WIDTH*q)/2,(h-USM_MENU_HEIGHT*q)/2,USM_MENU_WIDTH*q,USM_MENU_HEIGHT*q);}
+-- (void)resetTouchGeometry { [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;usm_pad_reset(); }
++- (void)resetTouchGeometry { [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;usm_input_ui_v1()->reset(); }
+ - (void)resetInput { if(self.isFirstResponder)[self resignFirstResponder];usm_profile_clear_keys();[self resetTouchGeometry];[self rebuildKeys]; }
+ - (void)layoutSubviews {
+  [super layoutSubviews];CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);if(CGRectIsEmpty(b))return;
+@@ -146,11 +147,11 @@
+   if([self insideEscape:p]){v.role=RoleEscape;v.escapeTag=meterTag;v.escapeBegan=touchNow();v.escapePolicy=qtePolicy;v.anchor=p;[tokens setObject:v forKey:touch];continue;}
+   for(NSUInteger i=0;i<keyCount;i++)if(CGRectContainsPoint(keys[i].box,p)){
+     int a=keys[i].action;
+-    if(a==USM_UI_WEBZIP){v.role=RoleButton;v.action=a;v.anchor=p;usm_pad_buttons(v.ident,(1u<<USM_ZIP)|(1u<<USM_SWING),true);if(usm_pad_haptics_enabled()){[feedback impactOccurred];[feedback prepare];}hit=YES;break;}
++    if(a==USM_UI_WEBZIP){v.role=RoleButton;v.action=a;v.anchor=p;usm_input_ui_v1()->buttons(v.ident,(1u<<USM_ZIP)|(1u<<USM_SWING),true);if(usm_input_ui_v1()->haptics_enabled()){[feedback impactOccurred];[feedback prepare];}hit=YES;break;}
+     if(a>=USM_ACTION_COUNT){v.role=RoleUiTap;v.action=a;v.anchor=p;hit=YES;break;}
+-    if(!usm_pad_action_allowed(contextMode,(USMAction)a))continue;
+-    v.role=RoleButton;v.action=a;v.anchor=p;usm_pad_button(v.ident,(USMAction)a,true);
+-    if(usm_pad_haptics_enabled()&&v.action<=USM_SWING){[feedback impactOccurred];[feedback prepare];}hit=YES;break;
++    if(!usm_input_ui_v1()->action_allowed(contextMode,(USMAction)a))continue;
++    v.role=RoleButton;v.action=a;v.anchor=p;usm_input_ui_v1()->button(v.ident,(USMAction)a,true);
++    if(usm_input_ui_v1()->haptics_enabled()&&v.action<=USM_SWING){[feedback impactOccurred];[feedback prepare];}hit=YES;break;
+   }
+   if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&usm_profile_active()){
+     float x=0,y=0;
+@@ -161,13 +162,13 @@
+   }
+   if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&((directUI&&!toolsOpen)||!CGRectContainsPoint(nativeFallback,p))){
+     float x=0,y=0;
+-    if([self nativePointerPoint:p clamp:NO x:&x y:&y]&&usm_pad_native_pointer_begin(v.ident,x,y,(uint32_t)(touchNow()/1000000ull))){v.role=RoleNativePointer;v.anchor=p;[tokens setObject:v forKey:touch];}
++    if([self nativePointerPoint:p clamp:NO x:&x y:&y]&&usm_input_ui_v1()->native_pointer_begin(v.ident,x,y,(uint32_t)(touchNow()/1000000ull))){v.role=RoleNativePointer;v.anchor=p;[tokens setObject:v forKey:touch];}
+     continue; // direct native menu touch: never send a gameplay stick on the same finger.
+   }
+-  if(!hit && !moveOwner && usm_pad_stick_allowed(contextMode,0) && CGRectContainsPoint(moveZone,p)){v.role=RoleMove;v.anchor=p;moveAnchor=p;moveOwner=v.ident;usm_pad_stick(v.ident,0,0,0);hit=YES;}
+-  if(!hit && (!cameraOwner||cameraFromSwing) && usm_pad_stick_allowed(contextMode,1) && CGRectContainsPoint(cameraZone,p)){
+-   if(cameraOwner&&cameraFromSwing)usm_pad_camera_end(cameraOwner,false);
+-   v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;cameraFromSwing=NO;usm_pad_camera_begin(v.ident);hit=YES;
++  if(!hit && !moveOwner && usm_input_ui_v1()->stick_allowed(contextMode,0) && CGRectContainsPoint(moveZone,p)){v.role=RoleMove;v.anchor=p;moveAnchor=p;moveOwner=v.ident;usm_input_ui_v1()->stick(v.ident,0,0,0);hit=YES;}
++  if(!hit && (!cameraOwner||cameraFromSwing) && usm_input_ui_v1()->stick_allowed(contextMode,1) && CGRectContainsPoint(cameraZone,p)){
++   if(cameraOwner&&cameraFromSwing)usm_input_ui_v1()->camera_end(cameraOwner,false);
++   v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;cameraFromSwing=NO;usm_input_ui_v1()->camera_begin(v.ident);hit=YES;
+   }
+   if(hit)[tokens setObject:v forKey:touch];
+  }[self setNeedsDisplay];
+@@ -179,16 +180,16 @@
+     BOOL owns=cameraOwner==v.ident,busy=cameraOwner&&!owns;float dx=0,dy=0;
+     if(busy){v.anchor=p;continue;}
+     if(usm_swing_drag_delta(p.x-v.anchor.x,v.anchor.y-p.y,owns,busy,&dx,&dy)){
+-     if(!owns){cameraOwner=v.ident;cameraFromSwing=YES;usm_pad_camera_begin(v.ident);}
+-     v.anchor=p;usm_pad_camera_delta(v.ident,dx,dy,touchNow());
++     if(!owns){cameraOwner=v.ident;cameraFromSwing=YES;usm_input_ui_v1()->camera_begin(v.ident);}
++     v.anchor=p;usm_input_ui_v1()->camera_delta(v.ident,dx,dy,touchNow());
+     }
+    }
+    continue;
+   }
+   if(v.role==RoleEscape){if(![self insideEscape:p])v.escapeTag=0;continue;}
+-  if(v.role==RoleNativePointer){float x=0,y=0;if([self nativePointerPoint:p clamp:YES x:&x y:&y])usm_pad_native_pointer_move(v.ident,x,y,(uint32_t)(touchNow()/1000000ull));continue;}
+-  if(v.role==RoleMove){CGPoint d=vector(p,v.anchor,radius);usm_pad_stick(v.ident,0,d.x,d.y);moveKnob=d;}
+-  else {CGPoint d=CGPointMake(p.x-v.anchor.x,v.anchor.y-p.y);v.anchor=p;usm_pad_camera_delta(v.ident,d.x,d.y,touchNow());}
++  if(v.role==RoleNativePointer){float x=0,y=0;if([self nativePointerPoint:p clamp:YES x:&x y:&y])usm_input_ui_v1()->native_pointer_move(v.ident,x,y,(uint32_t)(touchNow()/1000000ull));continue;}
++  if(v.role==RoleMove){CGPoint d=vector(p,v.anchor,radius);usm_input_ui_v1()->stick(v.ident,0,d.x,d.y);moveKnob=d;}
++  else {CGPoint d=CGPointMake(p.x-v.anchor.x,v.anchor.y-p.y);v.anchor=p;usm_input_ui_v1()->camera_delta(v.ident,d.x,d.y,touchNow());}
+  }[self setNeedsDisplay];
+ }
+ - (void)finish:(NSSet<UITouch*>*)touches commit:(BOOL)commit {
+@@ -197,22 +198,22 @@
+   USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;
+   if(v.role==RoleEscape&&commit&&v.escapeTag==meterTag){
+    CGPoint p=[touch locationInView:self];uint64_t t=touchNow();int ms=(int)MIN(3001ull,t>=v.escapeBegan?(t-v.escapeBegan)/1000000ull:3001ull);int d=(int)MIN(161.,hypot(p.x-v.anchor.x,p.y-v.anchor.y));
+-   if(usm_logic_qte_accept(v.escapePolicy,d,ms,[self insideEscape:p])&&usm_pad_escape_tap(v.escapeTag)){lastTap=t;if(usm_pad_haptics_enabled()){[feedback impactOccurred];[feedback prepare];}}
++   if(usm_logic_qte_accept(v.escapePolicy,d,ms,[self insideEscape:p])&&usm_input_ui_v1()->escape_tap(v.escapeTag)){lastTap=t;if(usm_input_ui_v1()->haptics_enabled()){[feedback impactOccurred];[feedback prepare];}}
+   }
+   if(v.role==RoleStart&&commit&&startUI){CGPoint p=[touch locationInView:self];if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)<30)usm_press_start_request();}
+   if(v.role==RoleCamera||(v.role==RoleButton&&v.action==USM_SWING&&cameraOwner==v.ident)){
+-   if(commit){CGPoint p=[touch locationInView:self];usm_pad_camera_delta(v.ident,p.x-v.anchor.x,v.anchor.y-p.y,touchNow());}
+-   usm_pad_camera_end(v.ident,commit);
+-  }
+-  if(v.role==RoleMenu&&commit&&usm_pad_menu_is_open()){
++   if(commit){CGPoint p=[touch locationInView:self];usm_input_ui_v1()->camera_delta(v.ident,p.x-v.anchor.x,v.anchor.y-p.y,touchNow());}
++   usm_input_ui_v1()->camera_end(v.ident,commit);
++  }
++  if(v.role==RoleMenu&&commit&&usm_input_ui_v1()->menu_is_open()){
+    CGRect c=[self menuCanvas];CGPoint p=[touch locationInView:self];CGFloat dy=p.y-v.anchor.y,dx=p.x-v.anchor.x;
+    int scroll=fabs(dy)>30&&fabs(dy)>fabs(dx)?(int)MAX(-8,MIN(8,lround(-dy/35))):0;
+-   if(CGRectContainsPoint(c,p)&&(scroll||hypot(dx,dy)<20))usm_pad_menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,scroll);
++   if(CGRectContainsPoint(c,p)&&(scroll||hypot(dx,dy)<20))usm_input_ui_v1()->menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,scroll);
+   }
+   if(v.role==RoleProfileKeyboard&&commit&&usm_profile_active()){
+    float x=0,y=0;if([self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y]&&usm_profile_keyboard_hit(x,y))[self becomeFirstResponder];
+   }
+-  if(v.role==RoleNativePointer){float x=0,y=0;BOOL inside=[self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y];usm_pad_native_pointer_finish(v.ident,x,y,commit&&inside,(uint32_t)(touchNow()/1000000ull));}
++  if(v.role==RoleNativePointer){float x=0,y=0;BOOL inside=[self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y];usm_input_ui_v1()->native_pointer_finish(v.ident,x,y,commit&&inside,(uint32_t)(touchNow()/1000000ull));}
+   if(v.role==RoleUiTap&&commit){
+    CGPoint p=[touch locationInView:self];BOOL inside=NO;
+    for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==v.action&&CGRectContainsPoint(keys[i].box,p)){inside=YES;break;}
+@@ -223,7 +224,7 @@
+    }
+   }
+   if(v.role==RoleButton&&(v.action==USM_MAP||v.action==USM_CENTER||v.action==USM_OPTIONS)){toolsOpen=NO;rebuild=YES;}
+-  if(commit)usm_pad_release(v.ident);else usm_pad_cancel(v.ident);
++  if(commit)usm_input_ui_v1()->release(v.ident);else usm_input_ui_v1()->cancel(v.ident);
+   if(v.ident==moveOwner){moveOwner=0;moveKnob=CGPointZero;}
+   if(v.ident==cameraOwner){cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
+   [tokens removeObjectForKey:touch];
+@@ -296,7 +297,7 @@
+  NSArray *fallback=@[@"↑",@"A",@"P",@"K",@"Z",@"W",@"Ⅱ",@"M",@"◎",@"⚙"];
+  for(NSUInteger i=0;i<keyCount;i++){
+   Key k=keys[i];BOOL ui=k.action>=USM_ACTION_COUNT;
+-  if(!ui&&!usm_pad_action_allowed(contextMode,(USMAction)k.action))continue;
++  if(!ui&&!usm_input_ui_v1()->action_allowed(contextMode,(USMAction)k.action))continue;
+   BOOL active=NO;for(USMTouchToken*v in tokens.objectEnumerator)if((v.role==RoleButton||v.role==RoleUiTap)&&v.action==k.action){active=YES;break;}
+   if(k.action==USM_UI_BANK){
+    // Minimal local bank affordance; the actual move icons remain the approved artwork.
+@@ -320,7 +321,7 @@
+   else {NSString *s=fallback[a];NSDictionary*attrs=@{NSFontAttributeName:[UIFont systemFontOfSize:d*.65 weight:UIFontWeightSemibold],NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:opacity]};CGSize z=[s sizeWithAttributes:attrs];[s drawAtPoint:CGPointMake(CGRectGetMidX(k.box)-z.width/2,CGRectGetMidY(k.box)-z.height/2) withAttributes:attrs];}
+  }
+  [self drawGestureCue];
+- if(!usm_pad_stick_allowed(contextMode,0)||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
++ if(!usm_input_ui_v1()->stick_allowed(contextMode,0)||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
+  if(moveOwner){
+   CGPoint inkAnchor=moveAnchor;
+   if(usm_mini_hint_active()){CGFloat edge=self.bounds.origin.x+self.bounds.size.width*usm_mini_hint_left();CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);inkAnchor.x=MAX(CGRectGetMinX(safe)+radius+2,MIN(inkAnchor.x,edge-radius-8));}
+--- /dev/null
++++ b/port-input/input_ui_contract.h
+@@ -0,0 +1,64 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++/* Versioned, static host-input ABI. All functions delegate to the single
++ * existing pad implementation; no second state, worker, loader or dispatch
++ * on another thread. Caller ownership/time/coordinates retain their original
++ * semantics. Tables are immutable for the process lifetime. */
++#define USM_INPUT_UI_ABI_V1 1u
++typedef enum { USM_JUMP, USM_ACTION, USM_PUNCH, USM_KICK, USM_ZIP, USM_SWING, USM_PAUSE, USM_MAP, USM_CENTER, USM_OPTIONS, USM_UP, USM_DOWN, USM_LEFT, USM_RIGHT, USM_ACTION_COUNT } USMAction;
++typedef enum {USM_TOUCH_WORLD,USM_TOUCH_NATIVE_MENU,USM_TOUCH_CINEMATIC} USMTouchMode;
++#define USM_HUD_KEYS 32
++typedef struct {float x,y,w,h;} USMHUDRect;
++typedef struct {unsigned kind,count;USMHUDRect safe,keys[USM_HUD_KEYS];} USMHUDGeometry;
++/* Keep action values stable across host/engine builds. */
++_Static_assert(USM_JUMP==0&&USM_MAP==7&&USM_OPTIONS==9&&USM_ACTION_COUNT==14,"input action ABI");
++_Static_assert(USM_TOUCH_WORLD==0&&USM_TOUCH_NATIVE_MENU==1&&USM_TOUCH_CINEMATIC==2,"input mode ABI");
++typedef struct {
++ uint32_t version,size;
++ bool (*action_allowed)(USMTouchMode mode,USMAction action);
++ bool (*actual_combat)(void);
++ bool (*actual_swing)(void);
++ void (*button)(uint64_t owner, USMAction action, bool pressed);
++ void (*buttons)(uint64_t owner,uint32_t actions,bool pressed);
++ void (*camera_begin)(uint64_t owner);
++ void (*camera_delta)(uint64_t owner,float dx,float dy,uint64_t now);
++ void (*camera_end)(uint64_t owner,bool commit);
++ void (*cancel)(uint64_t owner);
++ USMTouchMode (*context_mode)(void);
++ bool (*escape_tap)(uint64_t tag);
++ uint64_t (*escape_target)(float *needle);
++ unsigned (*gesture_hint_at)(uint64_t now_ns);
++ bool (*haptics_enabled)(void);
++ bool (*menu_enqueue)(float x,float y,int scroll);
++ bool (*menu_is_open)(void);
++ bool (*native_pointer_begin)(uint64_t owner,float x,float y,uint32_t now_ms);
++ bool (*native_pointer_finish)(uint64_t owner,float x,float y,bool commit,uint32_t now_ms);
++ bool (*native_pointer_move)(uint64_t owner,float x,float y,uint32_t now_ms);
++ uint32_t (*prompt_at)(uint64_t now_ns);
++ void (*release)(uint64_t owner);
++ void (*reset)(void);
++ bool (*spider_known)(void);
++ void (*stick)(uint64_t owner, unsigned side, float x, float y);
++ bool (*stick_allowed)(USMTouchMode mode,unsigned side);
++} USMInputUIV1;
++const USMInputUIV1 *usm_input_ui_v1(void);
++typedef struct {
++ uint32_t version,size;
++ bool (*boost_available)(uint64_t now_ns);
++ bool (*camera_begin_traversal)(uint64_t owner,uint64_t now);
++ bool (*camera_claim)(uint64_t owner,bool swing_only);
++ void (*hud_geometry_publish)(const USMHUDGeometry*);
++ void (*mobile_boost_reanchor)(uint64_t owner,bool inside);
++ bool (*mobile_boost_slide)(uint64_t owner,bool inside,uint64_t now_ns);
++ bool (*mobile_boost_touch)(uint64_t owner,uint64_t now_ns);
++ void (*mobile_jump_begin)(uint64_t owner,uint64_t now_ns);
++ bool (*mobile_webzip_slide)(uint64_t owner,bool inside,uint64_t now_ns);
++ bool (*native_map_pointer_begin)(uint64_t owner,float x,float y,uint32_t now_ms);
++ bool (*pause_resume_request)(uint64_t owner);
++ bool (*traversal_camera_allowed)(uint64_t owner,uint64_t now);
++ bool (*traversal_camera_owned)(uint64_t owner);
++ void (*gamepad_apply)(uint32_t buttons,float lx,float ly,float rx,float ry,bool enabled);
++ void (*gamepad_disconnect)(void);
++} USMInputUIR11V1;
++const USMInputUIR11V1 *usm_input_ui_r11_v1(void);
+--- a/port-input/pad.c
++++ b/port-input/pad.c
+@@ -257,3 +257,36 @@
+ bool usm_pad_haptics_enabled(void){pthread_mutex_lock(&lock);bool enabled=haptics_enabled;pthread_mutex_unlock(&lock);return enabled;}
+ 
+ 
++
++/* Static UI facade: preserve the existing pad state and exact function semantics. */
++const USMInputUIV1 *usm_input_ui_v1(void) {
++ static const USMInputUIV1 api = {
++  .version=USM_INPUT_UI_ABI_V1,.size=sizeof(USMInputUIV1),
++  .action_allowed=usm_pad_action_allowed,
++  .actual_combat=usm_pad_actual_combat,
++  .actual_swing=usm_pad_actual_swing,
++  .button=usm_pad_button,
++  .buttons=usm_pad_buttons,
++  .camera_begin=usm_pad_camera_begin,
++  .camera_delta=usm_pad_camera_delta,
++  .camera_end=usm_pad_camera_end,
++  .cancel=usm_pad_cancel,
++  .context_mode=usm_pad_context_mode,
++  .escape_tap=usm_pad_escape_tap,
++  .escape_target=usm_pad_escape_target,
++  .gesture_hint_at=usm_pad_gesture_hint_at,
++  .haptics_enabled=usm_pad_haptics_enabled,
++  .menu_enqueue=usm_pad_menu_enqueue,
++  .menu_is_open=usm_pad_menu_is_open,
++  .native_pointer_begin=usm_pad_native_pointer_begin,
++  .native_pointer_finish=usm_pad_native_pointer_finish,
++  .native_pointer_move=usm_pad_native_pointer_move,
++  .prompt_at=usm_pad_prompt_at,
++  .release=usm_pad_release,
++  .reset=usm_pad_reset,
++  .spider_known=usm_pad_spider_known,
++  .stick=usm_pad_stick,
++  .stick_allowed=usm_pad_stick_allowed,
++ };
++ return &api;
++}
+--- a/port-input/pad.h
++++ b/port-input/pad.h
+@@ -2,7 +2,7 @@
+ #include <stdint.h>
+ #include <stdbool.h>
+ #include "native_menu_pointer.h"
+-typedef enum { USM_JUMP, USM_ACTION, USM_PUNCH, USM_KICK, USM_ZIP, USM_SWING, USM_PAUSE, USM_MAP, USM_CENTER, USM_OPTIONS, USM_UP, USM_DOWN, USM_LEFT, USM_RIGHT, USM_ACTION_COUNT } USMAction;
++#include "input_ui_contract.h"
+ typedef struct { uint64_t buttons; int32_t lx,ly,rx,ry; } USMPad;
+ void usm_pad_button(uint64_t owner, USMAction action, bool pressed);
+ /* Atomically apply independent action bits (including both raw triggers). */
+@@ -39,7 +39,6 @@
+ bool usm_pad_haptics_enabled(void);
+ 
+ /* Context comes from verified render/movie hooks. Unknown gameplay remains fully controllable. */
+-typedef enum {USM_TOUCH_WORLD,USM_TOUCH_NATIVE_MENU,USM_TOUCH_CINEMATIC} USMTouchMode;
+ /* Drawing can lag simulation ticks: keep menu context during a short render gap. */
+ static inline bool usm_pad_menu_recent(uint64_t now,uint64_t last){return last&&now>=last&&now-last<180000000ull;}
+ void usm_pad_context_scene(bool menu,bool cinematic);
+--- /dev/null
++++ b/port-input/tests/input_ui_contract.c
+@@ -0,0 +1,70 @@
++#include "pad.h"
++#include "input_ui_contract.h"
++#include <assert.h>
++#include <math.h>
++#include <stdio.h>
++int main(void){
++ const USMInputUIV1 *a=usm_input_ui_v1();
++ assert(a==usm_input_ui_v1()&&a->version==USM_INPUT_UI_ABI_V1&&a->size==sizeof *a);
++
++ assert(a->action_allowed==usm_pad_action_allowed);
++ assert(a->actual_combat==usm_pad_actual_combat);
++ assert(a->actual_swing==usm_pad_actual_swing);
++ assert(a->button==usm_pad_button);
++ assert(a->buttons==usm_pad_buttons);
++ assert(a->camera_begin==usm_pad_camera_begin);
++ assert(a->camera_delta==usm_pad_camera_delta);
++ assert(a->camera_end==usm_pad_camera_end);
++ assert(a->cancel==usm_pad_cancel);
++ assert(a->context_mode==usm_pad_context_mode);
++ assert(a->escape_tap==usm_pad_escape_tap);
++ assert(a->escape_target==usm_pad_escape_target);
++ assert(a->gesture_hint_at==usm_pad_gesture_hint_at);
++ assert(a->haptics_enabled==usm_pad_haptics_enabled);
++ assert(a->menu_enqueue==usm_pad_menu_enqueue);
++ assert(a->menu_is_open==usm_pad_menu_is_open);
++ assert(a->native_pointer_begin==usm_pad_native_pointer_begin);
++ assert(a->native_pointer_finish==usm_pad_native_pointer_finish);
++ assert(a->native_pointer_move==usm_pad_native_pointer_move);
++ assert(a->prompt_at==usm_pad_prompt_at);
++ assert(a->release==usm_pad_release);
++ assert(a->reset==usm_pad_reset);
++ assert(a->spider_known==usm_pad_spider_known);
++ assert(a->stick==usm_pad_stick);
++ assert(a->stick_allowed==usm_pad_stick_allowed);
++ a->reset();assert(a->context_mode()==USM_TOUCH_WORLD);
++ a->button(1,USM_JUMP,true);a->button(2,USM_SWING,true);a->stick(3,0,.5f,1.f);
++ USMPad p=usm_pad_snapshot();assert(p.buttons&&p.lx>0&&p.ly==32767);
++ a->release(1);a->cancel(3);assert(usm_pad_snapshot().buttons==(1ull<<7)&&usm_pad_snapshot().lx==0);
++ a->reset(); assert(!usm_pad_snapshot().buttons);
++ usm_pad_menu_set_open(true);assert(a->menu_is_open()&&a->menu_enqueue(.5f,.5f,0));
++ USMMenuTouch mt;assert(usm_pad_menu_pop(&mt)&&mt.x==.5f&&mt.y==.5f);
++ a->reset();usm_pad_menu_set_open(false);usm_pad_context_scene(true,false);
++ assert(a->context_mode()==USM_TOUCH_NATIVE_MENU);
++ assert(a->native_pointer_begin(10,.5f,.5f,100));assert(a->native_pointer_finish(10,.5f,.5f,true,101));
++ USMNativeMsg msg;assert(usm_pad_native_pointer_peek(&msg,0,0,0,true));a->reset();usm_pad_context_scene(false,false);
++ usm_pad_set_haptics(false);assert(!a->haptics_enabled());usm_pad_set_haptics(true);assert(a->haptics_enabled());
++#ifdef USM_TEST_INPUT_UI_R11
++ const USMInputUIR11V1 *b=usm_input_ui_r11_v1();assert(b==usm_input_ui_r11_v1()&&b->version==USM_INPUT_UI_ABI_V1&&b->size==sizeof *b);
++
++ assert(b->boost_available==usm_pad_boost_available);
++ assert(b->camera_begin_traversal==usm_pad_camera_begin_traversal);
++ assert(b->camera_claim==usm_pad_camera_claim);
++ assert(b->hud_geometry_publish==usm_pad_hud_geometry_publish);
++ assert(b->mobile_boost_reanchor==usm_pad_mobile_boost_reanchor);
++ assert(b->mobile_boost_slide==usm_pad_mobile_boost_slide);
++ assert(b->mobile_boost_touch==usm_pad_mobile_boost_touch);
++ assert(b->mobile_jump_begin==usm_pad_mobile_jump_begin);
++ assert(b->mobile_webzip_slide==usm_pad_mobile_webzip_slide);
++ assert(b->native_map_pointer_begin==usm_pad_native_map_pointer_begin);
++ assert(b->pause_resume_request==usm_pad_pause_resume_request);
++ assert(b->traversal_camera_allowed==usm_pad_traversal_camera_allowed);
++ assert(b->traversal_camera_owned==usm_pad_traversal_camera_owned);
++ USMHUDGeometry geo={.kind=1,.count=1,.safe={0,0,100,100},.keys={{1,2,3,4}}},out={0};
++ b->hud_geometry_publish(&geo);assert(usm_pad_hud_geometry_snapshot(&out)&&out.kind==geo.kind&&out.keys[0].x==1);
++ a->reset(); usm_pad_context_scene(false,false);
++ b->mobile_jump_begin(40,1000000000);assert(usm_pad_snapshot().buttons);a->release(40);a->reset();
++ b->gamepad_apply(0,.5f,1.f,0.f,0.f,true);assert(usm_pad_snapshot().lx>0&&usm_pad_snapshot().ly>0);b->gamepad_disconnect();assert(!usm_pad_snapshot().lx&&!usm_pad_snapshot().ly);
++#endif
++ puts("static input host contract PASS");return 0;
++}
+--- a/port-runtime/audio/USMAudio.h
++++ b/port-runtime/audio/USMAudio.h
+@@ -1,10 +1,45 @@
+ #pragma once
+ #include <stdbool.h>
++#include <stddef.h>
+ #include <stdint.h>
+-// One mixer producer; functions except callback run on its thread.
++#ifdef __cplusplus
++extern "C" {
++#endif
++#define USM_AUDIO_ABI_V1 1u
++#define USM_AUDIO_RATE_HZ 48000u
++#define USM_AUDIO_CHANNELS 2u
++#define USM_AUDIO_GRAIN_FRAMES 512u
++/* One mixer producer per opaque stream. Immutable statically linked provider;
++ * backend owns the stream and PCM ring. Samples are borrowed for a call only. */
+ typedef struct USMAudio USMAudio;
++/* Keep legacy exports for the older linked builds. New core uses only
++ * the versioned service interface below. */
+ USMAudio *usm_audio_open(void);
+-bool usm_audio_start(USMAudio *a);
+-void usm_audio_pause(USMAudio *a);
+-bool usm_audio_write(USMAudio *a,const int16_t *samples,int64_t timeoutns);
+-void usm_audio_close(USMAudio *a);
++bool usm_audio_start(USMAudio *);
++void usm_audio_pause(USMAudio *);
++bool usm_audio_write(USMAudio *,const int16_t *,int64_t);
++void usm_audio_close(USMAudio *);
++typedef struct {
++    uint32_t abi_version, size;
++    uint32_t sample_rate_hz, channels, frames_per_write;
++    USMAudio *(*open)(void);
++    bool (*start)(USMAudio *);
++    void (*pause)(USMAudio *);
++    bool (*write)(USMAudio *, const int16_t *, int64_t);
++    void (*close)(USMAudio *);
++} USMAudioServiceV1;
++const USMAudioServiceV1 *usm_audio_service_v1(void);
++static inline bool usm_audio_service_compatible(const USMAudioServiceV1 *s){
++    return s && s->abi_version==USM_AUDIO_ABI_V1 && s->size>=sizeof(*s)
++      && s->sample_rate_hz==USM_AUDIO_RATE_HZ && s->channels==USM_AUDIO_CHANNELS
++      && s->frames_per_write==USM_AUDIO_GRAIN_FRAMES && s->open && s->start
++      && s->pause && s->write && s->close;
++}
++static inline USMAudio *usm_audio_v1_open(void){const USMAudioServiceV1 *s=usm_audio_service_v1();return usm_audio_service_compatible(s)?s->open():NULL;}
++static inline bool usm_audio_v1_start(USMAudio *a){const USMAudioServiceV1 *s=usm_audio_service_v1();return usm_audio_service_compatible(s)&&s->start(a);}
++static inline void usm_audio_v1_pause(USMAudio *a){const USMAudioServiceV1 *s=usm_audio_service_v1();if(usm_audio_service_compatible(s))s->pause(a);}
++static inline bool usm_audio_v1_write(USMAudio *a,const int16_t *samples,int64_t timeoutns){const USMAudioServiceV1 *s=usm_audio_service_v1();return usm_audio_service_compatible(s)&&s->write(a,samples,timeoutns);}
++static inline void usm_audio_v1_close(USMAudio *a){const USMAudioServiceV1 *s=usm_audio_service_v1();if(usm_audio_service_compatible(s))s->close(a);}
++#ifdef __cplusplus
++}
++#endif
+--- a/port-runtime/audio/USMAudio.m
++++ b/port-runtime/audio/USMAudio.m
+@@ -6,6 +6,7 @@
+ #include "USMAudio.h"
+ #include "pcm_ring.h"
+ #define OUT_BUFFERS 3
++_Static_assert(USM_GRAIN==USM_AUDIO_GRAIN_FRAMES,"audio grain ABI");
+ struct USMAudio { USMPcmRing ring; AudioQueueRef queue; AudioQueueBufferRef buffers[OUT_BUFFERS]; atomic_bool running; atomic_bool failed; };
+ static void played(void*ref,AudioQueueRef q,AudioQueueBufferRef b){USMAudio*a=ref;if(!atomic_load_explicit(&a->running,memory_order_acquire))return;
+  usm_pcm_read(&a->ring,b->mAudioData);b->mAudioDataByteSize=USM_GRAIN*2*sizeof(int16_t);
+@@ -14,7 +15,7 @@
+ USMAudio*usm_audio_open(void){@autoreleasepool{
+  USMAudio*a=calloc(1,sizeof *a);if(!a)return NULL;atomic_init(&a->running,false);atomic_init(&a->failed,false);if(usm_pcm_init(&a->ring)){free(a);return NULL;}
+  NSError*error=nil;AVAudioSession*s=AVAudioSession.sharedInstance;if(![s setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault options:0 error:&error]||![s setActive:YES error:&error])goto fail;
+- AudioStreamBasicDescription fmt={0};fmt.mSampleRate=48000;fmt.mFormatID=kAudioFormatLinearPCM;fmt.mFormatFlags=kAudioFormatFlagIsSignedInteger|kAudioFormatFlagIsPacked;fmt.mFramesPerPacket=1;fmt.mChannelsPerFrame=2;fmt.mBitsPerChannel=16;fmt.mBytesPerPacket=fmt.mBytesPerFrame=4;
++ AudioStreamBasicDescription fmt={0};fmt.mSampleRate=USM_AUDIO_RATE_HZ;fmt.mFormatID=kAudioFormatLinearPCM;fmt.mFormatFlags=kAudioFormatFlagIsSignedInteger|kAudioFormatFlagIsPacked;fmt.mFramesPerPacket=1;fmt.mChannelsPerFrame=USM_AUDIO_CHANNELS;fmt.mBitsPerChannel=16;fmt.mBytesPerPacket=fmt.mBytesPerFrame=4;
+  if(AudioQueueNewOutput(&fmt,played,a,NULL,NULL,0,&a->queue)!=noErr)goto fail;
+  for(int i=0;i<OUT_BUFFERS;i++)if(AudioQueueAllocateBuffer(a->queue,USM_GRAIN*2*sizeof(int16_t),&a->buffers[i])!=noErr)goto fail;
+  return a;
+@@ -29,3 +30,6 @@
+ void usm_audio_pause(USMAudio*a){if(!a)return;atomic_store_explicit(&a->running,false,memory_order_release);usm_pcm_set_active(&a->ring,false);if(AudioQueueStop(a->queue,true)!=noErr)atomic_store(&a->failed,true);}
+ bool usm_audio_write(USMAudio*a,const int16_t*s,int64_t ns){return a&&atomic_load(&a->running)&&!atomic_load(&a->failed)&&usm_pcm_write(&a->ring,s,ns);}
+ void usm_audio_close(USMAudio*a){if(!a)return;usm_audio_pause(a);usm_pcm_close(&a->ring);AudioQueueDispose(a->queue,true);usm_pcm_destroy(&a->ring);free(a);}
++
++static const USMAudioServiceV1 service={USM_AUDIO_ABI_V1,sizeof(USMAudioServiceV1),USM_AUDIO_RATE_HZ,USM_AUDIO_CHANNELS,USM_AUDIO_GRAIN_FRAMES,usm_audio_open,usm_audio_start,usm_audio_pause,usm_audio_write,usm_audio_close};
++const USMAudioServiceV1 *usm_audio_service_v1(void){return &service;}
+--- a/port-runtime/egl/ios_egl.m
++++ b/port-runtime/egl/ios_egl.m
+@@ -2,7 +2,7 @@
+ #include "compat/EGL/egl.h"
+ #include "compat/android/native_window.h"
+ #include "compat/glad/glad.h"
+-#import "USMGLSurface.h"
++#include "renderer_host.h"
+ #include <stdbool.h>
+ static int display_token,context_token,config_token,surface_token;
+ static ANativeWindow* win;
+@@ -17,11 +17,11 @@
+ int ANativeWindow_setBuffersGeometry(ANativeWindow*w,int x,int y,int fmt){(void)fmt;if(!w||x<1||y<1||x>4096||y>4096)return -1;w->width=x;w->height=y;return 0;}
+ EGLSurface eglCreateWindowSurface(EGLDisplay d,EGLConfig c,EGLNativeWindowType w,const EGLint*a){(void)a;if(d!=&display_token||c!=&config_token||!w)return NULL;win=w;return &surface_token;}
+ EGLBoolean eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,EGLContext c){if(d!=&display_token)return fail(0x3008);if(!draw&&!read&&c==&context_token)return 1; // keep the render-thread context while drawable generation changes
+- if(draw!=&surface_token||read!=&surface_token||c!=&context_token||!win)return fail(0x300d);return usm_ios_gl_open(win->width,win->height)?1:fail(0x3003);}
++ if(draw!=&surface_token||read!=&surface_token||c!=&context_token||!win)return fail(0x300d);return usm_renderer_open(win->width,win->height)?1:fail(0x3003);}
+ EGLBoolean eglDestroySurface(EGLDisplay d,EGLSurface s){if(d!=&display_token||s!=&surface_token)return fail(0x300d);win=NULL;return 1;}
+ EGLBoolean eglSwapInterval(EGLDisplay d,EGLint interval){if(d!=&display_token)return fail(0x3008);return interval==1?1:fail(0x300c);}
+-EGLBoolean eglSwapBuffers(EGLDisplay d,EGLSurface s){return d==&display_token&&s==&surface_token&&win&&usm_ios_gl_present()?1:fail(0x300d);}
++EGLBoolean eglSwapBuffers(EGLDisplay d,EGLSurface s){return d==&display_token&&s==&surface_token&&win&&usm_renderer_present()?1:fail(0x300d);}
+ EGLint eglGetError(void){EGLint e=last_error;last_error=0x3000;return e;}
+ EGLProc eglGetProcAddress(const char*name){(void)name;return NULL;}
+-void usm_gl_bind_framebuffer(GLenum target,GLuint name){glBindFramebuffer(target,name?name:(GLuint)usm_ios_gl_backbuffer());}
+-void usm_gl_invalidate_framebuffer(GLenum target,GLsizei count,const GLenum*att){if(count<0||count>16||!att)return;GLint bound=0;glGetIntegerv(target==GL_READ_FRAMEBUFFER?GL_READ_FRAMEBUFFER_BINDING:GL_DRAW_FRAMEBUFFER_BINDING,&bound);if((GLuint)bound!=usm_ios_gl_backbuffer()){glInvalidateFramebuffer(target,count,att);return;}GLenum mapped[16];for(GLsizei i=0;i<count;i++)mapped[i]=att[i]==GL_COLOR?GL_COLOR_ATTACHMENT0:att[i]==GL_DEPTH?GL_DEPTH_ATTACHMENT:att[i]==GL_STENCIL?GL_STENCIL_ATTACHMENT:att[i];glInvalidateFramebuffer(target,count,mapped);}
++void usm_gl_bind_framebuffer(GLenum target,GLuint name){if(name){glBindFramebuffer(target,name);return;}const USMRendererHostV1*r=usm_renderer_host_checked();if(r)glBindFramebuffer(target,(GLuint)r->backbuffer());}
++void usm_gl_invalidate_framebuffer(GLenum target,GLsizei count,const GLenum*att){if(count<0||count>16||!att)return;const USMRendererHostV1*r=usm_renderer_host_checked();if(!r)return;GLint bound=0;glGetIntegerv(target==GL_READ_FRAMEBUFFER?GL_READ_FRAMEBUFFER_BINDING:GL_DRAW_FRAMEBUFFER_BINDING,&bound);if((GLuint)bound!=r->backbuffer()){glInvalidateFramebuffer(target,count,att);return;}GLenum mapped[16];for(GLsizei i=0;i<count;i++)mapped[i]=att[i]==GL_COLOR?GL_COLOR_ATTACHMENT0:att[i]==GL_DEPTH?GL_DEPTH_ATTACHMENT:att[i]==GL_STENCIL?GL_STENCIL_ATTACHMENT:att[i];glInvalidateFramebuffer(target,count,mapped);}
+--- a/port-runtime/integration/adapt.py
++++ b/port-runtime/integration/adapt.py
+@@ -20,29 +20,29 @@
+ def sound(s):
+  s=exactly(s,'#include <aaudio/AAudio.h>','#include "USMAudio.h"')
+  i=s.index('static AAudioStream* open_stream(void)');j=s.index('static void* mixer_thread',i)
+- s=s[:i]+'static USMAudio* open_stream(void){return usm_audio_open();}\n\n'+s[j:]
++ s=s[:i]+'static USMAudio* open_stream(void){return usm_audio_v1_open();}\n\n'+s[j:]
+  s=exactly(s,'AAudioStream* stream = NULL;','USMAudio* stream = NULL;')
+- s=exactly(s,'AAudioStream_requestPause(stream), running = 0','usm_audio_pause(stream), running = 0')
+- s=exactly(s,'AAudioStream_requestStart(stream);\n            running = 1;','if(!usm_audio_start(stream)){usm_audio_close(stream);stream=NULL;continue;}\n            running = 1;')
+- s=exactly(s,'aaudio_result_t w = AAudioStream_write(stream, g_aud_mem, GRAIN, 200 * 1000 * 1000ll);','int w = usm_audio_write(stream,g_aud_mem,200 * 1000 * 1000ll)?GRAIN:-1;')
++ s=exactly(s,'AAudioStream_requestPause(stream), running = 0','usm_audio_v1_pause(stream), running = 0')
++ s=exactly(s,'AAudioStream_requestStart(stream);\n            running = 1;','if(!usm_audio_v1_start(stream)){usm_audio_v1_close(stream);stream=NULL;continue;}\n            running = 1;')
++ s=exactly(s,'aaudio_result_t w = AAudioStream_write(stream, g_aud_mem, GRAIN, 200 * 1000 * 1000ll);','int w = usm_audio_v1_write(stream,g_aud_mem,200 * 1000 * 1000ll)?GRAIN:-1;')
+  s=exactly(s,'vlog("sound: AAudio write failed (%s), reopening\\n", AAudio_convertResultToText(w));','vlog("iOS audio write failed, reopening\\n");')
+- s=exactly(s,'AAudioStream_close(stream);','usm_audio_close(stream);')
++ s=exactly(s,'AAudioStream_close(stream);','usm_audio_v1_close(stream);')
+  return s
+ edit('sound.c',sound)
+ # Bink movie playback uses only the user's supplied movie files. Native audio output instead of upstream silent drain.
+ def bink(s):
+- s=exactly(s,'#include <string.h>','#include <string.h>\n#include <stdatomic.h>\n#include "USMAudio.h"\n#include "pcm_ring.h"')
++ s=exactly(s,'#include <string.h>','#include <string.h>\n#include <stdatomic.h>\n#include "USMAudio.h"')
+  s=exactly(s,'static volatile int g_mrun, g_mdone;','static _Atomic int g_mrun, g_mdone;')
+  s=exactly(s,'static volatile uint32_t g_aw, g_ar;','static _Atomic uint32_t g_aw, g_ar;')
+  s=exactly(s,'static volatile uint32_t g_seq;','static _Atomic uint32_t g_seq;')
+  i=s.index('static void* audio_main(void* a)');j=s.index('static AVCodecContext* codec(',i)
+  s=s[:i]+r'''static void* audio_main(void* a) {
+     (void)a;
+-    const unsigned grain=USM_GRAIN,rate=48000;
++    const unsigned grain=USM_AUDIO_GRAIN_FRAMES,rate=USM_AUDIO_RATE_HZ;
+     double step=(double)g_arate/rate,pos=0;
+-    int16_t pcm[USM_GRAIN*2];
+-    USMAudio *stream=usm_audio_open();
+-    if(!stream||!usm_audio_start(stream)){if(stream)usm_audio_close(stream);vlog("movie: native audio unavailable\n");return NULL;}
++    int16_t pcm[USM_AUDIO_GRAIN_FRAMES*USM_AUDIO_CHANNELS];
++    USMAudio *stream=usm_audio_v1_open();
++    if(!stream||!usm_audio_v1_start(stream)){if(stream)usm_audio_v1_close(stream);vlog("movie: native audio unavailable\n");return NULL;}
+     while(atomic_load(&g_mrun)) {
+         const uint32_t rd=atomic_load(&g_ar),wr=atomic_load(&g_aw);
+         uint32_t need=(uint32_t)(pos+grain*step)+1;
+@@ -58,9 +58,9 @@
+             pos=end-whole;atomic_store(&g_ar,rd+2*whole);
+         } else if(atomic_load(&g_mdone)) break;
+         else {g_under++;memset(pcm,0,sizeof pcm);}
+-        if(!usm_audio_write(stream,pcm,200000000LL)){vlog("movie: native audio queue failed\n");break;}
++        if(!usm_audio_v1_write(stream,pcm,200000000LL)){vlog("movie: native audio queue failed\n");break;}
+     }
+-    usm_audio_close(stream);
++    usm_audio_v1_close(stream);
+     return NULL;
+ }
+ '''+s[j:]
+@@ -235,7 +235,7 @@
+  return s
+ edit('fps60.c',frame_context)
+ def movie_context(s):
+- s=exactly(s,'#include "pcm_ring.h"','#include "pcm_ring.h"\n#include "pad.h"')
++ s=exactly(s,'#include "USMAudio.h"','#include "USMAudio.h"\n#include "pad.h"')
+  s=exactly(s,'    g_open = 0;','    g_open = 0;\n    usm_pad_context_movie(false);')
+  s=exactly(s,'    g_open = 1;','    g_open = 1;\n    usm_pad_context_movie(true);')
+  return s
+--- /dev/null
++++ b/port-runtime/integration/engine_lifecycle.c
+@@ -0,0 +1,54 @@
++#include "engine_lifecycle.h"
++#include "ios_platform_api.h"
++#include <pthread.h>
++#include <stddef.h>
++
++static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
++static void (*end_callback)(const char *);
++static int started, terminal;
++
++static uint32_t bind(const USMEngineHostV1 *h){
++    if(!h || h->abi_version!=USM_ENGINE_ABI_V1 || h->size<sizeof(*h)
++       || !h->session_ended)return 0;
++    pthread_mutex_lock(&lock);
++    uint32_t ok=!terminal && (!end_callback || end_callback==h->session_ended);
++    if(ok)end_callback=h->session_ended;
++    pthread_mutex_unlock(&lock);
++    return ok;
++}
++static uint32_t start(const USMEngineStartV1 *s){
++    if(!s || s->abi_version!=USM_ENGINE_ABI_V1 || s->size<sizeof(*s)
++       || !s->game_dir || !s->save_dir || s->game_dir[0]!='/' || s->save_dir[0]!='/'
++       || s->width<160 || s->width>4096 || s->height<90 || s->height>4096)return 0;
++    pthread_mutex_lock(&lock);
++    uint32_t ok=end_callback && !started && !terminal;
++    if(ok)started=1;
++    pthread_mutex_unlock(&lock);
++    if(!ok)return 0;
++    /* Never hold the contract mutex while calling the underlying engine. */
++    ok=usm_ios_game_start(s->game_dir,s->save_dir,(int)s->width,(int)s->height);
++    pthread_mutex_lock(&lock);
++    if(!ok)terminal=1;
++    ok=ok&&!terminal;
++    pthread_mutex_unlock(&lock);
++    return ok;
++}
++static void active(uint32_t value,float hz){
++    pthread_mutex_lock(&lock);
++    int ok=end_callback && (!terminal || !value);
++    pthread_mutex_unlock(&lock);
++    if(ok)usm_ios_game_set_active(value!=0,hz);
++}
++/* Existing native worker calls this entry point; copied synchronously by host
++ * callback before its own asynchronous UI queue hop. */
++void usm_ios_session_end(const char *reason){
++    pthread_mutex_lock(&lock);
++    void (*fn)(const char*)=terminal?NULL:end_callback;
++    terminal=1;
++    pthread_mutex_unlock(&lock);
++    if(fn)fn(reason);
++}
++static const USMEngineLifecycleV1 api={
++    USM_ENGINE_ABI_V1,sizeof(USMEngineLifecycleV1),bind,start,active
++};
++const USMEngineLifecycleV1 *usm_engine_lifecycle_v1(void){return &api;}
+--- /dev/null
++++ b/port-runtime/integration/engine_lifecycle.h
+@@ -0,0 +1,29 @@
++#ifndef USM_ENGINE_LIFECYCLE_H
++#define USM_ENGINE_LIFECYCLE_H
++#include <stdint.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* Version 1 is the in-process lifecycle contract for the engine linked with
++ * the app. No network-supplied executable code is accepted. */
++#define USM_ENGINE_ABI_V1 1u
++typedef struct {
++    uint32_t abi_version, size;
++    void (*session_ended)(const char *reason);
++} USMEngineHostV1;
++typedef struct {
++    uint32_t abi_version, size;
++    const char *game_dir, *save_dir; /* absolute paths, borrowed for call */
++    uint32_t width, height;
++} USMEngineStartV1;
++typedef struct {
++    uint32_t abi_version, size;
++    uint32_t (*bind_host)(const USMEngineHostV1 *);
++    uint32_t (*start)(const USMEngineStartV1 *);
++    void (*set_active)(uint32_t active, float refresh_hz);
++} USMEngineLifecycleV1;
++const USMEngineLifecycleV1 *usm_engine_lifecycle_v1(void);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- a/port-runtime/integration/menu_crisp.py
++++ b/port-runtime/integration/menu_crisp.py
+@@ -7,7 +7,9 @@
+ def gl(s):
+  # Direct menu and loading markers are atomic observations from original UI.
+  s=once(s,'static void apply_render_scale(void) {','''#include "native_ui_resolution.h"
+-#if defined(USM_IOS) || defined(USM_NATIVE_UI_QA)
++#if defined(USM_IOS)
++#include "renderer_host.h"
++#elif defined(USM_NATIVE_UI_QA)
+ extern bool usm_ios_gl_drawable_size(int*,int*);
+ #endif
+ extern bool usm_direct_menu_active(void),usm_loading_active(void),usm_press_start_active(void);
+@@ -23,7 +25,9 @@
+  s=once(s,'''    int w = (s_base_w * pct / 100) & ~1, h = (s_base_h * pct / 100) & ~1;
+     if (w < 160) w = 160;
+     if (h < 90) h = 90;''','''    int dw=0,dh=0;
+-#if defined(USM_IOS) || defined(USM_NATIVE_UI_QA)
++#if defined(USM_IOS)
++    usm_renderer_drawable_size(&dw,&dh);
++#elif defined(USM_NATIVE_UI_QA)
+     usm_ios_gl_drawable_size(&dw,&dh);
+ #endif
+     bool native_ui=!native_menu_size_failed&&ui_resolution_scene();
+--- a/port-runtime/integration/movie_lifecycle.py
++++ b/port-runtime/integration/movie_lifecycle.py
+@@ -14,10 +14,10 @@
+         double t''')
+  rep('if (!(g_native ? read_native_frame() : read_frame(next))) break;','if (!(g_native ? read_native_frame() : read_frame(next))) {vlog("movie: decoder stopped at %u of %u frames\\n",next,g_frames);break;}')
+  rep('    g_mdone = 1;\n    return NULL;','    atomic_store(&g_mdone_at,now_us());g_mdone = 1;\n    return NULL;')
+- rep('if(!stream||!usm_audio_start(stream)){if(stream)usm_audio_close(stream);vlog("movie: native audio unavailable\\n");return NULL;}','if(!stream||!usm_audio_start(stream)){if(stream)usm_audio_close(stream);vlog("movie: native audio unavailable\\n");g_audio_finished=1;return NULL;}\n    bool active=true;')
++ rep('if(!stream||!usm_audio_v1_start(stream)){if(stream)usm_audio_v1_close(stream);vlog("movie: native audio unavailable\\n");return NULL;}','if(!stream||!usm_audio_v1_start(stream)){if(stream)usm_audio_v1_close(stream);vlog("movie: native audio unavailable\\n");g_audio_finished=1;return NULL;}\n    bool active=true;')
+  rep('    while(atomic_load(&g_mrun)) {\n        const uint32_t rd','''    while(atomic_load(&g_mrun)) {
+-        if(usm_android_paused()){if(active){usm_audio_pause(stream);active=false;}svcSleepThread(10000000ull);continue;}
+-        if(!active){if(!usm_audio_start(stream))break;active=true;}
++        if(usm_android_paused()){if(active){usm_audio_v1_pause(stream);active=false;}svcSleepThread(10000000ull);continue;}
++        if(!active){if(!usm_audio_v1_start(stream))break;active=true;}
+         const uint32_t rd''')
+  rep('        } else if(atomic_load(&g_mdone)) break;','''        } else if(atomic_load(&g_mdone)) {
+             uint32_t left=(wr-rd)/2;memset(pcm,0,sizeof pcm);
+@@ -29,12 +29,12 @@
+                     pcm[2*k+channel]=(int16_t)(v0+(v1-v0)*f);
+                 }
+             }
+-            atomic_store(&g_ar,wr);if(left)usm_audio_write(stream,pcm,100000000LL);
++            atomic_store(&g_ar,wr);if(left)usm_audio_v1_write(stream,pcm,100000000LL);
+             // Give queued audio a bounded drain window on natural completion, not manual skip.
+             for(int i=0;i<10&&g_mrun&&!usm_android_paused();i++)svcSleepThread(10000000ull);
+             break;
+         }''')
+- rep('    usm_audio_close(stream);\n    return NULL;','    usm_audio_close(stream);g_audio_finished=1;\n    return NULL;')
++ rep('    usm_audio_v1_close(stream);\n    return NULL;','    usm_audio_v1_close(stream);g_audio_finished=1;\n    return NULL;')
+  rep('g_mrun=1;g_mdone=0;','g_mrun=1;g_mdone=0;g_audio_finished=0;g_mdone_at=0;')
+  rep('g_mrun = 1, g_mdone = 0,','g_audio_finished=0;g_mdone_at=0;\n    g_mrun = 1, g_mdone = 0,')
+  rep('if(compact<0){fatal("Compact movie decoder failed; restore the full-size build.");return;}','if(compact<0){vlog("movie %s: compact decoder failed; use full-size fallback\\n",base);return;}')
+--- a/port-runtime/integration/native_ui_resolution.py
++++ b/port-runtime/integration/native_ui_resolution.py
+@@ -1,7 +1,9 @@
+ def transform(s):
+  a='static void apply_render_scale(void) {';assert s.count(a)==1
+  s=s.replace(a,'''#include "native_ui_resolution.h"
+-#if defined(USM_IOS) || defined(USM_NATIVE_UI_QA)
++#if defined(USM_IOS)
++#include "renderer_host.h"
++#elif defined(USM_NATIVE_UI_QA)
+ extern bool usm_ios_gl_drawable_size(int*,int*);
+ #endif
+ extern bool usm_direct_menu_active(void);
+@@ -11,7 +13,9 @@
+     if (w < 160) w = 160;
+     if (h < 90) h = 90;''';assert s.count(a)==1
+  s=s.replace(a,'''    int dw=0,dh=0;
+-#if defined(USM_IOS) || defined(USM_NATIVE_UI_QA)
++#if defined(USM_IOS)
++    usm_renderer_drawable_size(&dw,&dh);
++#elif defined(USM_NATIVE_UI_QA)
+     usm_ios_gl_drawable_size(&dw,&dh);
+ #endif
+     bool native_ui=usm_pad_menu_is_open()||(usm_pad_context_mode()==USM_TOUCH_NATIVE_MENU&&usm_direct_menu_active());
+--- /dev/null
++++ b/port-runtime/integration/renderer_host.h
+@@ -0,0 +1,32 @@
++#ifndef USM_RENDERER_HOST_H
++#define USM_RENDERER_HOST_H
++#include <stdbool.h>
++#include <stdint.h>
++#include <stddef.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++#define USM_RENDERER_ABI_V1 1u
++/* Linked in-process renderer owner-thread contract. All callbacks remain
++ * owned by the EAGL host; no UIKit object crosses this C boundary. */
++typedef struct {
++    uint32_t abi_version, size;
++    bool (*open)(int,int);
++    bool (*present)(void);
++    void (*close)(void);
++    unsigned (*backbuffer)(void);
++    bool (*drawable_size)(int*,int*);
++} USMRendererHostV1;
++const USMRendererHostV1 *usm_renderer_host_v1(void);
++static inline const USMRendererHostV1 *usm_renderer_host_checked(void){
++    const USMRendererHostV1 *r=usm_renderer_host_v1();
++    return r&&r->abi_version==USM_RENDERER_ABI_V1&&r->size>=sizeof(*r)&&r->open&&r->present&&r->close&&r->backbuffer&&r->drawable_size?r:NULL;
++}
++static inline bool usm_renderer_open(int w,int h){const USMRendererHostV1*r=usm_renderer_host_checked();return r&&r->open(w,h);}
++static inline bool usm_renderer_present(void){const USMRendererHostV1*r=usm_renderer_host_checked();return r&&r->present();}
++static inline void usm_renderer_close(void){const USMRendererHostV1*r=usm_renderer_host_checked();if(r)r->close();}
++static inline bool usm_renderer_drawable_size(int*w,int*h){const USMRendererHostV1*r=usm_renderer_host_checked();return r&&r->drawable_size(w,h);}
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- a/port-runtime/ios/USMGLSurface.m
++++ b/port-runtime/ios/USMGLSurface.m
+@@ -1,4 +1,5 @@
+ #import "USMGLSurface.h"
++#include "renderer_host.h"
+ #import <QuartzCore/CAEAGLLayer.h>
+ #import <OpenGLES/EAGL.h>
+ #import <OpenGLES/ES3/gl.h>
+@@ -54,3 +55,10 @@
+  return ok;
+ }}
+ void usm_ios_gl_close(void){@autoreleasepool{if(ctx&&[EAGLContext setCurrentContext:ctx]){free_scene();free_drawable();[EAGLContext setCurrentContext:nil];}ctx=nil;}}
++
++/* Immutable statically linked host ABI. Existing EAGL owner and lifecycle
++ * are unchanged; no allocation or state is moved through this contract. */
++const USMRendererHostV1 *usm_renderer_host_v1(void){
++ static const USMRendererHostV1 api={USM_RENDERER_ABI_V1,sizeof(USMRendererHostV1),usm_ios_gl_open,usm_ios_gl_present,usm_ios_gl_close,usm_ios_gl_backbuffer,usm_ios_gl_drawable_size};
++ return &api;
++}
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -2,8 +2,8 @@
+   {
+     "phase": "pre",
+     "path": "port-app/USMApp.m",
+-    "sha256": "cdbd58d505ba5501940a9d4e497c312908c29dfe3c2bba4b6242c2991c7547ec",
+-    "bytes": 16875
++    "sha256": "ac6d0a4de5d9794311caca57c0fa7cb374132d2e8472f195f5bf164268b629e6",
++    "bytes": 17725
+   },
+   {
+     "phase": "pre",
+@@ -38,20 +38,20 @@
+   {
+     "phase": "pre",
+     "path": "port-input/pad.c",
+-    "sha256": "278196945de7caf9cdf333103385407417e4315802d94a039cf16ee2835f74fb",
+-    "bytes": 36852
++    "sha256": "acea60c9cb54b2db1f6e993045c42ad2ffa0bbca071f82afef31248f620a506c",
++    "bytes": 39173
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/pad.h",
+-    "sha256": "84eee0a28b138ebd67e9f1d67e1b59113d5f0eab371ae7201f791a34d9f5fe6a",
+-    "bytes": 6740
++    "sha256": "de5a1356c19d0cb7b4bc65d4bf03579e8cbbc046463a6a05c3fca206808f4246",
++    "bytes": 6335
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/USMTouchView.m",
+-    "sha256": "6466b54a308e8c76007f01e1f5b22146b4af60cae416a46f2a3d9a59631c66a6",
+-    "bytes": 50045
++    "sha256": "eec9fd4587fe38e04cf4ae0e165e11fd15391da8ef1e9b1f7d1ede4eaaf5ca2e",
++    "bytes": 50823
+   },
+   {
+     "phase": "pre",
+@@ -122,8 +122,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/gl.c",
+-    "sha256": "a6d6c6b9f2bab01835122bff9749b521f0d80f09ebf50e1b1b93695f471be522",
+-    "bytes": 203747
++    "sha256": "d1e90127077f5302a4a19d480e4d00b1b7b27ec806449529f2e28e30aef593c7",
++    "bytes": 203821
+   },
+   {
+     "phase": "pre",
+@@ -146,8 +146,8 @@
+   {
+     "phase": "pre",
+     "path": "port-runtime/ios/USMGLSurface.m",
+-    "sha256": "43646a56215ef70604b2f1c3beb6485ed4f223d6714fd31ae2799f9a4e3f5a93",
+-    "bytes": 7432
++    "sha256": "f4a724698078758552aa07763816a3964c7f478727bba83ed0bf96a3dcbb3880",
++    "bytes": 7864
+   },
+   {
+     "phase": "pre",
+@@ -248,8 +248,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/USMApp.m",
+-    "sha256": "85be226d6468cb3071cfa74f902775e9ab87f5c034b921257f1780900d5c8ad9",
+-    "bytes": 17868
++    "sha256": "2af48196038e8a57fe1e5b55e84007c89e155c44cc1ec83577fac3ddcc8bb4b7",
++    "bytes": 18718
+   },
+   {
+     "phase": "post",
+@@ -272,8 +272,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/draw.c",
+-    "sha256": "597168724c353505012b4e805003716f60d6dec4351bcfcd11bccb7e7ee8ddf8",
+-    "bytes": 204572
++    "sha256": "c055ccd99bbf185c524f77d4998c71b933e5264f16050652e83d18d213bd4138",
++    "bytes": 204646
+   },
+   {
+     "phase": "pre",
+@@ -308,8 +308,8 @@
+   {
+     "phase": "pre",
+     "path": "port-input/USMGameController.inc",
+-    "sha256": "ab204ef58d4d7eee30a3cea3abbaa54023d9bee6f6ed2c131d59f8ac0194b733",
+-    "bytes": 3763
++    "sha256": "059bd71a8278c670fa66914f7a6135b2ee6dbf8740d36a107583dce82e216f7d",
++    "bytes": 3860
+   },
+   {
+     "phase": "pre",
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
+@@ -6,7 +6,7 @@
+ #import "UpdateCoordinator.h"
+ extern bool usm_update_title_visible(void);
+ #endif
+-#include "ios_platform_api.h"
++#include "engine_lifecycle.h"
+ #include "mod_preset.h"
+ #include "quality_profile.h"
+ #include <math.h>
+@@ -96,6 +96,20 @@
+ -(void)launchPhase:(NSString*)phase;
+ @end
+ static __weak USMController *activeController;
++static void USMEngineEnded(const char *reason);
++static const USMEngineLifecycleV1 *engine;
++static BOOL USMEngineBind(void){
++ const USMEngineLifecycleV1 *api=usm_engine_lifecycle_v1();
++ if(!api||api->abi_version!=USM_ENGINE_ABI_V1||api->size<sizeof(*api)||!api->bind_host||!api->start||!api->set_active)return NO;
++ const USMEngineHostV1 host={USM_ENGINE_ABI_V1,sizeof(USMEngineHostV1),USMEngineEnded};
++ if(!api->bind_host(&host))return NO;
++ engine=api;return YES;
++}
++static void USMEngineSetActive(BOOL value,float hz){if(engine)engine->set_active(value?1u:0u,hz);}
++static BOOL USMEngineStart(const char *game,const char *save,int w,int h){
++ const USMEngineStartV1 params={USM_ENGINE_ABI_V1,sizeof(USMEngineStartV1),game,save,(uint32_t)w,(uint32_t)h};
++ return engine&&engine->start(&params);
++}
+ @implementation USMController
+ -(BOOL)prefersStatusBarHidden { return YES; }
+ // During the active game, protect long two-thumb gestures from an accidental
+@@ -150,7 +164,7 @@
+  ]];
+ }
+ -(void)viewDidAppear:(BOOL)animated {
+- [super viewDidAppear:animated];self.appeared=YES;[self startIfReady];
++ [super viewDidAppear:animated];if(!engine&&!USMEngineBind()){[self showError:@"Motore incompatibile."];return;}self.appeared=YES;[self startIfReady];
+ }
+ -(void)showError:(NSString *)reason {
+  self.diagnosticGeneration++;
+@@ -159,7 +173,7 @@
+  if(self.updateTimer)[self.updates syncTitle:NO]; /* Preserve durable runtime-fault rollback. */
+  [self.updateTimer invalidate];self.updateTimer=nil;
+ #endif
+- [self.touch setStartupSuspended:YES];[self.physicalController stop];[self.touch resetInput];usm_ios_gl_set_active(false);usm_ios_game_set_active(false,0);
++ [self.touch setStartupSuspended:YES];[self.physicalController stop];[self.touch resetInput];usm_ios_gl_set_active(false);USMEngineSetActive(false,0);
+  [self.duoTimer invalidate];self.duoTimer=nil;
+  self.touch.hidden=YES;self.surface.hidden=YES;self.status.hidden=NO;
+  self.status.text=[NSString stringWithFormat:@"%@\nTocca per copiare il log. Chiudi e riapri l'app per una nuova sessione.",reason?:@"Sessione terminata."];
+@@ -272,16 +286,16 @@
+  [self.touch setGuestCanvasWidth:rw height:rh];
+  [self launchPhase:@"drawable-request"];
+  usm_ios_gl_set_view(self.surface);usm_ios_gl_set_active(true);
+- usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
+- BOOL ok=usm_ios_game_start(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
++ USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
++ BOOL ok=USMEngineStart(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
+  if(!ok){[self showError:@"Avvio non riuscito."];return;}
+  self.started=YES;self.starting=NO;[self.touch setStartupSuspended:NO];self.touch.hidden=NO;self.playing=YES;[self.physicalController start];[self launchPhase:@"native-thread-created"];
+ }
+--(void)pause {self.foregroundAllowed=NO;self.playing=NO;[self.physicalController stop];if(!self.started||self.ended)return;[self.touch resetInput];usm_ios_game_set_active(false,0);usm_ios_gl_set_active(false);}
+--(void)resume {self.foregroundAllowed=YES;if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;[self.physicalController start];}
++-(void)pause {self.foregroundAllowed=NO;self.playing=NO;[self.physicalController stop];if(!self.started||self.ended)return;[self.touch resetInput];USMEngineSetActive(false,0);usm_ios_gl_set_active(false);}
++-(void)resume {self.foregroundAllowed=YES;if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;[self.physicalController start];}
+ -(void)endSession:(NSString*)reason { [self showError:reason]; }
+ @end
+-void usm_ios_session_end(const char*reason){
++static void USMEngineEnded(const char*reason){
+  NSString *message=reason?[NSString stringWithUTF8String:reason]:@"Sessione terminata.";
+  dispatch_async(dispatch_get_main_queue(),^{[activeController endSession:message];});
+ }
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
+@@ -683,7 +683,9 @@
+    buffer live (the game's own picture keeps its size and is drawn scaled into it, like at any window size), so the GPU
+    really fills fewer pixels; the display's compositor scales the buffer up to the screen for free. */
+ #include "native_ui_resolution.h"
+-#if defined(USM_IOS) || defined(USM_NATIVE_UI_QA)
++#if defined(USM_IOS)
++#include "renderer_host.h"
++#elif defined(USM_NATIVE_UI_QA)
+ extern bool usm_ios_gl_drawable_size(int*,int*);
+ #endif
+ extern bool usm_direct_menu_active(void),usm_loading_active(void),usm_press_start_active(void);
+@@ -699,7 +701,9 @@
+     if (!s_base_w) s_base_w = g_screen_w, s_base_h = g_screen_h;
+     int pct = options_get_render_scale();
+     int dw=0,dh=0;
+-#if defined(USM_IOS) || defined(USM_NATIVE_UI_QA)
++#if defined(USM_IOS)
++    usm_renderer_drawable_size(&dw,&dh);
++#elif defined(USM_NATIVE_UI_QA)
+     usm_ios_gl_drawable_size(&dw,&dh);
+ #endif
+     bool native_ui=!native_menu_size_failed&&ui_resolution_scene();
+--- a/r11-overrides/pre/ios-runtime-draft/gl.c
++++ b/r11-overrides/pre/ios-runtime-draft/gl.c
+@@ -677,7 +677,9 @@
+    buffer live (the game's own picture keeps its size and is drawn scaled into it, like at any window size), so the GPU
+    really fills fewer pixels; the display's compositor scales the buffer up to the screen for free. */
+ #include "native_ui_resolution.h"
+-#if defined(USM_IOS) || defined(USM_NATIVE_UI_QA)
++#if defined(USM_IOS)
++#include "renderer_host.h"
++#elif defined(USM_NATIVE_UI_QA)
+ extern bool usm_ios_gl_drawable_size(int*,int*);
+ #endif
+ extern bool usm_direct_menu_active(void),usm_loading_active(void),usm_press_start_active(void);
+@@ -693,7 +695,9 @@
+     if (!s_base_w) s_base_w = g_screen_w, s_base_h = g_screen_h;
+     int pct = options_get_render_scale();
+     int dw=0,dh=0;
+-#if defined(USM_IOS) || defined(USM_NATIVE_UI_QA)
++#if defined(USM_IOS)
++    usm_renderer_drawable_size(&dw,&dh);
++#elif defined(USM_NATIVE_UI_QA)
+     usm_ios_gl_drawable_size(&dw,&dh);
+ #endif
+     bool native_ui=!native_menu_size_failed&&ui_resolution_scene();
+--- a/r11-overrides/pre/port-app/USMApp.m
++++ b/r11-overrides/pre/port-app/USMApp.m
+@@ -6,7 +6,7 @@
+ #import "UpdateCoordinator.h"
+ extern bool usm_update_title_visible(void);
+ #endif
+-#include "ios_platform_api.h"
++#include "engine_lifecycle.h"
+ #include "mod_preset.h"
+ #include "quality_profile.h"
+ #include <math.h>
+@@ -91,6 +91,20 @@
+ -(void)launchPhase:(NSString*)phase;
+ @end
+ static __weak USMController *activeController;
++static void USMEngineEnded(const char *reason);
++static const USMEngineLifecycleV1 *engine;
++static BOOL USMEngineBind(void){
++ const USMEngineLifecycleV1 *api=usm_engine_lifecycle_v1();
++ if(!api||api->abi_version!=USM_ENGINE_ABI_V1||api->size<sizeof(*api)||!api->bind_host||!api->start||!api->set_active)return NO;
++ const USMEngineHostV1 host={USM_ENGINE_ABI_V1,sizeof(USMEngineHostV1),USMEngineEnded};
++ if(!api->bind_host(&host))return NO;
++ engine=api;return YES;
++}
++static void USMEngineSetActive(BOOL value,float hz){if(engine)engine->set_active(value?1u:0u,hz);}
++static BOOL USMEngineStart(const char *game,const char *save,int w,int h){
++ const USMEngineStartV1 params={USM_ENGINE_ABI_V1,sizeof(USMEngineStartV1),game,save,(uint32_t)w,(uint32_t)h};
++ return engine&&engine->start(&params);
++}
+ @implementation USMController
+ -(BOOL)prefersStatusBarHidden { return YES; }
+ // During the active game, protect long two-thumb gestures from an accidental
+@@ -131,7 +145,7 @@
+  ]];
+ }
+ -(void)viewDidAppear:(BOOL)animated {
+- [super viewDidAppear:animated];self.appeared=YES;[self startIfReady];
++ [super viewDidAppear:animated];if(!engine&&!USMEngineBind()){[self showError:@"Motore incompatibile."];return;}self.appeared=YES;[self startIfReady];
+ }
+ -(void)showError:(NSString *)reason {
+  self.diagnosticGeneration++;
+@@ -140,7 +154,7 @@
+  if(self.updateTimer)[self.updates syncTitle:NO]; /* Preserve durable runtime-fault rollback. */
+  [self.updateTimer invalidate];self.updateTimer=nil;
+ #endif
+- [self.touch setStartupSuspended:YES];[self.physicalController stop];[self.touch resetInput];usm_ios_gl_set_active(false);usm_ios_game_set_active(false,0);
++ [self.touch setStartupSuspended:YES];[self.physicalController stop];[self.touch resetInput];usm_ios_gl_set_active(false);USMEngineSetActive(false,0);
+  self.touch.hidden=YES;self.surface.hidden=YES;self.status.hidden=NO;
+  self.status.text=[NSString stringWithFormat:@"%@\nTocca per copiare il log. Chiudi e riapri l'app per una nuova sessione.",reason?:@"Sessione terminata."];
+ }
+@@ -252,16 +266,16 @@
+  [self.touch setGuestCanvasWidth:rw height:rh];
+  [self launchPhase:@"drawable-request"];
+  usm_ios_gl_set_view(self.surface);usm_ios_gl_set_active(true);
+- usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
+- BOOL ok=usm_ios_game_start(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
++ USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
++ BOOL ok=USMEngineStart(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
+  if(!ok){[self showError:@"Avvio non riuscito."];return;}
+  self.started=YES;self.starting=NO;[self.touch setStartupSuspended:NO];self.touch.hidden=NO;self.playing=YES;[self.physicalController start];[self launchPhase:@"native-thread-created"];
+ }
+--(void)pause {self.foregroundAllowed=NO;self.playing=NO;[self.physicalController stop];if(!self.started||self.ended)return;[self.touch resetInput];usm_ios_game_set_active(false,0);usm_ios_gl_set_active(false);}
+--(void)resume {self.foregroundAllowed=YES;if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;[self.physicalController start];}
++-(void)pause {self.foregroundAllowed=NO;self.playing=NO;[self.physicalController stop];if(!self.started||self.ended)return;[self.touch resetInput];USMEngineSetActive(false,0);usm_ios_gl_set_active(false);}
++-(void)resume {self.foregroundAllowed=YES;if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;[self.physicalController start];}
+ -(void)endSession:(NSString*)reason { [self showError:reason]; }
+ @end
+-void usm_ios_session_end(const char*reason){
++static void USMEngineEnded(const char*reason){
+  NSString *message=reason?[NSString stringWithUTF8String:reason]:@"Sessione terminata.";
+  dispatch_async(dispatch_get_main_queue(),^{[activeController endSession:message];});
+ }
+--- a/r11-overrides/pre/port-input/USMGameController.inc
++++ b/r11-overrides/pre/port-input/USMGameController.inc
+@@ -1,5 +1,6 @@
+ #import <GameController/GameController.h>
+ #include "physical_gamepad.h"
++#include "input_ui_contract.h"
+ 
+ /* Stable local player only. iOS Settings pairs Bluetooth controllers; a
+  * connected extended controller is picked automatically. Touch remains active. */
+@@ -44,14 +45,14 @@
+  BOOL title=usm_press_start_active();
+  if(!initial&&title&&(raw.buttons&~self.previous&startMask))usm_press_start_request();
+  self.previous=raw.buttons;
+- usm_pad_gamepad_apply(raw,!initial&&!title&&!usm_loading_active());
++ usm_input_ui_r11_v1()->gamepad_apply(raw.buttons,raw.lx,raw.ly,raw.rx,raw.ry,!initial&&!title&&!usm_loading_active());
+ }
+ -(void)detach{
+  // Invalidate queued value-change handlers before detaching, even when the
+  // identical GCController is selected again after returning to foreground.
+  self.selectionGeneration++;
+  if(self.selected){self.selected.extendedGamepad.valueChangedHandler=nil;self.selected=nil;}
+- self.previous=0;usm_pad_gamepad_disconnect();
++ self.previous=0;usm_input_ui_r11_v1()->gamepad_disconnect();
+ }
+ -(void)refresh{
+  if(!self.active)return;
+--- a/r11-overrides/pre/port-input/USMTouchView.m
++++ b/r11-overrides/pre/port-input/USMTouchView.m
+@@ -4,7 +4,8 @@
+ #define usm_patch_value(id,fallback) (fallback)
+ #endif
+ #import "USMTouchView.h"
+-#include "pad.h"
++#include "input_ui_contract.h"
++#include "native_menu_pointer.h"
+ extern bool usm_native_map_active(void);
+ extern bool usm_native_pause_back_available(void);
+ #include "menu_layout.h"
+@@ -108,7 +109,7 @@
+  if(startupSuspended==suspended)return;startupSuspended=suspended;
+  [self resetInput];if(!suspended)[self syncMenuMode];[self setNeedsDisplay];
+ }
+-- (void)dealloc{[modeTimer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];usm_pad_reset();}
++- (void)dealloc{[modeTimer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];usm_input_ui_v1()->reset();}
+ - (void)onInactive:(NSNotification*)note{(void)note;[self resetInput];}
+ - (void)didMoveToWindow{[super didMoveToWindow];[modeTimer invalidate];modeTimer=nil;if(!self.window){[self resetInput];return;}__weak USMTouchView *weakSelf=self;modeTimer=[NSTimer scheduledTimerWithTimeInterval:0.033 repeats:YES block:^(NSTimer*t){USMTouchView *v=weakSelf;if(!v){[t invalidate];return;}[v syncMenuMode];}];}
+ static uint64_t touchNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*1000000000ull+(uint64_t)t.tv_nsec;}
+@@ -125,14 +126,14 @@
+  return usm_ui_combat_transition(prior,keyCount,next,n);
+ }
+ - (void)emitHaptic:(USMTouchHaptic)kind {
+- if(!usm_pad_haptics_enabled()||kind==USM_HAPTIC_NONE)return;
++ if(!usm_input_ui_v1()->haptics_enabled()||kind==USM_HAPTIC_NONE)return;
+  if(kind==USM_HAPTIC_INTERFACE){[selectionFeedback selectionChanged];[selectionFeedback prepare];return;}
+  UIImpactFeedbackGenerator*g=kind==USM_HAPTIC_COMBAT?combatFeedback:kind==USM_HAPTIC_ESCAPE?escapeFeedback:feedback;
+  [g impactOccurred];[g prepare];
+ }
+ - (BOOL)activateNativeMapClose {
+  [self syncMenuMode];if(!mapUI||menuShown)return NO;
+- uint64_t owner=nextID++;usm_pad_button(owner,USM_MAP,true);usm_pad_release(owner);[self emitHaptic:USM_HAPTIC_INTERFACE];return YES;
++ uint64_t owner=nextID++;usm_input_ui_v1()->button(owner,USM_MAP,true);usm_input_ui_v1()->release(owner);[self emitHaptic:USM_HAPTIC_INTERFACE];return YES;
+ }
+ - (void)refreshMapAccessibility {
+  if(!mapUI){mapAccessibility=nil;self.accessibilityElements=nil;return;}
+@@ -167,7 +168,7 @@
+    }
+   }
+  }
+- usm_pad_hud_geometry_publish(&g);
++ usm_input_ui_r11_v1()->hud_geometry_publish(&g);
+ }
+ - (void)rebuildKeys {
+  if(startupSuspended){keyCount=0;[self setNeedsDisplay];return;}
+@@ -191,7 +192,7 @@
+ }
+ - (void)syncMenuMode{
+  if(startupSuspended)return;
+- BOOL m=usm_pad_menu_is_open();USMTouchMode c=usm_pad_context_mode();
++ BOOL m=usm_input_ui_v1()->menu_is_open();USMTouchMode c=usm_input_ui_v1()->context_mode();
+  BOOL loading=usm_loading_active(),modal=usm_tutorial_pointer_active(),start=usm_press_start_active();
+  BOOL map=usm_touch_map_visible(m,loading,modal,start,c,usm_native_map_active());
+  unsigned stock=!map&&!m&&!loading&&!modal&&!start&&c==USM_TOUCH_NATIVE_MENU?usm_wd_stock_menu_state():0;
+@@ -200,27 +201,27 @@
+  BOOL direct=c==USM_TOUCH_NATIVE_MENU&&(stock||map||back||resume||usm_direct_menu_active()||modal);
+  if(m!=menuShown||c!=contextMode||loading!=loadingUI||modal!=modalUI||start!=startUI||map!=mapUI||stock!=stockState||back!=profileBackUI||resume!=pauseResumeUI){
+   menuShown=m;contextMode=c;directUI=direct;loadingUI=loading;modalUI=modal;startUI=start;mapUI=map;stockState=stock;profileBackUI=back;pauseResumeUI=resume;
+-  for(USMTouchToken*v in tokens.objectEnumerator)usm_pad_cancel(v.ident);
++  for(USMTouchToken*v in tokens.objectEnumerator)usm_input_ui_v1()->cancel(v.ident);
+   [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;
+   toolsOpen=NO;promptMask=0;liveLayout=0;pauseBegan=0;memset(keyReveal,0,sizeof keyReveal);[self rebuildKeys];
+  }
+  if(direct!=directUI){
+   // A verified direct screen may arrive while UI is still showing an old controller.
+   // Cancel the prior owner now instead of leaving invisible active hit targets.
+-  if(direct){for(USMTouchToken*v in tokens.objectEnumerator)usm_pad_cancel(v.ident);[tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;}
++  if(direct){for(USMTouchToken*v in tokens.objectEnumerator)usm_input_ui_v1()->cancel(v.ident);[tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;}
+   if(!tokens.count){directUI=direct;[self rebuildKeys];}
+  }
+  if(self.isFirstResponder&&!usm_profile_active()){[self resignFirstResponder];usm_profile_clear_keys();}
+  uint64_t now=touchNow();
+  BOOL repaint=NO;for(int a=0;a<=USM_UI_WEBZIP;a++)if(keyReveal[a]){repaint=YES;if(usm_touch_reveal(now,keyReveal[a],UIAccessibilityIsReduceMotionEnabled())>=1.f)keyReveal[a]=0;}if(repaint)[self setNeedsDisplay];
+- float level=0;uint64_t epoch=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen)?usm_pad_escape_target(&level):0;
++ float level=0;uint64_t epoch=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen)?usm_input_ui_v1()->escape_target(&level):0;
+  BOOL escapeChanged=epoch!=meterTag;
+  if(escapeChanged){qtePolicy=usm_logic_qte_policy(isfinite(level)?(int)lroundf(MAX(0,MIN(1,level))*1000.f):0);}
+  if(epoch!=meterTag||needle!=level){meterTag=epoch;needle=level;[self setNeedsDisplay];}
+  if(meterTag)[self setNeedsDisplay];
+- unsigned cue=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&!meterTag)?usm_pad_gesture_hint_at(now):0;
++ unsigned cue=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&!meterTag)?usm_input_ui_v1()->gesture_hint_at(now):0;
+  if(cue!=gestureCue||cue){gestureCue=cue;[self setNeedsDisplay];}
+- BOOL actual=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&usm_pad_actual_swing();
++ BOOL actual=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&usm_input_ui_v1()->actual_swing();
+  if(actual!=actualSwing||escapeChanged){
+   actualSwing=actual;
+   /* Both combined Jump/hold and explicit Swing fingers change meaning at
+@@ -233,20 +234,20 @@
+    if(!actual||epoch){v.slideZipInside=v.slideZipLit=NO;v.slideBoostInside=v.slideBoostLit=NO;}
+    if(v.role!=RoleButton||(v.action!=USM_SWING&&(v.action!=USM_JUMP||!mc_active().hold_swing)))continue;
+    if(cameraFromSwing&&cameraOwner==v.ident){
+-    usm_pad_camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;
++    usm_input_ui_v1()->camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;
+    }
+    v.anchor=[touch locationInView:self];
+   }
+   [self setNeedsDisplay];
+  }
+- uint32_t p=usm_pad_prompt_at(now);
++ uint32_t p=usm_input_ui_v1()->prompt_at(now);
+  // The old attacker-near pulse is not proof of an active city crime:
+  // this would hide Punch/Kick until the first enemy hit. The actual
+  // original-event snapshot affects only UIKit visibility, not swing physics,
+  // player capability, peer gameplay, or simulated combat.
+  BOOL world=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!meterTag;
+- BOOL visibleCombat=world&&(usm_pad_actual_combat()||USMObservedOriginalCrime());
+- unsigned live=(actual?USM_UI_LIVE_SWING:0)|(meterTag?USM_UI_LIVE_ESCAPE:0)|(visibleCombat?USM_UI_LIVE_COMBAT:0)|(usm_pad_spider_known()?USM_UI_LIVE_SPIDER:0);
++ BOOL visibleCombat=world&&(usm_input_ui_v1()->actual_combat()||USMObservedOriginalCrime());
++ unsigned live=(actual?USM_UI_LIVE_SWING:0)|(meterTag?USM_UI_LIVE_ESCAPE:0)|(visibleCombat?USM_UI_LIVE_COMBAT:0)|(usm_input_ui_v1()->spider_known()?USM_UI_LIVE_SPIDER:0);
+  // Combat may hide the paired shortcut. Existing contact tokens keep
+  // their original actions until release, including a held Web Zip.
+  if(!menuShown&&(p!=promptMask||live!=liveLayout)&&(![self buttonIsHeld]||[self canRevealDuringHold:live prompt:p])){promptMask=p;liveLayout=live;[self rebuildKeys];}
+@@ -264,10 +265,10 @@
+    CGPoint current=[touch locationInView:self];
+    BOOL inside=!CGRectIsEmpty(nextBoost)&&(CGRectContainsPoint(nextBoost,v.lastPoint)||
+     (hypot(current.x-v.lastPoint.x,current.y-v.lastPoint.y)<=2&&CGRectContainsPoint(nextBoost,current)));
+-   usm_pad_mobile_boost_reanchor(v.ident,inside);
++   usm_input_ui_r11_v1()->mobile_boost_reanchor(v.ident,inside);
+    if(inside){
+     v.slideBoostInside=YES;v.slideBoostLit=NO;v.anchor=current;
+-    if(cameraOwner==v.ident){usm_pad_camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
++    if(cameraOwner==v.ident){usm_input_ui_v1()->camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
+    }
+   }
+   boostBox=nextBoost;[self setNeedsDisplay];
+@@ -275,7 +276,7 @@
+  if(changedDynamic)[self publishHUDGeometry];
+ }
+ - (CGRect)menuCanvas{CGFloat w=self.bounds.size.width,h=self.bounds.size.height;CGFloat q=MIN(w/USM_MENU_WIDTH,h/USM_MENU_HEIGHT);return CGRectMake((w-USM_MENU_WIDTH*q)/2,(h-USM_MENU_HEIGHT*q)/2,USM_MENU_WIDTH*q,USM_MENU_HEIGHT*q);}
+-- (void)resetTouchGeometry { [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;pauseBegan=0;memset(keyReveal,0,sizeof keyReveal);meterTag=lastTap=0;meterBox=boostBox=CGRectZero;needle=0;gestureCue=0;usm_pad_reset(); }
++- (void)resetTouchGeometry { [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;pauseBegan=0;memset(keyReveal,0,sizeof keyReveal);meterTag=lastTap=0;meterBox=boostBox=CGRectZero;needle=0;gestureCue=0;usm_input_ui_v1()->reset(); }
+ - (void)resetInput { if(self.isFirstResponder)[self resignFirstResponder];usm_profile_clear_keys();[self resetTouchGeometry];[self rebuildKeys]; }
+ - (void)layoutSubviews {
+  [super layoutSubviews];CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);if(CGRectIsEmpty(b))return;
+@@ -298,7 +299,7 @@
+  return CGRectMake(box.x,box.y,box.w,box.h);
+ }
+ - (CGRect)nativeBoostBox {
+- if(!actualSwing||meterTag||menuShown||toolsOpen||stockState||contextMode!=USM_TOUCH_WORLD||!usm_pad_boost_available(touchNow()))return CGRectZero;
++ if(!actualSwing||meterTag||menuShown||toolsOpen||stockState||contextMode!=USM_TOUCH_WORLD||!usm_input_ui_r11_v1()->boost_available(touchNow()))return CGRectZero;
+  CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
+  USMEscapeRect occupied[USM_UI_MAX_KEYS],box,held={0};
+  int desired=mc_active().hold_swing?USM_JUMP:USM_SWING;
+@@ -311,7 +312,7 @@
+ }
+ - (BOOL)insideEscape:(CGPoint)p {return meterTag&&!CGRectIsEmpty(meterBox)&&hypot(p.x-CGRectGetMidX(meterBox),p.y-CGRectGetMidY(meterBox))<=40;}
+ - (void)releaseWorldContactsForPause {
+- for(USMTouchToken*v in tokens.objectEnumerator)usm_pad_cancel(v.ident);
++ for(USMTouchToken*v in tokens.objectEnumerator)usm_input_ui_v1()->cancel(v.ident);
+  [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;
+  pauseBegan=touchNow();
+ }
+@@ -319,7 +320,7 @@
+  if(moveOwner||contextMode!=USM_TOUCH_WORLD||menuShown||loadingUI||modalUI||startUI||usm_touch_pause_block(touchNow(),pauseBegan))return;
+  uint64_t selected=0;USMTouchToken *candidate=nil;
+  for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleMoveStandby){uint64_t next=usm_touch_joystick_choose(selected,v.ident,CGRectContainsPoint(moveZone,v.anchor));if(next!=selected){selected=next;candidate=v;}}
+- if(candidate){candidate.role=RoleMove;moveOwner=candidate.ident;moveAnchor=candidate.anchor;moveKnob=CGPointZero;usm_pad_stick(candidate.ident,0,0,0);}
++ if(candidate){candidate.role=RoleMove;moveOwner=candidate.ident;moveAnchor=candidate.anchor;moveKnob=CGPointZero;usm_input_ui_v1()->stick(candidate.ident,0,0,0);}
+ }
+ - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
+  if(startupSuspended)return;
+@@ -338,19 +339,19 @@
+   }
+   if([self insideEscape:p]){v.role=RoleEscape;v.escapeTag=meterTag;v.escapeBegan=touchNow();v.escapePolicy=qtePolicy;v.anchor=p;[tokens setObject:v forKey:touch];continue;}
+   if(!CGRectIsEmpty(boostBox)&&CGRectContainsPoint(boostBox,p)){
+-   v.role=RoleBoost;v.anchor=p;v.slideBoostLit=usm_pad_mobile_boost_touch(v.ident,touchNow());
++   v.role=RoleBoost;v.anchor=p;v.slideBoostLit=usm_input_ui_r11_v1()->mobile_boost_touch(v.ident,touchNow());
+    if(v.slideBoostLit)[self emitHaptic:USM_HAPTIC_TRAVERSAL];
+    [tokens setObject:v forKey:touch];continue;
+   }
+   for(NSUInteger i=0;i<keyCount;i++)if(CGRectContainsPoint(keys[i].box,p)){
+     int a=keys[i].action;
+-    if(a==USM_UI_WEBZIP){v.role=RoleButton;v.action=a;v.anchor=p;usm_pad_buttons(v.ident,(1u<<USM_ZIP)|(1u<<USM_SWING),true);[self emitHaptic:USM_HAPTIC_TRAVERSAL];hit=YES;break;}
++    if(a==USM_UI_WEBZIP){v.role=RoleButton;v.action=a;v.anchor=p;usm_input_ui_v1()->buttons(v.ident,(1u<<USM_ZIP)|(1u<<USM_SWING),true);[self emitHaptic:USM_HAPTIC_TRAVERSAL];hit=YES;break;}
+     if(a>=USM_ACTION_COUNT){v.role=RoleUiTap;v.action=a;v.anchor=p;hit=YES;break;}
+-    if(!usm_pad_action_allowed(contextMode,(USMAction)a))continue;
++    if(!usm_input_ui_v1()->action_allowed(contextMode,(USMAction)a))continue;
+     v.role=RoleButton;v.action=a;v.anchor=p;
+     if(a==USM_PAUSE&&contextMode==USM_TOUCH_WORLD)[self releaseWorldContactsForPause];
+-    if(a==USM_JUMP&&contextMode==USM_TOUCH_WORLD)usm_pad_mobile_jump_begin(v.ident,touchNow());
+-    else usm_pad_button(v.ident,(USMAction)a,true);
++    if(a==USM_JUMP&&contextMode==USM_TOUCH_WORLD)usm_input_ui_r11_v1()->mobile_jump_begin(v.ident,touchNow());
++    else usm_input_ui_v1()->button(v.ident,(USMAction)a,true);
+     [self emitHaptic:usm_touch_haptic_for(v.action)];hit=YES;break;
+   }
+   if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&usm_profile_active()){
+@@ -362,20 +363,20 @@
+   }
+   if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU){
+     float x=0,y=0;
+-    if([self nativePointerPoint:p clamp:NO x:&x y:&y]&&(mapUI?usm_pad_native_map_pointer_begin(v.ident,x,y,(uint32_t)(touchNow()/1000000ull)):usm_pad_native_pointer_begin(v.ident,x,y,(uint32_t)(touchNow()/1000000ull)))){v.role=RoleNativePointer;v.anchor=p;[tokens setObject:v forKey:touch];}
++    if([self nativePointerPoint:p clamp:NO x:&x y:&y]&&(mapUI?usm_input_ui_r11_v1()->native_map_pointer_begin(v.ident,x,y,(uint32_t)(touchNow()/1000000ull)):usm_input_ui_v1()->native_pointer_begin(v.ident,x,y,(uint32_t)(touchNow()/1000000ull)))){v.role=RoleNativePointer;v.anchor=p;[tokens setObject:v forKey:touch];}
+     continue; // direct native menu touch: never send a gameplay stick on the same finger.
+   }
+-  if(!hit&&usm_pad_stick_allowed(contextMode,0)&&CGRectContainsPoint(moveZone,p)){
+-   if(!moveOwner){v.role=RoleMove;v.anchor=p;moveAnchor=p;moveKnob=CGPointZero;moveOwner=v.ident;usm_pad_stick(v.ident,0,0,0);hit=YES;}
++  if(!hit&&usm_input_ui_v1()->stick_allowed(contextMode,0)&&CGRectContainsPoint(moveZone,p)){
++   if(!moveOwner){v.role=RoleMove;v.anchor=p;moveAnchor=p;moveKnob=CGPointZero;moveOwner=v.ident;usm_input_ui_v1()->stick(v.ident,0,0,0);hit=YES;}
+    else if(contextMode==USM_TOUCH_WORLD){v.role=RoleMoveStandby;v.anchor=p;hit=YES;}
+   }
+-  if(!hit&&(!cameraOwner||cameraFromSwing)&&usm_pad_stick_allowed(contextMode,1)){
++  if(!hit&&(!cameraOwner||cameraFromSwing)&&usm_input_ui_v1()->stick_allowed(contextMode,1)){
+    /* While holding Swing, the free strip ABOVE the left stick is also
+       available for look. Buttons, Boost, QTE and stick contacts win first. */
+    BOOL right=CGRectContainsPoint(cameraZone,p);
+    BOOL upperLeft=!meterTag&&p.x>=CGRectGetMinX(moveZone)&&p.x<CGRectGetMinX(cameraZone)&&
+                   p.y>=CGRectGetMinY(cameraZone)&&p.y<CGRectGetMinY(moveZone);
+-   if((right||upperLeft)&&usm_pad_camera_claim(v.ident,!right)){
++   if((right||upperLeft)&&usm_input_ui_r11_v1()->camera_claim(v.ident,!right)){
+     v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;cameraFromSwing=NO;hit=YES;
+    }
+   }
+@@ -403,7 +404,7 @@
+    if(fabs(p.y-v.anchor.y)>18&&fabs(p.y-v.anchor.y)>fabs(p.x-v.anchor.x))v.menuDragged=YES;
+    if(v.menuDragged&&CGRectContainsPoint(c,p)&&fabs(dy)>=28){
+       int steps=(int)MAX(-8,MIN(8,trunc(-dy/28)));
+-      if(usm_pad_menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,steps))v.menuScrollY-=steps*28;
++      if(usm_input_ui_v1()->menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,steps))v.menuScrollY-=steps*28;
+    }
+    continue;
+   }
+@@ -411,24 +412,24 @@
+    const BOOL traversalTouch=v.action==USM_SWING||(v.action==USM_JUMP&&mc_active().hold_swing);
+    if(traversalTouch&&contextMode==USM_TOUCH_WORLD&&!menuShown){
+     BOOL hitBoost=!CGRectIsEmpty(boostBox)&&CGRectContainsPoint(boostBox,p);
+-    BOOL boostAccepted=usm_pad_mobile_boost_slide(v.ident,hitBoost,touchNow());
++    BOOL boostAccepted=usm_input_ui_r11_v1()->mobile_boost_slide(v.ident,hitBoost,touchNow());
+     if(boostAccepted){v.slideBoostLit=YES;[self emitHaptic:USM_HAPTIC_TRAVERSAL];}
+     if(hitBoost&&actualSwing&&!meterTag){
+      /* The same swing thumb can intentionally trigger native Jump boost
+         without releasing its R2 hold or turning this slide into camera look. */
+-     usm_pad_mobile_webzip_slide(v.ident,false,touchNow());
+-     if(cameraOwner==v.ident){usm_pad_camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
++     usm_input_ui_r11_v1()->mobile_webzip_slide(v.ident,false,touchNow());
++     if(cameraOwner==v.ident){usm_input_ui_v1()->camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
+      v.slideZipInside=v.slideZipLit=NO;v.slideBoostInside=YES;v.anchor=p;continue;
+     }
+     if(v.slideBoostInside||v.slideBoostLit){v.slideBoostInside=v.slideBoostLit=NO;v.anchor=p;continue;}
+     BOOL hitZip=NO;
+     for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==USM_UI_WEBZIP&&CGRectContainsPoint(keys[i].box,p)){hitZip=YES;break;}
+-    BOOL zipAccepted=usm_pad_mobile_webzip_slide(v.ident,hitZip,touchNow());
++    BOOL zipAccepted=usm_input_ui_r11_v1()->mobile_webzip_slide(v.ident,hitZip,touchNow());
+     if(zipAccepted){v.slideZipLit=YES;[self emitHaptic:USM_HAPTIC_TRAVERSAL];}
+     if(hitZip&&actualSwing&&!meterTag&&(zipAccepted||v.slideZipInside)){
+      /* This visible native Webzip slide is not a camera gesture. Keep R2
+         owned by the original touch, cancel only its own relative look. */
+-     if(cameraOwner==v.ident){usm_pad_camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
++     if(cameraOwner==v.ident){usm_input_ui_v1()->camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
+      v.slideZipInside=YES;v.anchor=p;continue;
+     }
+     if(v.slideZipInside||v.slideZipLit){v.slideZipInside=v.slideZipLit=NO;v.anchor=p;continue;}
+@@ -436,30 +437,30 @@
+    /* An actual R2 held by this same traversal contact is required, not
+       a different finger/controller or an unpromoted combined Jump. */
+    uint64_t lookNow=touchNow();
+-   if(traversalTouch&&(!actualSwing||meterTag||!usm_pad_traversal_camera_allowed(v.ident,lookNow))){
+-    if(cameraOwner==v.ident){usm_pad_camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
++   if(traversalTouch&&(!actualSwing||meterTag||!usm_input_ui_r11_v1()->traversal_camera_allowed(v.ident,lookNow))){
++    if(cameraOwner==v.ident){usm_input_ui_v1()->camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
+     v.anchor=p;continue;
+    }
+    if(traversalTouch&&actualSwing&&contextMode==USM_TOUCH_WORLD&&!menuShown){
+     BOOL owns=cameraOwner==v.ident,busy=cameraOwner&&!owns;float dx=0,dy=0;
+-    if(owns&&!usm_pad_traversal_camera_owned(v.ident)){
++    if(owns&&!usm_input_ui_r11_v1()->traversal_camera_owned(v.ident)){
+      /* A native detach/reattach can occur between two UIKit timer ticks.
+         Drop the stale UI owner and re-anchor before deliberately reacquiring. */
+      cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;v.anchor=p;continue;
+     }
+     if(busy){v.anchor=p;continue;}
+     if(usm_swing_drag_delta(p.x-v.anchor.x,v.anchor.y-p.y,owns,busy,&dx,&dy)){
+-     if(!owns){if(!usm_pad_camera_begin_traversal(v.ident,lookNow)){v.anchor=p;continue;}cameraOwner=v.ident;cameraFromSwing=YES;}
+-     v.anchor=p;usm_pad_camera_delta(v.ident,dx,dy,lookNow);
++     if(!owns){if(!usm_input_ui_r11_v1()->camera_begin_traversal(v.ident,lookNow)){v.anchor=p;continue;}cameraOwner=v.ident;cameraFromSwing=YES;}
++     v.anchor=p;usm_input_ui_v1()->camera_delta(v.ident,dx,dy,lookNow);
+     }
+    }
+    continue;
+   }
+   if(v.role==RoleEscape){if(![self insideEscape:p])v.escapeTag=0;continue;}
+-  if(v.role==RoleNativePointer){float x=0,y=0;if([self nativePointerPoint:p clamp:YES x:&x y:&y])usm_pad_native_pointer_move(v.ident,x,y,(uint32_t)(touchNow()/1000000ull));continue;}
++  if(v.role==RoleNativePointer){float x=0,y=0;if([self nativePointerPoint:p clamp:YES x:&x y:&y])usm_input_ui_v1()->native_pointer_move(v.ident,x,y,(uint32_t)(touchNow()/1000000ull));continue;}
+   if(v.role==RoleMoveStandby){v.anchor=p;continue;}
+-  if(v.role==RoleMove){CGPoint d=vector(p,v.anchor,radius);usm_pad_stick(v.ident,0,d.x,d.y);moveKnob=d;}
+-  else {CGPoint d=CGPointMake(p.x-v.anchor.x,v.anchor.y-p.y);v.anchor=p;usm_pad_camera_delta(v.ident,d.x,d.y,touchNow());}
++  if(v.role==RoleMove){CGPoint d=vector(p,v.anchor,radius);usm_input_ui_v1()->stick(v.ident,0,d.x,d.y);moveKnob=d;}
++  else {CGPoint d=CGPointMake(p.x-v.anchor.x,v.anchor.y-p.y);v.anchor=p;usm_input_ui_v1()->camera_delta(v.ident,d.x,d.y,touchNow());}
+  }[self setNeedsDisplay];
+ }
+ - (void)finish:(NSSet<UITouch*>*)touches commit:(BOOL)commit {
+@@ -469,17 +470,17 @@
+   USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;
+   if(v.role==RoleEscape&&commit&&v.escapeTag==meterTag){
+    CGPoint p=[touch locationInView:self];uint64_t t=touchNow();int ms=(int)MIN(3001ull,t>=v.escapeBegan?(t-v.escapeBegan)/1000000ull:3001ull);int d=(int)MIN(161.,hypot(p.x-v.anchor.x,p.y-v.anchor.y));
+-   if(usm_logic_qte_accept(v.escapePolicy,d,ms,[self insideEscape:p])&&usm_pad_escape_tap(v.escapeTag)){lastTap=t;[self emitHaptic:USM_HAPTIC_ESCAPE];}
++   if(usm_logic_qte_accept(v.escapePolicy,d,ms,[self insideEscape:p])&&usm_input_ui_v1()->escape_tap(v.escapeTag)){lastTap=t;[self emitHaptic:USM_HAPTIC_ESCAPE];}
+   }
+   if(v.role==RoleStart&&commit&&!v.tapCanceled&&startUI){CGPoint p=[touch locationInView:self];if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)<30)usm_press_start_request();}
+   if(v.role==RoleCamera||(v.role==RoleButton&&(v.action==USM_SWING||v.action==USM_JUMP)&&cameraOwner==v.ident)){
+-   if(commit){CGPoint p=[touch locationInView:self];usm_pad_camera_delta(v.ident,p.x-v.anchor.x,v.anchor.y-p.y,touchNow());}
+-   usm_pad_camera_end(v.ident,commit);
+-  }
+-  if(v.role==RoleMenu&&commit&&usm_pad_menu_is_open()){
++   if(commit){CGPoint p=[touch locationInView:self];usm_input_ui_v1()->camera_delta(v.ident,p.x-v.anchor.x,v.anchor.y-p.y,touchNow());}
++   usm_input_ui_v1()->camera_end(v.ident,commit);
++  }
++  if(v.role==RoleMenu&&commit&&usm_input_ui_v1()->menu_is_open()){
+    CGRect c=[self menuCanvas];CGPoint p=[touch locationInView:self];CGFloat dy=p.y-v.anchor.y,dx=p.x-v.anchor.x;
+    int scroll=fabs(dy)>30&&fabs(dy)>fabs(dx)?(int)MAX(-8,MIN(8,lround(-dy/35))):0;
+-   if(!v.menuDragged&&CGRectContainsPoint(c,p)&&(scroll||hypot(dx,dy)<20))usm_pad_menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,scroll);
++   if(!v.menuDragged&&CGRectContainsPoint(c,p)&&(scroll||hypot(dx,dy)<20))usm_input_ui_v1()->menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,scroll);
+   }
+   if(v.role==RoleNativeEdge&&commit&&contextMode==USM_TOUCH_NATIVE_MENU&&!loadingUI&&!modalUI&&!startUI&&!menuShown){
+    CGPoint p=[touch locationInView:self];CGFloat dx=p.x-v.anchor.x,dy=p.y-v.anchor.y;
+@@ -488,16 +489,16 @@
+     if(v.action==USM_MENU_EDGE_CONFIRM){if(stockState==2)accepted=usm_wd_stock_request(2);else if(stockState==3)accepted=usm_wd_stock_request(3);}
+     else if(mapUI)accepted=[self activateNativeMapClose];
+     else if(profileBackUI){accepted=usm_profile_back_request();if(accepted)[self resignFirstResponder];}
+-    else if(pauseResumeUI)accepted=usm_pad_pause_resume_request(v.ident);
++    else if(pauseResumeUI)accepted=usm_input_ui_r11_v1()->pause_resume_request(v.ident);
+     else if(stockState)accepted=usm_wd_stock_request(stockState==3?4:1);
+-    else { /* The original pause child closes with native Start; title menus retain native Cancel. */usm_pad_button(v.ident,usm_native_pause_back_available()?USM_PAUSE:USM_ACTION,true);usm_pad_release(v.ident);accepted=YES;}
++    else { /* The original pause child closes with native Start; title menus retain native Cancel. */usm_input_ui_v1()->button(v.ident,usm_native_pause_back_available()?USM_PAUSE:USM_ACTION,true);usm_input_ui_v1()->release(v.ident);accepted=YES;}
+     if(accepted)[self emitHaptic:USM_HAPTIC_INTERFACE];
+    }
+   }
+   if(v.role==RoleProfileKeyboard&&commit&&!v.tapCanceled&&usm_profile_active()){
+    float x=0,y=0;if([self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y]&&usm_profile_keyboard_hit(x,y))[self becomeFirstResponder];
+   }
+-  if(v.role==RoleNativePointer){float x=0,y=0;BOOL inside=[self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y];usm_pad_native_pointer_finish(v.ident,x,y,commit&&inside,(uint32_t)(touchNow()/1000000ull));}
++  if(v.role==RoleNativePointer){float x=0,y=0;BOOL inside=[self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y];usm_input_ui_v1()->native_pointer_finish(v.ident,x,y,commit&&inside,(uint32_t)(touchNow()/1000000ull));}
+   if(v.role==RoleUiTap&&commit&&!v.tapCanceled){
+    CGPoint p=[touch locationInView:self];BOOL inside=NO;
+    for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==v.action&&CGRectContainsPoint(keys[i].box,p)){inside=YES;break;}
+@@ -506,7 +507,7 @@
+     if(v.action==USM_UI_BANK)alternateBank=!alternateBank;
+     else if(v.action==USM_UI_TOOLS)toolsOpen=!toolsOpen;
+     else if(v.action==USM_UI_PROFILE_BACK&&profileBackUI&&usm_profile_back_request()){[self resignFirstResponder];}
+-    else if(v.action==USM_UI_PAUSE_RESUME&&pauseResumeUI)usm_pad_pause_resume_request(v.ident);
++    else if(v.action==USM_UI_PAUSE_RESUME&&pauseResumeUI)usm_input_ui_r11_v1()->pause_resume_request(v.ident);
+     else if(v.action==USM_UI_STOCK_BACK&&stockState)usm_wd_stock_request(stockState==3?4:1);
+     else if(v.action==USM_UI_STOCK_APPLY&&stockState==2)usm_wd_stock_request(2);
+     else if(v.action==USM_UI_STOCK_OPEN&&stockState==3)usm_wd_stock_request(3);
+@@ -514,7 +515,7 @@
+    }
+   }
+   if(v.role==RoleButton&&(v.action==USM_MAP||v.action==USM_CENTER||v.action==USM_OPTIONS)){toolsOpen=NO;rebuild=YES;}
+-  if(commit)usm_pad_release(v.ident);else usm_pad_cancel(v.ident);
++  if(commit)usm_input_ui_v1()->release(v.ident);else usm_input_ui_v1()->cancel(v.ident);
+   if(v.ident==moveOwner){moveOwner=0;moveKnob=CGPointZero;}
+   if(v.ident==cameraOwner){cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
+   [tokens removeObjectForKey:touch];
+@@ -607,7 +608,7 @@
+  NSArray *fallback=@[@"↑",@"A",@"P",@"K",@"Z",@"W",@"Ⅱ",@"M",@"◎",@"⚙"];
+  for(NSUInteger i=0;i<keyCount;i++){
+   Key k=keys[i];BOOL ui=k.action>=USM_ACTION_COUNT;
+-  if(!ui&&!usm_pad_action_allowed(contextMode,(USMAction)k.action))continue;
++  if(!ui&&!usm_input_ui_v1()->action_allowed(contextMode,(USMAction)k.action))continue;
+   BOOL active=NO;for(USMTouchToken*v in tokens.objectEnumerator)if(((v.role==RoleButton||v.role==RoleUiTap)&&v.action==k.action)||(actualSwing&&k.action==USM_UI_WEBZIP&&v.slideZipLit)){active=YES;break;}
+   if(k.action==USM_UI_BANK){
+    // Minimal local bank affordance; the actual move icons remain the approved artwork.
+@@ -636,7 +637,7 @@
+   else {NSString *s=fallback[a];NSDictionary*attrs=@{NSFontAttributeName:[UIFont systemFontOfSize:d*.65 weight:UIFontWeightSemibold],NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:opacity]};CGSize z=[s sizeWithAttributes:attrs];[s drawAtPoint:CGPointMake(CGRectGetMidX(k.box)-z.width/2,CGRectGetMidY(k.box)-z.height/2) withAttributes:attrs];}
+  }
+  [self drawGestureCue];
+- if(mapUI||!usm_pad_stick_allowed(contextMode,0)||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
++ if(mapUI||!usm_input_ui_v1()->stick_allowed(contextMode,0)||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
+  if(moveOwner){
+   CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);CGFloat hint=usm_mini_hint_active()?self.bounds.origin.x+self.bounds.size.width*usm_mini_hint_left()-8:INFINITY;
+   USMTouchRing ink=usm_touch_ring(moveAnchor.x,moveAnchor.y,radius,CGRectGetMinX(safe),CGRectGetMinY(safe),CGRectGetMaxX(safe),CGRectGetMaxY(safe),hint);
+--- a/r11-overrides/pre/port-input/pad.c
++++ b/r11-overrides/pre/port-input/pad.c
+@@ -553,3 +553,61 @@
+ bool usm_pad_hud_geometry_snapshot(USMHUDGeometry*out){
+  if(!out)return false;pthread_mutex_lock(&hud_geometry_lock);*out=hud_geometry;pthread_mutex_unlock(&hud_geometry_lock);return out->kind!=0;
+ }
++
++/* Static UI facade: preserve the existing pad state and exact function semantics. */
++const USMInputUIV1 *usm_input_ui_v1(void) {
++ static const USMInputUIV1 api = {
++  .version=USM_INPUT_UI_ABI_V1,.size=sizeof(USMInputUIV1),
++  .action_allowed=usm_pad_action_allowed,
++  .actual_combat=usm_pad_actual_combat,
++  .actual_swing=usm_pad_actual_swing,
++  .button=usm_pad_button,
++  .buttons=usm_pad_buttons,
++  .camera_begin=usm_pad_camera_begin,
++  .camera_delta=usm_pad_camera_delta,
++  .camera_end=usm_pad_camera_end,
++  .cancel=usm_pad_cancel,
++  .context_mode=usm_pad_context_mode,
++  .escape_tap=usm_pad_escape_tap,
++  .escape_target=usm_pad_escape_target,
++  .gesture_hint_at=usm_pad_gesture_hint_at,
++  .haptics_enabled=usm_pad_haptics_enabled,
++  .menu_enqueue=usm_pad_menu_enqueue,
++  .menu_is_open=usm_pad_menu_is_open,
++  .native_pointer_begin=usm_pad_native_pointer_begin,
++  .native_pointer_finish=usm_pad_native_pointer_finish,
++  .native_pointer_move=usm_pad_native_pointer_move,
++  .prompt_at=usm_pad_prompt_at,
++  .release=usm_pad_release,
++  .reset=usm_pad_reset,
++  .spider_known=usm_pad_spider_known,
++  .stick=usm_pad_stick,
++  .stick_allowed=usm_pad_stick_allowed,
++ };
++ return &api;
++}
++static void ui_gamepad_apply(uint32_t buttons,float lx,float ly,float rx,float ry,bool enabled){
++ USMGCState raw={.buttons=buttons,.lx=lx,.ly=ly,.rx=rx,.ry=ry};
++ usm_pad_gamepad_apply(raw,enabled);
++}
++const USMInputUIR11V1 *usm_input_ui_r11_v1(void) {
++ static const USMInputUIR11V1 api = {
++  .version=USM_INPUT_UI_ABI_V1,.size=sizeof(USMInputUIR11V1),
++  .boost_available=usm_pad_boost_available,
++  .camera_begin_traversal=usm_pad_camera_begin_traversal,
++  .camera_claim=usm_pad_camera_claim,
++  .hud_geometry_publish=usm_pad_hud_geometry_publish,
++  .mobile_boost_reanchor=usm_pad_mobile_boost_reanchor,
++  .mobile_boost_slide=usm_pad_mobile_boost_slide,
++  .mobile_boost_touch=usm_pad_mobile_boost_touch,
++  .mobile_jump_begin=usm_pad_mobile_jump_begin,
++  .mobile_webzip_slide=usm_pad_mobile_webzip_slide,
++  .native_map_pointer_begin=usm_pad_native_map_pointer_begin,
++  .pause_resume_request=usm_pad_pause_resume_request,
++  .traversal_camera_allowed=usm_pad_traversal_camera_allowed,
++  .traversal_camera_owned=usm_pad_traversal_camera_owned,
++  .gamepad_apply=ui_gamepad_apply,
++  .gamepad_disconnect=usm_pad_gamepad_disconnect,
++ };
++ return &api;
++}
+--- a/r11-overrides/pre/port-input/pad.h
++++ b/r11-overrides/pre/port-input/pad.h
+@@ -2,7 +2,7 @@
+ #include <stdint.h>
+ #include <stdbool.h>
+ #include "native_menu_pointer.h"
+-typedef enum { USM_JUMP, USM_ACTION, USM_PUNCH, USM_KICK, USM_ZIP, USM_SWING, USM_PAUSE, USM_MAP, USM_CENTER, USM_OPTIONS, USM_UP, USM_DOWN, USM_LEFT, USM_RIGHT, USM_ACTION_COUNT } USMAction;
++#include "input_ui_contract.h"
+ typedef struct { uint64_t buttons; int32_t lx,ly,rx,ry; } USMPad;
+ void usm_pad_button(uint64_t owner, USMAction action, bool pressed);
+ #define USM_MOBILE_SWING_HOLD_NS UINT64_C(180000000)
+@@ -52,7 +52,6 @@
+ bool usm_pad_haptics_enabled(void);
+ 
+ /* Context comes from verified render/movie hooks. Unknown gameplay remains fully controllable. */
+-typedef enum {USM_TOUCH_WORLD,USM_TOUCH_NATIVE_MENU,USM_TOUCH_CINEMATIC} USMTouchMode;
+ /* Drawing can lag simulation ticks: keep menu context during a short render gap. */
+ static inline bool usm_pad_menu_recent(uint64_t now,uint64_t last){return last&&now>=last&&now-last<180000000ull;}
+ void usm_pad_context_scene(bool menu,bool cinematic);
+@@ -110,8 +109,5 @@
+ void usm_pad_camera_end(uint64_t owner,bool commit);
+ 
+ /* Native compositor receives the exact UIKit key bounds, never reconstructed hitboxes. */
+-#define USM_HUD_KEYS 32
+-typedef struct {float x,y,w,h;} USMHUDRect;
+-typedef struct {unsigned kind,count;USMHUDRect safe,keys[USM_HUD_KEYS];} USMHUDGeometry;
+ void usm_pad_hud_geometry_publish(const USMHUDGeometry*);
+ bool usm_pad_hud_geometry_snapshot(USMHUDGeometry*);
+--- a/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
++++ b/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
+@@ -1,4 +1,5 @@
+ #import "USMGLSurface.h"
++#include "renderer_host.h"
+ #import <QuartzCore/CAEAGLLayer.h>
+ #import <OpenGLES/EAGL.h>
+ #import <OpenGLES/ES3/gl.h>
+@@ -71,3 +72,10 @@
+  return ok;
+ }}
+ void usm_ios_gl_close(void){@autoreleasepool{if(ctx&&[EAGLContext setCurrentContext:ctx]){free_scene();free_drawable();[EAGLContext setCurrentContext:nil];}ctx=nil;}}
++
++/* Immutable statically linked host ABI. Existing EAGL owner and lifecycle
++ * are unchanged; no allocation or state is moved through this contract. */
++const USMRendererHostV1 *usm_renderer_host_v1(void){
++ static const USMRendererHostV1 api={USM_RENDERER_ABI_V1,sizeof(USMRendererHostV1),usm_ios_gl_open,usm_ios_gl_present,usm_ios_gl_close,usm_ios_gl_backbuffer,usm_ios_gl_drawable_size};
++ return &api;
++}
+--- a/simulator-smoke/compile_r11_device.sh
++++ b/simulator-smoke/compile_r11_device.sh
+@@ -64,6 +64,19 @@
+ # Guard the original mobile control contract on every exact source build
+ # (these are host tests, not physical-device gameplay).
+ export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-runtime/integration simulator-smoke/test_renderer_host.c -o simulator-smoke/out/renderer-host-test
++simulator-smoke/out/renderer-host-test
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -DUSM_TEST_INPUT_UI_R11 -I port-input -I ios-runtime-draft port-input/tests/input_ui_contract.c port-input/pad.c -lm -o simulator-smoke/out/input-ui-contract-test
++simulator-smoke/out/input-ui-contract-test
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/audio -DUSM_AUDIO_TEST_PROVIDER -c simulator-smoke/test_audio_service_v1.c -o simulator-smoke/out/audio-service-fixture.o
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/audio -c port-runtime/audio/pcm_ring.c -o simulator-smoke/out/audio-service-ring.o
++xcrun libtool -static -o simulator-smoke/out/libusm_audio_fixture.a simulator-smoke/out/audio-service-fixture.o simulator-smoke/out/audio-service-ring.o
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/audio simulator-smoke/test_audio_service_v1.c simulator-smoke/out/libusm_audio_fixture.a -o simulator-smoke/out/audio-service-test
++simulator-smoke/out/audio-service-test
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_engine_lifecycle.c port-runtime/integration/engine_lifecycle.c -o simulator-smoke/out/engine-lifecycle-test
++for lifecycle in normal prestart failure sync-end; do
++ simulator-smoke/out/engine-lifecycle-test "$lifecycle"
++done
+ for test in camera_owner_stall swing_input_assist relative_camera swing_touch test_pad_swing mobile_hold_traversal pad_edge_delivery webzip_slide test_pause_resume tutorial_latch gesture_hint city_hud_placement native_menu_pointer native_owner_transition context_hold_escape solo_title_fence traversal_camera_gate boost_latch_test; do
+  xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-input -I ios-runtime-draft "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
+  "simulator-smoke/out/$test-test"
+@@ -99,7 +112,7 @@
+   local mixer_flags=(); if [[ "$f" == sound ]]; then mixer_flags=(-ffp-contract=off); fi
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${mixer_flags[@]+${mixer_flags[@]}}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+- for p in port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+   f=$(basename "$p" .c)
+   local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+@@ -115,6 +128,7 @@
+  printf '{"target":"%s","compile_success":%d,"failed":%d,"scope":"Public runtime only; no linkage or game execution"}\n' "$target" "$ok" "$failed" > "$out/runtime_compile.json"
+  if [[ $failed -eq 0 ]]; then
+    xcrun libtool -static -o "$out/libusm_public_runtime.a" "$out"/*.o || return 1
++   python3 simulator-smoke/partition_static_modules.py --output "$out/modules/solo" "$out"/*.o || return 1
+    xcrun nm -u "$out/libusm_public_runtime.a" > "$out/undefined_symbols.txt" || return 1
+    xcrun otool -l "$out/libusm_public_runtime.a" > "$out/object_platforms.txt" || return 1
+    # Keep the experimental transport separate from the game archive.
+@@ -151,6 +165,7 @@
+      case "$(basename "$p")" in hud_fix.o|gl.o|options_menu.o|USMApp.o|usm_update.o|shims_user32.o) ;; *) base_objects+=("$p");; esac
+    done
+    xcrun libtool -static -o "$out/libusm_duo_runtime.a" "${base_objects[@]}" "$out"/duo-runtime/*.o "$out"/duo/{lan,uso2_wire,pose_extract,palette_math,pairing,duo_link,duo_config,USMDuoLobby}.o || return 1
++   python3 simulator-smoke/partition_static_modules.py --output "$out/modules/duo" "${base_objects[@]}" "$out"/duo-runtime/*.o "$out"/duo/{lan,uso2_wire,pose_extract,palette_math,pairing,duo_link,duo_config,USMDuoLobby}.o || return 1
+    xcrun nm -u "$out/libusm_duo_runtime.a" > "$out/duo_undefined_symbols.txt" || return 1
+    echo "Experimental Duo runtime source compiled on $sdkname; no private game link or physical execution claim."
+    cp upstream/LICENSE "$out/LICENSE" || return 1
+--- a/simulator-smoke/compile_r5_runtime.sh
++++ b/simulator-smoke/compile_r5_runtime.sh
+@@ -52,7 +52,7 @@
+   f=$(basename "$p" .c)
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+- for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+   f=$(basename "$p" .c)
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+--- a/simulator-smoke/compile_r6_runtime.sh
++++ b/simulator-smoke/compile_r6_runtime.sh
+@@ -147,7 +147,7 @@
+   f=$(basename "$p" .c)
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+- for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+   f=$(basename "$p" .c)
+   local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+--- a/simulator-smoke/compile_runtime.sh
++++ b/simulator-smoke/compile_runtime.sh
+@@ -49,7 +49,7 @@
+   f=$(basename "$p" .c)
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+- for p in port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+   f=$(basename "$p" .c)
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+--- a/simulator-smoke/main.m
++++ b/simulator-smoke/main.m
+@@ -2,6 +2,7 @@
+ #import <OpenGLES/ES3/gl.h>
+ #import "USMTouchView.h"
+ #import "USMGLSurface.h"
++#include "renderer_host.h"
+ #include "pad.h"
+ #include "pcm_ring.h"
+ @interface SmokeDelegate : UIResponder <UIApplicationDelegate>
+@@ -17,7 +18,7 @@
+  dispatch_async(dispatch_get_main_queue(),^{
+   usm_pad_reset();usm_pad_swap_ab(false);usm_pad_stick(1,0,1,1);usm_pad_button(2,USM_SWING,true);USMPad p=usm_pad_snapshot();BOOL input=(p.lx==32767&&p.ly==32767&&(p.buttons&(1ull<<7)));usm_pad_reset();p=usm_pad_snapshot();input=input&&p.buttons==0&&p.lx==0;
+   USMPcmRing r;BOOL pcm=!usm_pcm_init(&r);if(pcm){int16_t in[USM_GRAIN*2]={257},out[USM_GRAIN*2];usm_pcm_set_active(&r,true);pcm=usm_pcm_write(&r,in,0)&&usm_pcm_read(&r,out)&&out[0]==257;usm_pcm_close(&r);usm_pcm_destroy(&r);}
+-  BOOL gl=usm_ios_gl_open(640,360);if(gl){glClearColor(.08,.14,.24,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);gl=usm_ios_gl_present();}
++  BOOL gl=usm_renderer_open(640,360);if(gl){glClearColor(.08,.14,.24,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);gl=usm_renderer_present();}
+   NSDictionary *result=@{@"input":@(input),@"pcm":@(pcm),@"gl_surface":@(gl),@"scope":@"synthetic controls, PCM queue and GL surface, no game"};
+   NSData *json=[NSJSONSerialization dataWithJSONObject:result options:NSJSONWritingPrettyPrinted error:nil];NSURL *url=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"smoke.json"];[json writeToURL:url atomically:YES];
+   label.text=[NSString stringWithFormat:@"TECHNICAL SMOKE TEST\nInput %@ • PCM %@ • GL %@",input?@"OK":@"FAIL",pcm?@"OK":@"FAIL",gl?@"OK":@"FAIL"];
+--- /dev/null
++++ b/simulator-smoke/partition_static_modules.py
+@@ -0,0 +1,62 @@
++#!/usr/bin/env python3
++"""Partition the already compiled *static* iOS build into internal archives.
++No new code execution mechanism. The normal monolithic archive is untouched.
++"""
++import argparse,json,pathlib,subprocess
++from collections import defaultdict
++
++# Each object is owned by exactly one static component.
++MODULES={
++    'host': {'USMApp.o','UpdateCoordinator.o','UpdateBadge.o','ShardFetch.o','ios_verify.o','USMDuoLobby.o'},
++    'renderer': {'USMGLSurface.o','ios_egl.o'},
++    'input': {'USMTouchView.o','pad.o'},
++    'audio': {'USMAudio.o','pcm_ring.o'},
++    'media': {'native_movie.o'},
++}
++REQUIRED={'USMApp.o','USMGLSurface.o','ios_egl.o','USMTouchView.o','pad.o','USMAudio.o','pcm_ring.o','native_movie.o','engine_lifecycle.o'}
++
++def partition(paths):
++    names={}
++    for p in paths:
++        p=pathlib.Path(p)
++        if p.suffix!='.o' or not p.is_file():raise ValueError(f'not an object: {p}')
++        if p.name in names:raise ValueError(f'duplicate object basename: {p.name}')
++        names[p.name]=p
++    if missing:=REQUIRED-names.keys():raise ValueError(f'missing required objects: {sorted(missing)}')
++    groups=defaultdict(list)
++    for n,p in sorted(names.items()):
++        owners=[k for k,members in MODULES.items() if n in members]
++        if len(owners)>1:raise ValueError('ambiguous owner '+n)
++        groups[owners[0] if owners else 'engine'].append(p)
++    assert sum(map(len,groups.values()))==len(names)
++    assert {p.name for p in groups['engine']}.isdisjoint(set.union(*MODULES.values()))
++    return dict(groups)
++
++def archive(paths,dest,tool):
++    groups=partition(paths)
++    dest.mkdir(parents=True,exist_ok=True)
++    receipt={}
++    for k, members in sorted(groups.items()):
++        name=f'libusm_{k}_static.a'
++        out=dest/name
++        if out.exists():out.unlink()
++        if tool=='apple':
++            subprocess.run(['xcrun','libtool','-static','-o',str(out),*map(str,members)],check=True)
++            actual=subprocess.check_output(['xcrun','ar','-t',str(out)],text=True)
++        else:
++            subprocess.run(['ar','rcs',str(out),*map(str,members)],check=True)
++            actual=subprocess.check_output(['ar','t',str(out)],text=True)
++        actual=[pathlib.Path(n.strip()).name for n in actual.splitlines() if n.strip() and not n.startswith('__.SYMDEF')]
++        expected=[p.name for p in members]
++        if sorted(actual)!=sorted(expected):raise RuntimeError(f'{k} archive member mismatch: {actual} != {expected}')
++        receipt[name]=expected
++    (dest/'static-module-members.json').write_text(json.dumps(receipt,indent=2)+'\n')
++    print(f'PASS partition {len(paths)} objects into {len(receipt)} static archives: {dest}')
++    return receipt
++if __name__=='__main__':
++    p=argparse.ArgumentParser()
++    p.add_argument('--output',type=pathlib.Path,required=True)
++    p.add_argument('--tool',choices=['apple','gnu'],default='apple')
++    p.add_argument('objects',nargs='+',type=pathlib.Path)
++    a=p.parse_args()
++    archive(a.objects,a.output,a.tool)
+--- a/simulator-smoke/shell_fixture.m
++++ b/simulator-smoke/shell_fixture.m
+@@ -3,6 +3,7 @@
+ #import <OpenGLES/ES3/gl.h>
+ #import <OpenGLES/EAGL.h>
+ #import "USMGLSurface.h"
++#include "renderer_host.h"
+ #import "USMTouchView.h"
+ #include "ios_platform_api.h"
+ #include "mod_preset.h"
+@@ -162,17 +163,17 @@
+  /* Exact cold inactive open: must not allocate/make current an EAGL
+     context. Previous effective override returned false after doing so. */
+  [EAGLContext setCurrentContext:nil];usm_ios_gl_set_active(false);
+- inactiveOpenFenced=!usm_ios_gl_open(w,h)&&[EAGLContext currentContext]==nil;
++ inactiveOpenFenced=!usm_renderer_open(w,h)&&[EAGLContext currentContext]==nil;
+  usm_ios_gl_set_active(true);
+- renderOK=usm_ios_gl_open(w,h);
++ renderOK=usm_renderer_open(w,h);
+  if(renderOK){
+   // Existing context but inactive and no current context on this thread:
+   // a rejected present must not make it current merely to query GL state.
+   inactivePresentTested=YES;usm_ios_gl_set_active(false);[EAGLContext setCurrentContext:nil];
+-  inactivePresentFenced=!usm_ios_gl_present()&&[EAGLContext currentContext]==nil;
+-  usm_ios_gl_set_active(true);renderOK=usm_ios_gl_open(w,h);
+-  if(renderOK){glClearColor(.15,.23,.38,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);renderOK=usm_ios_gl_present();}
+-  usm_ios_gl_close();
++  inactivePresentFenced=!usm_renderer_present()&&[EAGLContext currentContext]==nil;
++  usm_ios_gl_set_active(true);renderOK=usm_renderer_open(w,h);
++  if(renderOK){glClearColor(.15,.23,.38,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);renderOK=usm_renderer_present();}
++  usm_renderer_close();
+  }
+  // EAGL availability is a distinct metric; lifecycle runs even if simulator has no usable EAGL.
+  return pathsOK&&dimensionsOK;
+--- a/simulator-smoke/shell_test.sh
++++ b/simulator-smoke/shell_test.sh
+@@ -38,7 +38,7 @@
+ # pad and preset. Only the absent guest engine, native stock observations,
+ # signed update and network providers are explicit synthetic fixture stubs.
+ xcrun --sdk iphonesimulator clang "${flags[@]}" -fobjc-arc \
+- "$post/USMApp.m" simulator-smoke/shell_fixture.m "$pre/USMTouchView.m" "$pre/pad.c" port-runtime/ios/USMGLSurface.m port-runtime/mods/mod_preset.c \
++ "$post/USMApp.m" simulator-smoke/shell_fixture.m port-runtime/integration/engine_lifecycle.c "$pre/USMTouchView.m" "$pre/pad.c" port-runtime/ios/USMGLSurface.m port-runtime/mods/mod_preset.c \
+ -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework OpenGLES -framework GameController -o "$app/USM"
+ xcrun simctl list devices available -j > "$out/devices.json"
+ sim=${USM_SHELL_SIM_UDID:-$(python3 - "$out/devices.json" <<'PY'
+--- a/simulator-smoke/smoke.sh
++++ b/simulator-smoke/smoke.sh
+@@ -9,7 +9,7 @@
+ arch=$(uname -m)
+ [[ "$arch" == arm64 || "$arch" == x86_64 ]]
+ xcrun --sdk iphonesimulator clang -target "$arch-apple-ios18.0-simulator" -isysroot "$sdk" -fobjc-arc -O1 -g0 -Wno-deprecated-declarations \
+- -I "$root/port-input" -I "$root/port-runtime/ios" -I "$root/port-runtime/audio" \
++ -I "$root/port-input" -I "$root/port-runtime/ios" -I "$root/port-runtime/integration" -I "$root/port-runtime/audio" \
+  main.m "$root/port-input/USMTouchView.m" "$root/port-input/pad.c" "$root/port-runtime/ios/USMGLSurface.m" "$root/port-runtime/audio/pcm_ring.c" "$root/port-runtime/audio/USMAudio.m" \
+  -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework OpenGLES -framework AudioToolbox -framework AVFAudio -o "$app/USMSmoke"
+ codesign --force --sign - "$app"
+--- /dev/null
++++ b/simulator-smoke/test_audio_service_v1.c
+@@ -0,0 +1,31 @@
++#include "USMAudio.h"
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++#include <stdlib.h>
++#ifdef USM_AUDIO_TEST_PROVIDER
++#include "pcm_ring.h"
++struct USMAudio { USMPcmRing ring; };
++static USMAudio *open_fixture(void){USMAudio*a=calloc(1,sizeof *a);if(a&&usm_pcm_init(&a->ring)){free(a);a=NULL;}return a;}
++static bool start_fixture(USMAudio*a){if(!a)return false;usm_pcm_set_active(&a->ring,true);return true;}
++static void pause_fixture(USMAudio*a){if(a)usm_pcm_set_active(&a->ring,false);}
++static bool write_fixture(USMAudio*a,const int16_t*s,int64_t ns){return a&&usm_pcm_write(&a->ring,s,ns);}
++static void close_fixture(USMAudio*a){if(a){usm_pcm_close(&a->ring);usm_pcm_destroy(&a->ring);free(a);}}
++static const USMAudioServiceV1 good={USM_AUDIO_ABI_V1,sizeof(USMAudioServiceV1),USM_AUDIO_RATE_HZ,USM_AUDIO_CHANNELS,USM_AUDIO_GRAIN_FRAMES,open_fixture,start_fixture,pause_fixture,write_fixture,close_fixture};
++static USMAudioServiceV1 selected;
++static int missing;
++void fixture_mode(int n){selected=good;missing=n==5;if(n==1)selected.abi_version=9;if(n==2)selected.size=8;if(n==3)selected.sample_rate_hz=24000;if(n==4)selected.write=NULL;}
++const USMAudioServiceV1 *usm_audio_service_v1(void){return missing?NULL:&selected;}
++bool fixture_read(USMAudio*a,int16_t*s){return usm_pcm_read(&a->ring,s);}
++#else
++void fixture_mode(int);
++bool fixture_read(USMAudio*,int16_t*);
++int main(void){
++ int16_t in[USM_AUDIO_GRAIN_FRAMES*USM_AUDIO_CHANNELS]={0},out[USM_AUDIO_GRAIN_FRAMES*USM_AUDIO_CHANNELS];
++ for(int bad=1;bad<=5;bad++){fixture_mode(bad);assert(!usm_audio_v1_open()&&!usm_audio_v1_start(NULL)&&!usm_audio_v1_write(NULL,in,0));usm_audio_v1_pause(NULL);usm_audio_v1_close(NULL);}
++ fixture_mode(0);assert(usm_audio_service_compatible(usm_audio_service_v1()));USMAudio*a=usm_audio_v1_open();assert(a);assert(!usm_audio_v1_write(a,in,0));assert(usm_audio_v1_start(a));
++ for(int j=0;j<2000;j++){for(size_t i=0;i<sizeof(in)/sizeof(*in);i++)in[i]=(int16_t)(j+i);assert(usm_audio_v1_write(a,in,0)&&fixture_read(a,out)&&!memcmp(in,out,sizeof in));assert(!fixture_read(a,out));for(size_t i=0;i<sizeof(out)/sizeof(*out);i++)assert(!out[i]);}
++ assert(usm_audio_v1_write(a,in,0));usm_audio_v1_pause(a);assert(!usm_audio_v1_write(a,in,0)&&!fixture_read(a,out));assert(usm_audio_v1_start(a));assert(!fixture_read(a,out));assert(usm_audio_v1_write(a,in,0)&&fixture_read(a,out)&&!memcmp(in,out,sizeof in));usm_audio_v1_close(a);
++ puts("PASS audio ABI five invalid providers, 2000 PCM grains, underflow, pause, restart, close");return 0;
++}
++#endif
+--- a/simulator-smoke/test_audio_stream_perf.py
++++ b/simulator-smoke/test_audio_stream_perf.py
+@@ -7,7 +7,7 @@
+ struct=s[s.index('#define RATE'):s.index('static Buf* buf')]
+ frame=s[s.index('static uint32_t frame_bytes'):s.index('static void gains')]
+ def excerpt(t,name):
+- i=t.index('        memset(acc, 0, sizeof acc);'); j=t.index('        int w = usm_audio_write' if '        int w = usm_audio_write' in t else '        aaudio_result_t w = AAudioStream_write',i)
++ i=t.index('        memset(acc, 0, sizeof acc);'); j=t.index(next(x for x in ('        int w = usm_audio_v1_write','        int w = usm_audio_write','        aaudio_result_t w = AAudioStream_write') if x in t),i)
+  return 'static void '+name+'(void){float acc[GRAIN*2];\n'+t[i:j]+'}\n'
+ code=r'''#include <math.h>
+ #include <pthread.h>
+--- /dev/null
++++ b/simulator-smoke/test_engine_lifecycle.c
+@@ -0,0 +1,45 @@
++#include "engine_lifecycle.h"
++#include "ios_platform_api.h"
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++static int starts, activations, endings, fail, sync_end;
++static char message[128];
++bool usm_ios_game_start(const char *g,const char*s,int w,int h){
++ ++starts;assert(!strcmp(g,"/bundle/game")&&!strcmp(s,"/support/USM")&&w==1280&&h==720);
++ if(sync_end)usm_ios_session_end("worker terminated");
++ return !fail;
++}
++void usm_ios_game_set_active(bool a,float hz){++activations;assert(!a||hz==60);}
++static void ended(const char*s){++endings;snprintf(message,sizeof message,"%s",s?s:"");}
++static void wrong(const char*s){(void)s;assert(0);}
++int main(int argc,char**argv){
++ assert(argc==2);const USMEngineLifecycleV1 *api=usm_engine_lifecycle_v1();
++ assert(api->abi_version==1&&api->size==sizeof(*api));
++ USMEngineHostV1 host={1,sizeof(host),ended}, bad={2,sizeof(host),ended}, other={1,sizeof(host),wrong}, small={1,4,ended};
++ USMEngineStartV1 cfg={1,sizeof(cfg),"/bundle/game","/support/USM",1280,720};
++ assert(!api->bind_host(NULL)&&!api->bind_host(&bad)&&!api->bind_host(&small));
++ assert(!api->start(&cfg)); api->set_active(1,60);assert(!activations);
++ assert(api->bind_host(&host)&&api->bind_host(&host)&&!api->bind_host(&other));
++ host.session_ended=wrong; /* copied callback, not a borrowed table */
++ if(!strcmp(argv[1],"prestart")){
++   usm_ios_session_end("before startup");assert(endings==1&&!strcmp(message,"before startup"));
++   assert(!api->start(&cfg)&&!starts);api->set_active(1,60);assert(!activations);
++ } else {
++   USMEngineStartV1 v=cfg;v.size=4;assert(!api->start(&v));v=cfg;v.game_dir="relative";assert(!api->start(&v));v=cfg;v.width=0;assert(!api->start(&v));
++   api->set_active(1,60);assert(activations==1);
++   fail=!strcmp(argv[1],"failure");sync_end=!strcmp(argv[1],"sync-end");
++   assert(api->start(&cfg)==(!fail&&!sync_end));assert(starts==1);
++   assert(!api->start(&cfg)&&starts==1);
++   if(!fail&&!sync_end){
++     api->set_active(0,0);api->set_active(1,60);
++     assert(activations==3);
++     usm_ios_session_end("normal end");assert(endings==1&&!strcmp(message,"normal end"));
++   }else if(sync_end){assert(endings==1&&!strcmp(message,"worker terminated"));}
++   else assert(!endings);
++   int before=activations;api->set_active(1,60);assert(activations==before);
++ }
++ int before=endings;usm_ios_session_end("duplicate");assert(endings==before);
++ api->set_active(0,0);assert(!api->start(&cfg));
++ printf("PASS engine lifecycle %s\n",argv[1]);
++}
+--- a/simulator-smoke/test_progression.py
++++ b/simulator-smoke/test_progression.py
+@@ -19,7 +19,7 @@
+     m=p.misc((up/'shims_misc.c').read_text())
+     o=(up/'options_menu.c').read_text()
+     for transform in (ns['quality_defaults'],mobile_menu.transform,metrics_overlay.transform_options,mobile_legibility.transform,ns['mobile_options_viewport'],p.options):o=transform(o)
+-    b=ns['bink']((up/'bink.c').read_text()); b=b.replace('#include "pcm_ring.h"','#include "pcm_ring.h"\n#include "pad.h"').replace('    g_open = 0;','    g_open = 0;\n    usm_pad_context_movie(false);').replace('    g_open = 1;','    g_open = 1;\n    usm_pad_context_movie(true);')
++    b=ns['bink']((up/'bink.c').read_text()); b=b.replace('#include "USMAudio.h"','#include "USMAudio.h"\n#include "pad.h"').replace('    g_open = 0;','    g_open = 0;\n    usm_pad_context_movie(false);').replace('    g_open = 1;','    g_open = 1;\n    usm_pad_context_movie(true);')
+     b=p.movie(movie_lifecycle.transform(compact_movie.transform(b)))
+ assert 'registry: save failed; prior file kept' in m and 'Save failed; previous settings kept' in o
+ assert o.index('reg_flush();',o.index('Quit Game confirmed'))<o.index('svcExitProcess();',o.index('Quit Game confirmed'))
+--- a/simulator-smoke/test_r21_integration_contract.py
++++ b/simulator-smoke/test_r21_integration_contract.py
+@@ -16,7 +16,7 @@
+ post='r11-overrides/post/simulator-smoke/online-prep/duo-integration/'
+ duo='simulator-smoke/online-prep/duo-integration/'
+ net='simulator-smoke/online-prep/native-wire/'
+-require(pre+'port-input/USMTouchView.m','RoleNativeEdge','usm_menu_edge_finish','if(stockState==2)accepted=usm_wd_stock_request(2)','stockState==3)accepted=usm_wd_stock_request(3)','usm_pad_mobile_boost_touch','usm_pad_hud_geometry_publish','activateNativeMapClose','handoffMovementIfPossible','releaseWorldContactsForPause')
++require(pre+'port-input/USMTouchView.m','RoleNativeEdge','usm_menu_edge_finish','if(stockState==2)accepted=usm_wd_stock_request(2)','stockState==3)accepted=usm_wd_stock_request(3)','usm_input_ui_r11_v1()->mobile_boost_touch','usm_input_ui_r11_v1()->hud_geometry_publish','activateNativeMapClose','handoffMovementIfPossible','releaseWorldContactsForPause')
+ require(pre+'port-input/pad.c','usm_pad_boost_available','usm_pad_hud_geometry_publish','physical_gamepad.h')
+ require(pre+'port-input/pad.c','usm_pad_native_transition_begin','usm_pad_native_transition_active')
+ require('port-runtime/wardrobe/wardrobe_gl.c','weighted_punk_reader.inc','wdr1_read','WD_CLASSIC')
+@@ -24,7 +24,7 @@
+ require(net+'Nearby.inc','terminalReconnect','retiredSeats','resolveReconnect','ul_reconnect_evaluate')
+ require(pre+'port-input/relative_drag.inc','usm_pad_traversal_camera_allowed','usm_pad_camera_begin_traversal')
+ require(pre+'port-input/pad.c','usm_pad_mobile_boost_reanchor')
+-require(pre+'port-input/USMTouchView.m','usm_pad_mobile_boost_reanchor','lastPoint')
++require(pre+'port-input/USMTouchView.m','usm_input_ui_r11_v1()->mobile_boost_reanchor','lastPoint')
+ require(duo+'live.c','room_queue_arrival_fresh','room_observed_at')
+ require('port-input/escape_meter.inc','usm_pad_escape_confirm','ft.reader==actor','ft.right=previous==1')
+ require(pre+'ios-runtime-draft/gl.c','render_wait_active','egl_make_surface_retry')
+--- a/simulator-smoke/test_render_pause_gate.py
++++ b/simulator-smoke/test_render_pause_gate.py
+@@ -8,7 +8,7 @@
+ eglpath=root/'port-runtime/egl/ios_egl.m'
+ if not eglpath.exists():eglpath=Path(__file__).resolve().parents[3]/'R21Private/edited/port-runtime/egl/ios_egl.m'
+ egl=eglpath.read_text()
+-assert 'glBindFramebuffer(target,name?name:(GLuint)usm_ios_gl_backbuffer())' in egl
++assert 'if(name){glBindFramebuffer(target,name);return;}' in egl and 'if(r)glBindFramebuffer(target,(GLuint)r->backbuffer());' in egl
+ assert 'if(!draw&&!read&&c==&context_token)return 1;' in egl
+ assert 'win=NULL;return 1;' in egl
+ assert 'if(sceneFBO&&sceneW==w&&sceneH==h){glBindFramebuffer(GL_FRAMEBUFFER,sceneFBO);return true;}' in m
+@@ -70,7 +70,14 @@
+ static int eglMakeCurrent(int d,int a,int b,int c){assert(d&&c&&!a&&!b);detaches++;return 1;}
+ static int eglDestroySurface(int d,int s){assert(d&&s);destroys++;return 1;}
+ static void glBindVertexArray(GLuint a){assert(!paused);bound_vao=a;}
+-static unsigned usm_ios_gl_backbuffer(void){return sceneFBO;}
++#include "renderer_host.h"
++static bool fake_open(int w,int h){return w>0&&h>0;}
++static bool fake_present(void){return true;}
++static void fake_close(void){}
++static unsigned fixture_backbuffer(void){return sceneFBO;}
++static bool fake_size(int*w,int*h){*w=640;*h=360;return true;}
++static const USMRendererHostV1 render={USM_RENDERER_ABI_V1,sizeof(USMRendererHostV1),fake_open,fake_present,fake_close,fixture_backbuffer,fake_size};
++const USMRendererHostV1*usm_renderer_host_v1(void){return &render;}
+ static void glBindFramebuffer(GLenum target,GLuint name){assert(!paused&&target==GL_FRAMEBUFFER&&name);bound_fbo=name;}
+ static void glClearColor(float a,float b,float c,float d){assert(!paused&&a==0&&b==0&&c==0&&d==1);}
+ static void gc_reset(void){cache_resets++;}
+@@ -111,6 +118,6 @@
+ '''
+ with tempfile.TemporaryDirectory(prefix='usm-render-pause-') as td:
+  a=Path(td)/'test.c';b=Path(td)/'test';a.write_text(src)
+- subprocess.run([os.environ.get('CC','cc'),'-std=c11','-Wall','-Wextra','-Werror','-fsanitize=undefined',str(a),'-o',str(b)],check=True)
++ subprocess.run([os.environ.get('CC','cc'),'-std=c11','-Wall','-Wextra','-Werror','-fsanitize=undefined','-I'+str(root/'port-runtime/integration'),str(a),'-o',str(b)],check=True)
+  env=os.environ.copy();env['UBSAN_OPTIONS']='halt_on_error=1:print_stacktrace=1'
+  subprocess.run([str(b)],check=True,env=env)
+--- /dev/null
++++ b/simulator-smoke/test_renderer_host.c
+@@ -0,0 +1,19 @@
++#include "renderer_host.h"
++#include <assert.h>
++#include <stdio.h>
++static unsigned calls;static bool active;
++static bool open_fake(int w,int h){calls++;active=w==640&&h==360;return active;}
++static bool present_fake(void){calls++;return active;}
++static void close_fake(void){calls++;active=false;}
++static unsigned backbuffer_fake(void){calls++;return 19;}
++static bool size_fake(int*w,int*h){calls++;if(!active||!w||!h)return false;*w=640;*h=360;return true;}
++static USMRendererHostV1 api={USM_RENDERER_ABI_V1,sizeof(api),open_fake,present_fake,close_fake,backbuffer_fake,size_fake};
++static const USMRendererHostV1*current=&api;
++const USMRendererHostV1*usm_renderer_host_v1(void){return current;}
++static void rejects(void){unsigned before=calls;int w=7,h=8;assert(!usm_renderer_host_checked());assert(!usm_renderer_open(640,360));assert(!usm_renderer_present());assert(!usm_renderer_drawable_size(&w,&h)&&w==7&&h==8);usm_renderer_close();assert(calls==before);}
++int main(void){
++ int w=0,h=0;assert(usm_renderer_host_checked()==&api);
++ assert(!usm_renderer_present());assert(!usm_renderer_open(1,1));assert(usm_renderer_open(640,360));assert(usm_renderer_present());assert(usm_renderer_drawable_size(&w,&h)&&w==640&&h==360);assert(usm_renderer_host_checked()->backbuffer()==19);usm_renderer_close();assert(!usm_renderer_present());
++ current=NULL;rejects();current=&api;api.abi_version=2;rejects();api.abi_version=USM_RENDERER_ABI_V1;api.size=sizeof(api)-1;rejects();api.size=sizeof(api);api.backbuffer=NULL;rejects();api.backbuffer=backbuffer_fake;assert(usm_renderer_host_checked()==&api);
++ puts("Static renderer C ABI: validated and forwarded calls, null/version/size/callback mismatch rejected PASS");return 0;
++}
+--- /dev/null
++++ b/simulator-smoke/test_static_module_partition.py
+@@ -0,0 +1,35 @@
++from pathlib import Path
++from tempfile import TemporaryDirectory
++import subprocess
++from partition_static_modules import archive,partition
++# Actual production lifecycle, pad, PCM ring source objects; remaining UIKit/
++# renderer objects are named synthetic placeholders on Linux only.
++root=Path(__file__).resolve().parent.parent
++with TemporaryDirectory() as d:
++ d=Path(d); obj=d/'obj';obj.mkdir()
++ sources={'engine_lifecycle.o':'port-runtime/integration/engine_lifecycle.c','pad.o':'r11-overrides/pre/port-input/pad.c','pcm_ring.o':'port-runtime/audio/pcm_ring.c'}
++ names=['USMApp.o','USMGLSurface.o','ios_egl.o','USMTouchView.o','native_movie.o','UpdateCoordinator.o','USMDuoLobby.o']
++ for n,s in sources.items():
++  subprocess.run(['cc','-std=c11','-O1','-pthread','-I'+str(root/'port-runtime/integration'),'-I'+str(root/'port-input'),'-I'+str(root/'r11-overrides/pre/port-input'),'-c',str(root/s),'-o',str(obj/n)],check=True)
++ subprocess.run(['cc','-std=c11','-O1','-pthread','-DUSM_AUDIO_TEST_PROVIDER','-I'+str(root/'port-runtime/audio'),'-c',str(root/'simulator-smoke/test_audio_service_v1.c'),'-o',str(obj/'USMAudio.o')],check=True)
++ for i,n in enumerate(names):
++  subprocess.run(['cc','-x','c','-c','-o',str(obj/n),'-'],input=f'int fixture_{i}(void){{return {i};}}'.encode(),check=True)
++ paths=list(obj.glob('*.o'))
++ receipt=archive(paths,d/'modules','gnu')
++ assert receipt['libusm_engine_static.a']==['engine_lifecycle.o']
++ assert receipt['libusm_input_static.a']==['USMTouchView.o','pad.o']
++ assert receipt['libusm_audio_static.a']==['USMAudio.o','pcm_ring.o']
++ assert receipt['libusm_renderer_static.a']==['USMGLSurface.o','ios_egl.o']
++ try:partition(paths+[paths[0]])
++ except ValueError:pass
++ else:raise AssertionError('duplicate accepted')
++ try:partition([p for p in paths if p.name!='pad.o'])
++ except ValueError:pass
++ else:raise AssertionError('missing accepted')
++ subprocess.run(['cc','-std=c11','-pthread','-I'+str(root/'port-runtime/integration'),str(root/'simulator-smoke/test_engine_lifecycle.c'),str(d/'modules/libusm_engine_static.a'),'-o',str(d/'entry')],check=True)
++ for m in ['normal','prestart','failure','sync-end']:subprocess.run([str(d/'entry'),m],check=True)
++ subprocess.run(['cc','-std=c11','-pthread','-DUSM_TEST_INPUT_UI_R11','-I'+str(root/'r11-overrides/pre/port-input'),'-I'+str(root/'port-input'),str(root/'port-input/tests/input_ui_contract.c'),str(d/'modules/libusm_input_static.a'),'-lm','-o',str(d/'input')],check=True)
++ subprocess.run([str(d/'input')],check=True)
++ subprocess.run(['cc','-std=c11','-pthread','-I'+str(root/'port-runtime/audio'),str(root/'simulator-smoke/test_audio_service_v1.c'),str(d/'modules/libusm_audio_static.a'),'-o',str(d/'audio')],check=True)
++ subprocess.run([str(d/'audio')],check=True)
++ print('PASS archive partition + lifecycle, actual pad and actual ring consumer links; UIKit / EAGL / AudioQueue mocks only')

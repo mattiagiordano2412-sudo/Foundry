@@ -1,0 +1,266 @@
+[
+  {
+    "path": "port-app/USMApp.m",
+    "before": "5318748a0572b7a65b5c1da43b22784e1e91a6d4fe2f020f796681458f3e6d39",
+    "after": "407de603737a672ec1adcd57a668276d0ee47e205ef7840ca4c3efc6b4372d9d",
+    "bytes": 11768
+  },
+  {
+    "path": "port-input/USMTouchView.m",
+    "before": "3db376d6add24df6c6b523f922098ab3f8fad87711aefa00b26fe05731bbeef0",
+    "after": "b5090ae3af656cc3d9e171279680adf5c72e536be8b22bcc6869f49590ecea6e",
+    "bytes": 28411
+  },
+  {
+    "path": "port-input/input_ui_contract.h",
+    "before": null,
+    "after": "fd33f3ca1b53d6b49373faa69637bc9a685b8411e535f45768147fb672672465",
+    "bytes": 3405
+  },
+  {
+    "path": "port-input/pad.c",
+    "before": "9c2aa2927a13396a03105dbe781a4c6310bc53dd99a53520adfbabf50054327e",
+    "after": "9e1a82ad546c35cbdba188ac516a6bf61d2c450f98d4baaf24f25491d54e47ad",
+    "bytes": 19342
+  },
+  {
+    "path": "port-input/pad.h",
+    "before": "2ab61e8ed46d4de7fa00a09fbf52be76e649b49b80128919278ebd0453aac9fc",
+    "after": "ea91d70367c88a3e288bb7daa81545afd701b1c7bf28cbd45bce3e5cf921d21f",
+    "bytes": 4375
+  },
+  {
+    "path": "port-input/tests/input_ui_contract.c",
+    "before": null,
+    "after": "1502ed163bfeee2a4659299f735dc2e2f9e1deff7aa4d31fdaa9b924de848857",
+    "bytes": 3972
+  },
+  {
+    "path": "port-runtime/audio/USMAudio.h",
+    "before": "f37b95936e93b70a4224ed83b98f8253b82cc0674d1abf0464dbf2cd51d4354b",
+    "after": "d5bc283793f31231e98bd73e231f3f024930afb05e2722b251c1326d5fd399f7",
+    "bytes": 2304
+  },
+  {
+    "path": "port-runtime/audio/USMAudio.m",
+    "before": "aafe8562efadda59f9c49d92015c2991312be75e951251ff8dfdce0737a99919",
+    "after": "fb0784b3b52f1b7c6bbef950df50d641491f4776483a293485c3340f1c94419b",
+    "bytes": 3255
+  },
+  {
+    "path": "port-runtime/egl/ios_egl.m",
+    "before": "2b5cad6a5ca838ec31cc3cb083c87e38dca5ed4d8e82ed61785c87fff439e5e3",
+    "after": "4348a6b1f4ff522f736bba0469b83a916d9045eda1d147de95ace8fdc3fc762d",
+    "bytes": 3616
+  },
+  {
+    "path": "port-runtime/integration/adapt.py",
+    "before": "89f2ff449653090586d276e5bd86a3979c01e39c28abe91f8af8a7ddce4b427e",
+    "after": "5e712e66cc4d790faadee482e033f19054744a513fe642c767c46b42b54b67e5",
+    "bytes": 40234
+  },
+  {
+    "path": "port-runtime/integration/engine_lifecycle.c",
+    "before": null,
+    "after": "9fdefb9bf1f8015cf652d3fea860a9a43c922c70e13f55da4a5b702ef6b9cc70",
+    "bytes": 2056
+  },
+  {
+    "path": "port-runtime/integration/engine_lifecycle.h",
+    "before": null,
+    "after": "97933634fd0571c34f6f9f4b6841992e62b4a288288aec14d54fd8623d3c902e",
+    "bytes": 907
+  },
+  {
+    "path": "port-runtime/integration/menu_crisp.py",
+    "before": "324bc269ed3e552684c8afc7a29a52266ba09faa0ed474ff9f1cc63e44563aa5",
+    "after": "a46046da6b2b2a34035ee050edcdc2b252a4fd6a44320e08fa7dacc33ab63322",
+    "bytes": 10704
+  },
+  {
+    "path": "port-runtime/integration/movie_lifecycle.py",
+    "before": "6e5cde75a247a1bfc4403eba8a533e63efb6d84b3560b33cc8292be767fff23f",
+    "after": "3fcd91dd447da967842bce93673a12b5f7dae1e3a45a06bf28fbbba1606fe03b",
+    "bytes": 3568
+  },
+  {
+    "path": "port-runtime/integration/native_ui_resolution.py",
+    "before": "2da4369c19f6f7a3a645304b236353ef1f5ab764b9b815d67ea26a6b6b918b52",
+    "after": "b67e2d8ba5045dc24b2f599d719247dcefb705eb8b5aef882c1bdc09c2cdba5b",
+    "bytes": 1003
+  },
+  {
+    "path": "port-runtime/integration/renderer_host.h",
+    "before": null,
+    "after": "a9f30ed9c6b3705dcb0c97632d92a7c1f5dbc019ed6aa517b7fd39f935ee6111",
+    "bytes": 1430
+  },
+  {
+    "path": "port-runtime/ios/USMGLSurface.m",
+    "before": "6f8d02e6688612cd601bdfa677e6729cc1bb2a8a936cca58a580bdab57e4480e",
+    "after": "4a8912d0f43b75b4ce969cc0a3591f420b43882dfadb721a401c86e2f57b952c",
+    "bytes": 6686
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "dbf4635481b230a301a4d49d325505cda0e200dcd1ae79701c8409f1a7fc4008",
+    "after": "65d73d5663b025ef578a0f3b2e351a7fd376753c937992a17bc32b86c77f5129",
+    "bytes": 10224
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m",
+    "before": "85be226d6468cb3071cfa74f902775e9ab87f5c034b921257f1780900d5c8ad9",
+    "after": "2af48196038e8a57fe1e5b55e84007c89e155c44cc1ec83577fac3ddcc8bb4b7",
+    "bytes": 18718
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
+    "before": "597168724c353505012b4e805003716f60d6dec4351bcfcd11bccb7e7ee8ddf8",
+    "after": "c055ccd99bbf185c524f77d4998c71b933e5264f16050652e83d18d213bd4138",
+    "bytes": 204646
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/gl.c",
+    "before": "a6d6c6b9f2bab01835122bff9749b521f0d80f09ebf50e1b1b93695f471be522",
+    "after": "d1e90127077f5302a4a19d480e4d00b1b7b27ec806449529f2e28e30aef593c7",
+    "bytes": 203821
+  },
+  {
+    "path": "r11-overrides/pre/port-app/USMApp.m",
+    "before": "cdbd58d505ba5501940a9d4e497c312908c29dfe3c2bba4b6242c2991c7547ec",
+    "after": "ac6d0a4de5d9794311caca57c0fa7cb374132d2e8472f195f5bf164268b629e6",
+    "bytes": 17725
+  },
+  {
+    "path": "r11-overrides/pre/port-input/USMGameController.inc",
+    "before": "ab204ef58d4d7eee30a3cea3abbaa54023d9bee6f6ed2c131d59f8ac0194b733",
+    "after": "059bd71a8278c670fa66914f7a6135b2ee6dbf8740d36a107583dce82e216f7d",
+    "bytes": 3860
+  },
+  {
+    "path": "r11-overrides/pre/port-input/USMTouchView.m",
+    "before": "6466b54a308e8c76007f01e1f5b22146b4af60cae416a46f2a3d9a59631c66a6",
+    "after": "eec9fd4587fe38e04cf4ae0e165e11fd15391da8ef1e9b1f7d1ede4eaaf5ca2e",
+    "bytes": 50823
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.c",
+    "before": "278196945de7caf9cdf333103385407417e4315802d94a039cf16ee2835f74fb",
+    "after": "acea60c9cb54b2db1f6e993045c42ad2ffa0bbca071f82afef31248f620a506c",
+    "bytes": 39173
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.h",
+    "before": "84eee0a28b138ebd67e9f1d67e1b59113d5f0eab371ae7201f791a34d9f5fe6a",
+    "after": "de5a1356c19d0cb7b4bc65d4bf03579e8cbbc046463a6a05c3fca206808f4246",
+    "bytes": 6335
+  },
+  {
+    "path": "r11-overrides/pre/port-runtime/ios/USMGLSurface.m",
+    "before": "43646a56215ef70604b2f1c3beb6485ed4f223d6714fd31ae2799f9a4e3f5a93",
+    "after": "f4a724698078758552aa07763816a3964c7f478727bba83ed0bf96a3dcbb3880",
+    "bytes": 7864
+  },
+  {
+    "path": "simulator-smoke/compile_r11_device.sh",
+    "before": "0dad270c556b86608c5178471e8117c948ffb77ebf89edd81df6a6a6433b0cac",
+    "after": "91593c2808e9a657e5e6ee8c30ba743246185052e287aaba8ed47c867fbcbc7c",
+    "bytes": 17153
+  },
+  {
+    "path": "simulator-smoke/compile_r5_runtime.sh",
+    "before": "4eea6f59dda3d3baa72297e35c651e8619576c4749c7840ea2283bbcb21292e6",
+    "after": "a1449a6a57f4d1b1e176fa6dcf90ac4a9e7826ea37de29f0fbfe4b4e01fd1806",
+    "bytes": 5442
+  },
+  {
+    "path": "simulator-smoke/compile_r6_runtime.sh",
+    "before": "152a554308d757823258b09545100b7f4c50b0d3c7d56c4a43b0bf6addcd550e",
+    "after": "dc9f2be0d36c52e8a2ef713a00faac77eae3a34e96fc8a62e2d913d8bdf74cd9",
+    "bytes": 18205
+  },
+  {
+    "path": "simulator-smoke/compile_runtime.sh",
+    "before": "48ceae42b87d9e511732e99ac414bd8994d31232b7bae97fa9b5568587ea9ce5",
+    "after": "157edbf71288d9891ac95e8753d0651297a06423ec7d1f9809e0a9b4ae8375ce",
+    "bytes": 6067
+  },
+  {
+    "path": "simulator-smoke/main.m",
+    "before": "d92691f89c896cfa593ac42b5c141e81b3c094b8a57da0fd5240ce28f930a15b",
+    "after": "1a1e07a8903da7a88c959b964f157f36c816f17d44603b964e0669436bf50bc0",
+    "bytes": 2923
+  },
+  {
+    "path": "simulator-smoke/partition_static_modules.py",
+    "before": null,
+    "after": "c1e5a330e0677b045d89454c7f9be95cdc4711059242edc6106ffd2ad359052b",
+    "bytes": 2997
+  },
+  {
+    "path": "simulator-smoke/shell_fixture.m",
+    "before": "54fac8244ae267899d641cd9ae5216b16861c8ba1ae29ba3e7e09005febfe12d",
+    "after": "da7d72589ae988489744c7403197e2999d76af951e178759020d32da64673876",
+    "bytes": 48640
+  },
+  {
+    "path": "simulator-smoke/shell_test.sh",
+    "before": "49ea43fb0f3925d9b395fe993b9f2049abd57ebd3f005e46a306f19840742ab4",
+    "after": "4ba2663f5c634003c3a9e516d95d3c234318164b37043f9d13e8e0c4f08c7eec",
+    "bytes": 10849
+  },
+  {
+    "path": "simulator-smoke/smoke.sh",
+    "before": "2ab57b9188e207826ace2ce9621711154985950c19f918cdddc905553ae2623c",
+    "after": "381dcb663b8c92a32331c81a8c04a8eeaf09ae8897350563395ae84977318753",
+    "bytes": 1994
+  },
+  {
+    "path": "simulator-smoke/test_audio_service_v1.c",
+    "before": null,
+    "after": "bdd91fa873033de85970bfe92e535c2cbd90529d6eec6493ecf639b3769e0575",
+    "bytes": 2540
+  },
+  {
+    "path": "simulator-smoke/test_audio_stream_perf.py",
+    "before": "c207d1309c903a910da71dbfd46b8de255c9d4d42665e0880bb545b382d0912e",
+    "after": "2c668b0788f5a60da207739d2bd48f69e7d575564e990d732aba93b13f27b0f6",
+    "bytes": 4658
+  },
+  {
+    "path": "simulator-smoke/test_engine_lifecycle.c",
+    "before": null,
+    "after": "dfb5da2f64f61b4ff8e4c308df1d8fd3886ea349314c1a01ba4e52c86a9a2a97",
+    "bytes": 2476
+  },
+  {
+    "path": "simulator-smoke/test_progression.py",
+    "before": "6a0dafd9327adb18d537b539add9751344a8007821e7982a402326f24993b93b",
+    "after": "bc3d49500977a431de153a003f2d03e3375df273c0c69bb8417bd76bc376b2b6",
+    "bytes": 7506
+  },
+  {
+    "path": "simulator-smoke/test_r21_integration_contract.py",
+    "before": "009be01c8ac7a8043726314cd774a4322eeff38ac38259eb6f64bf10b5bd5a79",
+    "after": "f22558de5e6ddee19a0e34c82ad2648fb07f75b6dc390920eea5abf21931c6a7",
+    "bytes": 7219
+  },
+  {
+    "path": "simulator-smoke/test_render_pause_gate.py",
+    "before": "85ce21fcbb9a41854c8bb53579d4ab93fc030b0124734f74c80ad42278625186",
+    "after": "1e976e57f546cded89d591225fdba7655b6c62ac2ac435024a96c576d7bc25d1",
+    "bytes": 7552
+  },
+  {
+    "path": "simulator-smoke/test_renderer_host.c",
+    "before": null,
+    "after": "87eaf92f8a1c2fffd049640fcdd90f3bb1b1a1bb8c25a2574291ece9269ede9a",
+    "bytes": 1712
+  },
+  {
+    "path": "simulator-smoke/test_static_module_partition.py",
+    "before": null,
+    "after": "3d33d6ef2b212b94cd5987d20faede506730afcdd4ce8a09bf36a19a556b61fa",
+    "bytes": 2876
+  }
+]

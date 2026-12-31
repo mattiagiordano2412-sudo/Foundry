@@ -1,4 +1,4 @@
-name: USM R25 focused-fix source-only iPhoneOS compile
+name: USM R26 static modular source-only iPhoneOS compile
 on:
   push:
     branches: [usm-r18-source-only-build-20261231]
@@ -140,6 +140,22 @@ jobs:
               b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
           print('exact R25 source-only regression correction:',len(expected))
           PY
+      - name: Apply exact R26 static architecture regression fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r26-source-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r26-source.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R26 static architecture source-only regression correction:',len(expected))
+          PY
       - name: Host regression suite (fail closed on any sanitizer error)
         env:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
@@ -242,6 +258,8 @@ jobs:
           name: r21-regression-source-only-ios-runtime
           path: |
             base/simulator-smoke/out/device/*.a
+            base/simulator-smoke/out/device/modules/*/*.a
+            base/simulator-smoke/out/device/modules/*/*.json
             base/simulator-smoke/out/device/*.txt
             base/simulator-smoke/out/device/*.log
             base/simulator-smoke/out/device/*.json
