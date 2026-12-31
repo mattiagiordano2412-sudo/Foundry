@@ -49,7 +49,21 @@
 +}
 --- a/port-input/escape_meter.inc
 +++ b/port-input/escape_meter.inc
-@@ -9,4 +9,9 @@
+@@ -4,9 +4,23 @@
+ static void ft_clear_locked(void){uint64_t serial=ft.serial;memset(&ft,0,sizeof ft);ft.serial=serial;}
+ static void ft_publish_locked(void){if(ft.read&&ft.draw&&!ft.epoch){ft.epoch=++ft.serial;ft.stamp=clock_ns();}}
+ void usm_pad_escape_reader(uint32_t actor,unsigned previous){pthread_mutex_lock(&lock);if(actor&&previous<=2&&touch_mode==USM_TOUCH_WORLD&&!menu_open){if(ft.reader&&ft.reader!=actor)ft_clear_locked();if(!ft.reader)ft.right=previous==1;ft.reader=actor;ft.read=true;ft_publish_locked();}else ft_clear_locked();pthread_mutex_unlock(&lock);}
++/* Original f_46e590 updates actor+48 only for accepted trigger 1 or 2.
++   f_464200 can suppress even a sampled host pulse (native state bit 5).
++   Reconcile our next alternating input with that actual post-consumer
++   value. No replay, guest write, progress increment, or inferred success. */
++void usm_pad_escape_confirm(uint32_t actor,unsigned previous){
++ pthread_mutex_lock(&lock);
++ if(actor&&previous<=2&&ft.reader==actor&&ft.read&&touch_mode==USM_TOUCH_WORLD&&!menu_open)ft.right=previous==1;
++ pthread_mutex_unlock(&lock);
++}
+ void usm_pad_escape_draw(uint32_t meter,float value){pthread_mutex_lock(&lock);if(meter&&isfinite(value)&&value>=0&&value<=1&&touch_mode==USM_TOUCH_WORLD&&!menu_open){if(ft.meter&&ft.meter!=meter)ft_clear_locked();ft.meter=meter;ft.draw=true;ft.needle=value;ft_publish_locked();}else ft_clear_locked();pthread_mutex_unlock(&lock);}
+ static void ft_frame_locked(void){if(!ft.read||!ft.draw)ft_clear_locked();else{ft.stamp=clock_ns();ft.read=ft.draw=false;}}
  static uint64_t ft_live_locked(void){uint64_t now=clock_ns();if(ft.epoch&&(!now||now<ft.stamp||now-ft.stamp>EDGE_AGE_NS))ft_clear_locked();return ft.epoch;}
  uint64_t usm_pad_escape_target(float *needle){pthread_mutex_lock(&lock);uint64_t tag=ft_live_locked();if(needle)*needle=ft.needle;pthread_mutex_unlock(&lock);return tag;}
  bool usm_pad_escape_tap(uint64_t tag){pthread_mutex_lock(&lock);bool ok=tag&&tag==ft_live_locked()&&ft.count<8&&!(held_locked()&(BIT(USM_ZIP)|BIT(USM_SWING)));if(ok)ft.taps[ft.count++]=clock_ns();pthread_mutex_unlock(&lock);return ok;}
@@ -141,6 +155,16 @@
     p->cursor_x=m.x;p->cursor_y=m.y;p->cursor_valid=true;
     memmove(p->q+i,p->q+i+1,(p->count-i-1)*sizeof p->q[0]);p->count--;
    }
+--- a/port-input/pad.h
++++ b/port-input/pad.h
+@@ -72,6 +72,7 @@
+ 
+ /* Real, guarded game meter and relative look gestures. */
+ void usm_pad_escape_reader(uint32_t actor,unsigned previous);
++void usm_pad_escape_confirm(uint32_t actor,unsigned previous);
+ void usm_pad_escape_draw(uint32_t meter,float value);
+ uint64_t usm_pad_escape_target(float *needle);
+ bool usm_pad_escape_tap(uint64_t tag);
 --- /dev/null
 +++ b/port-input/qte_escape_layout.h
 @@ -0,0 +1,32 @@
@@ -293,7 +317,7 @@
 +}
 --- a/port-input/tests/escape.c
 +++ b/port-input/tests/escape.c
-@@ -3,4 +3,16 @@
+@@ -3,4 +3,42 @@
  #include <math.h>
  #include <stdio.h>
  static void pair(void){usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.375f);}
@@ -310,7 +334,33 @@
 + assert((usm_pad_guest_snapshot(0,true).buttons&192)==(previous==1?128:64));
 + usm_pad_guest_frame();
 +}
-+int main(void){float n;usm_pad_escape_draw(31,.6f);assert(!usm_pad_escape_target(0));usm_pad_guest_frame();usm_pad_escape_reader(77,0);assert(!usm_pad_escape_target(0));usm_pad_guest_frame();pair();uint64_t tag=usm_pad_escape_target(&n);assert(tag&&n==.375f);usm_pad_stick(12,0,.5f,.6f);for(int i=0;i<8;i++)assert(usm_pad_escape_tap(tag));assert(!usm_pad_escape_tap(tag));for(int i=0;i<10;i++){pair();uint64_t bit=i<8?(64u<<(i%2)):0;assert((usm_pad_guest_snapshot(0,false).buttons&192)==bit);USMPad p=usm_pad_guest_snapshot(0,true);assert((p.buttons&192)==bit&&p.lx&&p.ly);assert(usm_pad_guest_snapshot(0,true).buttons==p.buttons);usm_pad_guest_frame();}assert(usm_pad_escape_tap(tag));usm_pad_guest_frame();assert(!usm_pad_escape_tap(tag)&&!(usm_pad_guest_snapshot(0,true).buttons&192));pair();assert(tag!=usm_pad_escape_target(0));usm_pad_escape_draw(31,NAN);assert(!usm_pad_escape_target(0));pair();usm_pad_context_movie(true);assert(!usm_pad_escape_target(0));usm_pad_context_movie(false);pair();usm_pad_reset();assert(!usm_pad_escape_target(0));test_chord_keeps_previous(1);test_chord_keeps_previous(2);puts("Real escape input order, original chord alternation, expiry, context, reset pass");}
++/* The original consumer may suppress an input pulse; its actual
++   previous single trigger is the only authoritative next direction. */
++static void test_native_suppressed(unsigned previous){
++ usm_pad_reset();usm_pad_escape_reader(77,previous);usm_pad_escape_draw(31,.4f);
++ uint64_t tag=usm_pad_escape_target(NULL),expected=previous==1?128:64;
++ assert(tag&&usm_pad_escape_tap(tag));
++ assert((usm_pad_guest_snapshot(0,true).buttons&192)==expected);
++ /* Stock input bit 5 suppressed the press; native previous unchanged. */
++ usm_pad_escape_confirm(77,previous);usm_pad_guest_frame();
++ usm_pad_escape_reader(77,previous);usm_pad_escape_draw(31,.4f);
++ assert(usm_pad_escape_tap(tag));
++ /* Release frame before repeating the suppressed, still needed key. */
++ assert(!(usm_pad_guest_snapshot(0,true).buttons&192));
++ usm_pad_escape_confirm(77,previous);usm_pad_guest_frame();
++ usm_pad_escape_reader(77,previous);usm_pad_escape_draw(31,.4f);
++ assert((usm_pad_guest_snapshot(0,true).buttons&192)==expected);
++ /* Native accepted it now; following tap alternates from actual result. */
++ unsigned accepted=previous==1?2:1;usm_pad_escape_confirm(77,accepted);usm_pad_guest_frame();
++ usm_pad_escape_reader(77,accepted);usm_pad_escape_draw(31,.5f);
++ usm_pad_escape_confirm(99,previous); /* stale other actor cannot redirect */
++ assert(usm_pad_escape_tap(tag));
++ assert((usm_pad_guest_snapshot(0,true).buttons&192)==(expected^192));
++ usm_pad_guest_frame();usm_pad_context_scene(true,false);
++ usm_pad_escape_confirm(77,previous);assert(!usm_pad_escape_target(NULL));
++ usm_pad_context_scene(false,false);
++}
++int main(void){float n;usm_pad_escape_draw(31,.6f);assert(!usm_pad_escape_target(0));usm_pad_guest_frame();usm_pad_escape_reader(77,0);assert(!usm_pad_escape_target(0));usm_pad_guest_frame();pair();uint64_t tag=usm_pad_escape_target(&n);assert(tag&&n==.375f);usm_pad_stick(12,0,.5f,.6f);for(int i=0;i<8;i++)assert(usm_pad_escape_tap(tag));assert(!usm_pad_escape_tap(tag));for(int i=0;i<10;i++){pair();uint64_t bit=i<8?(64u<<(i%2)):0;assert((usm_pad_guest_snapshot(0,false).buttons&192)==bit);USMPad p=usm_pad_guest_snapshot(0,true);assert((p.buttons&192)==bit&&p.lx&&p.ly);assert(usm_pad_guest_snapshot(0,true).buttons==p.buttons);usm_pad_guest_frame();}assert(usm_pad_escape_tap(tag));usm_pad_guest_frame();assert(!usm_pad_escape_tap(tag)&&!(usm_pad_guest_snapshot(0,true).buttons&192));pair();assert(tag!=usm_pad_escape_target(0));usm_pad_escape_draw(31,NAN);assert(!usm_pad_escape_target(0));pair();usm_pad_context_movie(true);assert(!usm_pad_escape_target(0));usm_pad_context_movie(false);pair();usm_pad_reset();assert(!usm_pad_escape_target(0));test_chord_keeps_previous(1);test_chord_keeps_previous(2);test_native_suppressed(1);test_native_suppressed(2);puts("Real escape input order, original chord alternation, expiry, context, reset pass");}
 --- /dev/null
 +++ b/port-input/tests/escape_layout.c
 @@ -0,0 +1,27 @@
@@ -948,6 +998,36 @@
 + failed:discard_fresh(fresh);return false;
 +}
  const char*usm_free_prepared_path(void){return roots_used?roots[roots_used-1]:NULL;}
+--- a/port-runtime/ios/USMGLSurface.m
++++ b/port-runtime/ios/USMGLSurface.m
+@@ -16,6 +16,9 @@
+ bool usm_ios_gl_drawable_size(int *w,int *h){if(!w||!h||drawableW<=0||drawableH<=0)return false;*w=drawableW;*h=drawableH;return true;}
+ void usm_ios_gl_set_view(USMGLView *v){pthread_mutex_lock(&stateLock);activeView=v;generation++;pthread_mutex_unlock(&stateLock);}
+ void usm_ios_gl_set_active(bool active){pthread_mutex_lock(&stateLock);isActive=active;generation++;pthread_mutex_unlock(&stateLock);}
++/* Called on renderer owner thread before the first GL query or allocation.
++ * sync_drawable still validates the current generation separately. */
++static bool drawable_is_active(void){pthread_mutex_lock(&stateLock);bool active=isActive&&activeView!=nil;pthread_mutex_unlock(&stateLock);return active;}
+ static void free_drawable(void){if(drawableFBO)glDeleteFramebuffers(1,&drawableFBO);if(drawableColor)glDeleteRenderbuffers(1,&drawableColor);drawableFBO=drawableColor=0;drawableW=drawableH=0;}
+ static void free_scene(void){if(sceneFBO)glDeleteFramebuffers(1,&sceneFBO);if(sceneColor)glDeleteRenderbuffers(1,&sceneColor);if(sceneDepth)glDeleteRenderbuffers(1,&sceneDepth);sceneFBO=sceneColor=sceneDepth=0;}
+ static bool sync_drawable(void){
+@@ -28,7 +31,7 @@
+  if(drawableW<=0||drawableH<=0||glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){free_drawable();return false;}drawableGen=gen;return true;
+ }
+ bool usm_ios_gl_open(int w,int h){@autoreleasepool{
+- if(w<1||h<1||w>4096||h>4096)return false;
++ if(w<1||h<1||w>4096||h>4096||!drawable_is_active())return false;
+  if(!ctx)ctx=[[EAGLContext alloc]initWithAPI:kEAGLRenderingAPIOpenGLES3];if(!ctx||![EAGLContext setCurrentContext:ctx])return false;
+  if(!sync_drawable())return false;
+  if(sceneFBO&&sceneW==w&&sceneH==h){glBindFramebuffer(GL_FRAMEBUFFER,sceneFBO);return true;}
+@@ -40,7 +43,7 @@
+ }}
+ unsigned usm_ios_gl_backbuffer(void){return sceneFBO;}
+ bool usm_ios_gl_present(void){@autoreleasepool{
+- if(!ctx||!sceneFBO||![EAGLContext setCurrentContext:ctx])return false;
++ if(!drawable_is_active()||!ctx||!sceneFBO||![EAGLContext setCurrentContext:ctx])return false;
+  // Preserve renderer GL bindings before sync_drawable can reallocate the display target.
+  GLint draw=0,read=0,rb=0;glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);glGetIntegerv(GL_RENDERBUFFER_BINDING,&rb);GLuint oldFBO=drawableFBO,oldRB=drawableColor;bool ready=sync_drawable();if(oldFBO&&oldFBO!=drawableFBO){if((GLuint)draw==oldFBO)draw=(GLint)sceneFBO;if((GLuint)read==oldFBO)read=(GLint)sceneFBO;}if(oldRB&&oldRB!=drawableColor&&(GLuint)rb==oldRB)rb=0;if(!ready){glBindFramebuffer(GL_DRAW_FRAMEBUFFER,(GLuint)draw);glBindFramebuffer(GL_READ_FRAMEBUFFER,(GLuint)read);glBindRenderbuffer(GL_RENDERBUFFER,(GLuint)rb);return false;}GLboolean scissor=glIsEnabled(GL_SCISSOR_TEST);GLboolean color[4];GLfloat clear[4];glGetBooleanv(GL_COLOR_WRITEMASK,color);glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
+  glDisable(GL_SCISSOR_TEST);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,drawableFBO);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
 --- /dev/null
 +++ b/port-runtime/wardrobe/test_wardrobe_renderer_loss.c
 @@ -0,0 +1,41 @@
@@ -1474,8 +1554,8 @@
      "path": "port-input/pad.h",
 -    "sha256": "78a6ef2137eb6a41be1b953d03ab82899fbf3d3f1c0077397d0e850a001862a7",
 -    "bytes": 5249
-+    "sha256": "1467bf1172fef5643b7225629cb94604d185e8fa786479be224bfadba3eddecd",
-+    "bytes": 5823
++    "sha256": "85e4763a90ac67724e14720d79e1ba6330985b5e87fd2d1a937355c1904ac77b",
++    "bytes": 5886
    },
    {
      "phase": "pre",
@@ -1515,8 +1595,8 @@
      "path": "ios-runtime-draft/gl.c",
 -    "sha256": "5540a3da9c2f6715c75790bea033774fcdedf3cde41230966d47abd9d44a0663",
 -    "bytes": 198808
-+    "sha256": "989986c446b63d5837434aa53cf7aa8eb8885d4e7cae9550c38a624422beb048",
-+    "bytes": 199932
++    "sha256": "67b57379cf6ec11897fc1a176bc69adc9d268f85933a9a73d18f68f6b829a701",
++    "bytes": 202332
    },
    {
      "phase": "pre",
@@ -1558,8 +1638,8 @@
      "path": "simulator-smoke/online-prep/duo-integration/draw.c",
 -    "sha256": "f431f30a5134b1841bb55978388ec179f68dc847fc0544cd25231db246e3d527",
 -    "bytes": 199197
-+    "sha256": "c7dcfa7864a92f1970bab8845faf89e4f35887ef142b15669d78662d452de153",
-+    "bytes": 200671
++    "sha256": "b15379460a07ff4bb06d4f3d1dddaad4a20b0084919afe7105cf70693c46c147",
++    "bytes": 203071
    },
    {
      "phase": "pre",
@@ -1716,7 +1796,75 @@
  #include "uniform_epoch.h"
  #include "quality_profile.h"
  #include "mod_preset.h"
-@@ -338,8 +339,12 @@
+@@ -195,13 +196,37 @@
+ /* UIKit may publish its window before drawable storage is ready. Never execute
+    draw commands after a failed initial surface creation. Bounded active retries;
+    background waits retain the existing suspend semantics. */
+-static int egl_make_surface_retry(void) {
+-    for(unsigned attempt=0;attempt<24;attempt++){
+-        if(egl_make_surface())return 1;
++static int egl_make_surface_active_limit(unsigned limit) {
++    unsigned failures=0;
++    uint32_t epoch=0;
++    for(;;){
++        uint32_t attempt_gen=0;
++        (void)usm_android_wait_window(&attempt_gen);
++        if(attempt_gen!=epoch){epoch=attempt_gen;failures=0;}
++        int ok=egl_make_surface();
++        uint32_t after=attempt_gen;ANativeWindow*w=NULL;
++        int changed=usm_android_window_changed(&after,&w);
++        /* Background arriving between wait_window and EAGL open is not a
++           renderer failure. Discard only the EGL surface token (context and
++           scene FBO retained), then wait/retry in the new active generation. */
++        if(changed||usm_android_paused()){
++            if(ok&&s_surface!=EGL_NO_SURFACE){
++                eglMakeCurrent(s_display,EGL_NO_SURFACE,EGL_NO_SURFACE,s_context);
++                eglDestroySurface(s_display,s_surface);s_surface=EGL_NO_SURFACE;
++            }
++            failures=0;continue;
++        }
++        if(ok)return 1;
++        if(++failures>=limit){
++            /* Check again before reporting a fatal/resize-refused outcome. */
++            after=attempt_gen;
++            if(usm_android_paused()||usm_android_window_changed(&after,&w)){failures=0;continue;}
++            return 0;
++        }
+         struct timespec delay={0,50000000};(void)nanosleep(&delay,NULL);
+     }
+-    return 0;
+-}
++}
++static int egl_make_surface_retry(void) {return egl_make_surface_active_limit(24);}
+ 
+ /* the window goes away when the app is sent to the background (and may come back as another one): the render thread
+    drops its surface, waits for the Activity to return, and builds a new one. Called once per presented frame. */
+@@ -218,7 +243,24 @@
+     usm_android_wait_foreground();
+     if(!egl_make_surface_retry())fatal("Impossibile ripristinare il renderer mobile.");
+     if (g_main_vao) glBindVertexArray(g_main_vao);
++    /* Recreated drawable binds the retained offscreen scene. A pause can
++       interrupt a non-present upload/draw arena, so rebind its actual prior
++       target and invalidate cached bindings before resuming the same job. */
++    glBindFramebuffer(GL_FRAMEBUFFER,g_fb);
++    gc_reset();
+     glClearColor(0, 0, 0, 1);
++}
++
++/* Never start the next recorded GPU command while UIKit has made the game
++   inactive. Loading can submit many upload-only arenas without C_PRESENT.
++   Before first C_INIT there is no EGL context to restore; afterwards reuse
++   the existing surface/foreground transaction, preserving queued work. */
++static void render_wait_active(void) {
++    while (usm_android_paused()) {
++        if (s_context != EGL_NO_CONTEXT && s_display != EGL_NO_DISPLAY)
++            egl_sync_window(0);
++        else usm_android_wait_foreground();
++    }
+ }
+ 
+ static void init_(uint32_t bw, uint32_t bh) {
+@@ -338,8 +380,12 @@
  static int g_world_fog = 1; /* recorder only */
  static int r_world_fog = 1; /* renderer only; advanced in ordered C_PRESENT */
  static uint32_t r_world_back;
@@ -1729,7 +1877,44 @@
  static uint32_t g_world_draws;  /* this frame's fogged, depth-writing full-view draws (recording side) */
  static _Atomic uint32_t g_world_back;   /* times the world view came back (after a mission, the map, a cutscene) */
  extern volatile int g_cutscene;  /* d3d9_null.c cut_no_fog: the far city draws then too, up to 3x the usual draws */
-@@ -1169,20 +1174,22 @@
+@@ -672,7 +718,7 @@
+         eglDestroySurface(s_display, s_surface);
+         s_surface = EGL_NO_SURFACE;
+     }
+-    if(!egl_make_surface()){
++    if(!egl_make_surface_active_limit(1)){
+         if(native_ui){native_menu_size_failed=true;native_ui_hold=0;}
+         vlog("gl: resize refused; restoring previous buffer %dx%d\n",old_w,old_h);
+         if(s_surface!=EGL_NO_SURFACE){eglMakeCurrent(s_display,EGL_NO_SURFACE,EGL_NO_SURFACE,s_context);eglDestroySurface(s_display,s_surface);s_surface=EGL_NO_SURFACE;}
+@@ -993,6 +1039,7 @@
+     }
+ }
+ static void present_(bool world_recorded) {
++    render_wait_active();
+     egl_sync_window(0);
+     extern void gl_warm_step(int budget_us),gl_source_warm_step(int budget_us);
+     if(s_context!=EGL_NO_CONTEXT && s_surface!=EGL_NO_SURFACE){gl_warm_step(2500);gl_source_warm_step(2500);}
+@@ -1037,6 +1084,8 @@
+     /* frames shown at the game's own rate (by vsync or by the timer): fps60.c ties the game's timer to them */
+     g_pace_locked = 0; /* preserve original game time until native timing is validated */
+     if (!lock) pace();
++    /* Foreground can change during pacing sleep. */
++    render_wait_active();
+     int want_interval = vsync ? 1 : 0;
+     if (want_interval != s_cur_interval) {
+         s_cur_interval = want_interval;
+@@ -1074,8 +1123,10 @@
+             gc_reset();
+             invalidate_depth_stencil();
+             if(eglSwapBuffers(s_display,s_surface))ios_perf_swap(true);
++            else egl_sync_window(1);
+             uint64_t g1 = armTicksToNs(armGetSystemTick()) / 1000ull;
+             if (g1 < g0 + 16667ull) svcSleepThread((u64)(g0 + 16667ull - g1) * 1000ull);
++            render_wait_active(); /* no further GL work after an inactive half-frame */
+             gen60 = 1;
+             glActiveTexture(GL_TEXTURE0);
+             glBindTexture(GL_TEXTURE_2D, s_frame_textures[s_cur_frame_idx]);
+@@ -1169,20 +1220,22 @@
     color grade=1 is unchanged; color grade=2 needs no screen copy/pass. */
  static float city_grade_strength(uint32_t c) {
      static int enabled=-1;
@@ -1763,7 +1948,7 @@
  }
  
  static int g_fog_smooth = 1, g_fog_skip = 1, g_shadow_soft = 1, g_draw_3d;
-@@ -2441,7 +2448,7 @@
+@@ -2441,7 +2494,7 @@
  typedef struct {
      uint32_t prim, n, base;
      int32_t idx;                    /* -1: none; GPU: byte offset in the index buffer; client: offset in this command */
@@ -1772,7 +1957,7 @@
      uint32_t data[16], stride[16];  /* client: offset in this command of each stream's vertices (0: none) */
      int32_t vbias;                  /* client, set by pack_client: GL offset of a stream's vertices = vbias + data[s] + element offset */
      uint32_t iofs;                  /* client, set by pack_client: byte offset of this draw's indices in g_client_ibo */
-@@ -2642,7 +2649,7 @@
+@@ -2642,7 +2695,7 @@
                  if (q && row >= 0 && row < 256) {
                      const float *f = (const float*)(q + e[i].off), *w = (const float*)st.vsc[row];
                      report(" | depth %.1f zwrite %u fog %d", w[0] * f[0] + w[1] * f[1] + w[2] * f[2] + w[3], st.rs[14],
@@ -1781,7 +1966,7 @@
                  }
                  break;
              }
-@@ -2686,7 +2693,7 @@
+@@ -2686,7 +2739,7 @@
                             free roam; a fixed blue-grey looked like grey slabs), black for an additive pass */
          float far = far_dist();
          fog_cfg_load();
@@ -1790,7 +1975,7 @@
          float fs = far * g_fog_start;
          v4[0] = fs, v4[1] = far > fs ? 1.f / (far - fs) : 0, v4[2] = on;
          /* w: an opaque fogged draw (no blend, no alpha test) may skip its texture work where the fog has fully taken it */
-@@ -2702,7 +2709,7 @@
+@@ -2702,7 +2755,7 @@
          const int32_t *grade_sc=(const int32_t*)st.scissor;
          bool grade_world=on&&st.rs[28]&&st.rs[7]&&st.rs[14]&&st.vs&&!st.rs[27]&&
             (!st.rs[174]||(grade_sc[0]<=0&&grade_sc[1]<=0&&grade_sc[2]>=(int32_t)st.viewport[2]&&grade_sc[3]>=(int32_t)st.viewport[3]));
@@ -1799,7 +1984,27 @@
          uni(p, U_FOGC, p->fogc, 1, v4);
      }
      DT(2);
-@@ -2920,10 +2927,10 @@
+@@ -2862,6 +2915,7 @@
+ #undef TOUCHES
+ }
+ __attribute__((hot)) static void run(Arena* a) {
++    render_wait_active(); /* including arenas that never contain C_PRESENT */
+     int packed = 0;  /* the very first buffer is packed after its C_INIT: there is no GL context before it */
+     if (s_context != EGL_NO_CONTEXT) pack_client(a), packed = 1;
+     for (uint32_t o = 0; o < a->n;) {
+@@ -2869,9 +2923,11 @@
+         uint8_t* q = (uint8_t*)(h + 1);
+         o += sizeof *h + h->size;
+         g_rcmd = (int)h->type;
++        render_wait_active();
+         switch (h->type) {
+         case C_INIT:
+             init_(((uint32_t*)q)[0], ((uint32_t*)q)[1]);
++            render_wait_active();
+             if (!packed && s_context != EGL_NO_CONTEXT) pack_client(a), packed = 1;
+             break;
+         case C_PATCH: {
+@@ -2920,10 +2976,10 @@
              break;
          case C_FREE: free_(*(Res**)q); break;
          case C_PRESENT: {
@@ -1812,7 +2017,7 @@
          }
          }
          if (h->type != C_DRAW && h->type != C_PATCH) gc_reset();  /* those used raw GL */
-@@ -3176,7 +3183,11 @@
+@@ -3176,7 +3232,11 @@
         && !usm_direct_menu_active() && !usm_tutorial_pointer_active()
         && !usm_pad_escape_target(NULL);
      g_world_draws = 0;
@@ -1825,7 +2030,7 @@
      flush();
      g_presents++;
  }
-@@ -3565,6 +3576,7 @@
+@@ -3565,6 +3625,7 @@
      static uint32_t timed;
      uint64_t t = ++timed & 7 ? 0 : now_us(), t0 = t;
      if(duo_pending){int tag=duo_pending;duo_pending=0;extern void duo_skin(int,const float*);duo_skin(tag,(const float*)g_main->vsc);}
@@ -1833,7 +2038,7 @@
      patch_state();
      RT(0);
      if (log_on()) spike_note(g_main, n);
-@@ -3572,7 +3584,7 @@
+@@ -3572,7 +3633,7 @@
      const int32_t* sc = (const int32_t*)g_main->scissor;
      if (g_main->rs[28] && g_main->rs[14] && g_main->vs && !usm_stencil_clips(g_main->rs[52],g_main->rs[56]) && main_view(g_main) &&
          (!g_main->rs[174] || (sc[0] <= 0 && sc[1] <= 0 && sc[2] >= (int32_t)g_main->viewport[2] && sc[3] >= (int32_t)g_main->viewport[3])))
@@ -1842,7 +2047,7 @@
      static struct { uint32_t decl, fvf, gen, used; int ne; Elem e[32]; } lay;  /* recording: one thread at a time */
      const D3DState* m = g_main;
      if (g_gc_off || lay.decl != m->decl || lay.fvf != m->fvf || lay.gen != g_layout_gen) {
-@@ -3612,7 +3624,8 @@
+@@ -3612,7 +3673,8 @@
          /* no fog for the sky only: a mesh around the camera reaching past the distance, drawn without depth writes. The
             far city skyline (same shape, depth writes on) and far windows/decals (no depth writes) are fogged: left
             out, they stood out as grey/brown slabs */
@@ -1852,7 +2057,7 @@
          d->idx = idx ? (int32_t)((const uint8_t*)idx - (uint8_t*)ib->bits[0]) : -1;
          memcpy(push(C_DRAW,DRAW_GPU_BYTES),d,DRAW_GPU_BYTES);
      } else {
-@@ -3654,6 +3667,8 @@
+@@ -3654,6 +3716,8 @@
          DrawCmd* d = push(C_DRAW, size);
          memset(d, 0, sizeof *d);
          d->prim = prim, d->n = n, d->client = 1, d->idx32 = (uint8_t)idx32, d->idx = idx ? (int32_t)ioff : -1;
@@ -2983,7 +3188,75 @@
  #include "uniform_epoch.h"
  #include "quality_profile.h"
  #include "mod_preset.h"
-@@ -337,6 +338,7 @@
+@@ -194,13 +195,37 @@
+ /* UIKit may publish its window before drawable storage is ready. Never execute
+    draw commands after a failed initial surface creation. Bounded active retries;
+    background waits retain the existing suspend semantics. */
+-static int egl_make_surface_retry(void) {
+-    for(unsigned attempt=0;attempt<24;attempt++){
+-        if(egl_make_surface())return 1;
++static int egl_make_surface_active_limit(unsigned limit) {
++    unsigned failures=0;
++    uint32_t epoch=0;
++    for(;;){
++        uint32_t attempt_gen=0;
++        (void)usm_android_wait_window(&attempt_gen);
++        if(attempt_gen!=epoch){epoch=attempt_gen;failures=0;}
++        int ok=egl_make_surface();
++        uint32_t after=attempt_gen;ANativeWindow*w=NULL;
++        int changed=usm_android_window_changed(&after,&w);
++        /* Background arriving between wait_window and EAGL open is not a
++           renderer failure. Discard only the EGL surface token (context and
++           scene FBO retained), then wait/retry in the new active generation. */
++        if(changed||usm_android_paused()){
++            if(ok&&s_surface!=EGL_NO_SURFACE){
++                eglMakeCurrent(s_display,EGL_NO_SURFACE,EGL_NO_SURFACE,s_context);
++                eglDestroySurface(s_display,s_surface);s_surface=EGL_NO_SURFACE;
++            }
++            failures=0;continue;
++        }
++        if(ok)return 1;
++        if(++failures>=limit){
++            /* Check again before reporting a fatal/resize-refused outcome. */
++            after=attempt_gen;
++            if(usm_android_paused()||usm_android_window_changed(&after,&w)){failures=0;continue;}
++            return 0;
++        }
+         struct timespec delay={0,50000000};(void)nanosleep(&delay,NULL);
+     }
+-    return 0;
+-}
++}
++static int egl_make_surface_retry(void) {return egl_make_surface_active_limit(24);}
+ 
+ /* the window goes away when the app is sent to the background (and may come back as another one): the render thread
+    drops its surface, waits for the Activity to return, and builds a new one. Called once per presented frame. */
+@@ -217,7 +242,24 @@
+     usm_android_wait_foreground();
+     if(!egl_make_surface_retry())fatal("Impossibile ripristinare il renderer mobile.");
+     if (g_main_vao) glBindVertexArray(g_main_vao);
++    /* Recreated drawable binds the retained offscreen scene. A pause can
++       interrupt a non-present upload/draw arena, so rebind its actual prior
++       target and invalidate cached bindings before resuming the same job. */
++    glBindFramebuffer(GL_FRAMEBUFFER,g_fb);
++    gc_reset();
+     glClearColor(0, 0, 0, 1);
++}
++
++/* Never start the next recorded GPU command while UIKit has made the game
++   inactive. Loading can submit many upload-only arenas without C_PRESENT.
++   Before first C_INIT there is no EGL context to restore; afterwards reuse
++   the existing surface/foreground transaction, preserving queued work. */
++static void render_wait_active(void) {
++    while (usm_android_paused()) {
++        if (s_context != EGL_NO_CONTEXT && s_display != EGL_NO_DISPLAY)
++            egl_sync_window(0);
++        else usm_android_wait_foreground();
++    }
+ }
+ 
+ static void init_(uint32_t bw, uint32_t bh) {
+@@ -337,6 +379,7 @@
  static int g_world_fog = 1; /* recorder only */
  static int r_world_fog = 1; /* renderer only; advanced in ordered C_PRESENT */
  static uint32_t r_world_back;
@@ -2991,7 +3264,44 @@
  static uint32_t g_world_draws;  /* this frame's fogged, depth-writing full-view draws (recording side) */
  static _Atomic uint32_t g_world_back;   /* times the world view came back (after a mission, the map, a cutscene) */
  extern volatile int g_cutscene;  /* d3d9_null.c cut_no_fog: the far city draws then too, up to 3x the usual draws */
-@@ -1166,20 +1168,22 @@
+@@ -669,7 +712,7 @@
+         eglDestroySurface(s_display, s_surface);
+         s_surface = EGL_NO_SURFACE;
+     }
+-    if(!egl_make_surface()){
++    if(!egl_make_surface_active_limit(1)){
+         if(native_ui){native_menu_size_failed=true;native_ui_hold=0;}
+         vlog("gl: resize refused; restoring previous buffer %dx%d\n",old_w,old_h);
+         if(s_surface!=EGL_NO_SURFACE){eglMakeCurrent(s_display,EGL_NO_SURFACE,EGL_NO_SURFACE,s_context);eglDestroySurface(s_display,s_surface);s_surface=EGL_NO_SURFACE;}
+@@ -990,6 +1033,7 @@
+     }
+ }
+ static void present_(bool world_recorded) {
++    render_wait_active();
+     egl_sync_window(0);
+     extern void gl_warm_step(int budget_us),gl_source_warm_step(int budget_us);
+     if(s_context!=EGL_NO_CONTEXT && s_surface!=EGL_NO_SURFACE){gl_warm_step(2500);gl_source_warm_step(2500);}
+@@ -1034,6 +1078,8 @@
+     /* frames shown at the game's own rate (by vsync or by the timer): fps60.c ties the game's timer to them */
+     g_pace_locked = 0; /* preserve original game time until native timing is validated */
+     if (!lock) pace();
++    /* Foreground can change during pacing sleep. */
++    render_wait_active();
+     int want_interval = vsync ? 1 : 0;
+     if (want_interval != s_cur_interval) {
+         s_cur_interval = want_interval;
+@@ -1071,8 +1117,10 @@
+             gc_reset();
+             invalidate_depth_stencil();
+             if(eglSwapBuffers(s_display,s_surface))ios_perf_swap(true);
++            else egl_sync_window(1);
+             uint64_t g1 = armTicksToNs(armGetSystemTick()) / 1000ull;
+             if (g1 < g0 + 16667ull) svcSleepThread((u64)(g0 + 16667ull - g1) * 1000ull);
++            render_wait_active(); /* no further GL work after an inactive half-frame */
+             gen60 = 1;
+             glActiveTexture(GL_TEXTURE0);
+             glBindTexture(GL_TEXTURE_2D, s_frame_textures[s_cur_frame_idx]);
+@@ -1166,20 +1214,22 @@
     color grade=1 is unchanged; color grade=2 needs no screen copy/pass. */
  static float city_grade_strength(uint32_t c) {
      static int enabled=-1;
@@ -3025,7 +3335,7 @@
  }
  
  static int g_fog_smooth = 1, g_fog_skip = 1, g_shadow_soft = 1, g_draw_3d;
-@@ -2438,7 +2442,7 @@
+@@ -2438,7 +2488,7 @@
  typedef struct {
      uint32_t prim, n, base;
      int32_t idx;                    /* -1: none; GPU: byte offset in the index buffer; client: offset in this command */
@@ -3034,7 +3344,7 @@
      uint32_t data[16], stride[16];  /* client: offset in this command of each stream's vertices (0: none) */
      int32_t vbias;                  /* client, set by pack_client: GL offset of a stream's vertices = vbias + data[s] + element offset */
      uint32_t iofs;                  /* client, set by pack_client: byte offset of this draw's indices in g_client_ibo */
-@@ -2639,7 +2643,7 @@
+@@ -2639,7 +2689,7 @@
                  if (q && row >= 0 && row < 256) {
                      const float *f = (const float*)(q + e[i].off), *w = (const float*)st.vsc[row];
                      report(" | depth %.1f zwrite %u fog %d", w[0] * f[0] + w[1] * f[1] + w[2] * f[2] + w[3], st.rs[14],
@@ -3043,7 +3353,7 @@
                  }
                  break;
              }
-@@ -2683,7 +2687,7 @@
+@@ -2683,7 +2733,7 @@
                             free roam; a fixed blue-grey looked like grey slabs), black for an additive pass */
          float far = far_dist();
          fog_cfg_load();
@@ -3052,7 +3362,7 @@
          float fs = far * g_fog_start;
          v4[0] = fs, v4[1] = far > fs ? 1.f / (far - fs) : 0, v4[2] = on;
          /* w: an opaque fogged draw (no blend, no alpha test) may skip its texture work where the fog has fully taken it */
-@@ -2699,7 +2703,7 @@
+@@ -2699,7 +2749,7 @@
          const int32_t *grade_sc=(const int32_t*)st.scissor;
          bool grade_world=on&&st.rs[28]&&st.rs[7]&&st.rs[14]&&st.vs&&!st.rs[27]&&
             (!st.rs[174]||(grade_sc[0]<=0&&grade_sc[1]<=0&&grade_sc[2]>=(int32_t)st.viewport[2]&&grade_sc[3]>=(int32_t)st.viewport[3]));
@@ -3061,7 +3371,27 @@
          uni(p, U_FOGC, p->fogc, 1, v4);
      }
      DT(2);
-@@ -2917,9 +2921,9 @@
+@@ -2859,6 +2909,7 @@
+ #undef TOUCHES
+ }
+ __attribute__((hot)) static void run(Arena* a) {
++    render_wait_active(); /* including arenas that never contain C_PRESENT */
+     int packed = 0;  /* the very first buffer is packed after its C_INIT: there is no GL context before it */
+     if (s_context != EGL_NO_CONTEXT) pack_client(a), packed = 1;
+     for (uint32_t o = 0; o < a->n;) {
+@@ -2866,9 +2917,11 @@
+         uint8_t* q = (uint8_t*)(h + 1);
+         o += sizeof *h + h->size;
+         g_rcmd = (int)h->type;
++        render_wait_active();
+         switch (h->type) {
+         case C_INIT:
+             init_(((uint32_t*)q)[0], ((uint32_t*)q)[1]);
++            render_wait_active();
+             if (!packed && s_context != EGL_NO_CONTEXT) pack_client(a), packed = 1;
+             break;
+         case C_PATCH: {
+@@ -2917,9 +2970,9 @@
              break;
          case C_FREE: free_(*(Res**)q); break;
          case C_PRESENT: {
@@ -3073,7 +3403,7 @@
          }
          }
          if (h->type != C_DRAW && h->type != C_PATCH) gc_reset();  /* those used raw GL */
-@@ -3172,7 +3176,11 @@
+@@ -3172,7 +3225,11 @@
         && !usm_direct_menu_active() && !usm_tutorial_pointer_active()
         && !usm_pad_escape_target(NULL);
      g_world_draws = 0;
@@ -3086,7 +3416,7 @@
      flush();
      g_presents++;
  }
-@@ -3607,7 +3615,8 @@
+@@ -3607,7 +3664,8 @@
          /* no fog for the sky only: a mesh around the camera reaching past the distance, drawn without depth writes. The
             far city skyline (same shape, depth writes on) and far windows/decals (no depth writes) are fogged: left
             out, they stood out as grey/brown slabs */
@@ -3096,7 +3426,7 @@
          d->idx = idx ? (int32_t)((const uint8_t*)idx - (uint8_t*)ib->bits[0]) : -1;
          memcpy(push(C_DRAW,DRAW_GPU_BYTES),d,DRAW_GPU_BYTES);
      } else {
-@@ -3649,6 +3658,8 @@
+@@ -3649,6 +3707,8 @@
          DrawCmd* d = push(C_DRAW, size);
          memset(d, 0, sizeof *d);
          d->prim = prim, d->n = n, d->client = 1, d->idx32 = (uint8_t)idx32, d->idx = idx ? (int32_t)ioff : -1;
@@ -4372,7 +4702,14 @@
  bool usm_pad_native_pointer_move(uint64_t owner,float x,float y,uint32_t now_ms);
  bool usm_pad_native_pointer_finish(uint64_t owner,float x,float y,bool commit,uint32_t now_ms);
  bool usm_pad_native_pointer_peek(USMNativeMsg *out,uint32_t hwnd,uint32_t min,uint32_t max,bool remove);
-@@ -91,3 +94,10 @@
+@@ -85,9 +88,17 @@
+ 
+ /* Real, guarded game meter and relative look gestures. */
+ void usm_pad_escape_reader(uint32_t actor,unsigned previous);
++void usm_pad_escape_confirm(uint32_t actor,unsigned previous);
+ void usm_pad_escape_draw(uint32_t meter,float value);
+ uint64_t usm_pad_escape_target(float *needle);
+ bool usm_pad_escape_tap(uint64_t tag);
  void usm_pad_camera_begin(uint64_t owner);
  void usm_pad_camera_delta(uint64_t owner,float dx,float dy,uint64_t now);
  void usm_pad_camera_end(uint64_t owner,bool commit);
@@ -7173,7 +7510,7 @@
 +}
 --- /dev/null
 +++ b/simulator-smoke/test_r21_integration_contract.py
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,56 @@
 +"""Integration presence and source-only packaging guard, not gameplay proof.
 +Checks the effective source tree before public Apple compile. These narrow
 +assertions specifically prevent an independently rebased patch from erasing
@@ -7194,6 +7531,10 @@
 +net='simulator-smoke/online-prep/native-wire/'
 +require(pre+'port-input/USMTouchView.m','USM_UI_STOCK_OPEN=104','stockState==2||stockState==3','usm_wd_stock_request(stockState==3?4:1)','v.action==USM_UI_STOCK_OPEN&&stockState==3','usm_wd_stock_request(3)','usm_pad_mobile_boost_touch','usm_pad_hud_geometry_publish','activateNativeMapClose','handoffMovementIfPossible','releaseWorldContactsForPause')
 +require(pre+'port-input/pad.c','usm_pad_boost_available','usm_pad_hud_geometry_publish','physical_gamepad.h')
++require('port-input/escape_meter.inc','usm_pad_escape_confirm','ft.reader==actor','ft.right=previous==1')
++require(pre+'ios-runtime-draft/gl.c','render_wait_active','egl_make_surface_retry')
++require(post+'draw.c','render_wait_active','egl_make_surface_retry')
++require('port-runtime/ios/USMGLSurface.m','drawable_is_active')
 +require(pre+'port-input/USMGameController.inc','selectionGeneration','GCExtendedGamepad')
 +require(pre+'ios-runtime-draft/shims_user32.c','usm_title_semantic_consume','usm_free_confirm_tick','usm_duo_confirm_tick','usm_wd_stock_tick','usm_profile_native_focus_tick')
 +require(post+'hud.c','original_progress_map_observe','usm_original_race_progress_map_snapshot','usm_peer_owner_release_after_world_exit','peer_rig_verify_runtime','original_crime_observe','usm_title_semantic_consume','0x6236c0u')
@@ -7226,6 +7567,125 @@
 +for key in [('pre','port-input/hud_placement.h'),('pre','ios-runtime-draft/title_custom_gesture.h'),('pre','ios-runtime-draft/title_native_scope.h'),('post','simulator-smoke/online-prep/duo-integration/duo_title_lifecycle.h')]:
 +    assert key in keys,key
 +print(f'R21 source integration contract: preserved controls, native menu/stock route, auth/sky, live original progress/crime gates, {len(keys)} exact override hashes PASS (not gameplay)')
+--- /dev/null
++++ b/simulator-smoke/test_render_pause_gate.py
+@@ -0,0 +1,116 @@
++"""Compile the actual PRE/POST renderer pause and retry code with ABI fixtures."""
++from pathlib import Path
++import tempfile,subprocess,os
++root=Path(__file__).resolve().parents[1]
++paths=['r11-overrides/pre/ios-runtime-draft/gl.c','r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c']
++m=(root/'port-runtime/ios/USMGLSurface.m').read_text()
++# These shims are ordinary unchanged source files, in the integrated checkout.
++eglpath=root/'port-runtime/egl/ios_egl.m'
++if not eglpath.exists():eglpath=Path(__file__).resolve().parents[3]/'R21Private/edited/port-runtime/egl/ios_egl.m'
++egl=eglpath.read_text()
++assert 'glBindFramebuffer(target,name?name:(GLuint)usm_ios_gl_backbuffer())' in egl
++assert 'if(!draw&&!read&&c==&context_token)return 1;' in egl
++assert 'win=NULL;return 1;' in egl
++assert 'if(sceneFBO&&sceneW==w&&sceneH==h){glBindFramebuffer(GL_FRAMEBUFFER,sceneFBO);return true;}' in m
++assert 'if(!drawable_is_active()||!ctx||!sceneFBO||!' in m
++assert 'if(w<1||h<1||w>4096||h>4096||!drawable_is_active())return false;' in m
++fn=None
++for path in paths:
++ g=(root/path).read_text()
++ i=g.index('static int egl_make_surface_active_limit(unsigned limit) {')
++ j=g.index('\nstatic void init_',i)
++ actual=g[i:j]
++ if fn is None:fn=actual
++ else:assert fn==actual,'PRE/POST lifecycle helper divergence'
++ run=g[g.index('__attribute__((hot)) static void run(Arena* a)'):g.index('/* logs when 4 s pass')]
++ assert run.index('render_wait_active();')<run.index('pack_client(a)')
++ assert 'g_rcmd = (int)h->type;\n        render_wait_active();\n        switch (h->type)' in run
++ assert 'init_(((uint32_t*)q)[0], ((uint32_t*)q)[1]);\n            render_wait_active();' in run
++ assert 'if(eglSwapBuffers(s_display,s_surface))ios_perf_swap(true);\n            else egl_sync_window(1);' in g
++ assert 'render_wait_active(); /* no further GL work after an inactive half-frame */' in g
++ assert 'glBindFramebuffer(GL_FRAMEBUFFER,g_fb);\n    gc_reset();' in g
++ assert 'apply_render_scale();  /* between frames:' in g
++ assert 'if(!egl_make_surface_active_limit(1)){' in g
++ assert 'ANativeWindow* win = usm_android_wait_window(&gen);' in g
++# Exact actual Apple zero framebuffer binding shim is compiled into the fixture.
++start=egl.index('void usm_gl_bind_framebuffer(')
++end=egl.index('\nvoid usm_gl_invalidate_framebuffer',start)
++bind=egl[start:end]
++src=r'''
++#define _POSIX_C_SOURCE 200809L
++#include <assert.h>
++#include <stdio.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <time.h>
++#define EGL_NO_CONTEXT 0
++#define EGL_NO_DISPLAY 0
++#define EGL_NO_SURFACE 0
++#define GL_FRAMEBUFFER 0x8d40u
++typedef unsigned GLenum,GLuint;
++typedef struct {int unused;} ANativeWindow;
++static ANativeWindow window;
++static int s_context,s_display,s_surface,paused,repause_after_call,forced_failure,stale_success;
++static uint32_t generation=1,s_win_gen=1;
++static GLuint g_main_vao=7,g_fb,sceneFBO=77,bound_vao,bound_fbo;
++static unsigned waits,makes,detaches,destroys,cache_resets;
++static int usm_android_paused(void){return paused;}
++static void usm_android_wait_foreground(void){if(paused){waits++;paused=0;generation++;}}
++static ANativeWindow*usm_android_wait_window(uint32_t*gen){usm_android_wait_foreground();*gen=generation;return &window;}
++static int usm_android_window_changed(uint32_t*gen,ANativeWindow**out){int changed=*gen!=generation;if(changed){*gen=generation;*out=paused?NULL:&window;}return changed;}
++static int egl_make_surface(void){
++ assert(!paused);makes++;
++ if(repause_after_call){repause_after_call--;paused=1;generation++;return 0;}
++ if(forced_failure)return 0;
++ s_surface=1;s_win_gen=generation;
++ if(stale_success){stale_success--;generation++;}
++ return 1;
++}
++static int eglMakeCurrent(int d,int a,int b,int c){assert(d&&c&&!a&&!b);detaches++;return 1;}
++static int eglDestroySurface(int d,int s){assert(d&&s);destroys++;return 1;}
++static void glBindVertexArray(GLuint a){assert(!paused);bound_vao=a;}
++static unsigned usm_ios_gl_backbuffer(void){return sceneFBO;}
++static void glBindFramebuffer(GLenum target,GLuint name){assert(!paused&&target==GL_FRAMEBUFFER&&name);bound_fbo=name;}
++static void glClearColor(float a,float b,float c,float d){assert(!paused&&a==0&&b==0&&c==0&&d==1);}
++static void gc_reset(void){cache_resets++;}
++static void fatal(const char*s){(void)s;abort();}
++static int fixture_sleep(const struct timespec*a,struct timespec*b){(void)a;(void)b;return 0;}
++#define nanosleep fixture_sleep
++'''+bind+r'''
++#define glBindFramebuffer usm_gl_bind_framebuffer
++'''+fn+r'''
++/* CPU-only disposable fixture represents original command queue timing; the
++ * actual pause, retry and restore code above is under test. */
++static unsigned executed[8],n;
++static void gpu_command(unsigned id){assert(!paused);executed[n++]=id;}
++int main(void){
++ // Paused before C_INIT: wait only, never attempt to create native GL early.
++ paused=1;render_wait_active();assert(waits==1&&!makes);s_context=s_display=s_surface=1;s_win_gen=generation;gpu_command(1);
++ // Pause midway through an upload-only arena with NO present: preserve all
++ // recorded commands and wait at the next command's actual gate.
++ render_wait_active();gpu_command(2);paused=1;generation++;render_wait_active();gpu_command(3);
++ assert(makes==1&&waits==2&&n==3&&bound_vao==7&&bound_fbo==77&&cache_resets==1&&detaches==1&&destroys==1);
++ // Preserve a nonzero original offscreen target between commands.
++ g_fb=88;paused=1;generation++;render_wait_active();gpu_command(4);
++ assert(bound_fbo==88&&bound_vao==7&&cache_resets==2);
++ // Steady frame has no extra surface rebuild.
++ render_wait_active();gpu_command(5);assert(makes==2);
++ for(unsigned i=0;i<n;i++)assert(executed[i]==i+1);
++ // Thirty re-pauses used to exhaust 24 retries despite healthy drawable.
++ unsigned before=makes;repause_after_call=30;assert(egl_make_surface_retry());assert(makes-before==31&&!paused);
++ // A genuinely stale successful surface token is discarded/retried.
++ unsigned old_destroy=destroys;stale_success=1;before=makes;assert(egl_make_surface_retry());assert(makes-before==2&&destroys==old_destroy+1);
++ // Stable active failures remain bounded, and native UI resize has one
++ // stable failure budget but ignores lifecycle interruptions.
++ forced_failure=1;before=makes;assert(!egl_make_surface_retry());assert(makes-before==24);
++ before=makes;assert(!egl_make_surface_active_limit(1));assert(makes-before==1);
++ forced_failure=0;repause_after_call=3;before=makes;assert(egl_make_surface_active_limit(1));assert(makes-before==4);
++ puts("Actual PRE/POST render pause boundaries, retained FBO zero/nonzero mapping, cache/VAO restore, 30 repauses, stale surface and bounded genuine failures PASS");
++}
++'''
++with tempfile.TemporaryDirectory(prefix='usm-render-pause-') as td:
++ a=Path(td)/'test.c';b=Path(td)/'test';a.write_text(src)
++ subprocess.run([os.environ.get('CC','cc'),'-std=c11','-Wall','-Wextra','-Werror','-fsanitize=undefined',str(a),'-o',str(b)],check=True)
++ env=os.environ.copy();env['UBSAN_OPTIONS']='halt_on_error=1:print_stacktrace=1'
++ subprocess.run([str(b)],check=True,env=env)
 --- /dev/null
 +++ b/simulator-smoke/test_session_paths_r21.c
 @@ -0,0 +1,31 @@

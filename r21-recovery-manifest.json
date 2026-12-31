@@ -14,14 +14,20 @@
   {
     "path": "port-input/escape_meter.inc",
     "before": "94b4ce846f01670f4b51cf6107c708bc152048b7295c6ffce85f8545a5dc1595",
-    "after": "43a93f760092ce5ccc56b580fd3c0b3dc9e780b90308e3402fbce9f1b2b500ee",
-    "bytes": 2624
+    "after": "9a14286430fcc78150a3d175cd78c758ca19698e5dae96d76d78a5752a9878c1",
+    "bytes": 3154
   },
   {
     "path": "port-input/native_menu_pointer.h",
     "before": "d09b0281c2680f4d23bce2596242938d3b1bc5879befbd6281e2b90a2598f8b9",
     "after": "cee5cfc752852c4a145d395377274ac0637413f8357a0a119b1df3fdcc16a6f7",
     "bytes": 6621
+  },
+  {
+    "path": "port-input/pad.h",
+    "before": "8e90d30248cc3d416272bbc91078cb0c351a85d9981c067740ab5b5b470e07ce",
+    "after": "9aafbff4e9076816a01622676fbd09c9f870bec2235cc252165d9f1d11d8d500",
+    "bytes": 4436
   },
   {
     "path": "port-input/qte_escape_layout.h",
@@ -56,8 +62,8 @@
   {
     "path": "port-input/tests/escape.c",
     "before": "59239c4e2bfbbb728ad3942a7b9a04cb9637e59b0687516287d257c5cc6b6b3c",
-    "after": "3596e7e7346c4a4dbd2ba33e5b5658f91a90751494f448bc3c2f36d6b5f113e6",
-    "bytes": 2056
+    "after": "b46c5cf70a2e33d15897baaceb4670b17b4790a651f5a2d6aa37ac540e01730f",
+    "bytes": 3697
   },
   {
     "path": "port-input/tests/escape_layout.c",
@@ -168,6 +174,12 @@
     "bytes": 3685
   },
   {
+    "path": "port-runtime/ios/USMGLSurface.m",
+    "before": "900e680759b9442080e71ba82dfa16241493eedda505271f078eb05a9a90ff5e",
+    "after": "6f8d02e6688612cd601bdfa677e6729cc1bb2a8a936cca58a580bdab57e4480e",
+    "bytes": 6254
+  },
+  {
     "path": "port-runtime/wardrobe/test_wardrobe_renderer_loss.c",
     "before": null,
     "after": "2defa4a288b8a28248972af9b44971e34a0726874e6a5cd61db97fab34ea1da9",
@@ -224,7 +236,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "881836850a93709ee72599ebc9f9fa7dbe40bda2a861a9addf7096cde2bc1774",
-    "after": "13d57800686a68381aca2ede3cf0a30d69cea0a5189b5bc7596c17376d5f024b",
+    "after": "e465abb5d3116d6cc89bd40daaa781f2d8a7278fa9696d81a1f52e5150a90f25",
     "bytes": 10222
   },
   {
@@ -236,8 +248,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
     "before": "f431f30a5134b1841bb55978388ec179f68dc847fc0544cd25231db246e3d527",
-    "after": "c7dcfa7864a92f1970bab8845faf89e4f35887ef142b15669d78662d452de153",
-    "bytes": 200671
+    "after": "b15379460a07ff4bb06d4f3d1dddaad4a20b0084919afe7105cf70693c46c147",
+    "bytes": 203071
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/duo_title_lifecycle.h",
@@ -278,8 +290,8 @@
   {
     "path": "r11-overrides/pre/ios-runtime-draft/gl.c",
     "before": "5540a3da9c2f6715c75790bea033774fcdedf3cde41230966d47abd9d44a0663",
-    "after": "989986c446b63d5837434aa53cf7aa8eb8885d4e7cae9550c38a624422beb048",
-    "bytes": 199932
+    "after": "67b57379cf6ec11897fc1a176bc69adc9d268f85933a9a73d18f68f6b829a701",
+    "bytes": 202332
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/hud_fix.c",
@@ -338,8 +350,8 @@
   {
     "path": "r11-overrides/pre/port-input/pad.h",
     "before": "78a6ef2137eb6a41be1b953d03ab82899fbf3d3f1c0077397d0e850a001862a7",
-    "after": "1467bf1172fef5643b7225629cb94604d185e8fa786479be224bfadba3eddecd",
-    "bytes": 5823
+    "after": "85e4763a90ac67724e14720d79e1ba6330985b5e87fd2d1a937355c1904ac77b",
+    "bytes": 5886
   },
   {
     "path": "r11-overrides/pre/port-input/physical_gamepad.h",
@@ -572,8 +584,14 @@
   {
     "path": "simulator-smoke/test_r21_integration_contract.py",
     "before": null,
-    "after": "3c49033f54b363a56b4ac8b15b7dad8e53073c388e017348149a5f58bf919bc8",
-    "bytes": 4108
+    "after": "54b549dd64c4410e16b6fe0181c30f4d7383a47453d8ff63be44ae8b8bdfdbde",
+    "bytes": 4431
+  },
+  {
+    "path": "simulator-smoke/test_render_pause_gate.py",
+    "before": null,
+    "after": "85ce21fcbb9a41854c8bb53579d4ab93fc030b0124734f74c80ad42278625186",
+    "bytes": 7026
   },
   {
     "path": "simulator-smoke/test_session_paths_r21.c",
