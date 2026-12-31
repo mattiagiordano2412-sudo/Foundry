@@ -103,6 +103,16 @@ jobs:
           /tmp/usm-loading-r21
           clang -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_room_launch_exit.c -o /tmp/usm-room-exit-r21
           /tmp/usm-room-exit-r21
+          clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration -Isimulator-smoke/online-prep/native-wire -Iport-runtime/integration simulator-smoke/test_owner_title_restore.c port-runtime/integration/freeroam_session_mode.c -pthread -lm -o /tmp/usm-owner-restore-r21
+          /tmp/usm-owner-restore-r21
+          clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_startup_sky.c port-runtime/integration/freeroam_session_mode.c -lm -o /tmp/usm-startup-sky-r21
+          /tmp/usm-startup-sky-r21
+          clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_shared_sky_offer.c simulator-smoke/online-prep/native-wire/pairing.c -o /tmp/usm-shared-offer-r21
+          /tmp/usm-shared-offer-r21
+          clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_shared_startup_sky.c port-runtime/integration/freeroam_session_mode.c -lm -o /tmp/usm-shared-sky-r21
+          /tmp/usm-shared-sky-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_original_event_concordance.c -o /tmp/usm-event-concordance-r21
+          /tmp/usm-event-concordance-r21
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK
         run: cd base && bash simulator-smoke/compile_r11_device.sh
