@@ -1,4 +1,4 @@
-name: USM R20 recovery source-only iPhoneOS compile
+name: USM R21 regression-fix source-only iPhoneOS compile
 on:
   push:
     branches: [usm-r18-source-only-build-20261231]
@@ -60,12 +60,28 @@ jobs:
               b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
           print('exact R20 source-only correction:',len(expected))
           PY
+      - name: Apply exact R21 regression fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r21-recovery-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r21-recovery.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R21 source-only regression correction:',len(expected))
+          PY
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
-      - name: Compile R20 recovery source-only runtime against real Apple SDK
+      - name: Compile R21 regression-fix source-only runtime against real Apple SDK
         run: cd base && bash simulator-smoke/compile_r11_device.sh
       - name: Compile pinned public Bink codec
         run: cd base && bash simulator-smoke/compile_ffbink_ios.sh upstream/vendor/ffmpeg simulator-smoke/out/ffbink
-      - name: Extract exact SDK ABI for actual R20 recovery runtime and validate official Apple linker
+      - name: Extract exact SDK ABI for actual R21 regression-fix runtime and validate official Apple linker
         run: |
           python3 -m pip install --break-system-packages 'PyYAML==6.0.3'
           cd base && bash simulator-smoke/verify_sdk_abi.sh simulator-smoke/out simulator-smoke/sdk-abi-output
@@ -73,7 +89,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: r20-recovery-source-only-ios-runtime
+          name: r21-regression-source-only-ios-runtime
           path: |
             base/simulator-smoke/out/device/*.a
             base/simulator-smoke/out/device/*.txt

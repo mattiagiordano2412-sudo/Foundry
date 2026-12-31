@@ -1,0 +1,56 @@
+[
+  {
+    "path": "port-input/tests/camera_owner_stall.c",
+    "before": "308790d6c8f55a5792b9b20287e39cc415babdd04b511f2673a1d06a42065e70",
+    "after": "a126a74c894ea428fd0adf72559db1a2ed1054ec8772135a979655d9bf5e26e5",
+    "bytes": 1401
+  },
+  {
+    "path": "port-input/tests/swing_input_assist.c",
+    "before": "ce23cbf2133916539c7ece2d418973dfda568e9ea8693fda0f859e6fda289daa",
+    "after": "80017215f26e75d6969f9693a1261a55c7e309a450fb0a754c6112bd60e9b726",
+    "bytes": 1838
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "881836850a93709ee72599ebc9f9fa7dbe40bda2a861a9addf7096cde2bc1774",
+    "after": "f9a170c3e86aa1011097e5bf73546752845306a1a9257070ad7af8c526a61484",
+    "bytes": 8915
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
+    "before": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
+    "after": "1fd98ec08c253c8ae8a768b0f72ad104e368d5d04abf4d9eb4c047fa7f506f3d",
+    "bytes": 144742
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/fps60.c",
+    "before": "010aa0e8605a013d6df3ad046e8546cf347c7a42d5806a2ae1b968b9763ac497",
+    "after": "38b77f62a553ea4cd208ac9690f37bf26b086efa4140c484d49ce0160b014899",
+    "bytes": 9840
+  },
+  {
+    "path": "r11-overrides/pre/port-input/USMTouchView.m",
+    "before": "42c1ddcb1b2b46e9c6b173fd79fa1d05df991da456e22275a9ea3d55a701525a",
+    "after": "a4f265f1b902a5dd33cfaa29eda6d9f9f938d2a46d7c38bed34b569e7d15f0cb",
+    "bytes": 33954
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.c",
+    "before": "8c1f399c00e1b6e143f177cba3247d47baefbf0a3d8861e9501a0cd80616b503",
+    "after": "1f356a7df87f33819faa91be5c1f89f57f5d2544cc5cdef7cda40c192f27b4b2",
+    "bytes": 26268
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.h",
+    "before": "78a6ef2137eb6a41be1b953d03ab82899fbf3d3f1c0077397d0e850a001862a7",
+    "after": "80d452fa86fe3889fdbc9c949e87c8f0833d949aba108a386fa308411f027dd4",
+    "bytes": 5114
+  },
+  {
+    "path": "r11-overrides/pre/port-input/relative_drag.inc",
+    "before": "7ba9efd975618e3622d7436518b0a4271add3a5f0c3c4d0e05197fb7b02837dd",
+    "after": "5e31cce51d896c6a2708c7fdaf73b0ef2f271431f105f7a62983b8e5b871ae46",
+    "bytes": 3701
+  }
+]

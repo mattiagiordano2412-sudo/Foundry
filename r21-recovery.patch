@@ -1,0 +1,294 @@
+--- a/port-input/tests/camera_owner_stall.c
++++ b/port-input/tests/camera_owner_stall.c
+@@ -9,8 +9,8 @@
+  usm_pad_camera_delta(10,4,0,t+NS(16));usm_pad_camera_begin(10);assert(frame(t+NS(16)).rx>0); /* duplicate begin can't clear valid pending delta */
+  usm_pad_camera_begin(11);usm_pad_camera_delta(11,-15,0,t+NS(32));usm_pad_camera_delta(10,4,0,t+NS(32));assert(frame(t+NS(32)).rx>0); /* competing owner ignored */
+  usm_pad_camera_end(10,false);usm_pad_camera_begin(11);usm_pad_camera_delta(11,-10,0,t+NS(48));assert(frame(t+NS(48)).rx<0);
+- /* A 2s renderer stall must not make new intentional 4pt motion invisible. */
+- usm_pad_camera_delta(11,4,0,t+NS(2048));assert(frame(t+NS(2048)).rx>4000);
++ /* R11 native elapsed time must be preserved after a guest renderer stall. */
++ usm_pad_camera_delta(11,4,0,t+NS(2048));USMPad p=frame(t+NS(2048));fprintf(stderr,"Post-stall 4pt drag: rx=%d\n",p.rx);assert(p.rx>=105&&p.rx<=107);
+  /* No repeated motion when no new delta. */
+  assert(!frame(t+NS(2064)).rx);usm_pad_camera_end(11,false);
+  usm_pad_camera_begin(12);usm_pad_camera_delta(12,4,0,t+NS(2080));usm_pad_cancel(12);assert(!frame(t+NS(2080)).rx);
+--- a/port-input/tests/swing_input_assist.c
++++ b/port-input/tests/swing_input_assist.c
+@@ -1,33 +1,26 @@
++/* Regression: R11 movement axes remain exact even during verified live swing.
++ * Do not substitute eased directions for the native hero/camera follow input. */
+ #include "pad.h"
+ #include <assert.h>
+-#include <math.h>
+ #include <stdio.h>
+ #include <time.h>
+-#include "swing_input_assist.h"
++#include <stdint.h>
++extern bool usm_orbit_hold_live(void);
+ #define NS(ms) ((uint64_t)(ms)*1000000ull)
+ static uint64_t now(void){struct timespec t;assert(clock_gettime(CLOCK_MONOTONIC,&t)==0);return (uint64_t)t.tv_sec*1000000000ull+t.tv_nsec;}
+ static USMPad frame(uint64_t t){usm_pad_guest_frame();return usm_pad_guest_snapshot_ex(t,true,true);}
+ int main(void){
+- USMSwingInputAssist a={0};int32_t x=0,y=32767;uint64_t t=NS(1000);
+- usm_swing_input_sample(&a,true,t,&x,&y);assert(x==0&&y==32767);
+- for(unsigned i=1;i<=7;i++){usm_swing_input_frame(&a);x=32767;y=0;usm_swing_input_sample(&a,true,t+NS(16*i),&x,&y);assert(fabs(hypot(x,y)-32767)<2);assert(x>=0&&y>=0&&y<=32767);if(i==1)assert(x>0&&y>25000);}
+- assert(x==32767&&!y);usm_swing_input_frame(&a);x=-32767;y=0;usm_swing_input_sample(&a,true,t+NS(128),&x,&y);assert(x==-32767&&!y);
+- x=y=0;usm_swing_input_sample(&a,true,t+NS(129),&x,&y);assert(!x&&!y&&!a.last);
+- /* Actual pad scope gate, including raw UI state and original unknown, combat,
+-    native menu and cinematic fallbacks. */
+- usm_pad_context_scene(false,false);usm_pad_context_movie(false);usm_pad_menu_set_open(false);usm_pad_reset();usm_pad_observe_swing(1);t=now();
++ usm_pad_context_scene(false,false);usm_pad_context_movie(false);usm_pad_menu_set_open(false);usm_pad_reset();usm_pad_observe_swing(1);uint64_t t=now();
++#ifdef TEST_R20_BEFORE
++ usm_pad_set_swing_assist_scope(true);
++#endif
+  usm_pad_stick(5,0,0,1);USMPad p=frame(t);assert(!p.lx&&p.ly==32767);
+- usm_pad_stick(5,0,1,0);p=frame(t+NS(16));assert(p.lx==32767&&!p.ly); /* scope default off */
+- usm_pad_set_swing_assist_scope(true);usm_pad_stick(5,0,0,1);p=frame(t+NS(32));assert(!p.lx&&p.ly==32767);
+- usm_pad_stick(5,0,1,0);p=frame(t+NS(48));assert(p.lx>0&&p.ly>25000);assert(fabs(hypot(p.lx,p.ly)-32767)<2);assert(usm_pad_snapshot().lx==32767&&usm_pad_snapshot().ly==0);
+- USMPad same=usm_pad_guest_snapshot_ex(t+NS(50),true,true);assert(same.lx==p.lx&&same.ly==p.ly);
+- usm_pad_stick(5,0,.7f,0);same=usm_pad_guest_snapshot_ex(t+NS(51),true,true);assert(fabs(hypot(same.lx,same.ly)-22937)<2);assert((same.buttons&(UINT64_C(1)<<17))!=0);
+- usm_pad_stick(5,0,1,0);
+- usm_pad_observe_combat(true);p=frame(t+NS(64));assert(p.lx==32767&&!p.ly);
+- usm_pad_set_swing_assist_scope(false);usm_pad_stick(5,0,0,1);p=frame(t+NS(80));assert(!p.lx&&p.ly==32767);
+- usm_pad_reset();usm_pad_observe_swing(1);t=now();usm_pad_set_swing_assist_scope(true);usm_pad_stick(6,0,0,1);frame(t);
+- usm_pad_stick(6,0,1,0);p=frame(t+NS(16));assert(p.ly>25000);
+- usm_pad_release(6);p=usm_pad_guest_snapshot_ex(t+NS(17),true,true);assert(!p.lx&&!p.ly);
+- usm_pad_context_movie(true);p=frame(t+NS(20));assert(!p.lx&&!p.ly);
+- puts("Original observed swing input assist: preserved stick radius, bounded turn, immediate reversal/release, no scope/mission/combat/unknown input mutation PASS");
++ usm_pad_stick(5,0,1,0);p=frame(t+NS(16));fprintf(stderr,"90-degree turn: raw=(32767,0) guest=(%d,%d)\n",p.lx,p.ly);assert(p.lx==32767&&!p.ly);assert((p.buttons&(UINT64_C(1)<<17))==0);
++ usm_pad_stick(5,0,-1,0);p=frame(t+NS(32));assert(p.lx==-32767&&!p.ly);
++ usm_pad_stick(5,0,.7f,0);p=usm_pad_guest_snapshot_ex(t+NS(33),true,true);assert(p.lx==22937&&!p.ly);
++ usm_pad_camera_begin(99);usm_pad_camera_delta(99,4,0,t+NS(40));p=frame(t+NS(48));assert(p.lx==22937&&!p.ly&&p.rx>0&&!p.ry);
++ usm_pad_release(5);p=frame(t+NS(64));assert(!p.lx&&!p.ly&&!p.rx&&!p.ry);
++ assert(usm_orbit_hold_live());usm_pad_camera_end(99,true);assert(usm_orbit_hold_live());usm_pad_button(7,USM_CENTER,true);assert(!usm_orbit_hold_live());
++ usm_pad_context_movie(true);p=frame(t+NS(80));assert(!p.lx&&!p.ly&&!p.rx&&!p.ry);
++ puts("Native guest steering exact during actual swing, immediate reversal/release, independent camera, explicit orbit center and context reset PASS");
+ }
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -32,26 +32,26 @@
+   {
+     "phase": "pre",
+     "path": "port-input/relative_drag.inc",
+-    "sha256": "7ba9efd975618e3622d7436518b0a4271add3a5f0c3c4d0e05197fb7b02837dd",
+-    "bytes": 3789
++    "sha256": "5e31cce51d896c6a2708c7fdaf73b0ef2f271431f105f7a62983b8e5b871ae46",
++    "bytes": 3701
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/pad.c",
+-    "sha256": "8c1f399c00e1b6e143f177cba3247d47baefbf0a3d8861e9501a0cd80616b503",
+-    "bytes": 27433
++    "sha256": "1f356a7df87f33819faa91be5c1f89f57f5d2544cc5cdef7cda40c192f27b4b2",
++    "bytes": 26268
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/pad.h",
+-    "sha256": "78a6ef2137eb6a41be1b953d03ab82899fbf3d3f1c0077397d0e850a001862a7",
+-    "bytes": 5249
++    "sha256": "80d452fa86fe3889fdbc9c949e87c8f0833d949aba108a386fa308411f027dd4",
++    "bytes": 5114
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/USMTouchView.m",
+-    "sha256": "42c1ddcb1b2b46e9c6b173fd79fa1d05df991da456e22275a9ea3d55a701525a",
+-    "bytes": 33562
++    "sha256": "a4f265f1b902a5dd33cfaa29eda6d9f9f938d2a46d7c38bed34b569e7d15f0cb",
++    "bytes": 33954
+   },
+   {
+     "phase": "pre",
+@@ -266,8 +266,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/hud.c",
+-    "sha256": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
+-    "bytes": 144445
++    "sha256": "1fd98ec08c253c8ae8a768b0f72ad104e368d5d04abf4d9eb4c047fa7f506f3d",
++    "bytes": 144742
+   },
+   {
+     "phase": "post",
+@@ -278,8 +278,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/fps60.c",
+-    "sha256": "010aa0e8605a013d6df3ad046e8546cf347c7a42d5806a2ae1b968b9763ac497",
+-    "bytes": 10319
++    "sha256": "38b77f62a553ea4cd208ac9690f37bf26b086efa4140c484d49ce0160b014899",
++    "bytes": 9840
+   },
+   {
+     "phase": "pre",
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
+@@ -357,7 +357,7 @@
+ static _Atomic uint64_t update_title_seen;
+ bool usm_update_title_visible(void){uint64_t t=usm_now_ns(),last=atomic_load(&update_title_seen);return last&&t>=last&&t-last<180000000ull;}
+ #endif
+-void usm_free_title_tick(void){bool title=title_recent();if(!title)duo_title_hide();
++void usm_free_title_tick(void){bool title=title_recent();if(!title){duo_title_hide();usm_free_menu_cancel(&r8_free_menu);}
+  usm_wardrobe_title_sync(usm_title_actor,title&&duo_page()==TITLE_MAIN&&!usm_free_mode_active()&&title_pointer_ready(usm_title_actor),usm_now_ns());
+ #ifdef USM_UPDATE_ENABLED
+  atomic_store(&update_title_seen,title?usm_now_ns():0);
+@@ -367,7 +367,11 @@
+     const bool ready=atomic_load(&r8_free_art_ready)&&atomic_load(&r8_free_mode_ready)&&title_recent()&&title_pointer_ready(usm_title_actor)&&usm_mode_can_enter();const uint64_t t=usm_now_ns();
+     extern bool duo_choice(unsigned,int,int,bool,uint64_t);
+     if(title_recent()&&title_pointer_ready(usm_title_actor)&&atomic_load(&r8_free_art_ready)&&duo_choice(msg,x,y,ready,t)){usm_free_menu_cancel(&r8_free_menu);return;}
+-    if(duo_title_free(x,y)){x=150;y=430;} /* original free-session helper canonical internal coordinates */
++    /* Only the currently visible semantic Free Roam/confirmed Duo row may
++       activate the old internal hit token. Raw screen coordinates must never
++       reach the helper's retired left-bottom hitbox. */
++    if(!duo_title_free(x,y)){usm_free_menu_cancel(&r8_free_menu);return;}
++    x=150;y=430; /* original free-session helper canonical internal coordinates */
+     if(msg==0x0201u)usm_free_menu_down(&r8_free_menu,x,y,t,ready);
+     else if(msg==0x0202u&&r8_free_menu.down){if(!usm_free_file_transition_begin()){usm_free_menu_cancel(&r8_free_menu);atomic_store(&r8_free_mode_ready,false);vlog("[FREE] existing save handles; selection canceled\n");return;}
+         if(usm_free_menu_up(&r8_free_menu,x,y,t,ready,r8_free_prepare,NULL)){if(usm_mode_enter()){usm_free_profile_arm();vlog("[FREE] sandbox selected; dispatching original New Game\n");}else{usm_free_registry_restore();usm_free_menu_reset(&r8_free_menu);}}usm_free_file_transition_end();}
+--- a/r11-overrides/pre/ios-runtime-draft/fps60.c
++++ b/r11-overrides/pre/ios-runtime-draft/fps60.c
+@@ -126,16 +126,6 @@
+       !usm_loading_active()&&!usm_tutorial_pointer_active()&&!usm_direct_menu_active();
+     int actual_swing=motion_scene?usm_actual_swing_observe():-1;
+     usm_pad_observe_swing(actual_swing);
+-    /* Assist only original local Spider-Man's actual swing in Free Roam.
+-       Do not change script/campaign inputs or active/busy stock objectives. */
+-    extern bool usm_free_mode_active(void);
+-    bool assist=false;
+-    if(actual_swing==1&&usm_free_mode_active()&&usm_hero_span(0x968518u,4)){
+-        uint32_t manager=LD32(0x968518u);
+-        assist=usm_hero_span(manager,0x44)&&!LD32(manager+0x3cu)&&!LD32(manager+0x40u);
+-    }
+-    usm_pad_set_swing_assist_scope(assist);
+-
+     if(slot!=last_slot){last_slot=slot;vlog("iOS HUD hero slot observation: %d (telemetry only)\n",slot);}
+ 
+     tie_timer_to_frames(LD32(GT_PTR));
+--- a/r11-overrides/pre/port-input/USMTouchView.m
++++ b/r11-overrides/pre/port-input/USMTouchView.m
+@@ -211,13 +211,19 @@
+     for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==USM_UI_WEBZIP&&CGRectContainsPoint(keys[i].box,p)){hitZip=YES;break;}
+     BOOL zipAccepted=usm_pad_mobile_webzip_slide(v.ident,hitZip,touchNow());
+     if(zipAccepted){v.slideZipLit=YES;if(usm_pad_haptics_enabled()){[feedback impactOccurred];[feedback prepare];}}
+-    if(hitZip&&actualSwing&&!meterTag){
++    if(hitZip&&actualSwing&&!meterTag&&(zipAccepted||v.slideZipInside)){
+      /* This visible native Webzip slide is not a camera gesture. Keep R2
+         owned by the original touch, cancel only its own relative look. */
+      if(cameraOwner==v.ident){usm_pad_camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
+      v.slideZipInside=YES;v.anchor=p;continue;
+     }
+     if(v.slideZipInside||v.slideZipLit){v.slideZipInside=v.slideZipLit=NO;v.anchor=p;continue;}
++   }
++   /* Do not accumulate pre-swing or post-landing thumb drift into a late
++      camera impulse when a Jump hold changes observed traversal state. */
++   if(v.action==USM_JUMP&&mc_active().hold_swing&&!actualSwing){
++    if(cameraOwner==v.ident){usm_pad_camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
++    v.anchor=p;continue;
+    }
+    if((v.action==USM_SWING||(v.action==USM_JUMP&&actualSwing&&mc_active().hold_swing))&&contextMode==USM_TOUCH_WORLD&&!menuShown){
+     BOOL owns=cameraOwner==v.ident,busy=cameraOwner&&!owns;float dx=0,dy=0;
+--- a/r11-overrides/pre/port-input/pad.c
++++ b/r11-overrides/pre/port-input/pad.c
+@@ -1,6 +1,5 @@
+ #include "pad.h"
+ #include "control_policy.h"
+-#include "swing_input_assist.h"
+ #include <pthread.h>
+ #include <math.h>
+ #include <string.h>
+@@ -44,9 +43,8 @@
+ }
+ static void ft_clear_locked(void);
+ static void clear_camera_locked(void);
+-static bool orbit_hold,swing_assist_scope;
+-static USMSwingInputAssist swing_assist;
+-static void clear_edges_locked(void){pause_resume_clear_locked();swing_state=-1;swing_seen=0;combat_seen=0;gesture_hint=0;gesture_seen=gesture_start=0;ft_clear_locked();clear_camera_locked();orbit_hold=swing_assist_scope=false;usm_swing_input_reset(&swing_assist);memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
++static bool orbit_hold;
++static void clear_edges_locked(void){pause_resume_clear_locked();swing_state=-1;swing_seen=0;combat_seen=0;gesture_hint=0;gesture_seen=gesture_start=0;ft_clear_locked();clear_camera_locked();orbit_hold=false;memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
+ static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
+ static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
+ 
+@@ -298,25 +296,6 @@
+  const int32_t t=16000;if(p.lx< -t)p.buttons|=BIT(16);if(p.ly>t)p.buttons|=BIT(17);if(p.lx>t)p.buttons|=BIT(18);if(p.ly< -t)p.buttons|=BIT(19);if(p.rx< -t)p.buttons|=BIT(20);if(p.ry>t)p.buttons|=BIT(21);if(p.rx>t)p.buttons|=BIT(22);if(p.ry< -t)p.buttons|=BIT(23);
+  return p;}
+ USMPad usm_pad_snapshot(void){pthread_mutex_lock(&lock);USMPad p=snapshot_locked(held_locked());pthread_mutex_unlock(&lock);return p;}
+-static void assisted_steer_locked(uint64_t now,bool axes,USMPad*p){
+- if(!axes)return;
+- bool combat=combat_seen&&now>=combat_seen&&now-combat_seen<400000000ull;
+- bool eligible=swing_assist_scope&&touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state==1&&usm_motion_fresh(now,swing_seen)&&!combat&&!ft_live_locked();
+- int32_t raw_x=p->lx,raw_y=p->ly;
+- usm_swing_input_sample(&swing_assist,eligible,now,&p->lx,&p->ly);
+- if(p->lx!=raw_x||p->ly!=raw_y){
+-  p->buttons&=~(BIT(16)|BIT(17)|BIT(18)|BIT(19));
+-  if(p->lx< -16000)p->buttons|=BIT(16);
+-  if(p->ly>16000)p->buttons|=BIT(17);
+-  if(p->lx>16000)p->buttons|=BIT(18);
+-  if(p->ly< -16000)p->buttons|=BIT(19);
+- }
+-}
+-void usm_pad_set_swing_assist_scope(bool allowed){
+- pthread_mutex_lock(&lock);swing_assist_scope=allowed;
+- if(!allowed)usm_swing_input_reset(&swing_assist);
+- pthread_mutex_unlock(&lock);
+-}
+ USMPad usm_pad_guest_snapshot_ex(uint64_t now,bool observe,bool axes){
+  pthread_mutex_lock(&lock);
+  if(!now)now=clock_ns();
+@@ -340,18 +319,18 @@
+   }
+   next=ft_sample_locked(next,observe);
+   if(observe){frame_bits=next;frame_stamp=now;frame_sampled=true;}
+-  USMPad p=snapshot_locked(next);assisted_steer_locked(now,axes,&p);if(!sticks[1].owner&&axes)drag_sample_locked(now,true,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
+- }
+- USMPad p=snapshot_locked(frame_bits);assisted_steer_locked(now,axes,&p);if(!sticks[1].owner&&axes)drag_sample_locked(now,true,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
++  USMPad p=snapshot_locked(next);if(!sticks[1].owner&&axes)drag_sample_locked(now,true,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
++ }
++ USMPad p=snapshot_locked(frame_bits);if(!sticks[1].owner&&axes)drag_sample_locked(now,true,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
+ }
+ USMPad usm_pad_guest_snapshot(uint64_t now,bool observe){return usm_pad_guest_snapshot_ex(now,observe,observe);}
+-void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);ft_frame_locked();usm_swing_input_frame(&swing_assist);drag.sampled=false;drag.x=drag.y=0;if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
++void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);ft_frame_locked();drag.sampled=false;drag.x=drag.y=0;if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
+ void usm_pad_hero_slot(int slot){pthread_mutex_lock(&lock);hero_slot=(slot>=0&&slot<6)?slot:-1;pthread_mutex_unlock(&lock);}
+ int usm_pad_hero_slot_get(void){pthread_mutex_lock(&lock);int s=hero_slot;pthread_mutex_unlock(&lock);return s;}
+ void usm_pad_observe_swing(int state){
+  pthread_mutex_lock(&lock);
+  if(touch_mode==USM_TOUCH_WORLD&&!menu_open&&(state==0||state==1)){swing_state=state;swing_seen=clock_ns();}
+- else{swing_state=-1;swing_seen=0;swing_assist_scope=false;usm_swing_input_reset(&swing_assist);
++ else{swing_state=-1;swing_seen=0;
+   for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].jump_since){
+    uint64_t owner=contacts[i].owner;contacts[i].active&=~BIT(USM_SWING);contacts[i].jump_since=0;contacts[i].jump_promoted=false;
+    unsigned n=0;for(unsigned j=0;j<edge_count[USM_SWING];j++)if(edges[USM_SWING][j].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][j];edge_count[USM_SWING]=n;
+--- a/r11-overrides/pre/port-input/pad.h
++++ b/r11-overrides/pre/port-input/pad.h
+@@ -30,8 +30,6 @@
+ int usm_pad_hero_slot_get(void);
+ /* Read-only original traversal state; affects visual emphasis only. */
+ void usm_pad_observe_swing(int state);
+-/* Native frame observer must validate local original swing and Free Roam scope. */
+-void usm_pad_set_swing_assist_scope(bool allowed);
+ bool usm_pad_actual_swing(void);
+ bool usm_pad_spider_known(void);
+ /* Positive-only native nearby last-attacker cue, expiring automatically. */
+--- a/r11-overrides/pre/port-input/relative_drag.inc
++++ b/r11-overrides/pre/port-input/relative_drag.inc
+@@ -7,7 +7,6 @@
+ #define LOOK_MAX_AGE_NS UINT64_C(100000000)
+ #define LOOK_DEFAULT_DT_NS UINT64_C(33333333)
+ #define LOOK_MIN_DT_NS UINT64_C(8333333)
+-#define LOOK_MAX_DT_NS UINT64_C(50000000)
+ #define LOOK_MAX_RATE_X 420.f /* points/sec to full calibrated yaw */
+ #define LOOK_MAX_RATE_Y 540.f
+ #define LOOK_CAP_X .68f
+@@ -81,9 +80,8 @@
+   else if(drag.first_stamp&&now>drag.first_stamp&&now-drag.first_stamp>dt)
+    dt=now-drag.first_stamp;
+   if(dt<LOOK_MIN_DT_NS)dt=LOOK_MIN_DT_NS;
+-  /* A fresh gesture after a renderer stall is not a motion accumulated over
+-   * the whole stall; bound response latency without replaying stale deltas. */
+-  if(dt>LOOK_MAX_DT_NS)dt=LOOK_MAX_DT_NS;
++  /* Preserve original R11 elapsed-time scaling: never amplify a drag after
++   * a delayed guest frame. The existing age gate rejects stale movement. */
+   float elapsed=(float)dt/1.e9f;
+   float dx=drag.dx,dy=drag.dy;
+   drag_intent(&dx,&dy);
