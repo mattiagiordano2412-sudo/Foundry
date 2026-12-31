@@ -21,6 +21,186 @@
  - (NSUInteger)loadedComicIconCount;
  - (NSUInteger)visibleActionCount;
  - (void)setGuestCanvasWidth:(int)width height:(int)height;
+--- /dev/null
++++ b/port-input/native_menu_gesture.h
+@@ -0,0 +1,16 @@
++#pragma once
++#include <stdbool.h>
++#include <math.h>
++/* An actual edge swipe is the only gesture-only menu command. A tap, reversed
++ * drag, vertical scroll, or stale menu context cannot dispatch platform Back. */
++typedef enum{USM_MENU_EDGE_NONE,USM_MENU_EDGE_BACK,USM_MENU_EDGE_CONFIRM}USMMenuEdgeIntent;
++static inline USMMenuEdgeIntent usm_menu_edge_begin(float left,float right,float x,bool confirm){
++ if(!isfinite(left)||!isfinite(right)||!isfinite(x)||right-left<160.f)return USM_MENU_EDGE_NONE;
++ if(x<=left+22.f)return USM_MENU_EDGE_BACK;
++ if(confirm&&x>=right-22.f)return USM_MENU_EDGE_CONFIRM;
++ return USM_MENU_EDGE_NONE;
++}
++static inline bool usm_menu_edge_finish(USMMenuEdgeIntent intent,float dx,float dy,bool current){
++ if(!current||!isfinite(dx)||!isfinite(dy)||fabsf(dx)<64.f||fabsf(dx)<1.6f*fabsf(dy))return false;
++ return (intent==USM_MENU_EDGE_BACK&&dx>0)||(intent==USM_MENU_EDGE_CONFIRM&&dx<0);
++}
+--- a/port-input/tests/contextual_controls.c
++++ b/port-input/tests/contextual_controls.c
+@@ -1,4 +1,5 @@
+ #include "touch_layout.h"
++#include "native_menu_gesture.h"
+ #include <assert.h>
+ #include <stdio.h>
+ static bool has(USMUIKey *keys,size_t n,int a){for(size_t i=0;i<n;i++)if(keys[i].action==a)return true;return false;}
+@@ -8,7 +9,7 @@
+  unsigned states=0;
+  for(unsigned k=0;k<sizeof cases/sizeof *cases;k++)for(unsigned m=0;m<3;m++)for(unsigned tools=0;tools<2;tools++)for(unsigned prompt=0;prompt<64;prompt++){
+   const float *c=cases[k];USMUIKey a[USM_UI_MAX_KEYS],neutral[USM_UI_MAX_KEYS];size_t n=usm_ui_layout(a,c[0],c[1],c[2],c[3],(USMTouchMode)m,false,tools,prompt),b=usm_ui_layout(neutral,c[0],c[1],c[2],c[3],(USMTouchMode)m,false,tools,0);
+-  assert(n==b&&n&&n<=USM_UI_MAX_KEYS);for(size_t i=0;i<n;i++){
++  assert(n==b&&n<=USM_UI_MAX_KEYS);if(m!=USM_TOUCH_NATIVE_MENU)assert(n);for(size_t i=0;i<n;i++){
+    assert(a[i].action==neutral[i].action&&a[i].x==neutral[i].x&&a[i].y==neutral[i].y&&a[i].w==neutral[i].w&&a[i].h==neutral[i].h);
+    assert(a[i].w>=44&&a[i].h>=44&&a[i].x>=c[0]&&a[i].y>=c[1]&&a[i].x+a[i].w<=c[0]+c[2]&&a[i].y+a[i].h<=c[1]+c[3]);
+    assert(a[i].action!=USM_UI_BANK);
+@@ -16,7 +17,7 @@
+   }
+   if(m==USM_TOUCH_CINEMATIC)assert(n==1&&a[0].action==USM_PAUSE&&a[0].w>=88);
+   if(m==USM_TOUCH_WORLD)for(int z=0;z<6;z++)assert(has(a,n,z));
+-  if(m==USM_TOUCH_NATIVE_MENU&&tools)for(int z=0;z<6;z++)assert(has(a,n,z));
++  if(m==USM_TOUCH_NATIVE_MENU)assert(n==0);
+   states++;
+  }
+  unsigned alphas=0;for(int a=0;a<USM_ACTION_COUNT;a++)for(int held=0;held<2;held++)for(int p=0;p<64;p++)for(int esc=0;esc<2;esc++)for(int sw=0;sw<2;sw++){
+@@ -25,7 +26,18 @@
+  assert(usm_ui_opacity(USM_ZIP,false,0,true,false)>usm_ui_opacity(USM_PUNCH,false,0,true,false));
+  assert(usm_ui_opacity(USM_SWING,false,0,false,true)>usm_ui_opacity(USM_PUNCH,false,0,false,true));
+  unsigned gates=0;for(int mask=0;mask<64;mask++){
+-  bool l=mask&1,m=mask&2,s=mask&4,n=mask&8,d=mask&16,t=mask&32;assert(usm_ui_suppress(l,m,s,n,d,t)==(l||m||s||(n&&d&&!t)));gates++;
++  bool l=mask&1,m=mask&2,s=mask&4,n=mask&8,d=mask&16,t=mask&32;assert(usm_ui_suppress(l,m,s,n,d,t)==(l||m||s||n));gates++;
+  }
++ assert(usm_menu_edge_begin(14,814,20,false)==USM_MENU_EDGE_BACK);
++ assert(usm_menu_edge_begin(14,814,810,false)==USM_MENU_EDGE_NONE);
++ assert(usm_menu_edge_begin(14,814,810,true)==USM_MENU_EDGE_CONFIRM);
++ assert(usm_menu_edge_begin(14,814,120,true)==USM_MENU_EDGE_NONE);
++ assert(usm_menu_edge_finish(USM_MENU_EDGE_BACK,78,3,true));
++ assert(!usm_menu_edge_finish(USM_MENU_EDGE_BACK,0,0,true));
++ assert(!usm_menu_edge_finish(USM_MENU_EDGE_BACK,-78,0,true));
++ assert(!usm_menu_edge_finish(USM_MENU_EDGE_BACK,78,70,true));
++ assert(!usm_menu_edge_finish(USM_MENU_EDGE_BACK,78,0,false));
++ assert(usm_menu_edge_finish(USM_MENU_EDGE_CONFIRM,-78,0,true));
++ assert(!usm_menu_edge_finish(USM_MENU_EDGE_CONFIRM,78,0,true));
+  printf("%u geometric states, %u visual states, %u context gates PASS\n",states,alphas,gates);
+ }
+--- /dev/null
++++ b/port-input/tests/test_original_crime_controls_r22.c
+@@ -0,0 +1,46 @@
++#define USM_UPDATE_ENABLED 1
++#define USM_LOGIC_MODULES 1
++#include "touch_layout.h"
++#include <assert.h>
++#include <stdio.h>
++static bool selectPolicy,vetoCombat,selectLayout;
++static USMControlPolicy policy;
++static USMLayoutProfile profile;
++const USMControlPolicy *usm_patch_control_policy(void){return selectPolicy?&policy:NULL;}
++const USMLayoutProfile *usm_patch_layout(void){return selectLayout?&profile:NULL;}
++const USMUIDesign *usm_patch_ui_design(void){return NULL;}
++bool usm_logic_live_context(int action,unsigned live,bool baseline,bool forced){
++ (void)live;(void)forced;
++ return vetoCombat&&(action==USM_PUNCH||action==USM_KICK||action==USM_ACTION)?false:baseline;
++}
++static bool has(const USMUIKey *k,size_t n,int a){for(size_t i=0;i<n;i++)if(k[i].action==a)return true;return false;}
++int main(void){
++ policy=mc_stock();assert(mc_valid(&policy));
++ profile=(USMLayoutProfile){.radar_center=92,.slot={{667,1000,0},{333,1000,0},{667,0,0},{333,0,0},{0,0,0},{0,1000,0},{1000,1000,0}}};
++ assert(usm_layout_profile_valid(&profile));
++ unsigned total=0;
++ for(unsigned selected=0;selected<2;selected++)for(unsigned custom=0;custom<2;custom++)for(unsigned veto=0;veto<2;veto++)for(unsigned w=380;w<=1000;w+=10)for(unsigned h=220;h<=500;h+=10){
++  selectPolicy=selected;selectLayout=custom;vetoCombat=false;
++  unsigned base=USM_UI_LIVE_SPIDER;
++  USMUIKey old[USM_UI_MAX_KEYS],next[USM_UI_MAX_KEYS],qte[USM_UI_MAX_KEYS];
++  size_t n=usm_ui_layout_context(old,11,7,w,h,USM_TOUCH_WORLD,false,false,0,base);
++  assert(has(old,n,USM_ACTION)&&!has(old,n,USM_PUNCH)&&!has(old,n,USM_KICK));
++  vetoCombat=veto;
++  size_t m=usm_ui_layout_context(next,11,7,w,h,USM_TOUCH_WORLD,false,false,0,base|USM_UI_LIVE_COMBAT);
++  assert(has(next,m,USM_ACTION)&&has(next,m,USM_PUNCH)&&has(next,m,USM_KICK));
++#ifndef OLD
++  assert(usm_ui_layout_additive(old,n,next,m));
++  next[0].x+=1;assert(!usm_ui_layout_additive(old,n,next,m));next[0].x-=1;
++  assert(!usm_ui_layout_additive(next,m,old,n)); /* shrinking/moving while held prohibited */
++  assert(!usm_ui_layout_additive(old,n,old,n));
++#endif
++  size_t q=usm_ui_layout_context(qte,11,7,w,h,USM_TOUCH_WORLD,false,false,0,base|USM_UI_LIVE_COMBAT|USM_UI_LIVE_ESCAPE);
++  assert(!has(qte,q,USM_PUNCH)&&!has(qte,q,USM_KICK)&&!has(qte,q,USM_ACTION));
++  q=usm_ui_layout_context(qte,11,7,w,h,USM_TOUCH_NATIVE_MENU,false,false,0,base|USM_UI_LIVE_COMBAT);
++  assert(!has(qte,q,USM_PUNCH)&&!has(qte,q,USM_KICK));
++  q=usm_ui_layout_context(qte,11,7,w,h,USM_TOUCH_CINEMATIC,false,false,0,base|USM_UI_LIVE_COMBAT);
++  assert(q==1&&qte[0].action==USM_PAUSE);
++  total++;
++ }
++ printf("crime visual controls + additive held geometry + signed policy/logic + QTE/menu/cinematic: %u checks PASS\n",total);
++}
+--- a/port-input/tests/test_pause_resume.c
++++ b/port-input/tests/test_pause_resume.c
+@@ -8,15 +8,16 @@
+ int main(void){
+  usm_pad_context_scene(true,false);seen(1);
+  assert(usm_pad_native_pointer_begin(1,.5,.92,1));
+- assert(usm_pad_native_pointer_finish(1,.5,.92,true,2));
+- assert(pulse());assert(!pulse());assert(!pulse());
+- seen(1);assert(usm_pad_native_pointer_begin(2,.5,.92,1));assert(usm_pad_native_pointer_finish(2,.5,.92,false,2));assert(!pulse());
+- seen(1);assert(usm_pad_native_pointer_begin(3,.5,.92,1));assert(usm_pad_native_pointer_move(3,.5,.6,1));assert(usm_pad_native_pointer_move(3,.5,.92,2));assert(usm_pad_native_pointer_finish(3,.5,.92,true,3));assert(!pulse());
+- seen(1);assert(usm_pad_native_pointer_begin(4,.5,.92,1));usm_pad_pause_resume_clear();assert(!usm_pad_native_pointer_finish(4,.5,.92,true,2));assert(!pulse());
+- seen(1);assert(usm_pad_native_pointer_begin(5,.5,.92,1));seen(2);assert(!usm_pad_native_pointer_finish(5,.5,.92,true,2));assert(!pulse());
+- seen(1);assert(usm_pad_native_pointer_begin(6,.5,.92,1));usm_pad_context_scene(false,false);assert(!usm_pad_native_pointer_finish(6,.5,.92,true,2));assert(!pulse());
+- usm_pad_context_scene(true,false);seen(1);assert(usm_pad_native_pointer_begin(7,.5,.92,1));usm_pad_cancel(7);assert(!usm_pad_native_pointer_finish(7,.5,.92,true,2));assert(!pulse());
+- seen(1);assert(usm_pad_native_pointer_begin(8,.5,.5,1));assert(usm_pad_native_pointer_finish(8,.5,.5,true,2));assert(!pulse());
+- usm_pad_reset();usm_pad_context_scene(true,false);seen(1);assert(usm_pad_native_pointer_begin(9,.5,.92,1));assert(!usm_pad_native_pointer_begin(10,.5,.92,1));assert(usm_pad_native_pointer_finish(9,.5,.92,true,2));assert(pulse());assert(!pulse());
+- puts("PASS native footer one bounded pause edge; cancellation, outside move, actor change, context, reset, owner exclusivity");
++ assert(usm_pad_native_pointer_finish(1,.5,.92,true,2));assert(!pulse());
++ usm_pad_reset();usm_pad_context_scene(true,false);seen(1);
++ assert(usm_pad_pause_resume_request(2));assert(pulse());assert(!pulse());
++ assert(!usm_pad_pause_resume_request(3));assert(!pulse());
++ seen(1);usm_pad_pause_resume_clear();assert(!usm_pad_pause_resume_request(4));assert(!pulse());
++ seen(1);usm_pad_context_scene(false,false);assert(!usm_pad_pause_resume_request(5));assert(!pulse());
++ usm_pad_context_scene(true,false);seen(1);
++ assert(usm_pad_native_pointer_begin(6,.5,.92,1));assert(!usm_pad_pause_resume_request(7));assert(!pulse());
++ usm_pad_cancel(6);assert(!pulse());
++ usm_pad_reset();usm_pad_context_scene(true,false);seen(1);
++ assert(usm_pad_pause_resume_request(8));assert(pulse());assert(!pulse());
++ puts("PASS deliberate gesture resume one bounded edge; no invisible footer tap, cancellation, stale context, ownership");
+ }
+--- a/port-input/touch_layout.h
++++ b/port-input/touch_layout.h
+@@ -28,7 +28,7 @@
+  return .72f;
+ }
+ static inline bool usm_ui_suppress(bool loading,bool modal,bool start,bool native,bool direct,bool tools){
+- return loading||modal||start||(native&&direct&&!tools);
++ (void)direct;(void)tools;return loading||modal||start||native;
+ }
+ /* True, observed contexts only. Unknown/default preserves all six actions. */
+ enum {USM_UI_LIVE_SWING=1u,USM_UI_LIVE_ESCAPE=2u,USM_UI_LIVE_COMBAT=4u,USM_UI_LIVE_SPIDER=8u};
+@@ -54,23 +54,9 @@
+   keys[n++]=(USMUIKey){USM_PAUSE,r-106,b-56,98,48};
+   return n;
+  }
++ if(mode==USM_TOUCH_NATIVE_MENU)return 0; /* every native menu is direct touch */
+  usm_ui_add(keys,&n,USM_PAUSE,center+30,t+28,48);
+  usm_ui_add(keys,&n,USM_UI_TOOLS,center-30,t+28,48);
+- if(mode==USM_TOUCH_NATIVE_MENU){
+-  /* Direct menu pointer is primary. Explicit fallback drawer preserves old profile,
+-     editor and modal inputs where touch/keyboard support is still unverified. */
+-  usm_ui_add(keys,&n,USM_ACTION,rx-step,by,s);
+-  usm_ui_add(keys,&n,USM_JUMP,rx,by,s);
+-  if(tools){
+-   usm_ui_add(keys,&n,USM_MAP,l+28,t+28,48);
+-   usm_ui_add(keys,&n,USM_OPTIONS,l+84,t+28,48);
+-   usm_ui_add(keys,&n,USM_PUNCH,rx-step,by-step,s);
+-   usm_ui_add(keys,&n,USM_KICK,rx,by-step,s);
+-   usm_ui_add(keys,&n,USM_ZIP,rx-step,by-2*step,s);
+-   usm_ui_add(keys,&n,USM_SWING,rx,by-2*step,s);
+-  }
+-  return n;
+- }
+  if(tools){
+   usm_ui_add(keys,&n,USM_MAP,center-60,t+86,48);
+   if(mode==USM_TOUCH_WORLD)usm_ui_add(keys,&n,USM_CENTER,center,t+86,48);
 --- a/port-runtime/integration/adapt.py
 +++ b/port-runtime/integration/adapt.py
 @@ -207,6 +207,17 @@
@@ -52,6 +232,46 @@
 +-(void)attachStartup;
  -(void)syncTitle:(BOOL)visible;
  @end
+--- a/port-runtime/wardrobe/test_wardrobe_preservation.c
++++ b/port-runtime/wardrobe/test_wardrobe_preservation.c
+@@ -1,25 +1,32 @@
+ #include "wardrobe_bridge.h"
+ #include <assert.h>
+ #include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <unistd.h>
+ static void tap(int x,int y,uint64_t t){assert(usm_wardrobe_input(0x201,x,y,t));assert(usm_wardrobe_input(0x202,x,y,t+1));}
+-int main(void){
++int main(int argc,char**argv){
++ char tmp[256];if(argc>1){usm_wardrobe_free_preferences(argv[1]);assert(usm_wardrobe_free_stock_choice()==4);return 0;}
++ snprintf(tmp,sizeof tmp,"/tmp/usm-wardrobe-%ld",(long)getpid());assert(mkdir(tmp,0700)==0);char campaign[512];snprintf(campaign,sizeof campaign,"%s/campaign",tmp);assert(mkdir(campaign,0700)==0);char proof[600];snprintf(proof,sizeof proof,"%s/story.save",campaign);FILE*f=fopen(proof,"wb");assert(f&&fwrite("OWNER",1,5,f)==5&&!fclose(f));usm_wardrobe_free_preferences(campaign);assert(usm_wardrobe_free_stock_choice()==3);
++
+  uint64_t t=1000000000;WDState s;WDLayout l;WDCostume out;
+  assert(usm_wardrobe_equipped(WD_MODE_FREE)==-1&&!usm_wardrobe_can_queue(WD_BLACK));
+  usm_wardrobe_mode_capabilities(0xff,0xff);assert(!usm_wardrobe_can_queue(WD_BLACK));
+  usm_wardrobe_preview_capabilities((1u<<WD_CLASSIC)|(1u<<WD_BLACK));assert(usm_wardrobe_preview_available(WD_BLACK)&&!usm_wardrobe_preview_available(WD_PUNK));
+  assert(usm_wardrobe_logo_mark(123,true,t)==1);usm_wardrobe_renderer_ready(true);assert(usm_wardrobe_logo_mark(123,true,t)==2);usm_wardrobe_frame_scope(usm_wardrobe_logo_frame_take());assert(usm_wardrobe_render_state(t,&s,&l));usm_wardrobe_presented(true,t);
+  tap(100,200,t+2);t+=500000000ull;assert(usm_wardrobe_render_state(t,&s,&l)&&s.target&&s.u==1);usm_wardrobe_presented(true,t);
+- tap(366,136,t+2);assert(usm_wardrobe_render_state(t+3,&s,&l)&&s.selected==WD_BLACK);usm_wardrobe_presented(true,t+3);
++ tap(366,136,t+2);assert(usm_wardrobe_render_state(t+3,&s,&l)&&s.selected==WD_BLACK);assert(usm_wardrobe_free_stock_choice()==4);char saved[512];snprintf(saved,sizeof saved,"%s/USMFreeRoam/wardrobe-stock.txt",tmp);f=fopen(saved,"rb");assert(f&&fgetc(f)=='4'&&fgetc(f)=='\n'&&fgetc(f)==EOF&&!fclose(f));usm_wardrobe_presented(true,t+3);
+  tap(556,280,t+4);assert(usm_wardrobe_render_state(t+5,&s,&l)&&s.selected==WD_BLACK);usm_wardrobe_presented(true,t+5); /* missing Punk card cannot change selected preview */
+  tap(440,440,t+6);assert(usm_wardrobe_queued()==-1); /* no verified native adapter: preview only */
+  assert(usm_wardrobe_native_observe(WD_MODE_FREE,10,20,1,(1u<<WD_CLASSIC)|(1u<<WD_BLACK),WD_CLASSIC,true));
+  assert(!usm_wardrobe_native_observe(WD_MODE_FREE,10,20,1,(1u<<WD_CLASSIC)|(1u<<WD_BLACK),WD_BLACK,true));
+  assert(!usm_wardrobe_native_observe(WD_MODE_FREE,10,21,2,1,WD_CLASSIC,true));
+- assert(usm_wardrobe_can_queue(WD_BLACK));tap(440,440,t+8);assert(usm_wardrobe_queued()==WD_BLACK&&usm_wardrobe_equipped(WD_MODE_FREE)==WD_CLASSIC);
++ assert(usm_wardrobe_can_queue(WD_BLACK));tap(440,440,t+8);assert(usm_wardrobe_queued()==-1&&usm_wardrobe_equipped(WD_MODE_FREE)==WD_CLASSIC);
+  assert(!usm_wardrobe_native_take_pending(WD_MODE_DUO,10,20,&out));assert(usm_wardrobe_queued()==-1);tap(440,440,t+10);
+- assert(usm_wardrobe_native_take_pending(WD_MODE_FREE,10,20,&out)&&out==WD_BLACK);assert(usm_wardrobe_equipped(WD_MODE_FREE)==WD_CLASSIC);
++ assert(!usm_wardrobe_native_take_pending(WD_MODE_FREE,10,20,&out));assert(usm_wardrobe_equipped(WD_MODE_FREE)==WD_CLASSIC);
+  assert(usm_wardrobe_native_observe(WD_MODE_FREE,10,20,2,(1u<<WD_CLASSIC)|(1u<<WD_BLACK),WD_BLACK,true));assert(usm_wardrobe_equipped(WD_MODE_FREE)==WD_BLACK);
+  usm_wardrobe_native_invalidate(WD_MODE_FREE);assert(usm_wardrobe_equipped(WD_MODE_FREE)==-1&&!usm_wardrobe_can_queue(WD_BLACK));
+  usm_wardrobe_preview_capabilities(1u<<WD_CLASSIC);assert(usm_wardrobe_render_state(t+12,&s,&l)&&s.selected==WD_CLASSIC);assert(!usm_wardrobe_preview_available(WD_BLACK));
+- usm_wardrobe_title_sync(0,false,t+13);assert(!usm_wardrobe_input_owns());puts("Private R17 wardrobe preservation PASS: partial preview, unavailable art, no legacy fake unlock, original profile/sequence gate, queued vs actually observed equipped, one-shot intent, invalidate and title cancellation");
++ usm_wardrobe_title_sync(0,false,t+13);assert(!usm_wardrobe_input_owns());assert(usm_wardrobe_free_stock_choice()==4);f=fopen(proof,"rb");char b[6]={0};assert(f&&fread(b,1,5,f)==5&&fgetc(f)==EOF&&!fclose(f)&&!strcmp(b,"OWNER"));char cmd[2048];snprintf(cmd,sizeof cmd,"%s %s",argv[0],campaign);assert(system(cmd)==0);unlink(saved);char d[512];snprintf(d,sizeof d,"%s/USMFreeRoam",tmp);rmdir(d);unlink(proof);rmdir(campaign);rmdir(tmp);puts("Free Roam wardrobe separation PASS: actual card intent, isolated persistent choice, unchanged campaign save bytes, no fake applied proof, original profile/sequence gate, no detached equip button, invalidate and title cancellation");
+ }
 --- a/port-runtime/wardrobe/wardrobe_art_pose.c
 +++ b/port-runtime/wardrobe/wardrobe_art_pose.c
 @@ -1,37 +1,83 @@
@@ -175,17 +395,304 @@
 +/* Authored menu-only stance using the actual parsed bind matrix palette (context).
 +   Never used for gameplay, no native-animation claim. */
 +bool wd_art_pose(unsigned rig,uint64_t time_ns,float (*out)[16],unsigned bones,void *bind_palette);
+--- a/port-runtime/wardrobe/wardrobe_bridge.c
++++ b/port-runtime/wardrobe/wardrobe_bridge.c
+@@ -1,12 +1,41 @@
++#if defined(__APPLE__)
++#define _DARWIN_C_SOURCE 1
++#else
++#define _POSIX_C_SOURCE 200809L
++#endif
+ #include "wardrobe_bridge.h"
+ #include <pthread.h>
+ #include <stdatomic.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <errno.h>
+ static pthread_mutex_t mx=PTHREAD_MUTEX_INITIALIZER;
+ static WDState st;static uint32_t owner,token,title_epoch=1;static bool grabbed,eligible,swallow_up;static int queued=-1;static uint32_t preview_caps;
+ typedef struct{uint64_t session,profile,observation;uint32_t unlocked;int equipped;bool verified;} WDNative;
+ static WDNative native[2];
+ static _Atomic unsigned recorded;static _Atomic bool ready;static _Atomic uint64_t shown;
+ static _Thread_local unsigned rendered_frame,rendered_epoch;
++/* Keep the selected stock costume in the separate USMFreeRoam sibling.
++ * It is a preference, not a save, unlock flag or native applied proof. */
++static char free_pref_dir[512];static bool free_pref_bound;static int free_pref_stock=3;
++static unsigned free_feedback;static uint64_t free_feedback_at;
++static int stock_preview(int row){for(int i=0;i<WD_VENOM;i++)if(wd_stock_id[i]==row)return i;return WD_CLASSIC;}
++static bool pref_dir(const char*campaign,char*out,size_t cap){
++ if(!campaign||campaign[0]!='/'||strlen(campaign)>=400||strstr(campaign,"/../")||strstr(campaign,"/./"))return false;
++ char p[512];snprintf(p,sizeof p,"%s",campaign);char*slash=strrchr(p,'/');if(!slash||slash==p||!slash[1]||!strcmp(slash+1,".")||!strcmp(slash+1,".."))return false;*slash=0;
++ int n=snprintf(out,cap,"%s/USMFreeRoam",p);if(n<0||(size_t)n>=cap)return false;
++ struct stat st;if(lstat(out,&st)){if(errno!=ENOENT||mkdir(out,0700)||lstat(out,&st))return false;}return S_ISDIR(st.st_mode)&&!S_ISLNK(st.st_mode);
++}
++static int pref_open_dir(const char*p){return open(p,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);}
++static int pref_load(const char*p){int d=pref_open_dir(p);if(d<0)return 3;int f=openat(d,"wardrobe-stock.txt",O_RDONLY|O_NOFOLLOW|O_NONBLOCK);close(d);if(f<0)return 3;struct stat st;char b[3];ssize_t n=-1;if(!fstat(f,&st)&&S_ISREG(st.st_mode)&&st.st_size==2)n=read(f,b,sizeof b);close(f);return n==2&&b[0]>='0'&&b[0]<='5'&&b[1]=='\n'?b[0]-'0':3;}
++static bool pref_save(const char*p,int row){if(!p[0]||row<0||row>5)return false;int d=pref_open_dir(p);if(d<0)return false;char tmp[64];static unsigned seq;snprintf(tmp,sizeof tmp,".wardrobe-stock-%ld-%u",(long)getpid(),++seq);int f=openat(d,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);if(f<0){close(d);return false;}char b[2]={(char)('0'+row),'\n'};bool ok=write(f,b,2)==2&&fsync(f)==0;if(close(f))ok=false;if(ok)ok=renameat(d,tmp,d,"wardrobe-stock.txt")==0;if(!ok)unlinkat(d,tmp,0);else (void)fsync(d);close(d);return ok;}
++void usm_wardrobe_free_preferences(const char*campaign){pthread_mutex_lock(&mx);if(!free_pref_bound){free_pref_bound=true;if(pref_dir(campaign,free_pref_dir,sizeof free_pref_dir)){free_pref_stock=pref_load(free_pref_dir);st.selected=(WDCostume)stock_preview(free_pref_stock);}else free_pref_dir[0]=0;}pthread_mutex_unlock(&mx);}
++int usm_wardrobe_free_stock_choice(void){pthread_mutex_lock(&mx);int r=free_pref_stock;pthread_mutex_unlock(&mx);return r;}
++void usm_wardrobe_free_result(unsigned result,uint64_t now){pthread_mutex_lock(&mx);free_feedback=result;free_feedback_at=now;pthread_mutex_unlock(&mx);}
++unsigned usm_wardrobe_free_feedback(uint64_t now){pthread_mutex_lock(&mx);unsigned r=free_feedback_at&&now>=free_feedback_at&&now-free_feedback_at<4500000000ull?free_feedback:0;pthread_mutex_unlock(&mx);return r;}
+ static uint64_t monotonic(uint64_t n){return n<st.last_ns?st.last_ns:n;}
+ static bool fresh(uint64_t n){uint64_t t=atomic_load(&shown);return t&&n>=t&&n-t<=180000000ull;}
+ /* A submitted draw command carries its exact title generation. Buffered
+@@ -70,5 +99,5 @@
+ bool usm_wardrobe_native_take_pending(WDMode m,uint64_t session,uint64_t profile,WDCostume*out){if(!out)return false;pthread_mutex_lock(&mx);WDNative*v=native_mode(m);int c=queued;bool ok=v&&v->verified&&v->session==session&&v->profile==profile&&(unsigned)c<WD_PUNK&&(v->unlocked&(1u<<c));queued=-1;if(ok)*out=(WDCostume)c;pthread_mutex_unlock(&mx);return ok;}
+ bool usm_wardrobe_input(unsigned msg,int32_t x,int32_t y,uint64_t n){const unsigned DOWN=0x201,UP=0x202,MOVE=0x200;if(msg!=DOWN&&msg!=UP&&msg!=MOVE)return false;pthread_mutex_lock(&mx);if(swallow_up){if(msg==UP){swallow_up=false;pthread_mutex_unlock(&mx);return true;}if(msg==MOVE){pthread_mutex_unlock(&mx);return true;}swallow_up=false;}uint64_t raw=n;n=monotonic(n);wd_tick(&st,n);bool live=eligible&&st.visible&&atomic_load(&ready)&&fresh(raw);float u=(float)x/640.f,v=(float)y/480.f;bool page=st.target||st.u>0;bool consume=grabbed||page;
+  if(msg==DOWN){bool inside=live&&wd_hit(&st,u,v)>=0;if(inside||page){grabbed=true;consume=true;token++;if(!token)++token;if(inside)wd_down(&st,token,u,v);}}
+- if(msg==UP&&grabbed){consume=true;int hit=live?wd_up(&st,token,u,v):-1;wd_cancel(&st);grabbed=false;if(hit==9)wd_target(&st,true);else if(hit==8)wd_target(&st,false);else if(hit>=0&&hit<WD_COUNT&&(preview_caps&(1u<<hit)))st.selected=(WDCostume)hit;else if(hit==10&&can_queue(st.selected))queued=st.selected;}
++ if(msg==UP&&grabbed){consume=true;int hit=live?wd_up(&st,token,u,v):-1;wd_cancel(&st);grabbed=false;if(hit==9)wd_target(&st,true);else if(hit==8)wd_target(&st,false);else if(hit>=0&&hit<WD_COUNT&&(preview_caps&(1u<<hit))){st.selected=(WDCostume)hit;if(hit<WD_VENOM){free_pref_stock=wd_stock_id[hit];(void)pref_save(free_pref_dir,free_pref_stock);}}/* Cosmetic choice is a direct card tap, no detached equip button. */}
+  pthread_mutex_unlock(&mx);return consume;}
+--- a/port-runtime/wardrobe/wardrobe_bridge.h
++++ b/port-runtime/wardrobe/wardrobe_bridge.h
+@@ -26,3 +26,11 @@
+ int usm_wardrobe_equipped(WDMode mode);
+ bool usm_wardrobe_can_queue(WDCostume c);
+ int usm_wardrobe_queued(void);
++
++/* Free Roam owns a separate stock cosmetic preference. No campaign files or unlock flags.
++ * Title card taps select a preference; actual live actor observation confirms wearing it. */
++void usm_wardrobe_free_preferences(const char*campaign_root);
++int usm_wardrobe_free_stock_choice(void);
++/* Native owner publishes a timed result, only an exact actual actor draw may claim applied. */
++void usm_wardrobe_free_result(unsigned result,uint64_t now_ns);
++unsigned usm_wardrobe_free_feedback(uint64_t now_ns);
+--- /dev/null
++++ b/port-runtime/wardrobe/wardrobe_free_entry.inc
+@@ -0,0 +1,66 @@
++/* Native owner-thread one-shot Free Roam cosmetic selection. The title
++ * preference is separate from the original campaign wardrobe and never writes
++ * GV unlock flags. Only six exact original gameplay stock families. */
++#include "stock_event_probe.h"
++#include "wardrobe_bridge.h"
++static struct {WDStockScope seen;uint64_t domain,armed_at,seen_at,dispatched_at,candidate_at;uint32_t candidate_hero;int requested,actual;unsigned stage;bool swap_seen,swap_return;} wd_entry;
++/* stage: 1 waiting, 2 original script queued, 3 verified, 4 failed. */
++static uint64_t wd_entry_domain(void){const char*p=usm_free_prepared_path();if(!p)return 0;uint64_t h=UINT64_C(1469598103934665603);for(unsigned i=0;i<512;i++){unsigned char ch=(unsigned char)p[i];if(!ch)return h;h^=ch;h*=UINT64_C(1099511628211);}return 0;}
++static void wd_entry_arm(void){unsigned r=usm_wardrobe_free_stock_choice();uint64_t dom=wd_entry_domain(),now=usm_now_ns();if(!dom||!now||r>=6||!usm_free_mode_active()||duo_role())return;pthread_mutex_lock(&wd_stock_lock);if(wd_entry.domain!=dom){memset(&wd_entry,0,sizeof wd_entry);wd_entry.domain=dom;wd_entry.requested=r;wd_entry.actual=-1;wd_entry.stage=1;wd_entry.armed_at=now;usm_wardrobe_native_invalidate(WD_MODE_FREE);usm_wardrobe_free_result(0,now);vlog("[FREE WARDROBE] title stock preference armed row=%u in isolated solo session\n",r);}pthread_mutex_unlock(&wd_stock_lock);}
++static bool wd_entry_same(const WDStockScope*s){return wd_stock_live_scope(s)&&s->domain==wd_entry.domain&&s->mode==1;}
++static bool wd_entry_read(void*unused,uint32_t a,void*out,size_t n){(void)unused;if(!title_mem(a,n))return false;memcpy(out,H(a),n);return true;}
++static bool wd_entry_idle(void){USMStockMissionSnapshot snap;if(!usm_stock_mission_snapshot(wd_entry_read,NULL,&snap)||snap.active||snap.busy||!title_mem(snap.manager_token,0x81)||LD8(snap.manager_token+0x80))return false;return true;}
++static bool wd_entry_world(void){return usm_free_mode_active()&&!duo_role()&&!usm_loading_active()&&!usm_press_start_active()&&!usm_tutorial_pointer_active()&&!usm_native_map_active()&&!usm_pad_menu_is_open()&&usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_pad_actual_swing()&&!usm_pad_actual_combat();}
++static int wd_entry_preview_row(int row){for(int i=0;i<WD_VENOM;i++)if(wd_stock_id[i]==row)return i;return -1;}
++static void wd_entry_observe(Ctx*c){
++ if(!c||!title_mem(c->esp,4)||LD32(c->esp)!=0x4f9bb8u||!wd_entry_world()||pthread_mutex_trylock(&wd_stock_lock))return;
++ if(wd_entry.stage!=1&&wd_entry.stage!=2){pthread_mutex_unlock(&wd_stock_lock);return;}
++ WDStockScope s=wd_stock_scope(c);uint32_t sp=c->esp;
++ if(!wd_entry_same(&s)||!title_mem(s.world,0x23c)||LD32(s.world+0x230u)!=s.hero||LD32(s.world+0x238u)!=1u||c->esi!=s.hero||!title_mem(sp,20)||LD32(sp)!=0x4f9bb8u){pthread_mutex_unlock(&wd_stock_lock);return;}
++ uint32_t mesh=LD32(sp+4),matrix=LD32(sp+8),params=LD32(sp+12);if(!title_mem(mesh,0x40)||!title_mem(params,32)||matrix!=LD32(s.hero+0x14)||!title_mem(matrix,64)||LD32(params)!=0x44){pthread_mutex_unlock(&wd_stock_lock);return;}
++ uint32_t name=LD32(mesh);if(!title_mem(name,32)){pthread_mutex_unlock(&wd_stock_lock);return;}unsigned bones=LD32(mesh+0x10),sections=LD32(mesh+8);int row=wd_stock_mesh_row(LD32(name),bones,sections);uint64_t now=usm_now_ns();
++ if(row<0||LD32(params+4)!=bones||!title_mem(LD32(mesh+0x14),bones*64u)||!title_mem(LD32(params+8),bones*64u)||!now){pthread_mutex_unlock(&wd_stock_lock);return;}
++ wd_entry.actual=row;wd_entry.seen=s;wd_entry.seen_at=now;
++ /* The actual original recompiled host has the world-swap entry hook but
++  * some builds omit a return hook. A stable real draw of the requested
++  * exact stock family after native swap entry proves actual wearing. */
++ if(row==wd_entry.requested){
++  if(wd_entry.candidate_hero!=s.hero||!wd_stock_fresh(now,wd_entry.candidate_at,3000000000ull)){wd_entry.candidate_hero=s.hero;wd_entry.candidate_at=now;}
++  if(wd_stock_fresh(now,wd_entry.candidate_at,3000000000ull)&&now-wd_entry.candidate_at>=200000000ull&&(wd_entry.stage==1||wd_entry.swap_seen)){
++   WDStockUnlocks u={0};uint32_t actual_mask=0;if(wd_stock_unlocks(&u))for(unsigned i=0;i<WD_VENOM;i++)if(u.mask&(1u<<wd_stock_id[i]))actual_mask|=1u<<i;
++   wd_entry.stage=3;int p=wd_entry_preview_row(row);usm_wardrobe_native_observe(WD_MODE_FREE,s.domain,s.profile_generation,now,actual_mask,p,true);usm_wardrobe_free_result(1,now);vlog("[FREE WARDROBE] exact local actor stock mesh verified row=%u swap_seen=%u original_mask=%02x untouched\n",row,wd_entry.swap_seen,u.mask);
++  }
++ }else{wd_entry.candidate_hero=0;wd_entry.candidate_at=0;}
++ pthread_mutex_unlock(&wd_stock_lock);
++}
++static void wd_entry_swap(Ctx*c,uint32_t world,unsigned row){if(!c||pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(wd_entry.stage==2&&s.mode==1&&s.domain==wd_entry.domain&&s.profile_generation==wd_entry.seen.profile_generation&&s.owner==wd_entry.seen.owner&&title_mem(world,0x23c)&&LD32(world+0x238u)==0u&&s.world==world&&s.world==wd_entry.seen.world&&row==(unsigned)wd_entry.requested){wd_entry.swap_seen=true;vlog("[FREE WARDROBE] exact original set_hero_costume world swap entered row=%u\n",row);}pthread_mutex_unlock(&wd_stock_lock);}
++static void wd_entry_swap_return(Ctx*c){if(!c||pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(wd_entry.stage==2&&wd_entry.swap_seen&&wd_entry_same(&s)&&s.owner==wd_entry.seen.owner&&s.world==wd_entry.seen.world)wd_entry.swap_return=true;pthread_mutex_unlock(&wd_stock_lock);}
++static void wd_entry_fail(uint64_t now,const char*reason){pthread_mutex_lock(&wd_stock_lock);wd_entry.stage=4;pthread_mutex_unlock(&wd_stock_lock);usm_wardrobe_free_result(2,now);vlog("[FREE WARDROBE] not verified: %s\n",reason);}
++static bool wd_entry_tick(Ctx*c){
++ if(!c||pthread_mutex_trylock(&wd_stock_lock))return false;
++ unsigned stage=wd_entry.stage;uint64_t now=usm_now_ns();if(stage!=1&&stage!=2){pthread_mutex_unlock(&wd_stock_lock);return false;}
++ if(!usm_free_mode_active()||duo_role()||wd_entry_domain()!=wd_entry.domain){wd_entry.stage=0;pthread_mutex_unlock(&wd_stock_lock);return false;}
++ if(now<wd_entry.armed_at||now-wd_entry.armed_at>120000000000ull||(stage==2&&(!wd_stock_fresh(now,wd_entry.dispatched_at,20000000000ull)))){pthread_mutex_unlock(&wd_stock_lock);wd_entry_fail(now,"native apply deadline");return false;}
++ if(stage==2||wd_entry.actual==wd_entry.requested||!wd_entry_world()||!wd_entry_idle()||!wd_stock_fresh(now,wd_entry.seen_at,WD_STOCK_MENU_TTL_NS)){pthread_mutex_unlock(&wd_stock_lock);return false;}
++ WDStockScope s=wd_stock_scope(c);if(!wd_entry_same(&s)||!wd_stock_scope_match(&s,&wd_entry.seen)||s.hero!=wd_entry.seen.hero||!title_mem(s.world,0x23c)||LD32(s.world+0x238u)!=1u){pthread_mutex_unlock(&wd_stock_lock);return false;}
++ USMPad p=usm_pad_snapshot();if(p.buttons||(abs(p.lx)>200||abs(p.ly)>200||abs(p.rx)>200||abs(p.ry)>200)){pthread_mutex_unlock(&wd_stock_lock);return false;}
++ unsigned row=wd_entry.requested;if(row>=6u){pthread_mutex_unlock(&wd_stock_lock);return false;}static const uint32_t args_stock[6]={0x893910u,0x8938f8u,0x8938e0u,0x890634u,0x8938c8u,0x8938b0u};static const char*const names[6]={"arachno_man_costume","peter_parker_costume","peter_hooded_costume","ultimate_spiderman","usm_blacksuit_costume","usm_wrestling_costume"};
++ const char script[]="set_hero_costume(str)";uint32_t mgr=0,res=0;size_t len=strlen(names[row])+1;
++ if(!title_mem(0x9377b0u,24)||LD32(0x9377b0u+row*4)!=args_stock[row]||!title_mem(args_stock[row],len)||memcmp(H(args_stock[row]),names[row],len)||!title_mem(0x895600u,sizeof script)||memcmp(H(0x895600u),script,sizeof script)||!title_mem(0x96bb50u,8)||LD32(0x96bb54u)||!title_mem(mgr=LD32(0x96bb50u),0x30)||!title_mem(res=LD32(mgr+0x2c),0x24)){pthread_mutex_unlock(&wd_stock_lock);return false;}
++ /* Original VM stage 0 invokes f_558550, which releases the one original
++  * active hero and decrements native world count 1 to 0; after the native
++  * staged delay f_55b400 builds the replacement. Never edit that count.
++  * The original costume menu dispatches this same script by hash lookup,
++  * native VM preparation, native string argument, native commit. Never set
++  * the original unlock table, profile ownership or campaign save fields. */
++ wd_entry.stage=2;wd_entry.dispatched_at=now;pthread_mutex_unlock(&wd_stock_lock);
++ static uint32_t atom; if(!atom){void*q=guest_alloc(4);if(q)atom=GA(q);}if(!atom||!title_mem(atom,4)){wd_entry_fail(now,"native hash allocation");return false;}
++ uint32_t ecx=c->ecx,esp=c->esp,a[3]={0,0x895600u,0};c->ecx=atom;guest_call(0x547a00u,3,a);c->ecx=ecx;c->esp=esp;
++ if(!LD32(atom)){wd_entry_fail(now,"native script hash");return false;}a[0]=LD32(atom);a[1]=res;a[2]=0;
++ int32_t idx=(int32_t)guest_call(0x64e4f0u,3,a);uint32_t methods=LD32(res+0x20u);if(idx<0||idx>4096||!title_mem(methods,(size_t)(idx+1)*4)||!title_mem(LD32(methods+4u*(unsigned)idx),0x10)){wd_entry_fail(now,"native script lookup");return false;}
++ a[0]=(uint32_t)idx;a[1]=mgr;uint32_t thread=guest_call(0x64e520u,2,a);if(!thread||LD32(0x96bb54u)!=thread){wd_entry_fail(now,"native VM preparation");return false;}
++ /* Original API owns the actual VM stack and cleanup. Do not construct fake
++  * VM frames or write guest actor/VM fields directly. */
++ a[0]=args_stock[row];uint32_t argok=guest_call(0x64e610u,1,a);a[0]=0;uint32_t commit=guest_call(0x64e740u,1,a);if(!(argok&255u)||!(commit&255u)){wd_entry_fail(now,"native script argument/commit");return true;}
++ vlog("[FREE WARDROBE] exact native set_hero_costume(str) queued row=%u; waiting for actual world swap and local mesh\n",row);return true;
++}
 --- a/port-runtime/wardrobe/wardrobe_gl.c
 +++ b/port-runtime/wardrobe/wardrobe_gl.c
-@@ -82,7 +82,7 @@
+@@ -74,22 +74,94 @@
+  m->loaded=m->vao&&m->vbo&&m->ebo;return m->loaded;
+  fail:model_free(m);return false;}
+ static GLuint texture(Model*m,uint32_t h){for(unsigned i=0;i<m->mesh.texture_count;i++)if(m->mesh.texture[i].hash==h)return m->tex[i];return 0;}
++
++/* Optional private replay of the exact owner-authorized original game idle.
++   No guest pointers, AOT calls or gameplay state. Asset generated offline
++   from the real game actor under exact mesh/bind/idle ownership guards.
++   Missing or malformed asset always preserves the authored fallback. */
++#define IDLE_N 23u
++#define IDLE_BONES 66u
++#define IDLE_FRAME_BYTES (4u+IDLE_BONES*64u)
++#define IDLE_BYTES (24u+IDLE_BONES*64u+IDLE_N*IDLE_FRAME_BYTES)
++static struct {bool attempted,valid;float time[IDLE_N];float (*frame)[IDLE_BONES][16];} original_idle;
++static void original_idle_clear(void){free(original_idle.frame);memset(&original_idle,0,sizeof original_idle);}
++static bool idle_matrix(const float*m){
++ for(unsigned k=0;k<16;k++)if(!isfinite(m[k])||fabsf(m[k])>4.f)return false;
++ if(fabsf(m[3])>.001f||fabsf(m[7])>.001f||fabsf(m[11])>.001f||fabsf(m[15]-1.f)>.001f)return false;
++ for(unsigned r=0;r<3;r++)for(unsigned c=0;c<=r;c++){float dot=0;for(unsigned i=0;i<3;i++)dot+=m[4*r+i]*m[4*c+i];if(fabsf(dot-(r==c?1.f:0.f))>.003f)return false;}
++ float det=m[0]*(m[5]*m[10]-m[6]*m[9])-m[1]*(m[4]*m[10]-m[6]*m[8])+m[2]*(m[4]*m[9]-m[5]*m[8]);
++ return fabsf(det-1.f)<.003f;
++}
++static float idle_diff(const float*a,const float*b){float sum=0;for(unsigned i=0;i<IDLE_BONES*16;i++){float d=a[i]-b[i];sum+=d*d;}return sqrtf(sum/(IDLE_BONES*16.f));}
++static bool idle_load(void){
++ if(original_idle.attempted)return original_idle.valid;
++ if(!models[WD_CLASSIC].loaded||models[WD_CLASSIC].mesh.bone_count!=IDLE_BONES)return false;
++ original_idle.attempted=true;char path[512];
++#ifdef WD_HOST_GLES
++ if(!asset_root||snprintf(path,sizeof path,"%s/CLASSIC_IDLE.WDI",asset_root)>=(int)sizeof path)return false;
++#else
++ snprintf(path,sizeof path,"%s","romfs:/Data/packs/pc/CLASSIC_IDLE.WDI");
++#endif
++ FILE*f=wardrobe_open(path);if(!f)return false;
++ uint8_t*raw=malloc(IDLE_BYTES);bool ok=raw&&fread(raw,1,IDLE_BYTES,f)==IDLE_BYTES&&fgetc(f)==EOF&&!ferror(f);fclose(f);
++ if(!ok||memcmp(raw,"WDI1",4)||wdr_u32(raw+4)!=1||wdr_u32(raw+8)!=IDLE_BONES||wdr_u32(raw+12)!=IDLE_N||wdr_u32(raw+16)!=0xeef8a4b7u||wdr_u32(raw+20)!=1400||memcmp(raw+24,models[WD_CLASSIC].mesh.bind,IDLE_BONES*64u))goto fail;
++ original_idle.frame=malloc(IDLE_N*sizeof *original_idle.frame);if(!original_idle.frame)goto fail;
++ const uint8_t*q=raw+24+IDLE_BONES*64u;
++ for(unsigned fidx=0;fidx<IDLE_N;fidx++,q+=IDLE_FRAME_BYTES){
++  float t=wdr_f32(q);if(!isfinite(t)||t<0||t>=1.4f||(fidx?(t<=original_idle.time[fidx-1]||t-original_idle.time[fidx-1]>.15f):t!=0.f))goto fail;
++  original_idle.time[fidx]=t;
++  for(unsigned b=0;b<IDLE_BONES;b++){float*m=original_idle.frame[fidx][b];for(unsigned k=0;k<16;k++)m[k]=wdr_f32(q+4+b*64+k*4);if(!idle_matrix(m))goto fail;}
++  if(fidx&&idle_diff(&original_idle.frame[fidx-1][0][0],&original_idle.frame[fidx][0][0])>.075f)goto fail;
++ }
++ if(1.4f-original_idle.time[IDLE_N-1]>.15f||idle_diff(&original_idle.frame[IDLE_N-1][0][0],&original_idle.frame[0][0][0])>.045f)goto fail;
++ free(raw);original_idle.valid=true;return true;
++ fail:free(raw);free(original_idle.frame);original_idle.frame=NULL;return false;
++}
++static bool idle_compatible(unsigned id,const WardrobeMesh*m){
++ /* Classic/Wrestling actually have byte-identical all-bone binds; the
++    two other original Spider-Man variants have the same topology with
++    only small, verified head-bind differences. Distinct skeletons,
++    Peter/Venom and REBEL's fitted jacket always use their own fallback. */
++ if(!m||id>WD_ARACHNO||m->bone_count!=IDLE_BONES||!idle_load())return false;
++ const float(*base)[16]=models[WD_CLASSIC].mesh.bind;
++ if(id==WD_CLASSIC||id==WD_WRESTLER)return memcmp(base,m->bind,IDLE_BONES*64u)==0;
++ for(unsigned b=0;b<IDLE_BONES;b++)for(unsigned k=0;k<16;k++){
++  float x=m->bind[b][k],d=fabsf(x-base[b][k]);if(!isfinite(x))return false;
++  float bound=(b>=4&&b<=6)?((k>=12&&k<=14)?.09f:.30f):.000002f;
++  if(d>bound)return false;
++ }
++ return true;
++}
++static bool idle_norm(float*a){float n=hypotf(hypotf(a[0],a[1]),a[2]);if(!isfinite(n)||n<.1f)return false;for(unsigned k=0;k<3;k++)a[k]/=n;return true;}
++static bool idle_read(unsigned id,const WardrobeMesh*m,uint64_t now,float(*out)[16]){
++ if(!idle_compatible(id,m))return false;
++ float a=(float)((now%UINT64_C(1400000000))/1e9);unsigned i=0;while(i+1<IDLE_N&&original_idle.time[i+1]<=a)i++;
++ unsigned j=(i+1)%IDLE_N;float next=j?original_idle.time[j]:1.4f,u=(a-original_idle.time[i])/(next-original_idle.time[i]);if(!isfinite(u)||u<0||u>1)return false;
++ for(unsigned b=0;b<IDLE_BONES;b++){
++  const float*x=original_idle.frame[i][b],*y=original_idle.frame[j][b];
++  for(unsigned k=0;k<16;k++)out[b][k]=x[k]+u*(y[k]-x[k]);
++  /* Preserve actual keyframes and rigidly interpolate the shallow rotations
++     between captured frames. No matrix shear or snapping at the seam. */
++  if(u>0&&u<1){float*r=out[b],*s=r+4,*t=r+8;if(!idle_norm(r))return false;float d=0;for(unsigned k=0;k<3;k++)d+=r[k]*s[k];for(unsigned k=0;k<3;k++)s[k]-=r[k]*d;if(!idle_norm(s))return false;t[0]=r[1]*s[2]-r[2]*s[1];t[1]=r[2]*s[0]-r[0]*s[2];t[2]=r[0]*s[1]-r[1]*s[0];}
++ }
++ return true;
++}
+ static bool draw(unsigned id,float angle,bool portrait,unsigned w,unsigned h,float target_aspect,uint64_t now,bool rest,GLuint*out){if(id>=WD_COUNT||!isfinite(angle)||!isfinite(target_aspect)||target_aspect<.25f||target_aspect>4.f||!out||!w||!h)return false;*out=0;/* A previous guest draw may have left a stale error. Isolate this
+    renderer's own GL work; do not make a single earlier error permanent. */
+  unsigned drain=0;while(glGetError()!=0)if(++drain>=8)return false;
+  Saved s;save(&s);bool ok=false;if(glGetError()!=0)goto end;
+- if(!program()||!model(id))goto end;Model*m=&models[id];float mats[WARDROBE_MAX_BONES][16];const float(*skin)[16]=NULL;
++ if(!program()||!model(id))goto end;Model*m=&models[id];float mats[WARDROBE_MAX_BONES][16];const float(*skin)[16]=NULL;bool using_idle=false;
   if(!rest&&(id!=WD_PUNK||m->mesh.bone_count==66)){
    /* WDR1 custom preview uses the same original Classic skeleton and bounded
       authored wardrobe-only animation; no guest animation or equip calls. */
 -  if(id==WD_PUNK){if(!wd_art_pose(id,now,mats,m->mesh.bone_count,NULL))goto end;}
-+  if(id==WD_PUNK||pose_source==wd_art_pose){if(!wd_art_pose(id,now,mats,m->mesh.bone_count,m->mesh.bind))goto end;}
++  if(id==WD_PUNK||pose_source==wd_art_pose){using_idle=idle_read(id,&m->mesh,now,mats);if(!using_idle&&!wd_art_pose(id,now,mats,m->mesh.bone_count,m->mesh.bind))goto end;}
    else if(!pose_source||!pose_source(id,now,mats,m->mesh.bone_count,pose_ctx))goto end;
    skin=mats;
   }
+  if(!wardrobe_skin(&m->mesh,skin,m->mesh.bone_count,m->verts,(size_t)m->mesh.vertex_count*8))goto end;
+  Target*t=portrait?&m->portrait:&preview;if(!target_make(t,w,h))goto end;
+  if(!m->framed){float lo[3]={1e8f,1e8f,1e8f},hi[3]={-1e8f,-1e8f,-1e8f};for(unsigned i=0;i<m->mesh.vertex_count;i++)for(unsigned j=0;j<3;j++){float x=m->verts[i*8+j];lo[j]=fminf(lo[j],x);hi[j]=fmaxf(hi[j],x);}for(unsigned j=0;j<3;j++)m->center[j]=.5f*(lo[j]+hi[j]);m->height=hi[1]-lo[1];m->radius=0;for(unsigned i=0;i<m->mesh.vertex_count;i++){float x=m->verts[i*8]-m->center[0],z=m->verts[i*8+2]-m->center[2];m->radius=fmaxf(m->radius,hypotf(x,z));}if(!isfinite(m->height)||m->height<.25f||m->height>10.f||!isfinite(m->radius)||m->radius>10.f)goto end;m->framed=true;}
+- float center[3];memcpy(center,m->center,sizeof center);float aspect=target_aspect,half=fmaxf(m->height*.60f,m->radius/aspect*1.12f);if(portrait){WDShowcaseProfile p=wd_showcase_profile(id);center[1]+=m->height*p.center;half=m->height*p.half;}if(!isfinite(half)||half<.001f)goto end;
++ float center[3];memcpy(center,m->center,sizeof center);float aspect=target_aspect,half=fmaxf(m->height*.60f,m->radius/aspect*(using_idle?1.26f:1.12f));if(portrait){WDShowcaseProfile p=wd_showcase_profile(id);center[1]+=m->height*p.center;half=m->height*p.half;}if(!isfinite(half)||half<.001f)goto end;
+  glBindFramebuffer(GL_FRAMEBUFFER,t->fb);glViewport(0,0,w,h);glDisable(GL_BLEND);glDisable(GL_CULL_FACE);glDisable(GL_SCISSOR_TEST);glDisable(GL_STENCIL_TEST);glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDepthFunc(GL_LEQUAL);glColorMask(1,1,1,1);glClearColor(0,0,0,0);glClearDepthf(1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+  glUseProgram(prog);glUniform1f(uAngle,angle);glUniform3f(uCenter,center[0],center[1],center[2]);glUniform1f(uHalf,half);glUniform1f(uAspect,aspect);glUniform1i(uTex,0);glUniform1f(uRig,(float)id);glUniform1f(uPortrait,portrait?1.f:0.f);glBindVertexArray(m->vao);glBindBuffer(GL_ARRAY_BUFFER,m->vbo);glBufferSubData(GL_ARRAY_BUFFER,0,(size_t)m->mesh.vertex_count*8*sizeof(float),m->verts);
+  for(unsigned i=0;i<m->mesh.section_count;i++){WardrobeSection*q=&m->mesh.section[i];GLuint tx=texture(m,q->texture_hash);if(!tx)goto end;glBindTexture(GL_TEXTURE_2D,tx);glUniform4fv(uTint,1,q->tint);/* Wardrobe-only authored comic treatment of native dark material variants: never changes gameplay assets. */glUniform1f(uInk,((id==WD_BLACK||id==WD_VENOM)&&q->tint[0]>.58f&&q->tint[0]<.61f)?1.f:0.f);glDrawElements(GL_TRIANGLES,q->index_count,GL_UNSIGNED_INT,(const void*)(uintptr_t)(q->first_index*4u));}
+@@ -133,7 +205,7 @@
+  if(!ok)prep_failed(prep_clock);return ok;
+ }
+ GLuint usm_wardrobe_portrait_texture(unsigned id){return ready&&id<WD_COUNT&&(previews&(1u<<id))?models[id].portrait.color:0;}
+-void usm_wardrobe_gl_destroy(void){for(unsigned i=0;i<WD_COUNT;i++)model_free(&models[i]);target_free(&preview);if(prog)glDeleteProgram(prog);prog=0;prep_reset();pose_source=NULL;pose_ctx=NULL;}
++void usm_wardrobe_gl_destroy(void){original_idle_clear();for(unsigned i=0;i<WD_COUNT;i++)model_free(&models[i]);target_free(&preview);if(prog)glDeleteProgram(prog);prog=0;prep_reset();pose_source=NULL;pose_ctx=NULL;}
+ #ifdef WD_HOST_GLES
+ bool wd_test_draw_art(unsigned id,float a,bool portrait,unsigned w,unsigned h,uint64_t time,GLuint*out){return draw(id,a,portrait,w,h,(float)w/h,time,false,out);}
+ bool wd_test_draw_rest(unsigned id,float a,bool portrait,unsigned w,unsigned h,GLuint*out){return draw(id,a,portrait,w,h,(float)w/h,0,true,out);}
+--- a/port-runtime/wardrobe/wardrobe_native_ui.inc
++++ b/port-runtime/wardrobe/wardrobe_native_ui.inc
+@@ -33,13 +33,10 @@
+ 
+  flush_verts(0);
+  for(unsigned i=0;i<WD_COUNT;i++){float a=l->card_alpha[i];if(a<=0)continue;WDRect r=l->card[i];GLuint portrait=usm_wardrobe_portrait_texture(i);if(!portrait){wd_native_label(r,1.15f,"N/D",.90f,.90f,.90f,a);flush_verts(1);continue;}wd_native_card_tex(portrait,r,i==(unsigned)s->selected?10:6,12,a);}
+- float a=l->wardrobe_alpha;bool enable=usm_wardrobe_can_queue(s->selected);int q=usm_wardrobe_queued();wd_slanted(l->equip,0,10,.015f,.012f,.02f,a);wd_slanted(l->equip,6,8,enable?.65f:.32f,enable?.035f:.06f,enable?.055f:.08f,a);wd_slanted(l->back,0,7,.055f,.045f,.055f,a);flush_verts(0);
+- wd_native_label((WDRect){.35f,.025f,.60f,.093f},3.8f,"COSTUMI",1,.53f,.055f,a);wd_native_label(l->back,2.1f,"INDIETRO",1,.76f,.27f,a);wd_native_label((WDRect){.35f,.75f,.60f,.095f},3.1f,names[s->selected],1,.53f,.055f,a);if(enable)wd_native_label(l->equip,2.55f,q==(int)s->selected?"IN CODA":"RICHIEDI",1,.71f,.20f,a);
+- else if((unsigned)s->selected<WD_VENOM){
+-  WDRect label=l->equip;label.y+=.006f;label.h*=.47f;wd_native_label(label,2.05f,"ANTEPRIMA",1,.71f,.20f,a);
+-  label=l->equip;label.y+=l->equip.h*.47f;label.h*=.47f;label.x+=.014f;label.w-=.028f;
+-  wd_native_label(label,1.35f,"FREE ROAM: PAUSA > SBLOCCABILI > COSTUMI",1,.88f,.58f,a);
+- }else wd_native_label(l->equip,2.2f,"SOLO ANTEPRIMA",1,.71f,.20f,a);flush_verts(1);
++ float a=l->wardrobe_alpha;wd_slanted(l->back,0,7,.055f,.045f,.055f,a);flush_verts(0);
++ wd_native_label((WDRect){.35f,.025f,.60f,.093f},3.4f,"FREE ROAM - COSTUMI",1,.53f,.055f,a);wd_native_label(l->back,2.1f,"INDIETRO",1,.76f,.27f,a);wd_native_label((WDRect){.35f,.75f,.60f,.095f},3.1f,names[s->selected],1,.53f,.055f,a);
++ if((unsigned)s->selected<WD_VENOM&&wd_stock_id[s->selected]==usm_wardrobe_free_stock_choice())wd_native_label(l->equip,2.2f,"SELEZIONATO PER FREE ROAM",1,.71f,.20f,a);
++ else wd_native_label(l->equip,2.0f,"SOLO ANTEPRIMA",1,.71f,.20f,a);flush_verts(1);
+  }
+  usm_wardrobe_presented(true,now);return true;
+ }
+--- a/port-runtime/wardrobe/wardrobe_stock_native.inc
++++ b/port-runtime/wardrobe/wardrobe_stock_native.inc
+@@ -103,7 +103,11 @@
+  * before dispatching its real vtable confirmation, with no mutex held across
+  * guest calls (AOT callbacks may run during them). */
+ bool usm_wd_stock_tick(Ctx*c){
+- if(!c)return false;uint64_t now=usm_now_ns();unsigned action=0,row=0,mask=0;uint32_t menu=0;
++ if(!c)return false;
++#ifdef WD_FREE_ENTRY_OBSERVER
++ if(wd_entry_tick(c))return true;
++#endif
++ uint64_t now=usm_now_ns();unsigned action=0,row=0,mask=0;uint32_t menu=0;
+  pthread_mutex_lock(&wd_stock_lock);if(!wd_stock_pending.action){pthread_mutex_unlock(&wd_stock_lock);return false;}WDStockScope s=wd_stock_scope(c);
+  if(wd_stock_pending.action){action=wd_stock_pending.action;menu=wd_stock_pending.menu;row=wd_stock_pending.selected;uint64_t at=wd_stock_pending.at,seen=wd_stock_pending.seen;wd_stock_pending.action=0;
+   unsigned actual=0;
+@@ -146,9 +150,17 @@
+  uint32_t obj=LD32(c->esp+4);if(!title_mem(obj,16))return;uint32_t name=LD32(obj+8);unsigned row=6;
+  static const char*const original[6]={"arachno_man_costume","peter_parker_costume","peter_hooded_costume","ultimate_spiderman","usm_blacksuit_costume","usm_wrestling_costume"};
+  for(unsigned i=0;i<6;i++){size_t n=strlen(original[i])+1;if(title_mem(name,n)&&!memcmp(H(name),original[i],n)){row=i;break;}}
+- if(row>=6||pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(s.world&&s.world==world&&wd_stock_swap(&wd_stock,&s,row,usm_now_ns()))vlog("[WARDROBE] original world swap called with exact matching resource; no success or save claim\n");pthread_mutex_unlock(&wd_stock_lock);
++ if(row>=6)return;
++#ifdef WD_FREE_ENTRY_OBSERVER
++ wd_entry_swap(c,world,row);
++#endif
++ if(pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(s.world&&s.world==world&&wd_stock_swap(&wd_stock,&s,row,usm_now_ns()))vlog("[WARDROBE] original world swap called with exact matching resource; no success or save claim\n");pthread_mutex_unlock(&wd_stock_lock);
+ }
+-void usm_wd_stock_world_swap_return(Ctx*c){if(!c||pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(wd_stock_swap_return(&wd_stock,&s,usm_now_ns()))vlog("[WARDROBE] original world swap returned; actor change not yet verified\n");pthread_mutex_unlock(&wd_stock_lock);}
++void usm_wd_stock_world_swap_return(Ctx*c){
++#ifdef WD_FREE_ENTRY_OBSERVER
++ wd_entry_swap_return(c);
++#endif
++ if(!c||pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(wd_stock_swap_return(&wd_stock,&s,usm_now_ns()))vlog("[WARDROBE] original world swap returned; actor change not yet verified\n");pthread_mutex_unlock(&wd_stock_lock);}
+ /* Observe only the actual local hero draw at the original call site. Six
+  * stock gameplay resource families and all three LODs are verified against
+  * the exact user-provided original R11 gameplay PCPACK records. A live
 --- a/r11-overrides/manifest.json
 +++ b/r11-overrides/manifest.json
 @@ -2,8 +2,8 @@
@@ -199,14 +706,25 @@
    },
    {
      "phase": "pre",
+@@ -38,8 +38,8 @@
+   {
+     "phase": "pre",
+     "path": "port-input/pad.c",
+-    "sha256": "5b1fe24e31246d626cec54df3b2740f0fd53e8c7653c6a12062aeedc2a1194e8",
+-    "bytes": 35860
++    "sha256": "6e625477427e434d122b108e4dcef1ada9085fdf50a039fc97580d64a84d0f98",
++    "bytes": 35922
+   },
+   {
+     "phase": "pre",
 @@ -50,14 +50,14 @@
    {
      "phase": "pre",
      "path": "port-input/USMTouchView.m",
 -    "sha256": "1718450f21e73adccc09cc2adc8d02f95638c123e5350179d7e1dfed0ef09689",
 -    "bytes": 48787
-+    "sha256": "dd3c95b8b382bbfec5f8df2bf81e466c4ccb067af501b985a778c1f89428866f",
-+    "bytes": 51042
++    "sha256": "f7573109ee6c8385a2f13ffced8236ae855483d65b105950aade9428cd5de067",
++    "bytes": 49744
    },
    {
      "phase": "pre",
@@ -215,6 +733,28 @@
 -    "bytes": 8546
 +    "sha256": "0b07371b11113205188c27aeca412d4f44cd8f9bc41b2be1b28a5ca91109585a",
 +    "bytes": 9725
+   },
+   {
+     "phase": "pre",
+@@ -86,8 +86,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/prompts.c",
+-    "sha256": "1d55716082b8bbd041faf0d96f0e39000d5c6c15748b57a52726fe9a037784a0",
+-    "bytes": 10282
++    "sha256": "fb30d341db12a8730aeaee5c6d48231e64752c046f65007950b37948032eed16",
++    "bytes": 10342
+   },
+   {
+     "phase": "pre",
+@@ -98,8 +98,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/shims_user32.c",
+-    "sha256": "9297403cc821969f7daa3c81ddaf4522940518f3cb10970d398bedff3561220b",
+-    "bytes": 10019
++    "sha256": "cbc678e3e372d590198794835613de1b7502711578ed1e15e15e65d4d1428515",
++    "bytes": 10714
    },
    {
      "phase": "pre",
@@ -251,7 +791,7 @@
    },
    {
      "phase": "pre",
-@@ -242,14 +242,14 @@
+@@ -242,20 +242,20 @@
    {
      "phase": "pre",
      "path": "port-runtime/integration/r9-update/UpdateCoordinator.m",
@@ -270,14 +810,22 @@
    },
    {
      "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/options.c",
+-    "sha256": "8479731a115df6e456f74b3732342181d290e67abb8a915b79ad989486394d98",
+-    "bytes": 84895
++    "sha256": "3aabf306c369b0698f68cf369f7f8ceb29713f17a1972d0e504ff1e668b8a141",
++    "bytes": 85289
+   },
+   {
+     "phase": "post",
 @@ -266,14 +266,14 @@
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "6a059fa7aaaec7b3f88fec3f39f8212c2903a4ec5a6b0a0f3666107419c529f6",
 -    "bytes": 166137
-+    "sha256": "e9f6f5a6a849e5b3a49d476eef4bf1c00097dd667389edf032337fdd4f23ec79",
-+    "bytes": 167617
++    "sha256": "4ec1829952244a995f96dc8dde8f832fb69c319f9049bbb0be1dac5835212935",
++    "bytes": 176826
    },
    {
      "phase": "post",
@@ -486,7 +1034,200 @@
      CmdHead* h = (CmdHead*)(a->p + a->n);
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
-@@ -1115,9 +1115,30 @@
+@@ -292,7 +292,11 @@
+  return usm_heap_contains((const void*)(b+a))&&usm_heap_contains((const void*)(b+a+n-1));
+ }
+ #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
++#define WD_FREE_ENTRY_OBSERVER 1
++static bool wd_entry_tick(Ctx*c);
++static void wd_entry_swap(Ctx*c,uint32_t world,unsigned row),wd_entry_swap_return(Ctx*c);
+ #include "wardrobe_stock_native.inc"
++#include "wardrobe_free_entry.inc"
+ #endif
+ static bool title_valid(uint32_t a){
+  if(!title_mem(a,0x110)||LD32(a)!=0x8946f8u||LD16(a+0x104)>=6u)return false;
+@@ -394,6 +398,7 @@
+  if(visual&&(!window.current||visual!=usm_title_actor||usm_android_paused()||!usm_pad_native_transition_active(visual)||now>solo_visual_deadline)){
+   solo_title.pending=0;solo_title_visual_end(visual);
+  }
++ if(title&&!usm_free_mode_active())usm_wardrobe_free_preferences(g_save_dir);
+  usm_wardrobe_title_sync(usm_title_actor,title&&duo_page()==TITLE_MAIN&&!usm_free_mode_active()&&title_pointer_ready(usm_title_actor),usm_now_ns());
+ #ifdef USM_UPDATE_ENABLED
+  atomic_store(&update_title_seen,title?usm_now_ns():0);
+@@ -726,6 +731,41 @@
+    The original cursor callers select this actor using manager ESI+4/+0c;
+    manager+0x10 is its allocated entry count (native 0x618760).
+    This is strictly visual: never enables pause input or resume. */
++/* Original 17-actor pause/unlock manager. Only exact selected child and
++   actual initialized vector qualify. The state is revalidated for each draw;
++   no stale title/modal/gameplay frame inherits the fullscreen policy. */
++static uint32_t native_pause_visual_actor,native_pause_visual_manager;
++static uint64_t native_pause_visual_at;
++static _Atomic uint64_t native_pause_child_back_at;
++bool usm_native_pause_back_available(void){uint64_t t=atomic_load(&native_pause_child_back_at),n=usm_now_ns();return t&&n>=t&&n-t<350000000ull;}
++static bool native_pause_manager_child(uint32_t m,uint32_t a){
++ if(!title_mem(a,0x30))return false;
++ if(!title_mem(m,0x38)||LD32(m)!=0x893e00u||!title_mem(0x893e00u,0x24)||LD32(0x893e00u+0xc)!=0x60b610u||LD32(m+0x10)!=17u||LD32(m+0x14)!=17u)return false;
++ uint32_t i=LD32(m+0xc),v=LD32(m+4);
++ return i<17u&&title_mem(v,17u*4u)&&LD32(v+i*4u)==a;
++}
++static bool native_pause_child(uint32_t a){
++ return title_mem(a,0x30)&&(native_pause_manager_child(native_pause_visual_manager,a)||native_pause_manager_child(LD32(a+0x2c),a));
++}
++static bool native_pause_visual_current(void){
++ uint64_t now=usm_now_ns();
++ return native_pause_visual_at&&now>=native_pause_visual_at&&now-native_pause_visual_at<180000000ull&&native_pause_child(native_pause_visual_actor);
++}
++static bool native_pause_panel_observe(Ctx*c){
++ if(!title_mem(c->esp,20)||LD32(c->esp)!=0x6160ccu)return false;
++ uint32_t a=LD32(c->esp+12),caller=LD32(c->esp+16);
++ /* The original hub and Character draw loops walk a panel-slot address
++    in ESI (not their actor). Exact named first backdrop and original saved
++    owner register identify that actor, then verify its actual manager. */
++ if(caller==0x62dc77u&&title_panel_name(c->esi,"u_mm_bkg_01"))a=c->ebp;
++ else if(caller==0x614469u&&title_panel_name(c->esi,"u_char_bkg_01"))a=LD32(c->esp+8);
++ else if(caller==0x620197u&&title_panel_name(c->esi,"pm_all_back_01"))a=c->ebx;
++ if(!native_pause_child(a))return false;
++ native_pause_visual_actor=a;native_pause_visual_at=usm_now_ns();
++ if(LD32(a)!=0x893f38u)atomic_store(&native_pause_child_back_at,native_pause_visual_at);
++ usm_touch_mark_native_menu();atomic_store(&usm_direct_menu_seen,native_pause_visual_at);
++ return true;
++}
+ static bool pause_native_visual_active(Ctx*c,uint32_t ra){
+  if(!c||(ra!=0x60c107u&&ra!=0x6191f3u)||
+     !title_mem(0x96191cu,4)||!c->ecx||c->ecx!=LD32(0x96191cu)||
+@@ -733,20 +773,37 @@
+  uint32_t m=c->esi,v=LD32(m+4),i=LD32(m+0xc),n=LD32(m+0x10);
+  if(!n||n>64u||i>=n||!title_mem(v,n*4u))return false;
+  uint32_t a=LD32(v+i*4u);
++ if(native_pause_manager_child(m,a)){native_pause_visual_manager=m;native_pause_visual_actor=a;native_pause_visual_at=usm_now_ns();atomic_store(&usm_direct_menu_seen,native_pause_visual_at);atomic_store(&native_pause_child_back_at,LD32(a)!=0x893f38u?native_pause_visual_at:0);return true;}
+  return title_mem(a,4)&&LD32(a)==0x893f38u;
+ }
++
++void usm_native_cursor_unfit(int32_t*x,int32_t*y){
++ if(!x||!y)return;Hud fit;float xx=(float)*x,yy=(float)*y;
++ if(hud_get(&fit)){xx=UnX(&fit,xx);yy=UnY(&fit,yy);}
++ if(*x<0||*y<0||xx<0||yy<0||xx>=640||yy>=480){*x=-32;*y=-32;return;}
++ *x=(int32_t)lroundf(xx);*y=(int32_t)lroundf(yy);
++}
++bool usm_native_pause_child_map_cursor(int32_t*x,int32_t*y){
++ extern bool usm_native_map_active(void);
++ if(usm_native_map_active()||!x||!y||!native_pause_visual_current()||LD32(native_pause_visual_actor)==0x893f38u||
++    usm_pad_context_mode()!=USM_TOUCH_NATIVE_MENU||!title_mem(0x96191cu,4))return false;
++ uint32_t g=LD32(0x96191cu);if(!title_mem(g,0x120))return false;
++ uint32_t w=LD32(g+0x118),h=LD32(g+0x11c);if(w<160||w>8192||h<120||h>8192)return false;
++ Hud fit;float xx=(float)*x,yy=(float)*y;
++ if(hud_get(&fit)){xx=UnX(&fit,xx);yy=UnY(&fit,yy);}
++ if(*x<0||*y<0||xx<0||yy<0||xx>=640||yy>=480){*x=-32;*y=-32;return true;}
++ *x=(int32_t)lroundf(xx*w/640.f);*y=(int32_t)lroundf(yy*h/480.f);return true;
++}
++
+ void f_594df0(Ctx* c) {
+     menu_trace_frontend(c);
+   /* the menu system's draw; FusionFix's pillarbox masks run just before the calls at 6191ee and 60c102 */
+     uint32_t ra = LD32(c->esp);
+     if(ra==0x6191f3u||ra==0x60c107u)usm_touch_mark_native_menu();
+-    Hud h;
+-    if ((ra == 0x6191f3u || ra == 0x60c107u) && !title_recent() && !profile_recent() && !pause_recent() && !pause_transition_recent() && !pause_native_visual_active(c,ra) && !load_recent() && !pcopt_live() && !tutorial_recent() && !usm_loading_active() && !usm_press_start_active() && HUD_BB(h)) {
+-        /* animated menu panels extend outside the canvas: mask that above the menu, below the cursor (depth 0) */
+-        uint32_t sp = c->esp;
+-        side_bars(c, &h, 0.5f);
+-        c->esp = sp;
+-    }
++    /* The original PC cursor draw does not need the injected black side
++       masks on mobile. Exact native menu draws retain their stock art and
++       full-screen artwork is extended below, instead of hiding the sides. */
++    if(ra==0x6191f3u||ra==0x60c107u)(void)pause_native_visual_active(c,ra);
+     fo_594df0(c);
+ }
+ 
+@@ -756,8 +813,8 @@
+ /* Only the original loading composite, with its central logo at original
+    aspect. Edge scenery occupies the outer 18% on each side of the observed
+    loading artwork; reflected repeat tiles never sample the logo/characters. */
+-static bool r8_loading_extend(Ctx*c,const Hud*h,uint32_t q,float l,float r,float t,float b){
+- if(h->sx>=.999f||h->sy<.999f||r-l<630||r-l>650||b-t<470||b-t>490)return false;
++static bool native_edge_extend(Ctx*c,const Hud*h,uint32_t q,float l,float r,float t,float b){
++ if(h->sx>=.999f||h->sy<.999f||r-l<630||r-l>650||b-t<1||b-t>640)return false;
+  float ul[4],ur[4];
+  for(unsigned i=0;i<4;i++){
+    float yy=LDF32(q+20*i+4);bool foundl=false,foundr=false;
+@@ -790,6 +847,7 @@
+  return true;
+ }
+ 
++static bool r8_loading_extend(Ctx*c,const Hud*h,uint32_t q,float l,float r,float t,float b){return b-t>=470&&b-t<=490&&native_edge_extend(c,h,q,l,r,t,b);}
+ 
+ /* Host-verified actual original startup/pre-main art calls, distinct from
+    loading_bkg and the later stable title actor. */
+@@ -802,6 +860,21 @@
+ }
+ static bool r8_early_background(uint32_t p,uint32_t caller){
+  return (caller==0x622ce7u||caller==0x61329cu)&&hp_name_prefix(p,"mm_bkg_");
++}
++/* Exact panel names from original USM unlock-library resources; require
++   genuine PanelQuad submission, selected pause child and full-width band.
++   These supplement the live-tested hub/Characters cases without taking
++   over preview, icon or text geometry. */
++static bool native_extra_unlock_panel(uint32_t p,bool footer){
++ if(!native_pause_visual_current()||LD32(native_pause_visual_actor)==0x893f38u)return false;
++ static const char *const families[]={"u_conartA_","u_conartb_","u_cost_","u_cov_","u_land_"};
++ char name[40];
++ for(unsigned i=0;i<sizeof families/sizeof families[0];i++){
++  if(!hp_name_prefix(p,families[i]))continue;
++  if(footer){for(unsigned n=1;n<=2;n++){snprintf(name,sizeof name,"%snav_bar_%02u",families[i],n);if(title_panel_name(p,name))return true;}}
++  else{snprintf(name,sizeof name,"%sbkg",families[i]);if(title_panel_name(p,name))return true;for(unsigned n=1;n<=5;n++){snprintf(name,sizeof name,"%sbkg_%02u",families[i],n);if(title_panel_name(p,name))return true;}}
++ }
++ return false;
+ }
+ static void title_original_77afe0(Ctx* c) {
+     menu_trace_quad(c);
+@@ -851,7 +924,14 @@
+         uint32_t tex = LD32(q + 0x60), blend = LD32(q + 0x58);
+         int solid = !tex || tex == LD32(WHITE_TEXTURE);
+         int effect = blend == 3 || blend == 4 || blend == 6 || blend == 7 || blend == 8;  /* additive/subtractive: a flash must not get bars */
+-        if (fullscreen && (solid || effect)) {
++        bool unlock_segment=ra==0x6160ccu&&title_mem(sp,20)&&rectangle&&left<=1.f&&right>=639.f&&
++          ((LD32(sp+16)==0x62dc77u&&(title_panel_name(c->esi,"u_mm_bkg_01")||title_panel_name(c->esi,"u_mm_bkg_02")||title_panel_name(c->esi,"u_mm_bkg_03")||title_panel_name(c->esi,"u_mm_title_box_02")||title_panel_name(c->esi,"u_mm_title_box_03")))||
++           (LD32(sp+16)==0x614469u&&(title_panel_name(c->esi,"u_char_bkg_01")||title_panel_name(c->esi,"u_char_bkg_02")||title_panel_name(c->esi,"u_char_bkg_03")||title_panel_name(c->esi,"u_char_bkg_detail_01")||title_panel_name(c->esi,"u_char_bkg_detail_02")))||
++           (LD32(sp+16)==0x614d19u&&(title_panel_name(c->esi,"u_cost_bkg_01")||title_panel_name(c->esi,"u_cost_bkg_02")||title_panel_name(c->esi,"u_cost_bkg_03")||title_panel_name(c->esi,"u_cost_bkg_04")||title_panel_name(c->esi,"u_cost_bkg_05")))||
++           ((LD32(sp+16)==0x620197u||LD32(sp+16)==0x61ed87u)&&(title_panel_name(c->esi,"pm_all_back_01")||title_panel_name(c->esi,"pm_all_back_02")||title_panel_name(c->esi,"pm_all_back_02a")||title_panel_name(c->esi,"pm_all_back_02b")||title_panel_name(c->esi,"pm_all_back_03")||title_panel_name(c->esi,"pm_all_back_04")||title_panel_name(c->esi,"pm_all_back_05")))||native_extra_unlock_panel(c->esi,false));
++        if(unlock_segment){
++            if(!native_edge_extend(c,&h,q,left,right,top,bottom))for(unsigned i=0;i<4;i++)STF32(q+20*i,UnX(&h,LDF32(q+20*i)));
++        }else if (fullscreen && (solid || effect)) {
+             for (int i = 0; i < 4; i++) {  /* fades, flashes, loading screens cover the whole back buffer */
+                 float x = LDF32(q + 20 * i), y = LDF32(q + 20 * i + 4);
+                 STF32(q + 20 * i, UnX(&h, x == left ? fminf(left, 0.0f) : fmaxf(right, 640.0f)));
+@@ -860,9 +940,18 @@
+         } else if (fullscreen && tex) {
+             /* artwork keeps its aspect; the unused screen area is covered. add_quad_orig leaves our esp as it found it */
+             float z = LDF32(q + 0x50);
+-            if(!(ra==0x6160ccu&&title_mem(sp,20)&&(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(sp+16)))&&r8_loading_extend(c,&h,q,left,right,top,bottom))&&!pause_transition_panel(c))side_bars(c,&h,z);
++            bool native_menu=ra==0x6160ccu&&(native_pause_panel_observe(c)||native_pause_visual_current()||
++                (usm_pad_context_mode()==USM_TOUCH_NATIVE_MENU&&usm_touch_take_menu()&&!usm_loading_active()&&!usm_press_start_active()&&!tutorial_recent()&&!title_recent()&&!profile_recent()&&!load_recent()&&!pcopt_live()));
++            if(native_menu){
++                /* Extend every screen-size original artwork by its actual outside
++                   strips: no stretching text, no black masks in submenus. */
++                if(!r8_loading_extend(c,&h,q,left,right,top,bottom)){
++                    for(unsigned i=0;i<4;i++){STF32(q+20*i,UnX(&h,LDF32(q+20*i)));STF32(q+20*i+4,UnY(&h,LDF32(q+20*i+4)));}
++                    restore=1;
++                }
++            }else if(!(ra==0x6160ccu&&title_mem(sp,20)&&(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(sp+16)))&&r8_loading_extend(c,&h,q,left,right,top,bottom))&&!pause_transition_panel(c))side_bars(c,&h,z);
+             c->esp = sp;
+-            restore = 0;  /* the quad itself is untouched */
++            if(!native_menu)restore = 0;  /* untouched outside the native menu scope */
+          } else if(health_fit.s>1.f){
+             for(int i=0;i<4;i++){float x=LDF32(q+20*i),y=LDF32(q+20*i+4);
+                 STF32(q+20*i,health_fit.x+(x-health_fit.x)*health_fit.s+g_woff);
+@@ -1084,6 +1173,7 @@
+ static void peer_diag_submit(Ctx*c){
+  original_crime_observe(c);
+ #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
++ wd_entry_observe(c); /* separate original stock Free Roam entry proof */
+  wd_stock_hero_draw(c); /* read-only actual local actor candidate; no online/render mutation */
+ #endif
+  if(title_mem(c->esp,20)&&LD32(c->esp)==0x4f9bb8u&&title_mem(LD32(0x95c770u),0x234)&&c->esi==LD32(LD32(0x95c770u)+0x230)){
+@@ -1115,9 +1205,30 @@
    if(!live_start(usm_now_ns()))return;
   }
   USMStockMissionSnapshot stock;
@@ -520,6 +1261,207 @@
    if(duo)live_presence_only(usm_now_ns());return;
   }
   if(!duo){if(classic){float pos[3]={LDF32(matrix+48),LDF32(matrix+52),LDF32(matrix+56)};dr_obj_solo_pose(pos,usm_now_ns());}return;}
+@@ -2143,20 +2254,28 @@
+  if(!title_mem(pause_actor,0x100)||LD32(pause_actor)!=0x893f38u||!(LD8(pause_actor+0x28)&0x80)||LD8(pause_actor+0xf8)||
+  (title_mem(0x965c21u,1)&&LD8(0x965c21u))){atomic_store(&usm_pause_resume_seen,0);usm_pad_pause_resume_clear();pause_resume_live=false;}
+ }
+-static bool pause_resume_quad(Ctx*c,uint32_t q){
++static bool pause_common_footer_quad(Ctx*c,uint32_t q){
+  uint32_t sp=c->esp;if(!title_mem(sp,20)||LD32(sp)!=0x6160ccu||!title_mem(q,0x64))return false;
+- uint32_t common=pause_resume_common(),p=c->esi,ra=LD32(sp+16);
+- if(!common||LD32(sp+12)!=common)return false;
+- bool outer=ra==0x61c4edu&&p==LD32(common+0x18)&&title_panel_name(p,"pm_nav_bar_01");
+- bool inner=ra==0x61c4fbu&&p==LD32(common+0x1c)&&title_panel_name(p,"pm_nav_bar_02");
+- if(!outer&&!inner)return false;
+- float l=LDF32(q),r=l,t=LDF32(q+4),b=t;
+- for(unsigned i=0;i<4;i++){float x=LDF32(q+20*i),y=LDF32(q+20*i+4);if(!isfinite(x)||!isfinite(y)||fabsf(x)>1000||fabsf(y)>1000)return false;l=fminf(l,x);r=fmaxf(r,x);t=fminf(t,y);b=fmaxf(b,y);}
+- // Exact single full-width original footer box, no effect on a different child.
+- if(r-l<500.f||r-l>640.f||b-t<2.f||b-t>60.f||t<380.f||b>480.f)return false;
+- pause_fit_quad(q,l,t,r,b,outer?24.f:28.f,outer?410.f:414.f,outer?616.f:612.f,outer?478.f:474.f,1,1);
+- if(inner){pause_resume_live=true;uint64_t t=usm_now_ns();atomic_store(&usm_pause_resume_seen,t);usm_pad_pause_resume_seen(pause_actor,t);}
++ uint32_t common=LD32(sp+12),p=c->esi,ra=LD32(sp+16);
++ if(!title_mem(common,0x28))return false;
++ bool outer=(ra==0x61c4edu||ra==0x620217u||ra==0x61eebfu)&&p==LD32(common+0x18)&&title_panel_name(p,"pm_nav_bar_01");
++ bool inner=(ra==0x61c4fbu||ra==0x620225u||ra==0x61eecdu)&&p==LD32(common+0x1c)&&title_panel_name(p,"pm_nav_bar_02");
++ bool unlock=(ra==0x62dd02u&&title_panel_name(p,"u_mm_nav_bar_01"))||(ra==0x62dd10u&&title_panel_name(p,"u_mm_nav_bar_02"))||
++             (ra==0x6144f3u&&title_panel_name(p,"u_char_nav_bar_01"))||(ra==0x614501u&&title_panel_name(p,"u_char_nav_bar_02"))||
++             (ra==0x614da2u&&title_panel_name(p,"u_cost_nav_bar_01"))||(ra==0x614db0u&&title_panel_name(p,"u_cost_nav_bar_02"));
++ if(!outer&&!inner&&!unlock&&!native_extra_unlock_panel(p,true))return false;
++ /* Exact common nav actor panels can appear in the child menus too. */
+  return true;
++}
++static bool pause_splash_crest(Ctx*c){
++ uint32_t sp=c->esp;
++ if(!title_mem(sp,20)||LD32(sp)!=0x6160ccu||LD32(sp+16)!=0x61c3d7u)return false;
++ uint32_t a=LD32(sp+12),p=c->esi;
++ return title_mem(a,0x100)&&LD32(a)==0x893f38u&&p==LD32(a+0x5c)&&title_panel_name(p,"pm_splash_icon");
++}
++static void pause_publish_resume(void){
++ if(!pause_recent())return;
++ pause_resume_live=true;uint64_t t=usm_now_ns();atomic_store(&usm_pause_resume_seen,t);usm_pad_pause_resume_seen(pause_actor,t);
+ }
+ static bool pause_quad_reflow(Ctx*c,uint32_t q){uint32_t sp=c->esp;if(!title_mem(sp,20)||LD32(sp)!=0x6160ccu)return false;uint32_t a=LD32(sp+12),ra=LD32(sp+16),p=c->esi;if(!pause_valid(a))return false;
+  Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}
+@@ -2181,36 +2300,77 @@
+  if(crest){nl=275+(l-320.5f)*.85f*hx;nr=275+(r-320.5f)*.85f*hx;nt=105+(t-107.5f)*.85f*hy;nb=105+(b-107.5f)*.85f*hy;}
+  if(blue){float f=fmaxf((nr-nl)/((r-l)*hx),(nb-nt)/((b-t)*hy));uc=fminf(1,(nr-nl)/((r-l)*hx*f));vc=fminf(1,(nb-nt)/((b-t)*hy*f));}
+  pause_actor=a;pause_seen=usm_now_ns();usm_pad_tutorial_forget();r8_loading_direct_clear();usm_touch_mark_native_menu();atomic_store(&usm_direct_menu_seen,usm_now_ns());
+- pause_fit_quad(q,l,t,r,b,nl,nt,nr,nb,uc,vc);return true;
++ pause_fit_quad(q,l,t,r,b,nl,nt,nr,nb,uc,vc);pause_publish_resume();return true;
+ }
+ /* Original pause common navigation FEText children. Only the exact
+    footer, never general frontend or gameplay strings, is fitted. */
+-static bool pause_footer_text(Ctx*c,uint32_t sp){
+- uint32_t common=pause_resume_common(),p=c->esi;
+- if(!common||!pause_resume_live||!title_mem(common,0x28)||!title_mem(p,0x68)||LD32(p)!=0x879fe0u
+-    ||!title_mem(sp,72)||LD32(sp)!=0x61774au)return false;
++static bool pause_footer_text_hidden(Ctx*c,uint32_t sp){
++ uint32_t p=c->esi;
++ if(!title_mem(p,0x68)||LD32(p)!=0x879fe0u||!title_mem(sp,72)||LD32(sp)!=0x61774au)return false;
+  uint32_t caller=LD32(sp+68);
+- if(!((caller==0x61c509u&&p==LD32(common+0x20))||(caller==0x61c517u&&p==LD32(common+0x24))))return false;
+- float rawx=LDF32(p+0x34),rawy=LDF32(p+0x38),x=LDF32(sp+12),y=LDF32(sp+16),sx=LDF32(sp+28),sy=LDF32(sp+32),w=frontend_run_width(sp);
+- if(!isfinite(rawx)||!isfinite(rawy)||!isfinite(x)||!isfinite(y)||!isfinite(sx)||!isfinite(sy)||rawy<405.f||rawy>475.f||w<20.f||w>600.f)return false;
+- /* Preserve original text and alignment. The original common may have two
+-    labels, so require a long prompt occupying the center, not side labels. */
+- if(rawx<220.f||rawx>420.f||w<80.f)return false;
+- Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}
+- float f=fminf(2.4f,480.f/(w*hx));if(!isfinite(f)||f<1.01f)return false;
+- STF32(sp+12,title_unx(320.f-w*f*hx*.5f));
+- STF32(sp+16,title_uny(444.f+(y-rawy)*f*hy));
+- STF32(sp+28,sx*f);STF32(sp+32,sy*f);
+- static bool noted;if(!noted){noted=true;vlog("[MOBILE MENU] actual pause footer enlarged\n");}
+- return true;
+-}
+-static bool pause_text_reflow(Ctx*c,uint32_t sp){if(!pause_recent()||!title_mem(sp,72)||LD32(sp)!=0x61774au||LD32(sp+68)!=0x61c437u)return false;uint32_t p=c->esi;int i=-1;for(unsigned j=0;j<pause_rows();j++)if(p==LD32(pause_actor+0x78+4*j)){i=j;break;}if(i<0)return false;
+- float x=LDF32(sp+12),y=LDF32(sp+16),sx=LDF32(sp+28),sy=LDF32(sp+32),rawx=LDF32(p+0x34),rawy=LDF32(p+0x38),w=rawx-x;if(!isfinite(w)||w<=0||w>300||!isfinite(y)||!isfinite(sx)||!isfinite(sy)||sx<=0||sy<=0)return false;Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}float cx,cy;pause_cell(i,&cx,&cy);float f=fminf(1.85f,(pause_rows()==9?98.f:142.f)/(w*hx));STF32(sp+12,title_unx(cx-w*f*hx*.5f));STF32(sp+16,title_uny(cy+(y-rawy)*f*hy));STF32(sp+28,sx*f);STF32(sp+32,sy*f);return true;
+-}
+-bool usm_pause_map_cursor(int32_t*x,int32_t*y){if(!x||!y||!pause_recent())return false;uint32_t g;if(!title_mem(0x96191cu,4)||!title_mem(g=LD32(0x96191cu),0x138))return false;uint32_t w=LD32(g+0x118),h=LD32(g+0x11c);if(w<160||w>8192||h<120||h>8192)return false;float tx=-32,ty=-32;for(unsigned i=0;i<pause_rows();i++){float cx,cy;pause_cell(i,&cx,&cy);if(fabsf(*x-cx)<(pause_rows()==9?53:76)&&fabsf(*y-cy)<(pause_rows()==9?40:33)){uint32_t p=LD32(pause_actor+0x78+4*i);tx=LDF32(p+0x34)-40;ty=LDF32(p+0x38);break;}}
+- 
++ if(caller!=0x61c509u&&caller!=0x61c517u)return false;
++ uint32_t common=LD32(sp+48);
++ if(!title_mem(common,0x28)||p!=LD32(common+(caller==0x61c509u?0x20:0x24)))return false;
++ uint32_t bar=LD32(common+0x18);
++ return title_mem(bar,0x48)&&title_panel_name(bar,"pm_nav_bar_01");
++}
++/* Original f_61c458 calls the pause title FEText at 61c460; saved
++   parent ESI is at +48 in the exact FEText draw stack: +36 edi,+40 ebp,+44 ebx,+48 esi, +16 final locals, return +68. */
++static bool pause_header_text_hidden(Ctx*c,uint32_t sp){
++ if(!title_mem(sp,72)||LD32(sp)!=0x61774au||LD32(sp+68)!=0x61c463u)return false;
++ uint32_t a=LD32(sp+48),p=c->esi;
++ return title_mem(a,0x100)&&LD32(a)==0x893f38u&&title_mem(p,0x68)&&LD32(p)==0x879fe0u&&p==LD32(a+0x9c);
++}
++typedef struct {float cx,cy,hx,hy,nx,ny;uint32_t actor;uint64_t at;} PauseDrawHit;
++static PauseDrawHit pause_draw_hit[9];
++static void pause_record_row(uint32_t sp,uint32_t a,unsigned i,float nx,float ny){
++ if(i>=9)return;
++ float x=LDF32(sp+12),y=LDF32(sp+16),sx=LDF32(sp+28),sy=LDF32(sp+32),w=frontend_run_width(sp);
++ if(!isfinite(x)||!isfinite(y)||!isfinite(sx)||!isfinite(sy)||w<4.f||w>500.f||sy<=0||sy>4.f)return;
++ Hud h;bool fitted=hud_get(&h);
++ float cx=x+w*.5f,cy=y+12.f*sy,hx=w*.5f+6.f,hy=13.f*sy;
++ if(fitted){cx=HudX(&h,cx);cy=HudY(&h,cy);hx*=h.sx;hy*=h.sy;}
++ if(cx<0||cx>640||cy<0||cy>480)return;
++ pause_draw_hit[i]=(PauseDrawHit){cx,cy,fmaxf(hx,18.f),fmaxf(hy,10.f),nx,ny,a,usm_now_ns()};
++}
++static bool pause_text_reflow(Ctx*c,uint32_t sp){
++ if(!title_mem(sp,72)||LD32(sp)!=0x61774au||LD32(sp+68)!=0x61c437u)return false;
++ uint32_t a=LD32(sp+48),p=c->esi;
++ if(!title_mem(a,0x100)||LD32(a)!=0x893f38u||LD32(a+0xfc)>1u||LD8(a+0xf8)||!title_mem(p,0x68)||LD32(p)!=0x879fe0u)return false;
++ unsigned count=9-LD32(a+0xfc),i=0;
++ for(;i<count;i++)if(p==LD32(a+0x78+4*i))break;
++ if(i>=count)return false;
++ float rawx=LDF32(p+0x34),rawy=LDF32(p+0x38),x=LDF32(sp+12),y=LDF32(sp+16),sx=LDF32(sp+28),sy=LDF32(sp+32),w=rawx-x;
++ if(!isfinite(rawx)||!isfinite(rawy)||!isfinite(x)||!isfinite(y)||!isfinite(sx)||!isfinite(sy)||sx<=0||sy<=0)return false;
++ /* Exact active actor membership is invariant; moving original text anchors
++    can leave the old rigid 540..640 window during animation. Reflow only
++    a stable native row; otherwise record the actual original visible rect.
++    Every tap is routed using whichever rectangle was really submitted. */
++ bool changed=false;pause_actor=a;pause_seen=usm_now_ns();
++ usm_touch_mark_native_menu();atomic_store(&usm_direct_menu_seen,pause_seen);
++ if(pause_valid(a)&&w>0&&w<300){
++  Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}
++  float cx,cy;pause_cell(i,&cx,&cy);float f=fminf(1.85f,(pause_rows()==9?98.f:142.f)/(w*hx));
++  STF32(sp+12,title_unx(cx-w*f*hx*.5f));STF32(sp+16,title_uny(cy+(y-rawy)*f*hy));STF32(sp+28,sx*f);STF32(sp+32,sy*f);changed=true;
++ }
++ pause_record_row(sp,a,i,rawx-40.f,rawy);pause_publish_resume();return changed;
++}
++bool usm_pause_map_cursor(int32_t*x,int32_t*y){
++ if(!x||!y||!title_mem(pause_actor,0x100)||LD32(pause_actor)!=0x893f38u||LD8(pause_actor+0xf8)||LD8(pause_actor+0x2c)||!(LD8(pause_actor+0x28)&0x80)||!pause_seen||usm_now_ns()-pause_seen>350000000ull)return false;
++ uint32_t g;if(!title_mem(0x96191cu,4)||!title_mem(g=LD32(0x96191cu),0x138))return false;
++ uint32_t w=LD32(g+0x118),h=LD32(g+0x11c);if(w<160||w>8192||h<120||h>8192)return false;
++ float tx=-32,ty=-32,best=INFINITY;uint64_t now=usm_now_ns();
++ for(unsigned i=0;i<9;i++){
++  const PauseDrawHit*d=&pause_draw_hit[i];
++  if(d->actor!=pause_actor||!d->at||now<d->at||now-d->at>350000000ull)continue;
++  float dx=fabsf(*x-d->cx),dy=fabsf(*y-d->cy);
++  if(dx>d->hx||dy>d->hy)continue;
++  float distance=dx*dx+dy*dy*4.f;
++  if(distance<best){best=distance;tx=d->nx;ty=d->ny;}
++ }
+  *x=(int32_t)lroundf(tx*w/640.f);*y=(int32_t)lroundf(ty*h/480.f);return true;
+ }
++
+ 
+ 
+ /* The original small tutorial class has no exposed mode flag. Validate its
+@@ -2340,7 +2500,7 @@
+ #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
+  wd_hub_quad(c); /* exact original unlock_menu visible panel; no fabricated menu */
+ #endif
+- pause_resume_invalidate();panel_mini_quad(c);
++ pause_resume_invalidate();panel_mini_quad(c);native_pause_panel_observe(c);
+  if(pause_transition_panel(c))pause_transition_seen=usm_now_ns();
+  r8_qte_visible_quad(c);
+  if(title_mem(c->esp,20)&&LD32(c->esp)==0x6160ccu){if(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(c->esp+16))||r8_early_background(c->esi,LD32(c->esp+16)))r8_loading_backdrop_mark();else if(title_panel_name(c->esi,"mm_loading_bar_gauge")&&!usm_press_start_active())r8_loading_mark();}
+@@ -2353,7 +2513,8 @@
+  }
+ 
+  uint32_t q=title_mem(c->esp,8)?LD32(c->esp+4):0,save[16];bool changed=false;
+- if(title_mem(q,0x64)){for(unsigned i=0;i<4;i++){for(unsigned j=0;j<4;j++)save[i*4+j]=LD32(q+20*i+4*j);}changed=r19_loading_bar_reflow(c,q)||pause_resume_quad(c,q)||r8_mini_quad(c,q)||pause_quad_reflow(c,q)||frontend_spider_reflow(c,q)||profile_quad_reflow(c,q)||title_quad_reflow(c,q)||load_quad_reflow(c,q)||tutorial_quad_reflow(c,q);}
++ if(pause_splash_crest(c)||pause_common_footer_quad(c,q)){pause_publish_resume();c->target=LD32(c->esp);c->esp+=4;return;}
++ if(title_mem(q,0x64)){for(unsigned i=0;i<4;i++){for(unsigned j=0;j<4;j++)save[i*4+j]=LD32(q+20*i+4*j);}changed=r19_loading_bar_reflow(c,q)||r8_mini_quad(c,q)||pause_quad_reflow(c,q)||frontend_spider_reflow(c,q)||profile_quad_reflow(c,q)||title_quad_reflow(c,q)||load_quad_reflow(c,q)||tutorial_quad_reflow(c,q);}
+  title_original_77afe0(c);
+  if(changed)for(unsigned i=0;i<4;i++){for(unsigned j=0;j<4;j++)ST32(q+20*i+4*j,save[i*4+j]);}
+ }
+@@ -2654,7 +2815,11 @@
+    name bytes. Feed verified original OK rectangle as a real native tap. */
+ static FreeProfileAuto free_profile;
+ #define FREE_PROFILE_OWNER UINT64_C(0x4652454550524f46)
+-void usm_free_profile_arm(void){if(usm_free_mode_active())free_profile_arm(&free_profile,usm_now_ns());}
++void usm_free_profile_arm(void){if(usm_free_mode_active()){free_profile_arm(&free_profile,usm_now_ns());
++#if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
++ wd_entry_arm();
++#endif
++ }}
+ void usm_free_profile_tick(void){
+  if(free_profile.phase==AUTO_IDLE||free_profile.phase==AUTO_DONE)return;
+  uint64_t now=usm_now_ns();bool active=usm_free_mode_active(),stable=active&&profile_game_context();
+@@ -2729,11 +2894,12 @@
+  }}return route.consume;
+ }
+ void f_779c40(Ctx*c){
++ if(pause_footer_text_hidden(c,c->esp)||pause_header_text_hidden(c,c->esp)){c->target=LD32(c->esp);c->esp+=4;return;}
+  save_done_observe(c,c->esp);
+  panel_mini_text(c,c->esp);
+  r8_qte_visible_text(c,c->esp);
+  uint32_t sp=c->esp,save[4],original_text=0;bool changed=false,text_changed=false;
+- if(title_mem(sp,36)){save[0]=LD32(sp+12);save[1]=LD32(sp+16);save[2]=LD32(sp+28);save[3]=LD32(sp+32);unsigned phase=r8_loading_text(c,sp);if(phase==1)changed=r11_loading_text_reflow(sp);if(phase==2){static uint32_t prompt;static char last_lang;extern char g_lang_letter;char lang=g_lang_letter;const char*localized=lang=='f'?"TOUCHEZ POUR JOUER":lang=='g'?"ZUM STARTEN TIPPEN":lang=='s'?"TOCA PARA EMPEZAR":lang=='i'?"TOCCA PER INIZIARE":"TAP TO START";if(!prompt){void*p=guest_alloc(32);if(p)prompt=GA(p);}if(prompt){if(last_lang!=lang){memset(H(prompt),0,32);memcpy(H(prompt),localized,strlen(localized)+1);last_lang=lang;}original_text=LD32(sp+8);float oldw=frontend_run_width(sp);ST32(sp+8,prompt);float neww=frontend_run_width(sp);if(oldw>0&&neww>0){float f=fminf(1.f,oldw*1.35f/neww),x=LDF32(sp+12);STF32(sp+28,LDF32(sp+28)*f);STF32(sp+32,LDF32(sp+32)*f);STF32(sp+12,fmaxf(20.f,fminf(620.f-neww*f,x+(oldw-neww*f)*.5f)));}text_changed=true;}}changed=changed||text_changed||r8_mini_text(c,sp)||pause_footer_text(c,sp)||pause_text_reflow(c,sp)||title_text_reflow(c,sp)||profile_text_reflow(c,sp)||load_text_reflow(c,sp)||tutorial_text_reflow(c,sp);}
++ if(title_mem(sp,36)){save[0]=LD32(sp+12);save[1]=LD32(sp+16);save[2]=LD32(sp+28);save[3]=LD32(sp+32);unsigned phase=r8_loading_text(c,sp);if(phase==1)changed=r11_loading_text_reflow(sp);if(phase==2){static uint32_t prompt;static char last_lang;extern char g_lang_letter;char lang=g_lang_letter;const char*localized=lang=='f'?"TOUCHEZ POUR JOUER":lang=='g'?"ZUM STARTEN TIPPEN":lang=='s'?"TOCA PARA EMPEZAR":lang=='i'?"TOCCA PER INIZIARE":"TAP TO START";if(!prompt){void*p=guest_alloc(32);if(p)prompt=GA(p);}if(prompt){if(last_lang!=lang){memset(H(prompt),0,32);memcpy(H(prompt),localized,strlen(localized)+1);last_lang=lang;}original_text=LD32(sp+8);float oldw=frontend_run_width(sp);ST32(sp+8,prompt);float neww=frontend_run_width(sp);if(oldw>0&&neww>0){float f=fminf(1.f,oldw*1.35f/neww),x=LDF32(sp+12);STF32(sp+28,LDF32(sp+28)*f);STF32(sp+32,LDF32(sp+32)*f);STF32(sp+12,fmaxf(20.f,fminf(620.f-neww*f,x+(oldw-neww*f)*.5f)));}text_changed=true;}}changed=changed||text_changed||r8_mini_text(c,sp)||pause_text_reflow(c,sp)||title_text_reflow(c,sp)||profile_text_reflow(c,sp)||load_text_reflow(c,sp)||tutorial_text_reflow(c,sp);}
+  title_original_779c40(c);
+  if(text_changed)ST32(sp+8,original_text);
+  if(changed){ST32(sp+12,save[0]);ST32(sp+16,save[1]);ST32(sp+28,save[2]);ST32(sp+32,save[3]);}
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
+@@ -1079,6 +1079,9 @@
+     const bool progressVisible=showMapProgress&&usm_original_progress_map_snapshot(&city_progress);
+     const bool raceProgressVisible=showMapProgress&&usm_original_race_progress_map_snapshot(&race_progress);
+     const bool bonusProgressVisible=showMapProgress&&usm_original_bonus_progress_map_snapshot(&bonus_progress);
++    if(!crimeVisible&&!objectiveVisible&&!guideWorld&&!g_open&&!show_free&&!show_pc_back&&usm_free_mode_active()&&usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_loading_active()&&!duo_role()){
++     unsigned suit=usm_wardrobe_free_feedback(wd_now);if(suit==1||suit==2){snprintf(objective,sizeof objective,"%s",suit==1?"COSTUME EQUIPAGGIATO":"COSTUME NON APPLICATO");objectiveVisible=true;}
++    }
+     if(crimeVisible)objectiveVisible=false; /* never substitute a custom room task for actual crime */
+     if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible&&!guideWorld&&!crimeVisible&&!progressVisible&&!raceProgressVisible&&!bonusProgressVisible)return;
+ 
 --- a/r11-overrides/pre/ios-runtime-draft/gl.c
 +++ b/r11-overrides/pre/ios-runtime-draft/gl.c
 @@ -3069,15 +3069,19 @@
@@ -547,6 +1489,57 @@
          g_cmd_bytes += cap - a->cap, a->p = p, a->cap = cap;
      }
      CmdHead* h = (CmdHead*)(a->p + a->n);
+--- a/r11-overrides/pre/ios-runtime-draft/prompts.c
++++ b/r11-overrides/pre/ios-runtime-draft/prompts.c
+@@ -154,7 +154,9 @@
+     static uint32_t resume;
+     const char* key = (const char*)H(ARG(2));
+     if (key && strcmp(key, "RESUME") == 0) {
+-        if (!resume) resume = G(guest_alloc(32)), strcpy((char*)H(resume), prompt_style() == 0 ? "PRESS \"PAUSE\" TO RESUME" : "PRESS \"START\" TO RESUME");
++        /* Exact original pause footer key; mobile resumes by left-edge swipe. */
++        if (!resume) { resume = G(guest_alloc(1)); if (resume) *(char*)H(resume) = 0; }
++        if (!resume) { fo_81c580(c); return; }
+         c->eax = resume;
+         ret_n(c, 0);
+         return;
+--- a/r11-overrides/pre/ios-runtime-draft/shims_user32.c
++++ b/r11-overrides/pre/ios-runtime-draft/shims_user32.c
+@@ -134,11 +134,32 @@
+     extern bool usm_load_map_cursor(int32_t*,int32_t*);
+     extern bool usm_tutorial_map_cursor(int32_t*,int32_t*);
+     extern bool usm_pause_map_cursor(int32_t*,int32_t*);
++#if defined(USM_DUO_EXPERIMENTAL) && USM_DUO_EXPERIMENTAL
++    extern bool usm_native_pause_child_map_cursor(int32_t*,int32_t*);
++    extern void usm_native_cursor_unfit(int32_t*,int32_t*);
++#endif
+ #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
+     extern bool usm_wd_stock_map_cursor(int32_t*,int32_t*);
+-    if(usm_pad_native_pointer_cursor(&x,&y)&&usm_wd_stock_map_cursor(&x,&y)){ST32(out,(uint32_t)x);ST32(out+4,(uint32_t)y);c->eax=1;return;}
+-#endif
+-    if(usm_pad_native_pointer_cursor(&x,&y)&&!usm_pc_options_map_cursor(&x,&y)&&!usm_tutorial_map_cursor(&x,&y)&&!usm_profile_map_cursor(&x,&y)&&!usm_load_map_cursor(&x,&y)&&!usm_pause_map_cursor(&x,&y))usm_title_map_cursor(&x,&y);ST32(out,(uint32_t)x);ST32(out+4,(uint32_t)y);c->eax=1;
++#endif
++    if(usm_pad_native_pointer_cursor(&x,&y)){
++      /* Reflowed menus retain their exact observed specialized route; only
++         otherwise untouched native children use the inverse aspect fit. */
++      bool mapped=usm_pc_options_map_cursor(&x,&y)||usm_tutorial_map_cursor(&x,&y)||
++                  usm_profile_map_cursor(&x,&y)||usm_load_map_cursor(&x,&y)||usm_pause_map_cursor(&x,&y);
++#if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
++      if(!mapped){int32_t wx=x,wy=y;
++#if defined(USM_DUO_EXPERIMENTAL) && USM_DUO_EXPERIMENTAL
++        usm_native_cursor_unfit(&wx,&wy);
++#endif
++        if(usm_wd_stock_map_cursor(&wx,&wy)){mapped=true;x=wx;y=wy;}
++      }
++#endif
++#if defined(USM_DUO_EXPERIMENTAL) && USM_DUO_EXPERIMENTAL
++      if(!mapped)mapped=usm_native_pause_child_map_cursor(&x,&y);
++#endif
++      if(!mapped)usm_title_map_cursor(&x,&y);
++    }
++    ST32(out,(uint32_t)x);ST32(out+4,(uint32_t)y);c->eax=1;
+ }
+ static void PtInRect_(Ctx* c) {  /* (rect*, POINT by value: x, y) */
+     int32_t x = (int32_t)ARG(1), y = (int32_t)ARG(2), l = (int32_t)LD32(ARG(0)), t = (int32_t)LD32(ARG(0) + 4);
 --- a/r11-overrides/pre/port-app/USMApp.m
 +++ b/r11-overrides/pre/port-app/USMApp.m
 @@ -10,6 +10,25 @@
@@ -713,7 +1706,19 @@
  
 --- a/r11-overrides/pre/port-input/USMTouchView.m
 +++ b/r11-overrides/pre/port-input/USMTouchView.m
-@@ -43,6 +43,17 @@
+@@ -6,9 +6,11 @@
+ #import "USMTouchView.h"
+ #include "pad.h"
+ extern bool usm_native_map_active(void);
++extern bool usm_native_pause_back_available(void);
+ #include "menu_layout.h"
+ #include "touch_layout.h"
+ #include "touch_ux.h"
++#include "native_menu_gesture.h"
+ #include "swing_drag.h"
+ #include "qte_escape_layout.h"
+ #include "boost_layout.h"
+@@ -43,6 +45,17 @@
  extern bool usm_direct_menu_active(void);
  extern bool usm_tutorial_pointer_active(void);
  extern bool usm_loading_active(void);
@@ -731,7 +1736,16 @@
  extern bool usm_press_start_active(void);
  extern bool usm_press_start_request(void);
  extern bool usm_mini_hint_active(void);
-@@ -70,7 +81,7 @@
+@@ -52,7 +65,7 @@
+ #include <math.h>
+ 
+ typedef struct { int action; CGRect box; } Key;
+-typedef NS_ENUM(NSInteger, Role){RoleStart,RoleEscape,RoleButton,RoleMove,RoleMoveStandby,RoleCamera,RoleMenu,RoleUiTap,RoleNativePointer,RoleProfileKeyboard,RoleBoost};
++typedef NS_ENUM(NSInteger, Role){RoleStart,RoleEscape,RoleButton,RoleMove,RoleMoveStandby,RoleCamera,RoleMenu,RoleUiTap,RoleNativePointer,RoleProfileKeyboard,RoleBoost,RoleNativeEdge};
+ @interface USMTouchToken : NSObject
+ @property(nonatomic) uint64_t ident,escapeTag,escapeBegan;
+ @property(nonatomic) USMQTEPolicy escapePolicy;
+@@ -70,7 +83,7 @@
  @implementation USMMapAccessibilityElement
  - (BOOL)accessibilityActivate{return self.activateBlock?self.activateBlock():NO;}
  @end
@@ -740,7 +1754,7 @@
  - (CGRect)escapeBox;
  - (CGRect)nativeBoostBox;
  - (BOOL)activateNativeMapClose;
-@@ -90,7 +101,11 @@
+@@ -90,7 +103,11 @@
   return self;
  }
  - (NSUInteger)loadedComicIconCount{NSUInteger n=0;for(id im in comicIcons)if([im isKindOfClass:UIImage.class])n++;return n;}
@@ -753,7 +1767,7 @@
  - (void)dealloc{[modeTimer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];usm_pad_reset();}
  - (void)onInactive:(NSNotification*)note{(void)note;[self resetInput];}
  - (void)didMoveToWindow{[super didMoveToWindow];[modeTimer invalidate];modeTimer=nil;if(!self.window){[self resetInput];return;}__weak USMTouchView *weakSelf=self;modeTimer=[NSTimer scheduledTimerWithTimeInterval:0.033 repeats:YES block:^(NSTimer*t){USMTouchView *v=weakSelf;if(!v){[t invalidate];return;}[v syncMenuMode];}];}
-@@ -98,6 +113,15 @@
+@@ -98,6 +115,15 @@
  - (void)setGuestCanvasWidth:(int)width height:(int)height {if(width>0&&height>0){guestWidth=width;guestHeight=height;}}
  - (BOOL)nativePointerPoint:(CGPoint)p clamp:(BOOL)clamp x:(float*)x y:(float*)y {CGRect b=self.bounds;return usm_native_map_point(b.origin.x,b.origin.y,b.size.width,b.size.height,guestWidth,guestHeight,p.x,p.y,clamp,x,y);}
  - (BOOL)buttonIsHeld{for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleButton)return YES;return NO;}
@@ -769,7 +1783,27 @@
  - (void)emitHaptic:(USMTouchHaptic)kind {
   if(!usm_pad_haptics_enabled()||kind==USM_HAPTIC_NONE)return;
   if(kind==USM_HAPTIC_INTERFACE){[selectionFeedback selectionChanged];[selectionFeedback prepare];return;}
-@@ -144,6 +168,7 @@
+@@ -105,16 +131,16 @@
+  [g impactOccurred];[g prepare];
+ }
+ - (BOOL)activateNativeMapClose {
+- [self syncMenuMode];if(!mapUI||menuShown||!keyCount||keys[0].action!=USM_MAP)return NO;
++ [self syncMenuMode];if(!mapUI||menuShown)return NO;
+  uint64_t owner=nextID++;usm_pad_button(owner,USM_MAP,true);usm_pad_release(owner);[self emitHaptic:USM_HAPTIC_INTERFACE];return YES;
+ }
+ - (void)refreshMapAccessibility {
+- if(!mapUI||!keyCount||keys[0].action!=USM_MAP){mapAccessibility=nil;self.accessibilityElements=nil;return;}
++ if(!mapUI){mapAccessibility=nil;self.accessibilityElements=nil;return;}
+  if(!mapAccessibility){mapAccessibility=[[USMMapAccessibilityElement alloc]initWithAccessibilityContainer:self];mapAccessibility.accessibilityTraits=UIAccessibilityTraitButton;
+   __weak USMTouchView *weakSelf=self;mapAccessibility.activateBlock=^BOOL{USMTouchView *v=weakSelf;return v?[v activateNativeMapClose]:NO;};
+  }
+  mapAccessibility.accessibilityLabel=g_lang_letter=='i'?@"Chiudi mappa":g_lang_letter=='f'?@"Fermer la carte":g_lang_letter=='g'?@"Karte schließen":g_lang_letter=='s'?@"Cerrar mapa":@"Close map";
+- mapAccessibility.accessibilityFrameInContainerSpace=keys[0].box;self.accessibilityElements=@[mapAccessibility];
++ mapAccessibility.accessibilityFrameInContainerSpace=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);self.accessibilityElements=@[mapAccessibility];
+ }
+ - (void)markContextualReveals:(const BOOL*)previous {
+  uint64_t now=touchNow();BOOL present[USM_UI_WEBZIP+1]={0};
+@@ -144,17 +170,15 @@
   usm_pad_hud_geometry_publish(&g);
  }
  - (void)rebuildKeys {
@@ -777,7 +1811,23 @@
   BOOL previous[USM_UI_WEBZIP+1]={0};for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action>=0&&keys[i].action<=USM_UI_WEBZIP)previous[keys[i].action]=YES;
   CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);keyCount=0;
   if(!mapUI)[self refreshMapAccessibility];
-@@ -166,6 +191,7 @@
+- if(stockState&&!CGRectIsEmpty(b)){
+-  keys[keyCount++]=(Key){USM_UI_STOCK_BACK,CGRectMake(CGRectGetMinX(b)+10,CGRectGetMinY(b)+8,100,48)};
+-  if(stockState==2||stockState==3)keys[keyCount++]=(Key){stockState==3?USM_UI_STOCK_OPEN:USM_UI_STOCK_APPLY,CGRectMake(CGRectGetMaxX(b)-122,CGRectGetMinY(b)+8,112,48)};
+-  [self markContextualReveals:previous];[self publishHUDGeometry];[self setNeedsDisplay];return;
+- }
+- if(profileBackUI&&!CGRectIsEmpty(b)){keys[keyCount++]=(Key){USM_UI_PROFILE_BACK,CGRectMake(CGRectGetMinX(b)+10,CGRectGetMinY(b)+8,100,48)};[self publishHUDGeometry];[self setNeedsDisplay];return;}
+- if(pauseResumeUI&&!CGRectIsEmpty(b)){keys[keyCount++]=(Key){USM_UI_PAUSE_RESUME,CGRectMake(CGRectGetMidX(b)+6,CGRectGetMinY(b)+4,48,48)};[self publishHUDGeometry];[self setNeedsDisplay];return;}
+- if(mapUI){if(!CGRectIsEmpty(b))keys[keyCount++]=(Key){USM_MAP,CGRectMake(CGRectGetMaxX(b)-58,CGRectGetMinY(b)+10,48,48)};[self refreshMapAccessibility];[self markContextualReveals:previous];[self publishHUDGeometry];[self setNeedsDisplay];return;}
++ if(contextMode==USM_TOUCH_NATIVE_MENU){
++  /* Every native menu uses the original direct touch route. No controller
++     layout, joystick or invisible overlay-button hit rectangles. */
++  [self refreshMapAccessibility];[self markContextualReveals:previous];[self publishHUDGeometry];[self setNeedsDisplay];return;
++ }
+  if(usm_ui_suppress(loadingUI,modalUI,startUI,contextMode==USM_TOUCH_NATIVE_MENU,directUI,toolsOpen)){[self markContextualReveals:previous];[self publishHUDGeometry];[self setNeedsDisplay];return;}
+  if(CGRectIsEmpty(b)){[self publishHUDGeometry];return;}
+  USMUIKey layout[USM_UI_MAX_KEYS];
+@@ -166,6 +190,7 @@
   [self markContextualReveals:previous];[self publishHUDGeometry];[self setNeedsDisplay];
  }
  - (void)syncMenuMode{
@@ -785,7 +1835,7 @@
   BOOL m=usm_pad_menu_is_open();USMTouchMode c=usm_pad_context_mode();
   BOOL loading=usm_loading_active(),modal=usm_tutorial_pointer_active(),start=usm_press_start_active();
   BOOL map=usm_touch_map_visible(m,loading,modal,start,c,usm_native_map_active());
-@@ -215,9 +241,16 @@
+@@ -215,9 +240,16 @@
    [self setNeedsDisplay];
   }
   uint32_t p=usm_pad_prompt_at(now);
@@ -805,7 +1855,7 @@
   CGRect nextMeter=meterTag?[self escapeBox]:CGRectZero; // keep hit geometry current before the next paint
   CGRect nextBoost=[self nativeBoostBox];
   BOOL changedDynamic=!CGRectEqualToRect(nextMeter,meterBox)||!CGRectEqualToRect(nextBoost,boostBox);
-@@ -290,6 +323,7 @@
+@@ -290,9 +322,20 @@
   if(candidate){candidate.role=RoleMove;moveOwner=candidate.ident;moveAnchor=candidate.anchor;moveKnob=CGPointZero;usm_pad_stick(candidate.ident,0,0,0);}
  }
  - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
@@ -813,7 +1863,29 @@
   (void)ev;[self syncMenuMode];if(loadingUI||(modalUI&&contextMode!=USM_TOUCH_NATIVE_MENU))return;for(UITouch *touch in touches){if(contextMode==USM_TOUCH_WORLD&&usm_touch_pause_block(touchNow(),pauseBegan))continue;CGPoint p=[touch locationInView:self];USMTouchToken *v=[USMTouchToken new];v.ident=nextID++;v.lastPoint=p;BOOL hit=NO;
    if(startUI){v.role=RoleStart;v.anchor=p;[tokens setObject:v forKey:touch];continue;}
    if(menuShown){if(CGRectContainsPoint([self menuCanvas],p)){v.role=RoleMenu;v.anchor=p;v.menuScrollY=p.y;[tokens setObject:v forKey:touch];}continue;}
-@@ -334,6 +368,7 @@
++  if(contextMode==USM_TOUCH_NATIVE_MENU&&!modalUI&&!loadingUI&&!startUI){
++   CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
++   CGFloat left=CGRectGetMinX(safe),right=CGRectGetMaxX(safe);
++   /* Left edge swipe: back/resume. Right edge swipe: confirm a genuine
++      currently selected, unlocked stock costume (or open costume list). */
++   USMMenuEdgeIntent edge=usm_menu_edge_begin(left,right,p.x,stockState>=2);
++   if(edge!=USM_MENU_EDGE_NONE){
++    v.role=RoleNativeEdge;v.anchor=p;v.action=edge;[tokens setObject:v forKey:touch];continue;
++   }
++  }
+   if([self insideEscape:p]){v.role=RoleEscape;v.escapeTag=meterTag;v.escapeBegan=touchNow();v.escapePolicy=qtePolicy;v.anchor=p;[tokens setObject:v forKey:touch];continue;}
+   if(!CGRectIsEmpty(boostBox)&&CGRectContainsPoint(boostBox,p)){
+    v.role=RoleBoost;v.anchor=p;v.slideBoostLit=usm_pad_mobile_boost_touch(v.ident,touchNow());
+@@ -317,7 +360,7 @@
+     }
+     if(self.isFirstResponder)[self resignFirstResponder];
+   }
+-  if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&((directUI&&!toolsOpen)||!CGRectContainsPoint(nativeFallback,p))){
++  if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU){
+     float x=0,y=0;
+     if([self nativePointerPoint:p clamp:NO x:&x y:&y]&&(mapUI?usm_pad_native_map_pointer_begin(v.ident,x,y,(uint32_t)(touchNow()/1000000ull)):usm_pad_native_pointer_begin(v.ident,x,y,(uint32_t)(touchNow()/1000000ull)))){v.role=RoleNativePointer;v.anchor=p;[tokens setObject:v forKey:touch];}
+     continue; // direct native menu touch: never send a gameplay stick on the same finger.
+@@ -334,10 +377,12 @@
   }[self setNeedsDisplay];
  }
  - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
@@ -821,7 +1893,12 @@
   (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleBoost)continue;CGPoint p=[touch locationInView:self];v.lastPoint=p;
    /* Tap-only UI actions must not rearm after a drag leaves their target.
       Native pointer, hold/slide traversal and QTE have independent gestures. */
-@@ -412,6 +447,7 @@
+   if(v.role==RoleStart){if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)>=30)v.tapCanceled=YES;continue;}
++  if(v.role==RoleNativeEdge){continue;}
+   if(v.role==RoleUiTap){
+    BOOL inside=NO;for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==v.action&&CGRectContainsPoint(keys[i].box,p)){inside=YES;break;}
+    if(!inside)v.tapCanceled=YES;continue;
+@@ -412,6 +457,7 @@
   }[self setNeedsDisplay];
  }
  - (void)finish:(NSSet<UITouch*>*)touches commit:(BOOL)commit {
@@ -829,7 +1906,27 @@
   [self syncMenuMode];BOOL rebuild=NO;
   for(UITouch *touch in touches){
    USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;
-@@ -461,7 +497,7 @@
+@@ -428,6 +474,19 @@
+    CGRect c=[self menuCanvas];CGPoint p=[touch locationInView:self];CGFloat dy=p.y-v.anchor.y,dx=p.x-v.anchor.x;
+    int scroll=fabs(dy)>30&&fabs(dy)>fabs(dx)?(int)MAX(-8,MIN(8,lround(-dy/35))):0;
+    if(!v.menuDragged&&CGRectContainsPoint(c,p)&&(scroll||hypot(dx,dy)<20))usm_pad_menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,scroll);
++  }
++  if(v.role==RoleNativeEdge&&commit&&contextMode==USM_TOUCH_NATIVE_MENU&&!loadingUI&&!modalUI&&!startUI&&!menuShown){
++   CGPoint p=[touch locationInView:self];CGFloat dx=p.x-v.anchor.x,dy=p.y-v.anchor.y;
++   if(usm_menu_edge_finish((USMMenuEdgeIntent)v.action,dx,dy,true)){
++    BOOL accepted=NO;
++    if(v.action==USM_MENU_EDGE_CONFIRM){if(stockState==2)accepted=usm_wd_stock_request(2);else if(stockState==3)accepted=usm_wd_stock_request(3);}
++    else if(mapUI)accepted=[self activateNativeMapClose];
++    else if(profileBackUI){accepted=usm_profile_back_request();if(accepted)[self resignFirstResponder];}
++    else if(pauseResumeUI)accepted=usm_pad_pause_resume_request(v.ident);
++    else if(stockState)accepted=usm_wd_stock_request(stockState==3?4:1);
++    else { /* The original pause child closes with native Start; title menus retain native Cancel. */usm_pad_button(v.ident,usm_native_pause_back_available()?USM_PAUSE:USM_ACTION,true);usm_pad_release(v.ident);accepted=YES;}
++    if(accepted)[self emitHaptic:USM_HAPTIC_INTERFACE];
++   }
+   }
+   if(v.role==RoleProfileKeyboard&&commit&&!v.tapCanceled&&usm_profile_active()){
+    float x=0,y=0;if([self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y]&&usm_profile_keyboard_hit(x,y))[self becomeFirstResponder];
+@@ -461,7 +520,7 @@
  - (void)circle:(CGRect)frame active:(BOOL)active {UIBezierPath *path=[UIBezierPath bezierPathWithOvalInRect:frame];[[UIColor colorWithWhite:active?.65:.10 alpha:active?.65:.35] setFill];[path fill];[[UIColor colorWithWhite:1 alpha:active?.85:.45] setStroke];path.lineWidth=1.5;[path stroke];}
  // The original profile receives real native WM_KEYUP messages. The UIKit keyboard
  // never owns a replacement profile or private name string.
@@ -838,14 +1935,50 @@
  - (BOOL)hasText{return YES;}
  - (UIKeyboardType)keyboardType{return UIKeyboardTypeASCIICapable;}
  - (UIReturnKeyType)returnKeyType{return UIReturnKeyDone;}
-@@ -502,6 +538,7 @@
+@@ -502,17 +561,8 @@
   [self drawQTEArt:sprite inRect:CGRectMake(p.x-20+shift,p.y-20,40,40) alpha:opacity];
  }
  - (void)drawRect:(CGRect)rect {
+- (void)rect;if(menuShown||(!stockState&&!mapUI&&!profileBackUI&&!pauseResumeUI&&usm_ui_suppress(loadingUI,modalUI,startUI,contextMode==USM_TOUCH_NATIVE_MENU,directUI,toolsOpen))){meterBox=CGRectZero;return;}
+- if(stockState){meterBox=CGRectZero;for(NSUInteger i=0;i<keyCount;i++){
+-  Key k=keys[i];CGRect b=k.box;BOOL apply=k.action==USM_UI_STOCK_APPLY,open=k.action==USM_UI_STOCK_OPEN;
+-  NSString*label=open?(g_lang_letter=='i'?@"COSTUMI":g_lang_letter=='f'?@"COSTUMES":g_lang_letter=='g'?@"KOSTÜME":g_lang_letter=='s'?@"TRAJES":@"COSTUMES"):apply?(g_lang_letter=='i'?@"APPLICA":g_lang_letter=='f'?@"APPLIQUER":g_lang_letter=='g'?@"ANLEGEN":g_lang_letter=='s'?@"APLICAR":@"APPLY"):(g_lang_letter=='i'?@"INDIETRO":g_lang_letter=='f'?@"RETOUR":g_lang_letter=='g'?@"ZURÜCK":g_lang_letter=='s'?@"ATRÁS":@"BACK");
+-  UIBezierPath*panel=[UIBezierPath bezierPathWithRect:CGRectInset(b,3,3)];[[UIColor colorWithRed:.35 green:.05 blue:.05 alpha:.94]setFill];[panel fill];[[UIColor blackColor]setStroke];panel.lineWidth=2;[panel stroke];
+-  NSDictionary*attr=@{NSFontAttributeName:[UIFont systemFontOfSize:15 weight:UIFontWeightBold],NSForegroundColorAttributeName:[UIColor colorWithRed:1 green:.79 blue:.26 alpha:1]};CGSize z=[label sizeWithAttributes:attr];[label drawAtPoint:CGPointMake(CGRectGetMidX(b)-z.width/2,CGRectGetMidY(b)-z.height/2) withAttributes:attr];
+- }return;}
+- if(profileBackUI||pauseResumeUI){meterBox=CGRectZero;if(!keyCount)return;CGRect b=keys[0].box;
+-  if(pauseResumeUI){id art=comicIcons[USM_PAUSE];if([art isKindOfClass:UIImage.class])[(UIImage*)art drawInRect:CGRectInset(b,7,7) blendMode:kCGBlendModeNormal alpha:.95];return;}
+-  UIImage *caption=usmBackCaption();if(caption){UIBezierPath*panel=[UIBezierPath bezierPathWithRect:CGRectInset(b,3,3)];[[UIColor colorWithRed:.35 green:.05 blue:.05 alpha:.94]setFill];[panel fill];[[UIColor blackColor]setStroke];panel.lineWidth=2;[panel stroke];CGSize z=caption.size;CGFloat f=MIN((b.size.width-22)/z.width,24/z.height);z.width*=f;z.height*=f;[caption drawInRect:CGRectMake(CGRectGetMidX(b)-z.width/2,CGRectGetMidY(b)-z.height/2,z.width,z.height)];}return;
+- }
 + if(startupSuspended)return;
-  (void)rect;if(menuShown||(!stockState&&!mapUI&&!profileBackUI&&!pauseResumeUI&&usm_ui_suppress(loadingUI,modalUI,startUI,contextMode==USM_TOUCH_NATIVE_MENU,directUI,toolsOpen))){meterBox=CGRectZero;return;}
-  if(stockState){meterBox=CGRectZero;for(NSUInteger i=0;i<keyCount;i++){
-   Key k=keys[i];CGRect b=k.box;BOOL apply=k.action==USM_UI_STOCK_APPLY,open=k.action==USM_UI_STOCK_OPEN;
++ (void)rect;if(menuShown||contextMode==USM_TOUCH_NATIVE_MENU||usm_ui_suppress(loadingUI,modalUI,startUI,NO,directUI,toolsOpen)){meterBox=CGRectZero;return;}
+  meterBox=meterTag?[self escapeBox]:CGRectZero;
+  if(contextMode==USM_TOUCH_CINEMATIC){
+   // Actual tested PAUSE input is intentionally presented only as Skip during Bink.
+@@ -587,10 +637,6 @@
+   CGRect ring=CGRectMake(ink.x-ink.r,ink.y-ink.r,2*ink.r,2*ink.r);[self circle:ring active:NO];
+   CGFloat k=ink.r*.38;CGPoint pnt=CGPointMake(ink.x+moveKnob.x*ink.r*.62,ink.y-moveKnob.y*ink.r*.62);
+   [self circle:CGRectMake(pnt.x-k,pnt.y-k,2*k,2*k) active:YES];
+- }else if(contextMode==USM_TOUCH_NATIVE_MENU){
+-  // Unverified legacy screen: show the exact 64-point fallback controller region.
+-  // Confirmed native menus never reach this branch; no invisible menu hit zone.
+-  [self circle:nativeFallback active:NO];
+  }else{
+   // A small idle movement hint; the larger ring appears only under the player's thumb.
+   CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);CGPoint p=CGPointMake(CGRectGetMinX(b)+36,CGRectGetMaxY(b)-36);
+--- a/r11-overrides/pre/port-input/pad.c
++++ b/r11-overrides/pre/port-input/pad.c
+@@ -30,7 +30,9 @@
+ static bool pause_resume_dragged;
+ static void pause_resume_cancel_locked(void){pause_resume_owner=pause_resume_touch_actor=pause_resume_down=0;pause_resume_dragged=false;}
+ static void pause_resume_clear_locked(void){pause_resume_cancel_locked();pause_resume_actor=pause_resume_seen=0;}
+-static bool pause_resume_hit(float x,float y){return usm_native_norm(x,y)&&x>=24.f/640.f&&x<=616.f/640.f&&y>=410.f/480.f&&y<=478.f/480.f;}
++/* The mobile pause footer is gone. Resume is a deliberate edge gesture,
++   never an invisible bottom-screen hit region. */
++static bool pause_resume_hit(float x,float y){(void)x;(void)y;return false;}
+ 
+ static int swing_state=-1;static uint64_t swing_seen,combat_seen;
+ static uint64_t clock_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
 --- a/r11-overrides/pre/port-input/touch_layout.h
 +++ b/r11-overrides/pre/port-input/touch_layout.h
 @@ -12,6 +12,18 @@
@@ -1176,7 +2309,15 @@
  -(void)syncTitle:(BOOL)visible{(void)visible;updaterSync++;}
  @end
  bool usm_update_title_visible(void){return false;}
-@@ -63,6 +84,7 @@
+@@ -53,6 +74,7 @@
+ USMQTEPolicy usm_logic_qte_policy(int meter){return meter<0||meter>1000?(USMQTEPolicy){-1,20,1200,48}:meter<500?(USMQTEPolicy){2,24,750,48}:(USMQTEPolicy){1,20,650,52};}
+ bool usm_logic_qte_accept(USMQTEPolicy p,int d,int ms,bool inside){if(!inside||d<0||d>160||ms<0||ms>3000)return false;if(p.mode==-1||p.mode==0)return true;if(p.mode<0||p.mode>2||p.swipe_points<12||p.swipe_points>45)return false;return p.mode==2||(d>=p.swipe_points&&ms>=40&&ms<=1500);}
+ bool usm_native_map_active(void){return mapSeen;}
++bool usm_native_pause_back_available(void){return false;}
+ unsigned usm_wd_stock_menu_state(void){return stockPending?0:stockState;}
+ bool usm_wd_stock_request(unsigned action){bool valid=!stockPending&&((stockState==1&&action==1)||(stockState==2&&(action==1||action==2))||(stockState==3&&(action==3||action==4)));if(valid){stockPending=YES;stockRequest=action;stockCalls++;}return valid;}
+ bool usm_profile_back_available(void){return profileBack;}
+@@ -63,6 +85,7 @@
  bool usm_direct_menu_active(void){return direct;}
  bool usm_tutorial_pointer_active(void){return modal;}
  bool usm_loading_active(void){return loading;}
@@ -1184,7 +2325,7 @@
  void usm_loading_safe_area(float right,float bottom){(void)right;(void)bottom;}
  bool usm_press_start_active(void){return start;}
  bool usm_press_start_request(void){if(!start)return false;start=false;return true;}
-@@ -116,12 +138,13 @@
+@@ -116,12 +139,13 @@
    if(CGRectContainsPoint(safe,p)&&!CGRectContainsPoint(boostBox,p)&&!CGRectContainsPoint(zipBox,p))return p;
   }return from;
  }
@@ -1199,7 +2340,7 @@
   NSFileManager *fm=NSFileManager.defaultManager;
   NSString *g=[NSString stringWithUTF8String:gameDir],*s=[NSString stringWithUTF8String:saveDir];
   NSString *probe=[NSString stringWithContentsOfFile:[g stringByAppendingPathComponent:@"USM.exe"] encoding:NSUTF8StringEncoding error:nil];
-@@ -135,8 +158,21 @@
+@@ -135,8 +159,21 @@
   dimensionsOK=dimensionsOK&&[res isEqualToString:[NSString stringWithFormat:@"%dx%d\n",w,h]];
   fixtureStarted=YES;
   usm_visual_preset_lock();
@@ -1222,7 +2363,7 @@
   // EAGL availability is a distinct metric; lifecycle runs even if simulator has no usable EAGL.
   return pathsOK&&dimensionsOK;
  }
-@@ -153,6 +189,51 @@
+@@ -153,6 +190,51 @@
  }
  static BOOL protectedSession(UIViewController *vc,BOOL playing){
   return UIApplication.sharedApplication.idleTimerDisabled==playing&&[vc prefersHomeIndicatorAutoHidden]==playing&&[vc preferredScreenEdgesDeferringSystemGestures]==(playing?UIRectEdgeBottom:UIRectEdgeNone);
@@ -1274,7 +2415,7 @@
  }
  /* UIApplicationDidFinishLaunching can precede viewDidAppear/active geometry
   * on a cold Simulator. Do not equate the first 4s observation with a
-@@ -184,7 +265,7 @@
+@@ -184,7 +266,7 @@
  @implementation TestObserver
  +(void)load{[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(launched:) name:UIApplicationDidFinishLaunchingNotification object:nil];}
  +(void)launched:(NSNotification*)n {
@@ -1283,7 +2424,7 @@
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{
    uint64_t now=fixtureNow();
    [self inspectFixtureWithDeadline:now+30*NSEC_PER_SEC diagnosticAt:now first:nil];
-@@ -237,6 +318,7 @@
+@@ -237,11 +319,17 @@
      @"scope":@"actual production UIKit shell and pad; synthetic engine, typed coordinate touches, update/network stubs; no original game or physical controller"});
     return;
    }
@@ -1291,11 +2432,20 @@
    BOOL preset=usm_visual_preset_current()==USM_VISUAL_RESTORED;
    BOOL iconsReady=overlay.loadedComicIconCount==10;
    [overlay layoutIfNeeded];resetWorld(overlay);
-@@ -258,6 +340,34 @@
-   usm_pad_observe_swing(0);BOOL contextual=overlay.visibleActionCount==5;
+   BOOL contextOK=overlay.visibleActionCount==8;
+   direct=YES;usm_pad_context_scene(true,false);contextOK=contextOK&&overlay.visibleActionCount==0;
++  direct=NO;contextOK=contextOK&&overlay.visibleActionCount==0;
++  tap(overlay,CGPointMake(CGRectGetMidX(overlay.bounds),CGRectGetMidY(overlay.bounds)));
++  USMNativeMsg directMsg={0};BOOL sawNativeDown=NO,sawNativeUp=NO;
++  while(usm_pad_native_pointer_peek(&directMsg,0,0,0,true)){sawNativeDown|=directMsg.message==USM_WM_LBUTTONDOWN;sawNativeUp|=directMsg.message==USM_WM_LBUTTONUP;}
++  contextOK=contextOK&&sawNativeDown&&sawNativeUp&&noPad(guestFrame());
+   direct=NO;usm_pad_context_scene(false,false);usm_pad_context_movie(true);contextOK=contextOK&&overlay.visibleActionCount==1;
+   usm_pad_menu_set_open(true);contextOK=contextOK&&overlay.visibleActionCount==0;
+   usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);
+@@ -259,13 +347,43 @@
    usm_pad_observe_combat(true);contextual=contextual&&overlay.visibleActionCount==8;
    resetWorld(overlay);usm_pad_observe_swing(0);usm_pad_note_prompt(1u<<USM_PUNCH,fixtureNow());contextual=contextual&&overlay.visibleActionCount==6;
-+
+ 
 +  /* Real UIKit input and draw: an observed original crime is enough to
 +     expose normal attacks BEFORE the previous attacker-near pulse. A held
 +     Action finger keeps its exact slot and generates no synthetic attack
@@ -1323,10 +2473,63 @@
 +  BOOL crimeControls=crimeIdle&&crimeReveal&&crimeHeldStable&&crimePunch&&crimeKick&&crimeReleased&&crimeCleared&&crimeLoading&&crimeModal&&crimeMenu&&crimeEscape&&crimeScreenshot;
 +  NSDictionary *crimePhases=@{@"idle":@(crimeIdle),@"revealed_before_attacker":@(crimeReveal),@"held_input_unchanged":@(crimeHeldStable),@"punch":@(crimePunch),@"kick":@(crimeKick),@"released":@(crimeReleased),@"cleared":@(crimeCleared),@"loading":@(crimeLoading),@"modal":@(crimeModal),@"menu":@(crimeMenu),@"escape":@(crimeEscape),@"screenshot":@(crimeScreenshot)};
 +  fixtureControlSelected=NO;resetWorld(overlay);
- 
++
    /* Real UIKit map element and native pad pulse; prove modal/loader precedence. */
    resetWorld(overlay);mapSeen=YES;usm_pad_context_scene(true,false);
-@@ -393,7 +503,7 @@
+-  BOOL mapOK=overlay.visibleActionCount==1&&overlay.accessibilityElements.count==1;BOOL snapshots=captureOverlay(overlay,@"map-overlay.png");
++  BOOL mapOK=overlay.visibleActionCount==0&&overlay.accessibilityElements.count==1;BOOL snapshots=captureOverlay(overlay,@"map-overlay.png");
+   UIAccessibilityElement *closeMap=(UIAccessibilityElement*)overlay.accessibilityElements.firstObject;
+   mapOK=mapOK&&[closeMap.accessibilityLabel isEqualToString:@"Close map"]&&CGRectContainsRect(safe,closeMap.accessibilityFrameInContainerSpace)&&[closeMap accessibilityActivate];
+   mapOK=mapOK&&guestFrame().buttons==PADBIT(4)&&!guestFrame().buttons;
+-  tap(overlay,CGPointMake(CGRectGetMaxX(safe)-34,CGRectGetMinY(safe)+34));mapOK=mapOK&&guestFrame().buttons==PADBIT(4)&&!guestFrame().buttons;
++  CGPoint mapEdge=CGPointMake(CGRectGetMinX(safe)+8,CGRectGetMidY(safe));
++  USMFixtureTouch *mapSwipe=beginTouch(overlay,mapEdge);moveTouch(overlay,mapSwipe,CGPointMake(mapEdge.x+90,mapEdge.y));endTouch(overlay,mapSwipe);
++  mapOK=mapOK&&guestFrame().buttons==PADBIT(4)&&!guestFrame().buttons;
+   modal=YES;mapOK=mapOK&&overlay.visibleActionCount==0&&overlay.accessibilityElements.count==0;modal=NO;
+   loading=YES;mapOK=mapOK&&overlay.visibleActionCount==0&&overlay.accessibilityElements.count==0;loading=NO;
+   mapSeen=NO;usm_pad_context_scene(false,false);mapOK=mapOK&&overlay.visibleActionCount==8;
+@@ -273,18 +391,31 @@
+   /* Stock affordances use synthetic observed native state only. The actual
+    * game-thread wardrobe adapter is tested separately; no unlock is claimed. */
+   resetWorld(overlay);usm_pad_context_scene(true,false);direct=YES;stockState=1;
+-  CGPoint backKey=CGPointMake(CGRectGetMinX(safe)+60,CGRectGetMinY(safe)+32),applyKey=CGPointMake(CGRectGetMaxX(safe)-66,CGRectGetMinY(safe)+32);
+-  BOOL stockOK=overlay.visibleActionCount==1;unsigned oldCalls=stockCalls;
++  CGPoint backKey=CGPointMake(CGRectGetMinX(safe)+8,CGRectGetMidY(safe)),applyKey=CGPointMake(CGRectGetMaxX(safe)-8,CGRectGetMidY(safe));
++  BOOL stockOK=overlay.visibleActionCount==0;unsigned oldCalls=stockCalls;
+   tap(overlay,applyKey);stockOK=stockOK&&stockCalls==oldCalls;usm_pad_reset();
+-  tap(overlay,backKey);stockOK=stockOK&&stockRequest==1&&stockCalls==oldCalls+1;
+-  stockPending=NO;stockState=2;stockOK=stockOK&&overlay.visibleActionCount==2;
++  USMFixtureTouch *backSwipe=beginTouch(overlay,backKey);moveTouch(overlay,backSwipe,CGPointMake(backKey.x+90,backKey.y));endTouch(overlay,backSwipe);
++  stockOK=stockOK&&stockRequest==1&&stockCalls==oldCalls+1;
++  stockPending=NO;stockState=2;stockOK=stockOK&&overlay.visibleActionCount==0;
+   USMFixtureTouch *applyDrag=beginTouch(overlay,applyKey);moveTouch(overlay,applyDrag,CGPointMake(applyKey.x,applyKey.y+90));moveTouch(overlay,applyDrag,applyKey);endTouch(overlay,applyDrag);
+-  stockOK=stockOK&&!stockPending&&stockCalls==oldCalls+1; /* no accidental real costume apply */
+-  tap(overlay,applyKey);stockOK=stockOK&&stockRequest==2&&stockCalls==oldCalls+2;
+-  stockPending=NO;stockState=3;stockOK=stockOK&&overlay.visibleActionCount==2;snapshots=captureOverlay(overlay,@"stock-hub-overlay.png")&&snapshots;tap(overlay,applyKey);stockOK=stockOK&&stockRequest==3&&stockCalls==oldCalls+3;
+-  stockPending=NO;stockState=3;stockOK=stockOK&&overlay.visibleActionCount==2;tap(overlay,backKey);stockOK=stockOK&&stockRequest==4&&stockCalls==oldCalls+4;
+-  stockPending=NO;stockState=2;loading=YES;stockOK=stockOK&&overlay.visibleActionCount==0;tap(overlay,applyKey);stockOK=stockOK&&stockCalls==oldCalls+4;loading=NO;
++  stockOK=stockOK&&!stockPending&&stockCalls==oldCalls+1; /* vertical gesture and edge tap do not apply */
++  tap(overlay,applyKey);stockOK=stockOK&&stockCalls==oldCalls+1;
++  USMFixtureTouch *applySwipe=beginTouch(overlay,applyKey);moveTouch(overlay,applySwipe,CGPointMake(applyKey.x-90,applyKey.y));endTouch(overlay,applySwipe);
++  stockOK=stockOK&&stockRequest==2&&stockCalls==oldCalls+2;
++  stockPending=NO;stockState=3;stockOK=stockOK&&overlay.visibleActionCount==0;snapshots=captureOverlay(overlay,@"stock-hub-overlay.png")&&snapshots;
++  applySwipe=beginTouch(overlay,applyKey);moveTouch(overlay,applySwipe,CGPointMake(applyKey.x-90,applyKey.y));endTouch(overlay,applySwipe);stockOK=stockOK&&stockRequest==3&&stockCalls==oldCalls+3;
++  stockPending=NO;stockState=3;stockOK=stockOK&&overlay.visibleActionCount==0;
++  backSwipe=beginTouch(overlay,backKey);moveTouch(overlay,backSwipe,CGPointMake(backKey.x+90,backKey.y));endTouch(overlay,backSwipe);stockOK=stockOK&&stockRequest==4&&stockCalls==oldCalls+4;
++  stockPending=NO;stockState=2;loading=YES;stockOK=stockOK&&overlay.visibleActionCount==0;
++  applySwipe=beginTouch(overlay,applyKey);moveTouch(overlay,applySwipe,CGPointMake(applyKey.x-90,applyKey.y));endTouch(overlay,applySwipe);stockOK=stockOK&&stockCalls==oldCalls+4;loading=NO;
+   stockState=0;direct=YES;stockOK=stockOK&&overlay.visibleActionCount==0;direct=NO;
++  /* Actual UIKit pause gesture uses the existing positively observed pause
++     edge and no virtual controller/visible resume button. */
++  resetWorld(overlay);usm_pad_context_scene(true,false);pauseResume=YES;
++  usm_pad_pause_resume_seen(77,fixtureNow());
++  stockOK=stockOK&&overlay.visibleActionCount==0;
++  backSwipe=beginTouch(overlay,backKey);moveTouch(overlay,backSwipe,CGPointMake(backKey.x+90,backKey.y));endTouch(overlay,backSwipe);
++  stockOK=stockOK&&guestFrame().buttons==PADBIT(10)&&!guestFrame().buttons;
+ 
+   /* Actual UIKit movement contacts: no stale axis on handoff or pause. */
+   resetWorld(overlay);CGPoint left=CGPointMake(CGRectGetMinX(safe)+60,CGRectGetMinY(safe)+safe.size.height*.70),other=CGPointMake(left.x+80,left.y);
+@@ -393,7 +524,7 @@
     BOOL ended=!status.hidden&&overlay.hidden&&surface.hidden&&!active&&protectedSession(vc,NO);
     BOOL diagnosticsFenced=copying&&[status.text containsString:@"Synthetic session completed"];
     BOOL lobbyTimerStopped=lobbyTimer&&!lobbyTimer.valid&&![vc valueForKey:@"duoTimer"];
@@ -1400,6 +2603,15 @@
          f'Legacy/letterboxed UIKit viewport: {image} {bounds}, actual display {screen}')
 --- a/simulator-smoke/test_r21_integration_contract.py
 +++ b/simulator-smoke/test_r21_integration_contract.py
+@@ -16,7 +16,7 @@
+ post='r11-overrides/post/simulator-smoke/online-prep/duo-integration/'
+ duo='simulator-smoke/online-prep/duo-integration/'
+ net='simulator-smoke/online-prep/native-wire/'
+-require(pre+'port-input/USMTouchView.m','USM_UI_STOCK_OPEN=104','stockState==2||stockState==3','usm_wd_stock_request(stockState==3?4:1)','v.action==USM_UI_STOCK_OPEN&&stockState==3','usm_wd_stock_request(3)','usm_pad_mobile_boost_touch','usm_pad_hud_geometry_publish','activateNativeMapClose','handoffMovementIfPossible','releaseWorldContactsForPause')
++require(pre+'port-input/USMTouchView.m','RoleNativeEdge','usm_menu_edge_finish','if(stockState==2)accepted=usm_wd_stock_request(2)','stockState==3)accepted=usm_wd_stock_request(3)','usm_pad_mobile_boost_touch','usm_pad_hud_geometry_publish','activateNativeMapClose','handoffMovementIfPossible','releaseWorldContactsForPause')
+ require(pre+'port-input/pad.c','usm_pad_boost_available','usm_pad_hud_geometry_publish','physical_gamepad.h')
+ require(pre+'port-input/pad.c','usm_pad_native_transition_begin','usm_pad_native_transition_active')
+ require('port-runtime/wardrobe/wardrobe_gl.c','weighted_punk_reader.inc','wdr1_read','WD_CLASSIC')
 @@ -38,6 +38,9 @@
  require(duo+'live.c','rigEpochSeq','invalidate_remote_pose')
  require(duo+'peer_rig_family.h','peer_rig_inverse_digest','peer_rig_verify_inverse')
@@ -1410,7 +2622,15 @@
  require(post+'options.c','usm_city_alert_specific_crime','usm_city_alert_headline')
  require(post+'USMApp.m','USMGameController','duo_title_confirm_request','room_stop')
  require(net+'Nearby.inc','usm-roam21','room_start_sky','ul_control_encode_sky','UL_ABORT_CMD')
-@@ -55,7 +58,7 @@
+@@ -47,6 +50,7 @@
+ assert 'v->pc[' not in s, 'stale startup bytecode PC persistence reintroduced'
+ require('port-runtime/integration/freeroam_session_mode.c','0x55d463u','room_start_sky','stock==2u')
+ require('port-runtime/wardrobe/wardrobe_native_ui.inc','SOLO ANTEPRIMA')
++require('port-input/touch_layout.h','if(mode==USM_TOUCH_NATIVE_MENU)return 0')
+ require('port-runtime/wardrobe/wardrobe_stock_native.inc','wd_hub_safe','usm_wd_stock_request')
+ require('port-runtime/wardrobe/wardrobe_bridge.c','usm_wardrobe_renderer_ready')
+ # Public branch contains only source. No native queue mutation feature enabled.
+@@ -55,7 +59,7 @@
  info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
  assert info['CFBundleIdentifier']=='org.usm.personal'
  assert info['UILaunchScreen']=={}
@@ -1419,7 +2639,7 @@
  assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
  over=root/'r11-overrides'
  manifest=json.loads((over/'manifest.json').read_text())
-@@ -67,4 +70,4 @@
+@@ -67,4 +71,4 @@
      assert len(b)==row['bytes'] and hashlib.sha256(b).hexdigest()==row['sha256'],row['path']
  for key in [('pre','port-input/hud_placement.h'),('pre','ios-runtime-draft/title_custom_gesture.h'),('pre','ios-runtime-draft/title_native_scope.h'),('post','simulator-smoke/online-prep/duo-integration/duo_title_lifecycle.h')]:
      assert key in keys,key
