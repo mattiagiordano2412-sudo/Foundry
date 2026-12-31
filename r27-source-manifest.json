@@ -168,12 +168,6 @@
     "bytes": 18166
   },
   {
-    "path": "simulator-smoke/compile_r11_device.sh.orig",
-    "before": null,
-    "after": "5da90b709c10487843e022b6417cb38bb64cb1d8ae4c2d0522f6bca4b14ce43f",
-    "bytes": 17779
-  },
-  {
     "path": "simulator-smoke/online-prep/duo-integration/original_crime_completion.h",
     "before": "6634780992e198a41a79f5edffe21f483ea3dc3171fd0581b4175fd4026a49be",
     "after": "80036491e4ac8ad0510c4fef466a22d721e21a1fe96a394abc788ba193f3f679",
@@ -184,12 +178,6 @@
     "before": "5a6a72f28662333f88c041e88c40f35e0176fa8a332264c9d4a636c8b50e1cb9",
     "after": "9c2b44de75e42998bfe60f90867480cfdb47ee6373b794562c0d93e080f382ed",
     "bytes": 16634
-  },
-  {
-    "path": "simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc.orig",
-    "before": null,
-    "after": "571112791546f8d5c334d0cda91dd5183b5802a2a3d37c0726fa095417b21b41",
-    "bytes": 13901
   },
   {
     "path": "simulator-smoke/shell_fixture.m",
