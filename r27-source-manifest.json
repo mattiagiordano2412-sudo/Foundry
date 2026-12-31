@@ -20,26 +20,26 @@
   {
     "path": "port-runtime/wardrobe/custom_native_catalog.inc",
     "before": null,
-    "after": "b74629afc68372e2e4a4c6d1ad9a767de110b03b327bff7a3bc9560109dd6c36",
-    "bytes": 1011
+    "after": "2aaf33cf2e373037928ddd23f4944e3ecf72a4244f7a3d16b89122c011514cdf",
+    "bytes": 1250
   },
   {
     "path": "port-runtime/wardrobe/rebel_native_asset.h",
     "before": "fef406b5cba72991697e4660229c2dcbacbfcac688ad64938b496d867c70c206",
-    "after": "a232c4f198cf54aff366b42d63fd6760fd67922c83fc2883059edd5e008f632f",
-    "bytes": 1083
+    "after": "ed9a65f3f5c25659f57b45497bb764945b7a0c70a21e02823b96350ba44bbb14",
+    "bytes": 1109
   },
   {
     "path": "port-runtime/wardrobe/test_custom_native_catalog.c",
     "before": null,
-    "after": "ece757095ea57b6769ecea146e34d915672df155037902098fde9dbd3c463d99",
-    "bytes": 2703
+    "after": "74be7047828db237cdfe4ed87f650f4f9a8a973cb3be67d421ee77c204005244",
+    "bytes": 2714
   },
   {
     "path": "port-runtime/wardrobe/test_custom_preferences.c",
     "before": null,
-    "after": "3d5d8a3a4984abbd3cf9bc0709ef7e517e3f76157fedc6adb5edcd0297bc7858",
-    "bytes": 2661
+    "after": "e43c0d0d6b36b5c0e653f2ac471c7c7719ea64d9b73c208b97460d485bf735d2",
+    "bytes": 2847
   },
   {
     "path": "port-runtime/wardrobe/test_wardrobe_extra_layout.c",
@@ -56,8 +56,8 @@
   {
     "path": "port-runtime/wardrobe/wardrobe_bridge.c",
     "before": "bc0e653095c1d9ca7048fe040f1c90e9cc5360a6ceab73a8b6661ddab6e5b1ba",
-    "after": "1f93fb84e7fd5ea49d66fa772a9263ee38bd1831bfdf79c733de7ea0f0b8bb5c",
-    "bytes": 15141
+    "after": "b077a8f0b50ad69e14e0977300565e736de362edd5345ff2306328982455a2dc",
+    "bytes": 15350
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_bridge.h",
@@ -74,14 +74,20 @@
   {
     "path": "port-runtime/wardrobe/wardrobe_gl.c",
     "before": "3bcd7f00dcae1ea7c33a8c4c5d68022c1aa61d9265ee150f2e687d17d0c2b21d",
-    "after": "06cd8e01829490777ba7964fff90cda3b4bfd7b7f28ee72f8bc2112388850f88",
+    "after": "36e7e766cc484fd954d21cb80b0780d312c3fd6682bab6b9d9df178d5f2859fd",
     "bytes": 23100
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_mesh.c",
+    "before": "814310bf085c2c11db058fc5ef388d974dabebd3adf6109efa2e7134a68f140d",
+    "after": "c83fb553d14446ff6cf57a760cd15b4957067101c311582ac3905ae80a833108",
+    "bytes": 9390
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_native_ui.inc",
     "before": "42b1fd957051691c063858899c1797046a12fcc04e7fc7fe3b59f56a1799d668",
-    "after": "3edf80936d84003d2908e53d2ae61ffd6f9e09cb924de4afc750456b7b49fa07",
-    "bytes": 5854
+    "after": "5e49dcd0659cc76453fbf5c16911cc585bda74dd0539ffe55251604d7de88bd7",
+    "bytes": 5847
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_pose.c",
