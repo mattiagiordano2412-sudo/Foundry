@@ -183,6 +183,8 @@ jobs:
           python3 simulator-smoke/test_native_confirm_mapper_r22.py
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_original_select_resolver.c -lm -o /tmp/usm-r22-native-selector
           /tmp/usm-r22-native-selector
+          clang -std=c11 -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration -Isimulator-smoke/online-prep/native-wire -Ir11-overrides/post/simulator-smoke/online-prep/duo-integration -Iport-runtime/wardrobe simulator-smoke/test_stock_alert_rig.c -pthread -lm -o /tmp/usm-r23-alert
+          /tmp/usm-r23-alert
           python3 simulator-smoke/test_r21_integration_contract.py
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK

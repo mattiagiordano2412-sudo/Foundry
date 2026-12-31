@@ -24,10 +24,76 @@
     "bytes": 5427
   },
   {
+    "path": "port-input/tests/test_pause_resume.c",
+    "before": "d1332fda21c038c8cb3f8923681b0bff81c9a37d928af84e239154746293e514",
+    "after": "fa66006ff23949bd5ed851a4ab7e0a4f1240ab9d49576e273e96de4861b3ede4",
+    "bytes": 2255
+  },
+  {
+    "path": "port-runtime/integration/adapt.py",
+    "before": "a43459bddd08f2efc5c76c684963991132a392f22f5b11eb8b35b45c45ff894a",
+    "after": "89f2ff449653090586d276e5bd86a3979c01e39c28abe91f8af8a7ddce4b427e",
+    "bytes": 40169
+  },
+  {
+    "path": "port-runtime/integration/cinematic_camera.py",
+    "before": "7a55632f43af21ce370a915f2381f44c9999c3d50ec10cc8dbfbb73dc448a637",
+    "after": "53f190c980d3f82a2f0b82555ff147c4edbe9ac2d90bbd001f16135c8e86b366",
+    "bytes": 8730
+  },
+  {
+    "path": "port-runtime/integration/loader_robustness.py",
+    "before": "f294fa7dfce74259ff539ef9c15dd56dd35674d370d1e464fd9fdaface7f8ed1",
+    "after": "7a034c2dc747638d2f2692486ec59f51cc11835a318956766a057d20db04e7d6",
+    "bytes": 3998
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_bridge.c",
+    "before": "99b19bd4ceb28c79d06e1273de17bff6c67f85aea98c7bd90ef530b0111ccdf4",
+    "after": "257a4aef695bbc17c9c64ec242b64fea47338b4c5c97b5fdf0069f5d22073cff",
+    "bytes": 11339
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_bridge.h",
+    "before": "c01134a9815cf5cd30fc519c55fa3574d86e841351fd59df76c2121c50179a51",
+    "after": "420180c39d0f58e3688b3f7c900c518c4d2d299f97bc29023ff2e32a2072e8d7",
+    "bytes": 2671
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_native_ui.inc",
+    "before": "db458811d7eebbec7f50109c82b5ebc8d20e1cc6c569ffb892ac234de124a382",
+    "after": "3bf1945a21d9f96a9be6fa897e5a7569e0ac02562c5baf6a20eebedff8781063",
+    "bytes": 5724
+  },
+  {
     "path": "r11-overrides/manifest.json",
     "before": "aa6714c8166996a27804ba0f99dacf20d7e6147c1953909983512957d52beaaf",
-    "after": "017819fc448f1c088b29280dbbded8bb2476fd9f65dadabd409ba107b47c7623",
+    "after": "8b5633b63b6c23c5956af2877a76fc4796025f28e52bb9909628779b46e79ac0",
     "bytes": 10223
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
+    "before": "ed2ffc04941e44b53fe2c19c077e7ae3711f1bd0f9ad36a189b7ed37e323302b",
+    "after": "1af623f79d8f785a94726ff3dca4a7b51de14397fbabddce4fed29f314733e7a",
+    "bytes": 182604
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
+    "before": "3aabf306c369b0698f68cf369f7f8ceb29713f17a1972d0e504ff1e668b8a141",
+    "after": "561fa923b363ef3265c9282b176f3ee80899f2142b00a690736005adb8e52722",
+    "bytes": 85414
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.c",
+    "before": "6e625477427e434d122b108e4dcef1ada9085fdf50a039fc97580d64a84d0f98",
+    "after": "278196945de7caf9cdf333103385407417e4315802d94a039cf16ee2835f74fb",
+    "bytes": 36852
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.h",
+    "before": "6c50137cb11ee84c8278cbdcce6f7db8d55cc018abd286fd11f18f0d10c7c60b",
+    "after": "6d1e45998fc9c02ff259d425beacb97b56a9a89ba4d26ee3ee891b478f09cb3e",
+    "bytes": 6681
   },
   {
     "path": "r11-overrides/pre/port-input/relative_drag.inc",
@@ -36,9 +102,39 @@
     "bytes": 6237
   },
   {
+    "path": "simulator-smoke/compile_r11_device.sh",
+    "before": "b904edb5f5e8e49e3af10af99525bc9e88cfaa75e72d4e1c73e9c1a5fba69b68",
+    "after": "0dad270c556b86608c5178471e8117c948ffb77ebf89edd81df6a6a6433b0cac",
+    "bytes": 15037
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/original_crime_completion.h",
+    "before": null,
+    "after": "6634780992e198a41a79f5edffe21f483ea3dc3171fd0581b4175fd4026a49be",
+    "bytes": 4007
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc",
+    "before": "4765ba8ad2cb232aa29fc3ccc4d2ebabca392e6d66a89f49e98e3261715762f9",
+    "after": "bd37de913d68d390426eea95269c2096ec594f576eb595fa122890e9e70215b9",
+    "bytes": 11503
+  },
+  {
     "path": "simulator-smoke/test_r21_integration_contract.py",
     "before": "a79244b39bc8a530cda6622b121ad18f4390f6c8a5d0a85deb722ebad5eacae6",
     "after": "295b1612e96e891bdd3e5f38e28aea62df1b24173b4a5c3a09e4557a7df04ea7",
     "bytes": 7174
+  },
+  {
+    "path": "simulator-smoke/test_startup_native_failures.py",
+    "before": null,
+    "after": "d906656e354512bc38e45a36f63d278fe6302566e94102af78e201f405815329",
+    "bytes": 6072
+  },
+  {
+    "path": "simulator-smoke/test_stock_alert_rig.c",
+    "before": "4c88b7f0430998e3cebbdeffc89d222ac822ca5e0ed1d6fe656e1be86ff276fa",
+    "after": "e7f6da75ec23d6fd7564042e8574acee1ed237079d8a60ff1e11e95ee6584265",
+    "bytes": 7750
   }
 ]
