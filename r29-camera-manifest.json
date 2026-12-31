@@ -1,0 +1,8 @@
+[
+  {
+    "path": "port-runtime/integration/cinematic_camera.py",
+    "before": "ed898f1c94765b07911a614c7edfea21421ab59d3c3448be84f327a9ac1239a8",
+    "after": "b558251f7c23cc5f7a77d3aee6964454ae207dc0fd2b91acb7b0db250a5b4354",
+    "bytes": 10445
+  }
+]

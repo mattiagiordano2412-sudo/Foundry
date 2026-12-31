@@ -1,4 +1,4 @@
-name: USM R28 native Venom source-only build
+name: USM R29 camera correction source-only build
 on:
   push:
     branches: [usm-r28-source-only-build-20261231]
@@ -253,6 +253,21 @@ jobs:
           for e in expected:
               b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
           print('exact R28 cinematic source paths:',len(expected))
+          PY
+      - name: Apply exact R29 verified Free Roam camera correction
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r29-camera-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r29-camera.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R29 camera source paths:',len(expected))
           PY
       - name: Host regression suite (fail closed on any sanitizer error)
         env:

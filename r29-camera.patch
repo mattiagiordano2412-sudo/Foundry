@@ -1,0 +1,74 @@
+--- a/port-runtime/integration/cinematic_camera.py
++++ b/port-runtime/integration/cinematic_camera.py
+@@ -1,18 +1,29 @@
+ """Cinematic camera in verified natural Free Roam; preserves native collision."""
+ HELPER = r'''
+-static bool cinematic_world(uint32_t *hero_out,uint32_t *term_out,unsigned *state_out){
++/* The original Free Roam switch changes the actor before the HUD slot.
++ * Require both native identifiers for Venom. Keep unknown forms stock. */
++static bool cinematic_actor(uint32_t info){
++ uint32_t kind=LD32(info+0x420u);
++ return kind==1u||(kind==2u&&usm_free_mode_active()&&usm_pad_hero_slot_get()==4);
++}
++static bool cinematic_view(bool projection,uint32_t *hero_out,uint32_t *term_out,unsigned *state_out){
+  extern bool usm_loading_active(void),usm_tutorial_pointer_active(void),usm_direct_menu_active(void);
+  if(options_get_free_framing()<=100||!usm_free_mode_active()||usm_pad_context_mode()!=USM_TOUCH_WORLD||usm_pad_menu_is_open()||usm_loading_active()||usm_tutorial_pointer_active()||usm_direct_menu_active()||LD8(0x96ff99u)||LD8(0x96ff9au)||LD8(0x96f7c0u))return false;
+  uint32_t manager=LD32(0x968518u),world=LD32(0x95c770u);
+  if(!framing_mem(manager,0x44)||LD32(manager+0x3c)||LD32(manager+0x40)||!framing_mem(world,0x234))return false;
+  uint32_t hero=LD32(world+0x230u);if(!framing_mem(hero,0x90)||LD32(hero)!=0x8846d0u)return false;
+- uint32_t info=LD32(hero+0x8cu);if(!framing_mem(info,0x424)||LD32(info)!=0x87ead8u||LD32(info+0x420u)!=1u)return false;
++ uint32_t info=LD32(hero+0x8cu);if(!framing_mem(info,0x424)||LD32(info)!=0x87ead8u||!cinematic_actor(info)||(!projection&&LD32(info+0x420u)!=1u))return false;
+  unsigned st=LD32(info+0x0cu);if(st!=1u&&st!=3u)return false;
+  uint32_t root=LD32(0x9682e0u);if(!framing_mem(root,0xc4))return false;uint32_t lock=LD32(root+0xc0);if(!framing_mem(lock,0x344)||LD32(lock+0x340))return false;
+  uint32_t cam=LD32(0x959a70u);if(!framing_mem(cam,0x1d0)||LD32(cam)!=0x8820e0u||LD8(cam+0x1bc)||LD8(cam+0x1ce)!=1||LD8(cam+0x1cc))return false;
+  uint32_t node=LD32(cam+0x1a0u);if(!framing_mem(node,0xc)||LD32(node)!=0x881e9cu||!framing_not_fixed(node))return false;
+  bool collision=false;for(unsigned i=0;i<16;++i){if(!framing_mem(node,0xc))return false;uint32_t vt=LD32(node);if(vt==0x881ff8u&&framing_mem(vt,0x14)&&LD32(vt+0x10u)==0x4b6ef0u)collision=true;if(vt==0x882408u){if(!collision||LD32(node+4)!=cam||LD32(node+8))return false;*hero_out=hero;*term_out=node;*state_out=st;return true;}node=LD32(node+8);}
+  return false;
++}
++/* Native distance, pitch and wall response are calibrated for Spider-Man.
++ * The larger Venom rig only receives the bounded optical adjustment. */
++static bool cinematic_world(uint32_t*h,uint32_t*t,unsigned*s){
++ return cinematic_view(false,h,t,s);
+ }
+ /* Native collision has already selected a safe point. Do not blend back
+    toward the previous point across a wall in this same solve. Only the exact
+@@ -40,7 +51,10 @@
+  if(!cinematic_world(&hero,&terminal,&native_state)||terminal!=node||state!=native_state||!framing_mem(node,0x20)||LD32(node)!=0x882408u||!framing_mem(input,0x58)||LD32(input+0x54u)!=hero){cinematic_motion.hero=0;return;}
+  float ux=LDF32(input+0x30u),uy=LDF32(input+0x34u),uz=LDF32(input+0x38u);
+  float upsq=ux*ux+uy*uy+uz*uz;
+- if(!isfinite(upsq)||uy<.95f||upsq<.98f||upsq>1.02f)return;
++ /* A verified rope swing tilts the input up vector. Keep the upright
++    check for ground play and reject near-horizontal or inverted frames. */
++ float min_up=state==3u?.70f:.95f;
++ if(!isfinite(upsq)||uy<min_up||upsq<.98f||upsq>1.02f)return;
+  float oldmin=LDF32(input+0x1cu),oldmax=LDF32(input+0x20u);if(!isfinite(oldmin)||!isfinite(oldmax)||oldmin<=0.f||oldmax<oldmin||oldmax>40.f)return;
+  uint32_t m=LD32(hero+0x14u);float speed=0.f;
+  if(framing_mem(m,0x3c)){float x=LDF32(m+0x30u),z=LDF32(m+0x38u);uint64_t t=usm_now_ns();if(isfinite(x)&&isfinite(z)&&t){if(cinematic_motion.hero!=hero||t<=cinematic_motion.t||t-cinematic_motion.t>800000000ull){cinematic_motion.hero=hero;cinematic_motion.t=t;cinematic_motion.x=x;cinematic_motion.z=z;cinematic_motion.speed=0.f;}else{speed=cinematic_motion.speed;float dt=(float)(t-cinematic_motion.t)*1e-9f;if(dt>=.08f){float v=hypotf(x-cinematic_motion.x,z-cinematic_motion.z)/dt;if(isfinite(v)&&v<45.f)speed=cinematic_motion.speed+(v-cinematic_motion.speed)*(1.f-expf(-dt/.18f));cinematic_motion.t=t;cinematic_motion.x=x;cinematic_motion.z=z;cinematic_motion.speed=speed;}}}}
+@@ -78,16 +92,25 @@
+   nonlocal s
+   assert s.count(a)==1,a
+   s=s.replace(a,b)
++ # The visible world rebuild follows the preliminary 0x540414 scene.
++ # It must pass the same backbuffer, actor, zoom and native chain checks.
++ exact('ra!=0x540414u','ra!=0x540414u&&ra!=0x54b3bau')
++ exact('ra==0x540414u','ra==0x540414u||ra==0x54b3bau')
++ exact('LD32(info+0x420u)!=1u','!cinematic_actor(info)')
+  exact('static int framing_gate(',HELPER+'\nstatic int framing_gate(')
+  exact('LD32(info+0x0cu)!=1u||usm_pad_actual_swing()','(LD32(info+0x0cu)!=1u&&LD32(info+0x0cu)!=3u)')
+- exact('if(!framing_not_fixed(sub))return 10;','if(!framing_not_fixed(sub))return 10; uint32_t ch,ct;unsigned cs;if(!cinematic_world(&ch,&ct,&cs)||ch!=hero)return 10;')
++ exact('if(!framing_not_fixed(sub))return 10;','if(!framing_not_fixed(sub))return 10; uint32_t ch,ct;unsigned cs;if(!cinematic_view(true,&ch,&ct,&cs)||ch!=hero)return 10;')
+  exact('float replacement=scale>1.f?usm_framing_fov(eff,d,scale):2.f*atanf(tanf(eff*.5f)*d);',"""float pct=options_get_free_framing();
+     float stock_tan=tanf(eff*.5f)*d;
+     float blend=pct>100.f?fminf(1.f,fmaxf(0.f,(scale-1.f)/((pct-100.f)*.01f))):0.f;
+     float desired_tan=tanf(29.f*0.0174532925199433f)*(4.f/3.f)*d;
+     /* Keep native collision and widen optical framing only when the
+        actual solved camera is squeezed close to the verified local hero. */
+-    if(blend>0.f){uint32_t h,n;unsigned st;if(cinematic_world(&h,&n,&st)){uint32_t cam=LD32(0x959a70u),cm=LD32(cam+0x14u),hm=LD32(h+0x14u);if(framing_mem(cm,0x3c)&&framing_mem(hm,0x3c)){float dx=LDF32(cm+0x30u)-LDF32(hm+0x30u),dy=LDF32(cm+0x34u)-LDF32(hm+0x34u),dz=LDF32(cm+0x38u)-LDF32(hm+0x38u),radius=sqrtf(dx*dx+dy*dy+dz*dz);if(isfinite(radius)){float s=fminf(1.f,fmaxf(0.f,(radius-1.6f)/1.2f));blend*=s*s*(3.f-2.f*s);}}}}
++    if(blend>0.f){uint32_t h,n;unsigned st;if(cinematic_view(true,&h,&n,&st)){
++      bool large=LD32(LD32(h+0x8cu)+0x420u)==2u;
++      uint32_t cam=LD32(0x959a70u),cm=LD32(cam+0x14u),hm=LD32(h+0x14u);if(framing_mem(cm,0x3c)&&framing_mem(hm,0x3c)){float dx=LDF32(cm+0x30u)-LDF32(hm+0x30u),dy=LDF32(cm+0x34u)-LDF32(hm+0x34u),dz=LDF32(cm+0x38u)-LDF32(hm+0x38u),radius=sqrtf(dx*dx+dy*dy+dz*dz);if(isfinite(radius)){float s=large?fminf(1.f,fmaxf(0.f,(radius-3.8f)/.7f)):fminf(1.f,fmaxf(0.f,(radius-1.6f)/1.2f));
++      if(large)blend*=.25f;
++      blend*=s*s*(3.f-2.f*s);}}}}
+     float replacement=2.f*atanf(stock_tan+(desired_tan-stock_tan)*blend);""")
+  return s
+ if __name__=='__main__':
