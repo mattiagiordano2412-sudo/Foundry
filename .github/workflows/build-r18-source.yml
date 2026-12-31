@@ -284,6 +284,10 @@ jobs:
           clang -std=c11 -fsanitize=undefined port-runtime/wardrobe/test_ham_retarget.c port-runtime/wardrobe/ham_retarget.c -lm -o /tmp/usm-r27-ham-retarget
           /tmp/usm-r27-ham-retarget
           python3 simulator-smoke/test_ham_draw_queue.py
+          clang -std=c11 -fsanitize=undefined -Ir11-overrides/pre/ios-runtime-draft simulator-smoke/test_wall_continuity.c -lm -o /tmp/usm-r27-wall
+          /tmp/usm-r27-wall
+          clang -std=c11 -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_cinematic_target_transition.c -lm -o /tmp/usm-r27-camera-transition
+          /tmp/usm-r27-camera-transition
           python3 simulator-smoke/test_r21_integration_contract.py
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK

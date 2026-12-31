@@ -134,6 +134,60 @@
 + f.world_view.model[0]=0.f;usm_sonar_publish(&f);assert(!usm_sonar_snapshot(f.stamp,&o,&phase));
 + usm_sonar_publish(NULL);assert(!usm_sonar_snapshot(f.stamp,&o,&phase));puts("Sonar: exact radar touch, no missing/stale view, frozen world origin, moving camera, cooldown, fade, cancel and real crime marker PASS");
  }
+--- a/port-runtime/integration/cinematic_camera.py
++++ b/port-runtime/integration/cinematic_camera.py
+@@ -34,6 +34,7 @@
+  return 0u; /* native lerp first + (previous-first)*factor */
+ }
+ static struct {uint32_t hero;uint64_t t;float x,z,speed;} cinematic_motion;
++static USMCinematicTargetRamp cinematic_target_ramp;
+ void usm_cinematic_targets(uint32_t node,uint32_t input,unsigned state,float *lo,float *hi){
+  extern bool usm_orbit_hold_live(void);uint32_t hero,terminal;unsigned native_state;
+  if(!cinematic_world(&hero,&terminal,&native_state)||terminal!=node||state!=native_state||!framing_mem(node,0x20)||LD32(node)!=0x882408u||!framing_mem(input,0x58)||LD32(input+0x54u)!=hero){cinematic_motion.hero=0;return;}
+@@ -46,6 +47,11 @@
+  float run=fminf(1.f,fmaxf(0.f,(speed-.35f)/3.f));
+  float mind=2.10f+.70f*run,maxd=3.00f+1.00f*run,low=.02f-.02f*run,high=.17f-.05f*run;
+  if(state==3u){mind=3.8f;maxd=5.2f;low=-.07f;high=.08f;}
++ /* A direct change of both distance and pitch clamps on rope attachment
++    was an abrupt discontinuity. Ease only these existing authorized
++    targets; native collision and manual pitch continue unchanged. */
++ USMCinematicTarget ct=usm_cinematic_target_step(&cinematic_target_ramp,hero,state,usm_now_ns(),(USMCinematicTarget){mind,maxd,low,high});
++ mind=ct.min_dist;maxd=ct.max_dist;low=ct.low;high=ct.high;
+  STF32(input+0x1cu,mind);STF32(input+0x20u,maxd);
+  /* Manual orbit keeps native stock pitch limits; no input changes. */
+  if(!usm_orbit_hold_live()){*lo=low;*hi=high;}
+--- a/port-runtime/integration/framing_math.h
++++ b/port-runtime/integration/framing_math.h
+@@ -20,3 +20,29 @@
+     float smooth=p*p*(3.f-2.f*p);
+     return 1.f+(percent-100)*.01f*smooth;
+ }
++
++/* Ease transitions between already-authorized native gameplay camera
++ * targets. No camera position, collision result, orientation or input is
++ * fabricated. The caller still owns the original scene/hero eligibility. */
++typedef struct {float min_dist,max_dist,low,high;} USMCinematicTarget;
++typedef struct {uint32_t hero;unsigned state;uint64_t since,last;USMCinematicTarget from,current;} USMCinematicTargetRamp;
++static inline bool usm_cinematic_target_valid(USMCinematicTarget q){
++ return isfinite(q.min_dist)&&isfinite(q.max_dist)&&isfinite(q.low)&&isfinite(q.high)&&q.min_dist>0.f&&q.max_dist>=q.min_dist&&q.low<=q.high;
++}
++static inline USMCinematicTarget usm_cinematic_target_step(USMCinematicTargetRamp*s,uint32_t hero,unsigned state,uint64_t t,USMCinematicTarget target){
++ if(!s||!hero||!t||!usm_cinematic_target_valid(target)||(state!=1u&&state!=3u))return target;
++ if(s->hero!=hero||!s->last||t<s->last||t-s->last>500000000ull){
++  *s=(USMCinematicTargetRamp){hero,state,t,t,target,target};return target;
++ }
++ if(s->state!=state){
++  s->from=s->current;s->state=state;s->since=t;
++ }
++ s->last=t;
++ float p=fminf((float)(t-s->since)/300000000.f,1.f);p=p*p*(3.f-2.f*p);
++ USMCinematicTarget q={
++  s->from.min_dist+(target.min_dist-s->from.min_dist)*p,
++  s->from.max_dist+(target.max_dist-s->from.max_dist)*p,
++  s->from.low+(target.low-s->from.low)*p,
++  s->from.high+(target.high-s->from.high)*p};
++ s->current=q;return q;
++}
 --- a/port-runtime/integration/r9-update/resource_overlay.c
 +++ b/port-runtime/integration/r9-update/resource_overlay.c
 @@ -6,20 +6,98 @@
@@ -1287,6 +1341,17 @@
    },
    {
      "phase": "pre",
+@@ -284,8 +284,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/wall_native_gate.h",
+-    "sha256": "42a4220e5767c86a3dc752f959dc71a2db0de9abbe1f0f61fc89a1424c21c3b4",
+-    "bytes": 1274
++    "sha256": "03d2a7181959ef208bb263edf251f82a181fd7814e3ffe200662fa001b5dcb65",
++    "bytes": 1533
+   },
+   {
+     "phase": "pre",
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
 @@ -385,6 +385,23 @@
@@ -1590,6 +1655,19 @@
          pthread_t w;
          if (!pthread_create(&w,NULL,watchdog,NULL)) pthread_detach(w);
      }
+--- a/r11-overrides/pre/ios-runtime-draft/wall_native_gate.h
++++ b/r11-overrides/pre/ios-runtime-draft/wall_native_gate.h
+@@ -14,6 +14,9 @@
+  if(g->actor!=actor||!g->last||now<g->last||now-g->last>120000000ull||
+   dx*dx+dy*dy+dz*dz>.25f||nx*g->nx+ny*g->ny+nz*g->nz<.985f||fabsf(dist-g->dist)>.25f){
+    *g=(WallNativeGate){.actor=actor,.since=now,.last=now,.px=px,.py=py,.pz=pz,.nx=nx,.ny=ny,.nz=nz,.dist=dist};return false;}
+- g->last=now;
++ /* Continuity is between adjacent positive native collision samples, not
++    the initial approach position. Keep the original normal/time anchor
++    while allowing forward travel; a real discontinuity still resets. */
++ g->last=now;g->px=px;g->py=py;g->pz=pz;g->dist=dist;
+  if(!g->fired&&now-g->since>=180000000ull){g->fired=true;return true;}return false;
+ }
 --- a/r11-overrides/pre/port-input/pad.c
 +++ b/r11-overrides/pre/port-input/pad.c
 @@ -222,7 +222,7 @@
@@ -1882,6 +1960,35 @@
    resetWorld(overlay);usm_pad_observe_swing(0);usm_pad_note_prompt(1u<<USM_PUNCH,fixtureNow());contextual=contextual&&overlay.visibleActionCount==6;
  
    /* Real UIKit input and draw: an observed original crime is enough to
+--- /dev/null
++++ b/simulator-smoke/test_cinematic_target_transition.c
+@@ -0,0 +1,26 @@
++#include "framing_math.h"
++#include <assert.h>
++#include <stdio.h>
++#define M UINT64_C(1000000)
++static bool near(float a,float b){return fabsf(a-b)<.00001f;}
++int main(void){
++ USMCinematicTarget g={2.8f,4.f,0.f,.12f},swing={3.8f,5.2f,-.07f,.08f};
++ USMCinematicTargetRamp r={0};
++ USMCinematicTarget a=usm_cinematic_target_step(&r,1,1,1000*M,g);
++ assert(near(a.min_dist,g.min_dist));
++ a=usm_cinematic_target_step(&r,1,3,1016*M,swing);
++ assert(near(a.min_dist,g.min_dist)&&near(a.low,g.low)&&near(a.high,g.high)); /* no onset step */
++ a=usm_cinematic_target_step(&r,1,3,1166*M,swing);
++ assert(near(a.min_dist,3.3f)&&near(a.low,-.035f));
++ a=usm_cinematic_target_step(&r,1,3,1316*M,swing);
++ assert(near(a.min_dist,swing.min_dist)&&near(a.high,swing.high));
++ a=usm_cinematic_target_step(&r,1,1,1332*M,g);
++ assert(near(a.low,swing.low)&&near(a.max_dist,swing.max_dist));
++ a=usm_cinematic_target_step(&r,1,1,1482*M,g);
++ assert(near(a.low,-.035f));
++ a=usm_cinematic_target_step(&r,2,1,1498*M,g);
++ assert(near(a.low,g.low)&&near(a.min_dist,g.min_dist));
++ a=usm_cinematic_target_step(&r,2,3,2100*M,swing);
++ assert(near(a.low,swing.low)); /* stale prior actor state isn't used */
++ puts("Cinematic target transition: no onset pitch/distance discontinuity, smooth swing and release, owner/time gates PASS");
++}
 --- /dev/null
 +++ b/simulator-smoke/test_ham_draw_queue.py
 @@ -0,0 +1,48 @@
@@ -2231,3 +2338,28 @@
   uint32_t sk,ik;assert(usm_original_crime_active_key(&sk,&ik)&&sk==2&&ik==1);
   modal=true;original_crime_observe(&c);modal=false;fake_now+=110000000ull;original_crime_observe(&c);assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
   // An actual idle sample resets the latch, even for the same authored key.
+--- /dev/null
++++ b/simulator-smoke/test_wall_continuity.c
+@@ -0,0 +1,22 @@
++#include "wall_native_gate.h"
++#include <assert.h>
++#include <stdio.h>
++static int probe(WallNativeGate*g,unsigned actor,unsigned ms,float x,float dist){return wall_native_ready(g,actor,1+ms*1000000ull,x,0,0,dist,1,0,0);}
++int main(void){
++ WallNativeGate g={0};
++ assert(!probe(&g,1,0,0,.3f));
++ assert(!probe(&g,1,90,0,.3f));assert(!probe(&g,1,179,0,.3f));assert(probe(&g,1,180,0,.3f));
++ assert(!probe(&g,1,210,0,.3f));assert(!probe(&g,1,240,0,NAN));assert(!probe(&g,1,270,0,.3f));
++ assert(!probe(&g,1,360,0,.3f));assert(!probe(&g,2,450,0,.3f));assert(!probe(&g,2,580,0,.3f));assert(!probe(&g,2,670,0,.3f));assert(probe(&g,2,760,0,.3f));
++ /* Existing actual geometry predicates would have passed for each sample:
++    continuous forward progress toward one wall, same actor/normal, within
++    native distance. Movement delta is small each tick, not a discontinuity. */
++ wall_native_reset(&g);
++ for(unsigned i=0;i<6;i++)assert(!probe(&g,3,i*30u,i*.10f,.75f-i*.10f));
++ assert(probe(&g,3,180,.60f,.15f));
++ assert(!probe(&g,3,210,.62f,.13f));
++ /* A true discontinuity still resets the dwell/one-shot contract. */
++ assert(!probe(&g,3,240,2.0f,.13f));
++ assert(!probe(&g,3,270,2.1f,.12f));
++ puts("Wall continuous forward contact, 180ms dwell, one-shot, invalid distance, actor change and true gap PASS");
++}
