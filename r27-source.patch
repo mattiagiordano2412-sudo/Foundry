@@ -183,7 +183,7 @@
 +}
 --- /dev/null
 +++ b/port-runtime/wardrobe/test_custom_preferences.c
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,35 @@
 +#include "wardrobe_bridge.h"
 +#include "rebel_native_asset.h"
 +#include <assert.h>
@@ -201,7 +201,7 @@
 + uint64_t t=1000000000;WDState s;WDLayout l;
 + usm_wardrobe_custom_capability(USM_STEALTH_PREF_ROW,true);usm_wardrobe_custom_capability(USM_FUTURE_PREF_ROW,true);
 + usm_wardrobe_free_preferences(campaign);assert(usm_wardrobe_free_stock_choice()==3);
-+ usm_wardrobe_preview_capabilities((1u<<WD_CLASSIC)|(1u<<WD_STEALTH)|(1u<<WD_SUPERIOR)|(1u<<WD_FUTURE));
++ usm_wardrobe_preview_capabilities((1u<<WD_CLASSIC)|(1u<<WD_STEALTH)|(1u<<WD_SUPERIOR)|(1u<<WD_FUTURE)|(1u<<WD_HAM));
 + usm_wardrobe_renderer_ready(true);assert(usm_wardrobe_logo_mark(234,true,t)==2);
 + usm_wardrobe_frame_scope(usm_wardrobe_logo_frame_take());assert(usm_wardrobe_render_state(t,&s,&l));usm_wardrobe_presented(true,t);
 + tap(l.viewport,t+2);t+=500000000;assert(usm_wardrobe_render_state(t,&s,&l)&&s.target);usm_wardrobe_presented(true,t);
@@ -209,6 +209,8 @@
 + tap(l.card[WD_SUPERIOR],t+4);assert(usm_wardrobe_free_stock_choice()==USM_STEALTH_PREF_ROW); /* native capability initially missing, preview only */
 + usm_wardrobe_custom_capability(USM_SUPERIOR_PREF_ROW,true);tap(l.card[WD_SUPERIOR],t+5);assert(usm_wardrobe_free_stock_choice()==USM_SUPERIOR_PREF_ROW);
 + tap(l.card[WD_FUTURE],t+6);assert(usm_wardrobe_free_stock_choice()==USM_FUTURE_PREF_ROW);
++ tap(l.card[WD_HAM],t+8);assert(usm_wardrobe_free_stock_choice()==USM_FUTURE_PREF_ROW); /* safe preview only */
++ assert(!usm_wardrobe_native_observe(WD_MODE_FREE,10,20,1,1u<<WD_CLASSIC,WD_HAM,true));
 + assert(usm_wardrobe_native_observe(WD_MODE_FREE,10,20,1,1u<<WD_CLASSIC,WD_FUTURE,true));
 + assert(usm_wardrobe_equipped(WD_MODE_FREE)==WD_FUTURE);
 + assert(!usm_wardrobe_native_observe(WD_MODE_DUO,10,20,1,1u<<WD_CLASSIC,WD_FUTURE,true));
@@ -219,7 +221,7 @@
 +}
 --- /dev/null
 +++ b/port-runtime/wardrobe/test_wardrobe_extra_layout.c
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,29 @@
 +#include "wardrobe_state.h"
 +#include <assert.h>
 +#include <stdio.h>
@@ -242,6 +244,8 @@
 + }
 + assert(wd_hit(&s,.05f,.05f)==WD_HIT_BACK);
 + assert(wd_hit(&s,.6f,.9f)==WD_HIT_EQUIP);
++ s.visible_custom|=1u<<WD_HAM;l=wd_layout(&s);
++ for(int i=0;i<WD_COUNT;i++){WDRect a=l.card[i];assert(a.w>0&&a.h>0&&wd_hit(&s,a.x+a.w*.5f,a.y+a.h*.5f)==i);}
 + for(unsigned i=WD_STEALTH;i<WD_COUNT;i++)assert(!wd_equip_allowed(WD_MODE_STORY,i,true,true));
 + /* Optional variants are still gated by actual equipped capability. */
 + for(unsigned i=WD_STEALTH;i<WD_COUNT;i++)assert(!wd_equip_allowed(WD_MODE_FREE,i,true,true));
@@ -490,54 +494,91 @@
   uint32_t ecx=c->ecx,esp=c->esp,a[3]={0,0x895600u,0};c->ecx=atom;guest_call(0x547a00u,3,a);c->ecx=ecx;c->esp=esp;
 --- a/port-runtime/wardrobe/wardrobe_gl.c
 +++ b/port-runtime/wardrobe/wardrobe_gl.c
-@@ -31,8 +31,8 @@
+@@ -6,6 +6,11 @@
+ #include <math.h>
+ #include "punk_reader.inc"
+ #include "weighted_punk_reader.inc"
++#if defined(__APPLE__)
++#include <CommonCrypto/CommonDigest.h>
++#elif defined(WD_HOST_GLES) && defined(WD_HAM_VERIFY_HOST_CRYPTO)
++#include <openssl/sha.h>
++#endif
+ #define MAX_PREVIEW 720u
+ #define PORTRAIT 256u
+ typedef struct {GLuint fb,color,depth;unsigned w,h;} Target;
+@@ -31,8 +36,8 @@
  }
  
  static const GLenum caps[]={GL_DEPTH_TEST,GL_BLEND,GL_CULL_FACE,GL_SCISSOR_TEST,GL_STENCIL_TEST};
 -static const char*names[WD_COUNT]={"CH_VWR_ULTIMATE_SPIDERMAN_VWR.PCPACK","CH_VWR_USM_BLACKSUIT.PCPACK","CH_VWR_USM_WRESTLING.PCPACK","CH_VWR_ARACHNO_MAN.PCPACK","CH_VWR_PETER_PARKER_VIEWER.PCPACK","CH_VWR_PETER_HOODED_VIEWER.PCPACK","CH_VWR_VENOM_VIEWER.PCPACK","PUNK.WD"};
 -static const uint32_t ids[WD_COUNT]={0x1189ab87,0xe9216c56,0x5abbff33,0x23c02ad7,0xa4797464,0x92cbc372,0x08909065};
-+static const char*names[WD_COUNT]={"CH_VWR_ULTIMATE_SPIDERMAN_VWR.PCPACK","CH_VWR_USM_BLACKSUIT.PCPACK","CH_VWR_USM_WRESTLING.PCPACK","CH_VWR_ARACHNO_MAN.PCPACK","CH_VWR_PETER_PARKER_VIEWER.PCPACK","CH_VWR_PETER_HOODED_VIEWER.PCPACK","CH_VWR_VENOM_VIEWER.PCPACK","PUNK.WD","STEALTH_VIEWER.PCPACK","SUPERIOR_VIEWER.PCPACK","FUTURE_VIEWER.PCPACK","HAM_VIEWER.PCPACK"};
++static const char*names[WD_COUNT]={"CH_VWR_ULTIMATE_SPIDERMAN_VWR.PCPACK","CH_VWR_USM_BLACKSUIT.PCPACK","CH_VWR_USM_WRESTLING.PCPACK","CH_VWR_ARACHNO_MAN.PCPACK","CH_VWR_PETER_PARKER_VIEWER.PCPACK","CH_VWR_PETER_HOODED_VIEWER.PCPACK","CH_VWR_VENOM_VIEWER.PCPACK","PUNK.WD","STEALTH_VIEWER.PCPACK","SUPERIOR_VIEWER.PCPACK","FUTURE_VIEWER.PCPACK","HAM_VIEWER.WDR"};
 +static const uint32_t ids[WD_COUNT]={0x1189ab87,0xe9216c56,0x5abbff33,0x23c02ad7,0xa4797464,0x92cbc372,0x08909065,0,0x1189ab87,0x1189ab87,0x1189ab87,0};
  #ifdef WD_HOST_GLES
  static const char*asset_root;
  void wd_test_asset_root(const char*r){asset_root=r;}
-@@ -47,7 +47,7 @@
+@@ -47,17 +52,36 @@
   const char*fs="#version 300 es\nprecision mediump float;in vec2 vUV;in vec3 vN;uniform sampler2D diffuse;uniform vec4 tint;uniform float inkBody;uniform float rigId;uniform float portraitMode;out vec4 color;void main(){vec4 b=texture(diffuse,vUV);if(b.a<.08)discard;vec3 N=normalize(vN);float d=max(0.,dot(N,normalize(vec3(-.32,.68,1.))));float band=smoothstep(.35,.38,d)*.33+smoothstep(.72,.76,d)*.24;vec3 original=b.rgb*tint.rgb;vec3 comic=original*(.32+band);if(inkBody>.5){float rim=smoothstep(.70,.77,d);vec3 deep=vec3(.014,.019,.032);comic=mix(deep,original*.54,rim*.68);comic+=vec3(.028,.035,.047)*smoothstep(.37,.40,d);}else{comic=pow(max(comic,vec3(0.)),vec3(.88));if(rigId<.5){float k=max(max(b.r,b.g),b.b);float lit=.45+band;if(b.b>b.r*1.16&&b.b>b.g*1.10)comic=vec3(.045,.15,.46)*k*(.54+band);else if(b.r>b.b*1.22&&b.r>b.g*1.15)comic=vec3(.94,.070,.045)*k*lit;}}if(tint.r>.95&&min(min(b.r,b.g),b.b)>.52)comic=mix(comic,b.rgb,.75);float edge=1.-smoothstep(.10,.43,abs(N.z));comic=mix(comic,comic*.52,edge*.58*portraitMode);color=vec4(clamp(comic,0.,1.),b.a);}";
   GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);return false;}prog=glCreateProgram();glAttachShader(prog,v);glAttachShader(prog,f);glLinkProgram(prog);glDeleteShader(v);glDeleteShader(f);GLint ok=0;glGetProgramiv(prog,GL_LINK_STATUS,&ok);if(!ok){glDeleteProgram(prog);prog=0;return false;}uAngle=glGetUniformLocation(prog,"angle");uCenter=glGetUniformLocation(prog,"center");uHalf=glGetUniformLocation(prog,"halfHeight");uAspect=glGetUniformLocation(prog,"aspect");uTint=glGetUniformLocation(prog,"tint");uTex=glGetUniformLocation(prog,"diffuse");uInk=glGetUniformLocation(prog,"inkBody");uRig=glGetUniformLocation(prog,"rigId");uPortrait=glGetUniformLocation(prog,"portraitMode");bool valid=uAngle>=0&&uCenter>=0&&uHalf>=0&&uAspect>=0&&uTint>=0&&uTex>=0&&uInk>=0&&uRig>=0&&uPortrait>=0;if(!valid){glDeleteProgram(prog);prog=0;}return valid;}
  static void model_free(Model*m){target_free(&m->portrait);if(m->vao)glDeleteVertexArrays(1,&m->vao);if(m->vbo)glDeleteBuffers(1,&m->vbo);if(m->ebo)glDeleteBuffers(1,&m->ebo);glDeleteTextures(WARDROBE_MAX_SECTIONS,m->tex);wardrobe_free(&m->mesh);free(m->verts);free(m->bytes);memset(m,0,sizeof *m);}
 -static bool model(unsigned id){Model*m=&models[id];if(m->loaded)return true;char path[512];
-+static bool model(unsigned id){if(id>=WD_COUNT||id==WD_HAM)return false;Model*m=&models[id];if(m->loaded)return true;char path[512];
++/* User-supplied Ham geometry has its own verified mapped source pivots.
++ * Do not compare it to Classic's human bind or replay human idle. Exact
++ * bundled passive model data and bind hashes fail closed. */
++static bool ham_verified(const uint8_t*p,size_t n){
++#if defined(__APPLE__) || (defined(WD_HOST_GLES)&&defined(WD_HAM_VERIFY_HOST_CRYPTO))
++ static const uint8_t asset[32]={0x5c,0xe7,0x30,0xf2,0xc5,0x8c,0x45,0x17,0xe9,0x95,0x24,0xfa,0xb5,0xa0,0x50,0x14,0x1b,0x3b,0x29,0xa9,0x41,0xe7,0xd7,0xf2,0xa0,0xd1,0x31,0xa1,0x1e,0xde,0xc5,0x99};
++ static const uint8_t bind[32]={0x04,0x30,0xfc,0xc9,0x4b,0xd1,0xa5,0x3d,0xa8,0x6c,0x78,0xaa,0x4a,0xe8,0xaf,0xa1,0x70,0x25,0x61,0xbc,0x75,0x12,0x6e,0xf6,0xf8,0x36,0xb8,0xd2,0x7b,0x49,0xee,0x9c};
++ if(!p||n!=9056648u||memcmp(p,"WDR1",4))return false;
++ uint8_t d[32],q[32];
++ #if defined(__APPLE__)
++ if(!CC_SHA256(p,(CC_LONG)n,d)||!CC_SHA256(p+32,66u*64u,q))return false;
++ #else
++ if(!SHA256(p,n,d)||!SHA256(p+32,66u*64u,q))return false;
++ #endif
++ return !memcmp(d,asset,32)&&!memcmp(q,bind,32);
++#else
++ (void)p;(void)n;return false;
++#endif
++}
++static bool model(unsigned id){if(id>=WD_COUNT)return false;Model*m=&models[id];if(m->loaded)return true;char path[512];
  #ifdef WD_HOST_GLES
   if(!asset_root)return false;snprintf(path,sizeof path,"%s/%s",asset_root,names[id]);
  #else
-@@ -57,12 +57,12 @@
+  snprintf(path,sizeof path,"romfs:/Data/packs/pc/%s",names[id]);
+ #endif
+- FILE*f=wardrobe_open(path);if(!f)return false;if(fseek(f,0,SEEK_END)){fclose(f);return false;}long n=ftell(f);if(n<=0||n>32*1024*1024||fseek(f,0,SEEK_SET)){fclose(f);return false;}m->bytes=malloc((size_t)n);bool ok=m->bytes&&fread(m->bytes,1,(size_t)n,f)==(size_t)n;fclose(f);if(!ok||!(id==WD_PUNK?((n>=4&&!memcmp(m->bytes,"WDR1",4))?wdr1_read(m->bytes,(size_t)n,&m->mesh):punk_read(m->bytes,(size_t)n,&m->mesh)):wardrobe_parse(m->bytes,(size_t)n,ids[id],&m->mesh)))goto fail;
++ FILE*f=wardrobe_open(path);if(!f)return false;if(fseek(f,0,SEEK_END)){fclose(f);return false;}long n=ftell(f);if(n<=0||n>32*1024*1024||fseek(f,0,SEEK_SET)){fclose(f);return false;}m->bytes=malloc((size_t)n);bool ok=m->bytes&&fread(m->bytes,1,(size_t)n,f)==(size_t)n;fclose(f);if(!ok||!(id==WD_HAM?(ham_verified(m->bytes,(size_t)n)&&wdr1_read(m->bytes,(size_t)n,&m->mesh)&&m->mesh.bone_count==66):id==WD_PUNK?((n>=4&&!memcmp(m->bytes,"WDR1",4))?wdr1_read(m->bytes,(size_t)n,&m->mesh):punk_read(m->bytes,(size_t)n,&m->mesh)):wardrobe_parse(m->bytes,(size_t)n,ids[id],&m->mesh)))goto fail;
   /* Weighted custom preview is admitted only after the actual Classic stock
      preview has loaded and its exact original 66-bone bind sequence matches.
      The legacy WDP2 remains supported without pose; never alter stock slots. */
 - if(id==WD_PUNK&&m->mesh.bone_count!=1){
-+ if((id==WD_PUNK&&m->mesh.bone_count!=1)||id>=WD_STEALTH){
++ if((id==WD_PUNK&&m->mesh.bone_count!=1)||(id>=WD_STEALTH&&id<WD_HAM)){
    /* The normal prewarm path loads Classic first. A direct preview after
       context recreation can also load exactly that one dependency. The
       enclosing draw already owns/restores guest GL state. Classic can never
-      recurse back into Punk; failure frees this attempt for the next retry. */
--  if(!models[WD_CLASSIC].loaded&&!model(WD_CLASSIC))goto fail;
-+  if(id==WD_HAM||!models[WD_CLASSIC].loaded&&!model(WD_CLASSIC))goto fail;
-   if(m->mesh.bone_count!=66||models[WD_CLASSIC].mesh.bone_count!=66||
+@@ -67,7 +91,7 @@
       memcmp(m->mesh.bind,models[WD_CLASSIC].mesh.bind,66u*64u))goto fail;
   }
-@@ -123,9 +123,9 @@
+  m->verts=malloc((size_t)m->mesh.vertex_count*8*sizeof(float));if(!m->verts)goto fail;glGenVertexArrays(1,&m->vao);glBindVertexArray(m->vao);glGenBuffers(1,&m->vbo);glBindBuffer(GL_ARRAY_BUFFER,m->vbo);glBufferData(GL_ARRAY_BUFFER,(size_t)m->mesh.vertex_count*8*sizeof(float),NULL,GL_DYNAMIC_DRAW);glGenBuffers(1,&m->ebo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,m->ebo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,(size_t)m->mesh.index_count*4,m->mesh.indices,GL_STATIC_DRAW);for(unsigned i=0;i<3;i++){glEnableVertexAttribArray(i);glVertexAttribPointer(i,i==2?2:3,GL_FLOAT,GL_FALSE,32,(const void*)(uintptr_t)(i==0?0:i==1?12:24));}glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+- for(unsigned i=0;i<m->mesh.texture_count;i++){uint8_t*rgba=NULL;const uint8_t*pixels=NULL;unsigned w=0,h=0;if(id==WD_PUNK){w=i?1024:256;h=i?1024:1;/* App-owned WDP2/WDR1 stores raw RGBA, owned through upload. */ if(m->mesh.texture[i].size!=(size_t)w*h*4||!m->mesh.texture[i].data)goto fail;pixels=m->mesh.texture[i].data;}else{if(!wardrobe_rgba(&m->mesh.texture[i],&rgba,&w,&h))goto fail;pixels=rgba;}glGenTextures(1,&m->tex[i]);glBindTexture(GL_TEXTURE_2D,m->tex[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);free(rgba);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);}
++ for(unsigned i=0;i<m->mesh.texture_count;i++){uint8_t*rgba=NULL;const uint8_t*pixels=NULL;unsigned w=0,h=0;if(id==WD_PUNK||id==WD_HAM){w=i?1024:256;h=i?1024:1;/* App-owned WDP2/WDR1 stores raw RGBA, owned through upload. */ if(m->mesh.texture[i].size!=(size_t)w*h*4||!m->mesh.texture[i].data)goto fail;pixels=m->mesh.texture[i].data;}else{if(!wardrobe_rgba(&m->mesh.texture[i],&rgba,&w,&h))goto fail;pixels=rgba;}glGenTextures(1,&m->tex[i]);glBindTexture(GL_TEXTURE_2D,m->tex[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);free(rgba);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);}
+  if(glGetError()!=0)goto fail;
+  for(unsigned i=0;i<m->mesh.texture_count;i++)m->mesh.texture[i].data=NULL;free(m->bytes);m->bytes=NULL;
+  /* Stock parser and WDP2 reader have already allocated exact vertex counts. */ free(m->mesh.indices);m->mesh.indices=NULL;
+@@ -123,9 +147,9 @@
      only small, verified head-bind differences. REBEL's fitted jacket has
      the exact Classic bind and actual authored idle clearance was tested.
      Distinct Peter/Venom skeletons always use their own fallback. */
 - if(!m||(id>WD_ARACHNO&&id!=WD_PUNK)||m->bone_count!=IDLE_BONES||!idle_load())return false;
-+ if(!m||(id>WD_ARACHNO&&id!=WD_PUNK&&id<WD_STEALTH)||m->bone_count!=IDLE_BONES||!idle_load())return false;
++ if(!m||id==WD_HAM||(id>WD_ARACHNO&&id!=WD_PUNK&&id<WD_STEALTH)||m->bone_count!=IDLE_BONES||!idle_load())return false;
   const float(*base)[16]=models[WD_CLASSIC].mesh.bind;
 - if(id==WD_CLASSIC||id==WD_WRESTLER||id==WD_PUNK)return memcmp(base,m->bind,IDLE_BONES*64u)==0;
 + if(id==WD_CLASSIC||id==WD_WRESTLER||id==WD_PUNK||id>=WD_STEALTH)return memcmp(base,m->bind,IDLE_BONES*64u)==0;
   for(unsigned b=0;b<IDLE_BONES;b++)for(unsigned k=0;k<16;k++){
    float x=m->bind[b][k],d=fabsf(x-base[b][k]);if(!isfinite(x))return false;
    float bound=(b>=4&&b<=6)?((k>=12&&k<=14)?.09f:.30f):.000002f;
-@@ -155,7 +155,7 @@
+@@ -155,7 +179,7 @@
   if(!rest&&(id!=WD_PUNK||m->mesh.bone_count==66)){
    /* WDR1 custom preview uses the same original Classic skeleton and bounded
       authored wardrobe-only animation; no guest animation or equip calls. */
@@ -681,7 +722,18 @@
    },
    {
      "phase": "pre",
-@@ -266,8 +266,8 @@
+@@ -122,8 +122,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/gl.c",
+-    "sha256": "d1e90127077f5302a4a19d480e4d00b1b7b27ec806449529f2e28e30aef593c7",
+-    "bytes": 203821
++    "sha256": "1a9a171ca295e8b55fd17f4e7f3440d3450df2d727dcbbddf7f1b27cd14ef74b",
++    "bytes": 204227
+   },
+   {
+     "phase": "pre",
+@@ -266,14 +266,14 @@
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
@@ -692,6 +744,53 @@
    },
    {
      "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/draw.c",
+-    "sha256": "c055ccd99bbf185c524f77d4998c71b933e5264f16050652e83d18d213bd4138",
+-    "bytes": 204646
++    "sha256": "f31cdfbe7e501188799a97839abed2f49c295e151a850279c226a8cafc6c0089",
++    "bytes": 205052
+   },
+   {
+     "phase": "pre",
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
+@@ -3185,16 +3185,27 @@
+ 
+ void gl_init(uint32_t bw, uint32_t bh) {
+     if (!g_render_started) {
++        g_recorder = (uint64_t)(uintptr_t)pthread_self();
++        if(usm_sem_init(&g_sem_done,1)){fatal("render semaphore init failed");return;}
++        if(usm_sem_init(&g_sem_job,0)){
++            usm_sem_destroy(&g_sem_done);
++            fatal("render semaphore init failed");return;
++        }
++        /* Never call pthread_create or destroy an uninitialized attribute.
++         * All required resources must exist before publishing the renderer. */
++        pthread_attr_t attr;
++        int rc = pthread_attr_init(&attr);
++        if(!rc){
++            rc = pthread_attr_setstacksize(&attr, 8 << 20);
++            if(!rc)rc = pthread_create(&g_render, &attr, render_main, NULL);
++            pthread_attr_destroy(&attr);
++        }
++        if(rc!=0){
++            usm_sem_destroy(&g_sem_job);usm_sem_destroy(&g_sem_done);
++            vlog("gl: render thread not created (%d)\n",rc);
++            fatal("Render thread could not start");return;
++        }
+         g_render_started = 1;
+-        g_recorder = (uint64_t)(uintptr_t)pthread_self();
+-        if(usm_sem_init(&g_sem_done,1))fatal("render semaphore init failed");
+-        if(usm_sem_init(&g_sem_job,0))fatal("render semaphore init failed");
+-        pthread_attr_t attr;
+-        pthread_attr_init(&attr);
+-        pthread_attr_setstacksize(&attr, 8 << 20);
+-        int rc = pthread_create(&g_render, &attr, render_main, NULL);
+-        pthread_attr_destroy(&attr);
+-        if(rc!=0){vlog("gl: render thread not created (%d)\n",rc);fatal("Render thread could not start");}
+         pthread_t w;
+         if (!pthread_create(&w,NULL,watchdog,NULL)) pthread_detach(w);
+     }
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 @@ -413,7 +413,7 @@
@@ -703,6 +802,45 @@
   usm_wardrobe_title_sync_visual(usm_title_actor,title&&duo_page()==TITLE_MAIN&&!usm_free_mode_active(),title_pointer_ready(usm_title_actor),usm_now_ns());
  #ifdef USM_UPDATE_ENABLED
   atomic_store(&update_title_seen,title?usm_now_ns():0);
+--- a/r11-overrides/pre/ios-runtime-draft/gl.c
++++ b/r11-overrides/pre/ios-runtime-draft/gl.c
+@@ -3177,16 +3177,27 @@
+ 
+ void gl_init(uint32_t bw, uint32_t bh) {
+     if (!g_render_started) {
++        g_recorder = (uint64_t)(uintptr_t)pthread_self();
++        if(usm_sem_init(&g_sem_done,1)){fatal("render semaphore init failed");return;}
++        if(usm_sem_init(&g_sem_job,0)){
++            usm_sem_destroy(&g_sem_done);
++            fatal("render semaphore init failed");return;
++        }
++        /* Never call pthread_create or destroy an uninitialized attribute.
++         * All required resources must exist before publishing the renderer. */
++        pthread_attr_t attr;
++        int rc = pthread_attr_init(&attr);
++        if(!rc){
++            rc = pthread_attr_setstacksize(&attr, 8 << 20);
++            if(!rc)rc = pthread_create(&g_render, &attr, render_main, NULL);
++            pthread_attr_destroy(&attr);
++        }
++        if(rc!=0){
++            usm_sem_destroy(&g_sem_job);usm_sem_destroy(&g_sem_done);
++            vlog("gl: render thread not created (%d)\n",rc);
++            fatal("Render thread could not start");return;
++        }
+         g_render_started = 1;
+-        g_recorder = (uint64_t)(uintptr_t)pthread_self();
+-        if(usm_sem_init(&g_sem_done,1))fatal("render semaphore init failed");
+-        if(usm_sem_init(&g_sem_job,0))fatal("render semaphore init failed");
+-        pthread_attr_t attr;
+-        pthread_attr_init(&attr);
+-        pthread_attr_setstacksize(&attr, 8 << 20);
+-        int rc = pthread_create(&g_render, &attr, render_main, NULL);
+-        pthread_attr_destroy(&attr);
+-        if(rc!=0){vlog("gl: render thread not created (%d)\n",rc);fatal("Render thread could not start");}
+         pthread_t w;
+         if (!pthread_create(&w,NULL,watchdog,NULL)) pthread_detach(w);
+     }
 --- a/r11-overrides/pre/port-input/pad.c
 +++ b/r11-overrides/pre/port-input/pad.c
 @@ -222,7 +222,7 @@
@@ -773,6 +911,16 @@
   pthread_mutex_unlock(&lock);
  }
  /* Softly suppress cross-axis noise, not deliberate diagonal or vertical look.
+--- a/simulator-smoke/compile_r11_device.sh
++++ b/simulator-smoke/compile_r11_device.sh
+@@ -11,6 +11,7 @@
+ git checkout FETCH_HEAD -- src/android src/recomp LICENSE vendor/ffmpeg
+ cd ..
+ python3 simulator-smoke/test_startup_native_failures.py upstream/src/android
++python3 simulator-smoke/test_render_startup_failures.py
+ python3 port-runtime/integration/adapt.py
+ # Interpreter-only Lua, exact official release checksum; no JIT or OS binding.
+ mkdir -p simulator-smoke/lua-source
 --- a/simulator-smoke/online-prep/duo-integration/original_crime_completion.h
 +++ b/simulator-smoke/online-prep/duo-integration/original_crime_completion.h
 @@ -46,8 +46,13 @@
@@ -831,6 +979,125 @@
  assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
  over=root/'r11-overrides'
  manifest=json.loads((over/'manifest.json').read_text())
+--- /dev/null
++++ b/simulator-smoke/test_render_startup_failures.py
+@@ -0,0 +1,116 @@
++#!/usr/bin/env python3
++"""Inject startup faults into both exact render-worker source overlays."""
++from pathlib import Path
++import shutil
++import subprocess
++import tempfile
++
++base=Path(__file__).resolve().parents[1]
++paths=(
++    'r11-overrides/pre/ios-runtime-draft/gl.c',
++    'r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c',
++)
++cc=shutil.which('clang') or shutil.which('cc')
++assert cc
++mock=r'''
++#include <pthread.h>
++#include <stdint.h>
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdio.h>
++#include <setjmp.h>
++#include <assert.h>
++#include <errno.h>
++typedef struct {int initialized;} USMSem;
++static int scenario, sem_calls, sem_destroyed, attr_live, stack_set, attr_destroyed,
++ render_creates, watchdog_creates, watchdog_detaches, pushed, g_render_started;
++static uint64_t g_recorder;
++static pthread_t g_render;
++static USMSem g_sem_job,g_sem_done;
++static jmp_buf bailout;
++static uint32_t payload[2];
++enum {C_INIT=1};
++static int usm_sem_init(USMSem*s,int value){
++    assert(!s->initialized);++sem_calls;
++    assert((sem_calls==1 && s==&g_sem_done&&value==1)||(sem_calls==2&&s==&g_sem_job&&value==0));
++    if((scenario==1&&sem_calls==1)||(scenario==2&&sem_calls==2))return ENOMEM;
++    s->initialized=1;return 0;
++}
++static void __attribute__((unused)) usm_sem_destroy(USMSem*s){assert(s->initialized);s->initialized=0;++sem_destroyed;}
++static int attr_init_mock(pthread_attr_t*a){
++    (void)a;assert(!attr_live);
++    if(scenario==3)return ENOMEM;
++    attr_live=1;return 0;
++}
++static int attr_stack_mock(pthread_attr_t*a,size_t n){
++    (void)a;assert(attr_live&&n==(8u<<20));
++    if(scenario==4)return EINVAL;
++    stack_set=1;return 0;
++}
++static int attr_destroy_mock(pthread_attr_t*a){
++    (void)a;assert(attr_live);attr_live=0;++attr_destroyed;return 0;
++}
++static void* render_main(void*p){return p;}
++static void* watchdog(void*p){return p;}
++static int create_mock(pthread_t*t,const pthread_attr_t*a,void*(*f)(void*),void*p){
++    (void)p;*t=pthread_self();
++    if(f==render_main){
++        assert(a&&attr_live&&stack_set);++render_creates;
++        if(scenario==5)return EAGAIN;
++        return 0;
++    }
++    assert(f==watchdog&&!a&&render_creates==1);++watchdog_creates;
++    return scenario==6?EAGAIN:0;
++}
++static int detach_mock(pthread_t t){(void)t;++watchdog_detaches;return 0;}
++static void vlog(const char*fmt,...){(void)fmt;}
++static void fatal(const char*reason){(void)reason;longjmp(bailout,1);}
++static uint32_t* push(int cmd,int size){
++    assert(cmd==C_INIT&&size==8&&render_creates==1&&g_sem_done.initialized&&g_sem_job.initialized);
++    ++pushed;return payload;
++}
++#define pthread_attr_init attr_init_mock
++#define pthread_attr_setstacksize attr_stack_mock
++#define pthread_attr_destroy attr_destroy_mock
++#define pthread_create create_mock
++#define pthread_detach detach_mock
++'''
++test=r'''
++int main(void){
++    const int cases[]={3,4,0,1,2,5,6};
++    for(unsigned i=0;i<sizeof cases/sizeof cases[0];++i){
++        scenario=cases[i];
++        sem_calls=sem_destroyed=attr_live=stack_set=attr_destroyed=render_creates=watchdog_creates=watchdog_detaches=pushed=g_render_started=0;
++        g_sem_job.initialized=g_sem_done.initialized=0;
++        int failed=setjmp(bailout);
++        if(!failed){
++            gl_init(640,360);
++            assert(scenario==0||scenario==6);
++            assert(pushed==1&&payload[0]==640&&payload[1]==360&&g_render_started);
++            gl_init(1280,720);
++            assert(pushed==2&&payload[0]==1280&&payload[1]==720&&render_creates==1);
++        }else{
++            assert(scenario>=1&&scenario<=5);
++            assert(!pushed&&!watchdog_creates&&!watchdog_detaches&&!g_render_started);
++            assert(!g_sem_job.initialized&&!g_sem_done.initialized);
++            assert(sem_destroyed==(scenario==1?0:scenario==2?1:2));
++        }
++        assert(!attr_live&&attr_destroyed==(scenario==0||scenario==4||scenario==5||scenario==6));
++        assert(render_creates==(scenario==0||scenario==5||scenario==6));
++        assert(watchdog_creates==(scenario==0||scenario==6));
++        assert(watchdog_detaches==(scenario==0));
++    }
++    puts("render startup: 7 injected scenarios PASS (including second frame init and optional watchdog)");
++}
++'''
++with tempfile.TemporaryDirectory() as td:
++    d=Path(td)
++    for path in paths:
++        s=(base/path).read_text()
++        start=s.index('void gl_init(uint32_t bw, uint32_t bh) {')
++        work=s[start:s.index('/* The log, for frame spikes',start)]
++        source=d/'worker.c';exe=d/'worker'
++        source.write_text(mock+work+test)
++        subprocess.run([cc,'-std=c11','-Wall','-Wextra','-Werror','-fsanitize=undefined','-pthread',str(source),'-o',str(exe)],check=True)
++        subprocess.run([str(exe)],check=True)
++        print(path)
 --- a/simulator-smoke/test_stock_alert_rig.c
 +++ b/simulator-smoke/test_stock_alert_rig.c
 @@ -22,6 +22,8 @@

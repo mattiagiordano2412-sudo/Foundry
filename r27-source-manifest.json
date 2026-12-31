@@ -38,14 +38,14 @@
   {
     "path": "port-runtime/wardrobe/test_custom_preferences.c",
     "before": null,
-    "after": "e43c0d0d6b36b5c0e653f2ac471c7c7719ea64d9b73c208b97460d485bf735d2",
-    "bytes": 2847
+    "after": "ab8e1c1638c41f68c3bff16e2af84572ceaa624ba17e4f56d70d543d68eb7d18",
+    "bytes": 3060
   },
   {
     "path": "port-runtime/wardrobe/test_wardrobe_extra_layout.c",
     "before": null,
-    "after": "4deaa8dbcb9017aea4aa13e050f4d25c4b3192ecac0770f9ca8b2a475ee09c10",
-    "bytes": 1181
+    "after": "46880bce9bd5aaf0ae43a2aec31205dd6a51b9ee480bea805ef4998bd655e447",
+    "bytes": 1338
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_art_pose.c",
@@ -74,8 +74,8 @@
   {
     "path": "port-runtime/wardrobe/wardrobe_gl.c",
     "before": "3bcd7f00dcae1ea7c33a8c4c5d68022c1aa61d9265ee150f2e687d17d0c2b21d",
-    "after": "06cd8e01829490777ba7964fff90cda3b4bfd7b7f28ee72f8bc2112388850f88",
-    "bytes": 23100
+    "after": "fdc48ed2aeaf975e8aee6b6cadc19dde08be59b018879015880866e5b3098a25",
+    "bytes": 24456
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_native_ui.inc",
@@ -98,14 +98,26 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "afc14b3a34f996179cbe6c603d7c067e0c96dc64d4a336696ee96f03ecfa3509",
-    "after": "1f28a8a087f79018e6d294c9e20283f8ad32d82b4223d612605e6a74915fbd06",
+    "after": "9756432bb7862b67aeabfd9b5490f7df48fe1733139939b5bb201122f88532db",
     "bytes": 10224
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
+    "before": "c055ccd99bbf185c524f77d4998c71b933e5264f16050652e83d18d213bd4138",
+    "after": "f31cdfbe7e501188799a97839abed2f49c295e151a850279c226a8cafc6c0089",
+    "bytes": 205052
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "18dcf2ae7ff7bf6c47c14164c771f05ab52934c16fd1dfd9648760aeffc4f837",
     "after": "4314a78693ccd9ec39e09da7430b19c825c64c92cd1607f223bbc8fb16bd3ba6",
     "bytes": 185069
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/gl.c",
+    "before": "d1e90127077f5302a4a19d480e4d00b1b7b27ec806449529f2e28e30aef593c7",
+    "after": "1a9a171ca295e8b55fd17f4e7f3440d3450df2d727dcbbddf7f1b27cd14ef74b",
+    "bytes": 204227
   },
   {
     "path": "r11-overrides/pre/port-input/pad.c",
@@ -118,6 +130,12 @@
     "before": "02fe2d722faf36d48bc2071f60c8929f1b35228d7d28db73cffd4337a658d0d8",
     "after": "52c6e8fcd71393f351792698d069dd7e2c12c5a1157bd7e51c5fe72b339da315",
     "bytes": 7283
+  },
+  {
+    "path": "simulator-smoke/compile_r11_device.sh",
+    "before": "e9e5cdfb1b1201d9c90ab6815cf4e49d5e792ec0bfdd5c0bbfadf7a9593ef7d1",
+    "after": "5da90b709c10487843e022b6417cb38bb64cb1d8ae4c2d0522f6bca4b14ce43f",
+    "bytes": 17779
   },
   {
     "path": "simulator-smoke/online-prep/duo-integration/original_crime_completion.h",
@@ -142,6 +160,12 @@
     "before": "0c135d2353fbdacf3764e428bd4290b980b10d0f38920f0654c79d23efe470af",
     "after": "c4f18d3f17c232d96eeb6ff7465ab49497335b1ffe8c1f052b6d752c8a6616bf",
     "bytes": 7219
+  },
+  {
+    "path": "simulator-smoke/test_render_startup_failures.py",
+    "before": null,
+    "after": "9056e1323b837f78ee20ef1245cfbf3d8c51f03b0a1d3a3b11ce952034b151a7",
+    "bytes": 4718
   },
   {
     "path": "simulator-smoke/test_stock_alert_rig.c",
