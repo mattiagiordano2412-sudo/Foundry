@@ -126,6 +126,9 @@ jobs:
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_room_queue_policy.c -o /tmp/usm-room-queue-r21
           /tmp/usm-room-queue-r21
           python3 simulator-smoke/test_render_pause_gate.py
+          python3 simulator-smoke/test_texture_scratch_oom.py
+          clang -std=c11 -Wall -Wextra -Werror -Wno-misleading-indentation -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_weighted_punk_reader.c port-runtime/wardrobe/wardrobe_mesh.c -lm -o /tmp/usm-weighted-preview-r21
+          /tmp/usm-weighted-preview-r21
           python3 simulator-smoke/test_r21_integration_contract.py
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK

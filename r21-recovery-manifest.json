@@ -14,8 +14,8 @@
   {
     "path": "port-input/escape_meter.inc",
     "before": "94b4ce846f01670f4b51cf6107c708bc152048b7295c6ffce85f8545a5dc1595",
-    "after": "9a14286430fcc78150a3d175cd78c758ca19698e5dae96d76d78a5752a9878c1",
-    "bytes": 3154
+    "after": "ddbeb255a050d7f76a2d9d59d21f6863b27bb0a36af0fffeadebb4874adb46eb",
+    "bytes": 3198
   },
   {
     "path": "port-input/native_menu_pointer.h",
@@ -52,6 +52,12 @@
     "before": null,
     "after": "6b7e2523a444fa19ef6a263795182624fc29261cfe507e3b427411d1a720a8ab",
     "bytes": 2234
+  },
+  {
+    "path": "port-input/tests/context_hold_escape.c",
+    "before": null,
+    "after": "fc264325ba03c356e01e27aa7b766ac3f3833dbaa53deaf0ae83c170dcbfc229",
+    "bytes": 4247
   },
   {
     "path": "port-input/tests/dynamic_hud_placement.c",
@@ -106,6 +112,12 @@
     "before": null,
     "after": "6c8971812f271365b74328e6c7fee73ac2a3f2d096b6b0e41f0034ec43cfbc2c",
     "bytes": 1475
+  },
+  {
+    "path": "port-input/tests/solo_title_fence.c",
+    "before": null,
+    "after": "761eaf65315d2164ca4072b0474dfeaed195793d1bfd63532bb500a9f2580694",
+    "bytes": 4042
   },
   {
     "path": "port-input/tests/swing_input_assist.c",
@@ -198,6 +210,18 @@
     "bytes": 10671
   },
   {
+    "path": "port-runtime/wardrobe/test_weighted_punk_reader.c",
+    "before": null,
+    "after": "4141d6342f0aee6a84b977c210b2eef93a60bdd19e8b87e367e228a85ab44367",
+    "bytes": 1777
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_art_pose.c",
+    "before": "70f11c19e116877d90558813af8628f63b939c65822a8a1747cf073901dfb2a0",
+    "after": "11c8492781f39f594fbce11cababe6fabea6fe90825a297872ee7e8064284b05",
+    "bytes": 2501
+  },
+  {
     "path": "port-runtime/wardrobe/wardrobe_bridge.c",
     "before": "8476542b193536d7ca12b8a08446dba6ba0296169b784d81b6a016b9a3b3a042",
     "after": "b7a7b2e70dbfeab584efbb38b08dcbcd66576a281cafaf23780ab99ded1a2b8d",
@@ -206,8 +230,8 @@
   {
     "path": "port-runtime/wardrobe/wardrobe_gl.c",
     "before": "a9aa00aa149553b71909f66f8067c9d71d52a92960f3bf31fc380fbed5e94520",
-    "after": "3a1fa0a7b862725fac1c8f89e054090f028c98bf5659ece2bcff7ac5193df31f",
-    "bytes": 16394
+    "after": "f8539afbd1ed64c297798246038ccee3786719a445ffe0c2bde987dacfe0bd26",
+    "bytes": 17541
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_mesh.c",
@@ -220,6 +244,12 @@
     "before": "af725b12bd23b3cac3ac244f2a691add2973397928d0e0bdc85104e7260ddb9f",
     "after": "f32ac7b614a89ed58dfc82a86db0d0f5160bd0d0c6b4314d0b38eb2b63f847b7",
     "bytes": 5725
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_state.h",
+    "before": "96258431910cd81d985a9ac2b093a900f5f6bb9e7621eaf07564d3c148f77598",
+    "after": "0fa487518e13ebde38aaa2801d824bd0367932c5aecff64838474e418ff24d35",
+    "bytes": 5538
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_stock_live.h",
@@ -240,9 +270,15 @@
     "bytes": 7236
   },
   {
+    "path": "port-runtime/wardrobe/weighted_punk_reader.inc",
+    "before": null,
+    "after": "4ca0857b93d78e60e1e1ab3951cad2e78a4f857862cef68da637e30136729f32",
+    "bytes": 2614
+  },
+  {
     "path": "r11-overrides/manifest.json",
     "before": "881836850a93709ee72599ebc9f9fa7dbe40bda2a861a9addf7096cde2bc1774",
-    "after": "e465abb5d3116d6cc89bd40daaa781f2d8a7278fa9696d81a1f52e5150a90f25",
+    "after": "ed28186b8a29d11a9fc0a633e1663acdfc83b85f6ab86022eba8be70fe9217eb",
     "bytes": 10222
   },
   {
@@ -254,8 +290,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
     "before": "f431f30a5134b1841bb55978388ec179f68dc847fc0544cd25231db246e3d527",
-    "after": "b15379460a07ff4bb06d4f3d1dddaad4a20b0084919afe7105cf70693c46c147",
-    "bytes": 203071
+    "after": "1cc99eac5d6a797d9301d3f5b669a34e8700910f642c560abf0e555df6ee7557",
+    "bytes": 204087
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/duo_title_lifecycle.h",
@@ -266,8 +302,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
-    "after": "90aaf2b6cde1a4dc52a4643edb9efe8dfcfe0b57d381c68304f6cb0bfb9f9fd8",
-    "bytes": 160595
+    "after": "94fc859ad9c6ad8da5c7ce84725530a966d01aa9a0fd49e3e5fa9fedf8afd6f5",
+    "bytes": 161988
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c",
@@ -278,8 +314,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
     "before": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
-    "after": "7db883a4b8fb4bb2b11c50cca5b996d0808c0eb5cdfe623ff0be900dcd273387",
-    "bytes": 81788
+    "after": "d1e091416a46380116bd187ae4c1812ac4ad8808d432fd14b94543633275002f",
+    "bytes": 82150
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/teammate_guide.h",
@@ -296,14 +332,20 @@
   {
     "path": "r11-overrides/pre/ios-runtime-draft/gl.c",
     "before": "5540a3da9c2f6715c75790bea033774fcdedf3cde41230966d47abd9d44a0663",
-    "after": "67b57379cf6ec11897fc1a176bc69adc9d268f85933a9a73d18f68f6b829a701",
-    "bytes": 202332
+    "after": "7a3094eb167a7d7ce05e1a9f80e4127b4ffb793792f5605c997332f4994e7209",
+    "bytes": 203348
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/hud_fix.c",
     "before": "c6b805ee43f61d675240eb673a0bbce656fb72ed23d261e891712648fb048624",
     "after": "c3076c1ffa2e626bf3f47bf05f17d4e330f1a0b795802953198c796cbf560574",
     "bytes": 123362
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/menu_policy.h",
+    "before": "186e1a6a079611dea174f7c7844f01f4c27b924cfc0d5dd1c23787fbc70953cb",
+    "after": "5ae1622a36ef6e8ae3569d3025e57e4c5dee57e0e9688dd6f9cb593573c2c6db",
+    "bytes": 1740
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/shims_user32.c",
@@ -350,14 +392,14 @@
   {
     "path": "r11-overrides/pre/port-input/pad.c",
     "before": "8c1f399c00e1b6e143f177cba3247d47baefbf0a3d8861e9501a0cd80616b503",
-    "after": "515d3ceb3aa26f11b412ea6bffc3b9f987eeef78d8b14d51ba42f61e98cd4df4",
-    "bytes": 32583
+    "after": "a81779fa70511289804cd890518a96b502190d4bb5c5dd25f40a6aac4eb5bf9b",
+    "bytes": 35309
   },
   {
     "path": "r11-overrides/pre/port-input/pad.h",
     "before": "78a6ef2137eb6a41be1b953d03ab82899fbf3d3f1c0077397d0e850a001862a7",
-    "after": "85e4763a90ac67724e14720d79e1ba6330985b5e87fd2d1a937355c1904ac77b",
-    "bytes": 5886
+    "after": "42fb19a14793c4c78d681729cadc158bda8fa657ac332923623c15be4ff457e4",
+    "bytes": 6136
   },
   {
     "path": "r11-overrides/pre/port-input/physical_gamepad.h",
@@ -374,8 +416,8 @@
   {
     "path": "simulator-smoke/compile_r11_device.sh",
     "before": "acae309f394d29d6a2fbae0904fab8ea7e18375eaae8918ec93a4e0d10d8cb03",
-    "after": "dc71831432beed7a0b49448fe91a8bd389197329347a5b245792f6d34582abfb",
-    "bytes": 14829
+    "after": "9dfe864ea1e9bf30fae7d53b849ca12192c3b1e1bd74fff315cb7eadcb679d57",
+    "bytes": 14887
   },
   {
     "path": "simulator-smoke/online-prep/duo-integration/crime_marker_geometry.h",
@@ -386,8 +428,8 @@
   {
     "path": "simulator-smoke/online-prep/duo-integration/live.c",
     "before": "d668706f830c2d24e117e477737f9634d09c9643bba8ea2594a9d624244fbeb9",
-    "after": "5155e0c9a6a76aa0993c867e4d93b2f0265c9b296e8014e87e63dec194a8b5be",
-    "bytes": 24912
+    "after": "0b38a9f5ea18bf47da514985e097294aef4fa2a0ac2ede16d3bda17178ab9ce6",
+    "bytes": 25741
   },
   {
     "path": "simulator-smoke/online-prep/duo-integration/original_catalog.h",
@@ -464,8 +506,8 @@
   {
     "path": "simulator-smoke/online-prep/native-wire/Nearby.inc",
     "before": "fd1fbc4d3ce8486c97d315cd1d557831a1f10425441de569a18f6b0219524f45",
-    "after": "8c2d8ee71391db28aec7121d68b3dcf70ab5931d40e228a883726eceb4eeb4f0",
-    "bytes": 21169
+    "after": "df9051d53081b0e65c9a013c1ef56d7a2c98699e54d5bd2c1ba1efd1ca7077a5",
+    "bytes": 21548
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/USMDuoLobby.m",
@@ -476,8 +518,8 @@
   {
     "path": "simulator-smoke/online-prep/native-wire/room.h",
     "before": "a21645ca372bdaef78a3bf5142bd47104e5fece0c38f89b4bd51a6f6c07572b1",
-    "after": "b95daac7d198c1406ffb106504a4a99f801dcdb5e7259f93d222679bcabecfe4",
-    "bytes": 2287
+    "after": "f57e607b73674ad8839b19e1b7ef30dfa85572070c56d98b3a3ff19f03c7bf74",
+    "bytes": 3227
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/room_launch.h",
@@ -500,8 +542,8 @@
   {
     "path": "simulator-smoke/online-prep/native-wire/test_room_queue_policy.c",
     "before": null,
-    "after": "5d581363ad10fc7fd6e0fb57fad290df552837c40a2968d22d84c480ac32e44d",
-    "bytes": 1670
+    "after": "361a17462d63194fb2ca60a2c50b12a97118bd337865aec66a3b3d1993102994",
+    "bytes": 2430
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/test_shared_sky_offer.c",
@@ -590,8 +632,8 @@
   {
     "path": "simulator-smoke/test_r21_integration_contract.py",
     "before": null,
-    "after": "46f9cfbdddeb83170d6c82d10c85cc4e73ef2900664d9eefb0163824fd40a2ac",
-    "bytes": 4465
+    "after": "5caebf3114b6f3d290d13e8834b219be995c7c483839ee31406bdd671d07f1cb",
+    "bytes": 4796
   },
   {
     "path": "simulator-smoke/test_render_pause_gate.py",
@@ -612,6 +654,12 @@
     "bytes": 1862
   },
   {
+    "path": "simulator-smoke/test_stale_live_receive.c",
+    "before": null,
+    "after": "e2d0501914f97dc6ad72b17f3a43f800d49fcc7fdc0c6bef2488419eaba0b3c3",
+    "bytes": 5486
+  },
+  {
     "path": "simulator-smoke/test_startup_sky.c",
     "before": null,
     "after": "1dfef6b541604eee3f0516c778e263e409abd899639a5edefd7732de2acd231b",
@@ -622,6 +670,12 @@
     "before": null,
     "after": "4c88b7f0430998e3cebbdeffc89d222ac822ca5e0ed1d6fe656e1be86ff276fa",
     "bytes": 5694
+  },
+  {
+    "path": "simulator-smoke/test_texture_scratch_oom.py",
+    "before": null,
+    "after": "432c00e5e6a5ebf4ef7feafbc1c9121138c8748bb954c3fe88d0005a417a106b",
+    "bytes": 6094
   },
   {
     "path": "simulator-smoke/test_title_custom_gesture.c",

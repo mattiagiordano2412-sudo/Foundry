@@ -55,9 +55,12 @@
 +}
 --- a/port-input/escape_meter.inc
 +++ b/port-input/escape_meter.inc
-@@ -4,9 +4,23 @@
+@@ -2,11 +2,25 @@
+    enable this touch gesture. No artificial success/progress is generated. */
+ static struct {uint32_t reader,meter;bool read,draw,right;uint64_t epoch,serial,stamp,taps[8];unsigned count;float needle;} ft;
  static void ft_clear_locked(void){uint64_t serial=ft.serial;memset(&ft,0,sizeof ft);ft.serial=serial;}
- static void ft_publish_locked(void){if(ft.read&&ft.draw&&!ft.epoch){ft.epoch=++ft.serial;ft.stamp=clock_ns();}}
+-static void ft_publish_locked(void){if(ft.read&&ft.draw&&!ft.epoch){ft.epoch=++ft.serial;ft.stamp=clock_ns();}}
++static void ft_publish_locked(void){if(ft.read&&ft.draw&&!ft.epoch){ft.epoch=++ft.serial;ft.stamp=clock_ns();cancel_mobile_traversal_for_escape_locked();}}
  void usm_pad_escape_reader(uint32_t actor,unsigned previous){pthread_mutex_lock(&lock);if(actor&&previous<=2&&touch_mode==USM_TOUCH_WORLD&&!menu_open){if(ft.reader&&ft.reader!=actor)ft_clear_locked();if(!ft.reader)ft.right=previous==1;ft.reader=actor;ft.read=true;ft_publish_locked();}else ft_clear_locked();pthread_mutex_unlock(&lock);}
 +/* Original f_46e590 updates actor+48 only for accepted trigger 1 or 2.
 +   f_464200 can suppress even a sampled host pulse (native state bit 5).
@@ -283,6 +286,68 @@
 + }
 + usm_pad_hud_geometry_publish(NULL);USMHUDGeometry empty;assert(!usm_pad_hud_geometry_snapshot(&empty));
 + printf("%u real touch layout safe-area/placement points; exact marker retained, map close clear PASS\n",checks);
++}
+--- /dev/null
++++ b/port-input/tests/context_hold_escape.c
+@@ -0,0 +1,59 @@
++#include "pad.h"
++#include <assert.h>
++#include <stdio.h>
++#include <time.h>
++#define NS(ms) ((uint64_t)(ms)*UINT64_C(1000000))
++#define J (UINT64_C(1)<<1)
++#define L (UINT64_C(1)<<6)
++#define R (UINT64_C(1)<<7)
++static uint64_t now(void){struct timespec t;assert(clock_gettime(CLOCK_MONOTONIC,&t)==0);return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
++static void reset(void){usm_pad_context_scene(false,false);usm_pad_context_movie(false);usm_pad_menu_set_open(false);usm_pad_reset();usm_pad_swap_ab(false);usm_pad_observe_swing(0);}
++static uint64_t frame(uint64_t t){usm_pad_guest_frame();return usm_pad_guest_snapshot_ex(t,true,true).buttons;}
++static void meter(void){usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.5f);}
++static void test_old_hold(bool promoted){
++ reset();uint64_t t=now();usm_pad_mobile_jump_begin(1,t);assert(frame(t+NS(1))==J);
++ if(promoted)assert(frame(t+NS(190))==R);
++ else assert(!frame(t+NS(30)));
++ meter();uint64_t tag=usm_pad_escape_target(NULL);assert(tag);
++ /* Same WORLD context, original QTE is now visibly live. Neither an
++    already-promoted nor an almost-promoted traversal contact may leak R2. */
++ assert(!(usm_pad_guest_snapshot_ex(t+NS(191),true,true).buttons&R));
++ meter();assert(!(frame(t+NS(200))&R));
++ assert(usm_pad_escape_tap(tag));meter();assert(frame(t+NS(210))==L);
++ /* Meter ends; old hold remains disarmed until explicit release. */
++ usm_pad_guest_frame();usm_pad_guest_frame();assert(!usm_pad_escape_target(NULL));
++ usm_pad_observe_swing(0);assert(!(frame(t+NS(220))&R));usm_pad_release(1);assert(!frame(t+NS(230)));
++ t=now();usm_pad_mobile_jump_begin(2,t);assert(frame(t+NS(1))==J);
++ usm_pad_observe_swing(0);assert(frame(t+NS(190))==R);usm_pad_release(2);assert(!frame(t+NS(191)));
++}
++int main(void){
++ test_old_hold(false);test_old_hold(true);
++ /* Raw original R2 remains possible; central alternate touch correctly
++    refuses while genuine trigger is held, and works after release. */
++ reset();uint64_t t=now();usm_pad_button(3,USM_SWING,true);assert(frame(t+NS(1))==R);
++ meter();uint64_t tag=usm_pad_escape_target(NULL);assert(tag&&!usm_pad_escape_tap(tag));meter();assert(frame(t+NS(2))==R);
++ usm_pad_release(3);assert(usm_pad_escape_tap(tag));meter();assert(frame(t+NS(3))==L);
++ /* A real raw R2 tap already sampled before the epoch is not an implicit
++    promotion and cannot be canceled even after its touch has released. */
++ reset();t=now();usm_pad_button(8,USM_SWING,true);usm_pad_release(8);assert(frame(t+NS(1))==R);
++ meter();assert((usm_pad_guest_snapshot_ex(t+NS(2),true,true).buttons&R)==R);
++ /* Explicit physical R2 and an old promoted mobile Jump can coexist.
++    Cancellation must not remove the other genuine contact. */
++ reset();t=now();usm_pad_mobile_jump_begin(9,t);assert(frame(t+NS(1))==J);assert(frame(t+NS(190))==R);
++ usm_pad_button(10,USM_SWING,true);meter();assert((usm_pad_guest_snapshot_ex(t+NS(191),true,true).buttons&R)==R);
++ usm_pad_release(10);meter();assert(!(frame(t+NS(192))&R));usm_pad_release(9);
++ /* Fresh Jump on active meter can stay native Jump, but no implicit R2
++    without an actual original raw Swing instruction. */
++ reset();t=now();meter();usm_pad_mobile_jump_begin(4,t);meter();assert(frame(t+NS(1))==J);
++ meter();assert(!(frame(t+NS(200))&R));assert(usm_pad_escape_tap(usm_pad_escape_target(NULL)));usm_pad_release(4);
++ /* Exact visible R2 prompt still exposes the combined Jump hold as raw R2. */
++ reset();t=now();meter();usm_pad_note_prompt(1u<<USM_SWING,t);usm_pad_mobile_jump_begin(5,t);meter();assert(frame(t+NS(1))==J);
++ meter();assert((frame(t+NS(200))&R)==R);usm_pad_release(5);meter();assert(!(frame(t+NS(210))&R));
++ /* Menu, movie and reset remove queued old double tap + swing independently. */
++ for(unsigned mode=0;mode<3;mode++){
++  reset();t=now();usm_pad_mobile_jump_begin(6,t);usm_pad_release(6);usm_pad_mobile_jump_begin(7,t+NS(1));usm_pad_release(7);assert(frame(t+NS(2))==J);
++  if(mode==0)usm_pad_context_scene(true,false);else if(mode==1)usm_pad_context_movie(true);else usm_pad_menu_set_open(true);
++  assert(!frame(t+NS(20)));reset();assert(!frame(t+NS(40)));
++ }
++ puts("Native escape epoch isolates old traversal, preserves explicit R2, disarms until release, new touch and rapid contexts PASS");return 0;
 +}
 --- /dev/null
 +++ b/port-input/tests/dynamic_hud_placement.c
@@ -641,6 +706,64 @@
 +  g.kind=1;assert(!hud_map_progress_panel(&g,true,true,&p,&race));n++;
 + }
 + printf("%u native map geometry cases: independently valid flags, expanded panel, core fallback, actual close clear PASS\n",n);
++}
+--- /dev/null
++++ b/port-input/tests/solo_title_fence.c
+@@ -0,0 +1,55 @@
++#include "pad.h"
++#include "title_native_scope.h"
++#include "menu_policy.h"
++#include <assert.h>
++#include <stdio.h>
++#define A 0x1234u
++#define B 0x5678u
++#define T UINT64_C(1000000000)
++static float x(void){return (TITLE_LEFT+TITLE_RIGHT)/2.f/640;}
++static float free_y(void){return title_slot_center(TITLE_FREE)/480;}
++static void title_tap(uint64_t owner,float u,float v,uint32_t t){assert(usm_pad_native_pointer_begin(owner,u,v,t));assert(usm_pad_native_pointer_finish(owner,u,v,true,t+1));}
++static bool consume_tap(USMSoloTitle*s,bool ready,uint32_t actor,uint64_t t){
++ USMNativeMsg m;unsigned consumed=0;
++ while(usm_pad_native_pointer_peek(&m,0,0,0,true)){
++  bool row=title_slot_at(m.x,m.y)==TITLE_FREE;
++  (void)solo_title_route(s,m.message,row,ready,actor,t+consumed++);
++  if(m.message==USM_WM_LBUTTONUP)break;
++ }
++ return s->pending!=0;
++}
++int main(void){
++ usm_pad_context_scene(true,false);USMSoloTitle s={0};USMNativeMsg m;
++ /* Two complete gestures can be queued before the guest polls. The
++    second would otherwise be delivered after New Game/profile transition. */
++ title_tap(1,x(),free_y(),1);title_tap(2,.8f,.3f,3);
++ assert(consume_tap(&s,true,A,T)&&s.actor==A);
++ assert(usm_pad_native_pointer_peek(&m,0,0,0,false)); /* baseline stale click proven */
++ assert(usm_pad_native_transition_begin(s.actor)&&usm_pad_native_transition_active(A));
++ assert(title_visual_slot(TITLE_MAIN,TITLE_NEW,true)==TITLE_FREE);
++ assert(!usm_pad_native_pointer_peek(&m,0,0,0,false));
++ assert(!usm_pad_native_pointer_begin(3,.8,.3,5)&&!usm_pad_native_pointer_move(3,.4,.4,6)&&!usm_pad_native_pointer_finish(3,.4,.4,true,7));
++ int32_t cx,cy;assert(usm_pad_native_pointer_cursor(&cx,&cy)&&cx==-32&&cy==-32);
++ usm_pad_native_transition_end(B);assert(usm_pad_native_transition_active(A)); /* wrong actor cannot unlock */
++ assert(!usm_pad_native_transition_begin(B));
++ usm_pad_native_transition_end(A);assert(!usm_pad_native_transition_active(A));assert(!usm_pad_native_pointer_peek(&m,0,0,0,true));
++ assert(title_visual_slot(TITLE_MAIN,TITLE_NEW,false)==TITLE_NEW);
++ title_tap(4,.3f,.6f,8);assert(usm_pad_native_pointer_peek(&m,0,0,0,true)&&m.message==USM_WM_MOUSEMOVE&&m.x==192);usm_pad_reset();
++ /* Unready/disabled title tap never acquires pending or visual state. */
++ s=(USMSoloTitle){0};title_tap(5,x(),free_y(),10);assert(!consume_tap(&s,false,A,T)&&!s.pending);
++ assert(!usm_pad_native_transition_active(A));assert(title_visual_slot(TITLE_MAIN,TITLE_LOAD,false)==TITLE_LOAD);
++ /* Out-and-back drag invalidates accepted semantic path. */
++ s=(USMSoloTitle){0};assert(solo_title_route(&s,USM_WM_LBUTTONDOWN,true,true,A,T));
++ assert(solo_title_route(&s,USM_WM_MOUSEMOVE,false,true,A,T+1));assert(solo_title_route(&s,USM_WM_LBUTTONUP,true,true,A,T+2)&&!s.pending);
++ /* Native owner with actual delivered down cannot be silently discarded. */
++ assert(usm_pad_native_pointer_begin(6,.5,.5,20));assert(usm_pad_native_pointer_peek(&m,0,0,0,true)&&m.message==USM_WM_MOUSEMOVE);
++ assert(usm_pad_native_pointer_peek(&m,0,0,0,true)&&m.message==USM_WM_LBUTTONDOWN);
++ assert(!usm_pad_native_transition_begin(A));assert(usm_pad_native_pointer_finish(6,.5,.5,true,21));usm_pad_reset();
++ while(usm_pad_native_pointer_peek(&m,0,0,0,true)){}
++ /* Valid retry; reset/lifecycle and context switch invalidate actor fence. */
++ assert(usm_pad_native_transition_begin(A));usm_pad_reset();assert(!usm_pad_native_transition_active(A));
++ assert(usm_pad_native_transition_begin(A));usm_pad_context_scene(false,false);assert(!usm_pad_native_transition_active(A));
++ usm_pad_context_scene(true,false);assert(usm_pad_native_transition_begin(B));usm_pad_native_transition_end(A);assert(usm_pad_native_transition_active(B));usm_pad_native_transition_end(B);
++ title_tap(7,.5f,.5f,30);assert(usm_pad_native_pointer_peek(&m,0,0,0,true));assert(title_visual_slot(TITLE_DUO_PAGE,TITLE_OPTIONS,true)==TITLE_OPTIONS);
++ puts("Accepted semantic Free Roam owns exact title actor/fence; stale queued taps blocked, wrong owner/reset/failed/drag/disabled gates, fresh retap and truthful highlight PASS");
 +}
 --- a/port-input/tests/swing_input_assist.c
 +++ b/port-input/tests/swing_input_assist.c
@@ -1236,6 +1359,47 @@
 + puts("PASS original unlock hub row3 route via exact original prev/next/confirm, active stock menu, return/back, stale/cross-profile/other-mode/wrong-panel rejection (synthetic guest fixture)");
 + free(mem);puts("PASS exact stock native adapter: six mesh families/LODs, original six getter/confirm call order, actual actor proof, current active manager, unlock/profile/world/expiry/modal gates, Back and stock cursor transform; synthetic guest fixture, not device execution");
 +}
+--- /dev/null
++++ b/port-runtime/wardrobe/test_weighted_punk_reader.c
+@@ -0,0 +1,27 @@
++/* Generic synthetic WDR1 parser regression; no owner asset bytes. */
++#include "wardrobe_mesh.h"
++#include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <math.h>
++#include "weighted_punk_reader.inc"
++static void ww(uint8_t*p,uint32_t x){p[0]=(uint8_t)x;p[1]=(uint8_t)(x>>8);p[2]=(uint8_t)(x>>16);p[3]=(uint8_t)(x>>24);}
++static void reject(uint8_t*p,size_t n){WardrobeMesh m={0};assert(!wdr1_read(p,n,&m));assert(!m.vertices&&!m.indices);wardrobe_free(&m);}
++int main(void){
++ const size_t data=WDR_HDR+WDR_BIND+WDR_TEX,ix=data+3u*WDR_STRIDE,n=ix+9u*4u;
++ uint8_t*p=calloc(1,n); assert(p);
++ memcpy(p,"WDR1",4);ww(p+4,1);ww(p+8,3);ww(p+12,9);ww(p+16,3);ww(p+20,3);ww(p+24,3);ww(p+28,66);
++ for(unsigned k=0;k<66;k++)for(unsigned j=0;j<4;j++)ww(p+WDR_HDR+k*64u+(j*5)*4u,0x3f800000u);
++ for(unsigned k=0;k<3;k++){
++  uint8_t*q=p+data+k*WDR_STRIDE;ww(q+12,0x3f800000u);ww(q+40,0x3f800000u);ww(q,k==2?0x3f800000u:0);
++ }
++ for(unsigned i=0;i<9;i++)ww(p+ix+4*i,i%3);
++ WardrobeMesh m={0};assert(wdr1_read(p,n,&m));assert(m.vertex_count==3&&m.index_count==9&&m.bone_count==66&&m.section_count==3);
++ float out[24];assert(wardrobe_skin(&m,NULL,66,out,24));wardrobe_free(&m);
++ reject(p,n-1);reject(p,31);reject(p,0);
++ const size_t offsets[]={0,4,8,12,16,20,24,28,32,data,data+12,data+24,data+32,data+40,data+44,ix};
++ const uint32_t bad[]={0,2,60001,300003,0,1,6,65,0x7fc00000,0x7f800000,0,0x7fc00000,66,0x7fc00000,0x3f800000,3};
++ for(unsigned i=0;i<sizeof offsets/sizeof offsets[0];i++){uint32_t orig=wdr_u32(p+offsets[i]);ww(p+offsets[i],bad[i]);reject(p,n);ww(p+offsets[i],orig);}
++ assert(wdr1_read(p,n,&m));wardrobe_free(&m);free(p);puts("Synthetic WDR1 parser: valid twice, 19 malformed/truncated count/size/bind/normal/weight/joint/index cases fail closed.");
++}
+--- a/port-runtime/wardrobe/wardrobe_art_pose.c
++++ b/port-runtime/wardrobe/wardrobe_art_pose.c
+@@ -17,7 +17,7 @@
+ static void ry(float*m,float a,const float*p){ident(m);float c=cosf(a),s=sinf(a);m[0]=m[10]=c;m[2]=-s;m[8]=s;at(m,p);}
+ static float radians(float a){return a*.017453292519943295f;}
+ bool wd_art_pose(unsigned rig,uint64_t ns,float (*out)[16],unsigned n,void*unused){
+- (void)unused;if(!out||rig>=WD_PUNK||!n||n!=p[rig].bones)return false;const AP*q=p+rig;WDShowcaseProfile profile=wd_showcase_profile(rig);float show=wd_showcase_blend(ns);
++ (void)unused;if(!out||rig>=WD_COUNT||!n||n!=p[rig==WD_PUNK?WD_CLASSIC:rig].bones)return false;const AP*q=p+(rig==WD_PUNK?WD_CLASSIC:rig);WDShowcaseProfile profile=wd_showcase_profile(rig);float show=wd_showcase_blend(ns);
+  for(unsigned i=0;i<n;i++)ident(out[i]);
+  float time=(float)fmod((double)ns/1e9,12.0),breath=sinf(time*6.283185307f/4.f);
+  for(int sign=-1;sign<=1;sign+=2){
 --- a/port-runtime/wardrobe/wardrobe_bridge.c
 +++ b/port-runtime/wardrobe/wardrobe_bridge.c
 @@ -35,7 +35,17 @@
@@ -1259,12 +1423,35 @@
  bool usm_wardrobe_render_state(uint64_t n,WDState*out,WDLayout*layout){if(!out||!layout)return false;pthread_mutex_lock(&mx);n=monotonic(n);bool visible=frame_live_locked()&&rendered_frame==2&&atomic_load(&ready);wd_title_visible(&st,visible,n);wd_tick(&st,n);if(visible){*out=st;*layout=wd_layout(&st);}pthread_mutex_unlock(&mx);return visible;}
 --- a/port-runtime/wardrobe/wardrobe_gl.c
 +++ b/port-runtime/wardrobe/wardrobe_gl.c
-@@ -54,10 +54,10 @@
+@@ -5,6 +5,7 @@
+ #include <string.h>
+ #include <math.h>
+ #include "punk_reader.inc"
++#include "weighted_punk_reader.inc"
+ #define MAX_PREVIEW 720u
+ #define PORTRAIT 256u
+ typedef struct {GLuint fb,color,depth;unsigned w,h;} Target;
+@@ -52,12 +53,24 @@
+ #else
+  snprintf(path,sizeof path,"romfs:/Data/packs/pc/%s",names[id]);
  #endif
-  FILE*f=wardrobe_open(path);if(!f)return false;if(fseek(f,0,SEEK_END)){fclose(f);return false;}long n=ftell(f);if(n<=0||n>32*1024*1024||fseek(f,0,SEEK_SET)){fclose(f);return false;}m->bytes=malloc((size_t)n);bool ok=m->bytes&&fread(m->bytes,1,(size_t)n,f)==(size_t)n;fclose(f);if(!ok||!(id==WD_PUNK?punk_read(m->bytes,(size_t)n,&m->mesh):wardrobe_parse(m->bytes,(size_t)n,ids[id],&m->mesh)))goto fail;
+- FILE*f=wardrobe_open(path);if(!f)return false;if(fseek(f,0,SEEK_END)){fclose(f);return false;}long n=ftell(f);if(n<=0||n>32*1024*1024||fseek(f,0,SEEK_SET)){fclose(f);return false;}m->bytes=malloc((size_t)n);bool ok=m->bytes&&fread(m->bytes,1,(size_t)n,f)==(size_t)n;fclose(f);if(!ok||!(id==WD_PUNK?punk_read(m->bytes,(size_t)n,&m->mesh):wardrobe_parse(m->bytes,(size_t)n,ids[id],&m->mesh)))goto fail;
++ FILE*f=wardrobe_open(path);if(!f)return false;if(fseek(f,0,SEEK_END)){fclose(f);return false;}long n=ftell(f);if(n<=0||n>32*1024*1024||fseek(f,0,SEEK_SET)){fclose(f);return false;}m->bytes=malloc((size_t)n);bool ok=m->bytes&&fread(m->bytes,1,(size_t)n,f)==(size_t)n;fclose(f);if(!ok||!(id==WD_PUNK?((n>=4&&!memcmp(m->bytes,"WDR1",4))?wdr1_read(m->bytes,(size_t)n,&m->mesh):punk_read(m->bytes,(size_t)n,&m->mesh)):wardrobe_parse(m->bytes,(size_t)n,ids[id],&m->mesh)))goto fail;
++ /* Weighted custom preview is admitted only after the actual Classic stock
++    preview has loaded and its exact original 66-bone bind sequence matches.
++    The legacy WDP2 remains supported without pose; never alter stock slots. */
++ if(id==WD_PUNK&&m->mesh.bone_count!=1){
++  /* The normal prewarm path loads Classic first. A direct preview after
++     context recreation can also load exactly that one dependency. The
++     enclosing draw already owns/restores guest GL state. Classic can never
++     recurse back into Punk; failure frees this attempt for the next retry. */
++  if(!models[WD_CLASSIC].loaded&&!model(WD_CLASSIC))goto fail;
++  if(m->mesh.bone_count!=66||models[WD_CLASSIC].mesh.bone_count!=66||
++     memcmp(m->mesh.bind,models[WD_CLASSIC].mesh.bind,66u*64u))goto fail;
++ }
   m->verts=malloc((size_t)m->mesh.vertex_count*8*sizeof(float));if(!m->verts)goto fail;glGenVertexArrays(1,&m->vao);glBindVertexArray(m->vao);glGenBuffers(1,&m->vbo);glBindBuffer(GL_ARRAY_BUFFER,m->vbo);glBufferData(GL_ARRAY_BUFFER,(size_t)m->mesh.vertex_count*8*sizeof(float),NULL,GL_DYNAMIC_DRAW);glGenBuffers(1,&m->ebo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,m->ebo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,(size_t)m->mesh.index_count*4,m->mesh.indices,GL_STATIC_DRAW);for(unsigned i=0;i<3;i++){glEnableVertexAttribArray(i);glVertexAttribPointer(i,i==2?2:3,GL_FLOAT,GL_FALSE,32,(const void*)(uintptr_t)(i==0?0:i==1?12:24));}glPixelStorei(GL_UNPACK_ALIGNMENT,1);
 - for(unsigned i=0;i<m->mesh.texture_count;i++){uint8_t*rgba=NULL;unsigned w=0,h=0;if(id==WD_PUNK){w=i?1024:256;h=i?1024:1;rgba=malloc(w*h*4);if(!rgba)goto fail;memcpy(rgba,m->mesh.texture[i].data,w*h*4);}else if(!wardrobe_rgba(&m->mesh.texture[i],&rgba,&w,&h))goto fail;glGenTextures(1,&m->tex[i]);glBindTexture(GL_TEXTURE_2D,m->tex[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba);free(rgba);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);}
-+ for(unsigned i=0;i<m->mesh.texture_count;i++){uint8_t*rgba=NULL;const uint8_t*pixels=NULL;unsigned w=0,h=0;if(id==WD_PUNK){w=i?1024:256;h=i?1024:1;/* WDP2 already stores raw RGBA in m->bytes, which remains owned through the upload. */ if(m->mesh.texture[i].size!=(size_t)w*h*4||!m->mesh.texture[i].data)goto fail;pixels=m->mesh.texture[i].data;}else{if(!wardrobe_rgba(&m->mesh.texture[i],&rgba,&w,&h))goto fail;pixels=rgba;}glGenTextures(1,&m->tex[i]);glBindTexture(GL_TEXTURE_2D,m->tex[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);free(rgba);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);}
++ for(unsigned i=0;i<m->mesh.texture_count;i++){uint8_t*rgba=NULL;const uint8_t*pixels=NULL;unsigned w=0,h=0;if(id==WD_PUNK){w=i?1024:256;h=i?1024:1;/* App-owned WDP2/WDR1 stores raw RGBA, owned through upload. */ if(m->mesh.texture[i].size!=(size_t)w*h*4||!m->mesh.texture[i].data)goto fail;pixels=m->mesh.texture[i].data;}else{if(!wardrobe_rgba(&m->mesh.texture[i],&rgba,&w,&h))goto fail;pixels=rgba;}glGenTextures(1,&m->tex[i]);glBindTexture(GL_TEXTURE_2D,m->tex[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);free(rgba);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);}
   if(glGetError()!=0)goto fail;
   for(unsigned i=0;i<m->mesh.texture_count;i++)m->mesh.texture[i].data=NULL;free(m->bytes);m->bytes=NULL;
 - WardrobeVertex*trim=realloc(m->mesh.vertices,(size_t)m->mesh.vertex_count*sizeof *trim);if(trim)m->mesh.vertices=trim;free(m->mesh.indices);m->mesh.indices=NULL;
@@ -1272,6 +1459,21 @@
   m->loaded=m->vao&&m->vbo&&m->ebo;return m->loaded;
   fail:model_free(m);return false;}
  static GLuint texture(Model*m,uint32_t h){for(unsigned i=0;i<m->mesh.texture_count;i++)if(m->mesh.texture[i].hash==h)return m->tex[i];return 0;}
+@@ -66,7 +79,13 @@
+  unsigned drain=0;while(glGetError()!=0)if(++drain>=8)return false;
+  Saved s;save(&s);bool ok=false;if(glGetError()!=0)goto end;
+  if(!program()||!model(id))goto end;Model*m=&models[id];float mats[WARDROBE_MAX_BONES][16];const float(*skin)[16]=NULL;
+- if(!rest&&id!=WD_PUNK){if(!pose_source||!pose_source(id,now,mats,m->mesh.bone_count,pose_ctx))goto end;skin=mats;}
++ if(!rest&&(id!=WD_PUNK||m->mesh.bone_count==66)){
++  /* WDR1 custom preview uses the same original Classic skeleton and bounded
++     authored wardrobe-only animation; no guest animation or equip calls. */
++  if(id==WD_PUNK){if(!wd_art_pose(id,now,mats,m->mesh.bone_count,NULL))goto end;}
++  else if(!pose_source||!pose_source(id,now,mats,m->mesh.bone_count,pose_ctx))goto end;
++  skin=mats;
++ }
+  if(!wardrobe_skin(&m->mesh,skin,m->mesh.bone_count,m->verts,(size_t)m->mesh.vertex_count*8))goto end;
+  Target*t=portrait?&m->portrait:&preview;if(!target_make(t,w,h))goto end;
+  if(!m->framed){float lo[3]={1e8f,1e8f,1e8f},hi[3]={-1e8f,-1e8f,-1e8f};for(unsigned i=0;i<m->mesh.vertex_count;i++)for(unsigned j=0;j<3;j++){float x=m->verts[i*8+j];lo[j]=fminf(lo[j],x);hi[j]=fmaxf(hi[j],x);}for(unsigned j=0;j<3;j++)m->center[j]=.5f*(lo[j]+hi[j]);m->height=hi[1]-lo[1];m->radius=0;for(unsigned i=0;i<m->mesh.vertex_count;i++){float x=m->verts[i*8]-m->center[0],z=m->verts[i*8+2]-m->center[2];m->radius=fmaxf(m->radius,hypotf(x,z));}if(!isfinite(m->height)||m->height<.25f||m->height>10.f||!isfinite(m->radius)||m->radius>10.f)goto end;m->framed=true;}
 --- a/port-runtime/wardrobe/wardrobe_mesh.c
 +++ b/port-runtime/wardrobe/wardrobe_mesh.c
 @@ -24,14 +24,32 @@
@@ -1327,6 +1529,17 @@
   }
   usm_wardrobe_presented(true,now);return true;
  }
+--- a/port-runtime/wardrobe/wardrobe_state.h
++++ b/port-runtime/wardrobe/wardrobe_state.h
+@@ -31,7 +31,7 @@
+   {-.16f,.31f,.205f,5150000000ull,-9.f,-13.f,8.f},
+   {.29f,.30f,.215f,8100000000ull,-12.f,-7.f,9.f},
+   {-.32f,.28f,.24f,5130000000ull,-16.f,-20.f,12.f},
+-  {.20f,.30f,.22f,0,0,0,0}};
++  {.20f,.30f,.22f,0,-8.f,-20.f,10.f}};
+  return p[id<WD_COUNT?id:WD_CLASSIC];
+ }
+ static inline float wd_showcase_blend(uint64_t ns){
 --- /dev/null
 +++ b/port-runtime/wardrobe/wardrobe_stock_live.h
 @@ -0,0 +1,31 @@
@@ -1573,6 +1786,39 @@
  }
  /* Observe a naturally entered original menu confirm, never initiate it. */
  static inline bool wd_stock_confirm(WDStockObserver*o,const WDStockScope*s,uint32_t menu,unsigned selected,uint64_t now,bool class_verified){
+--- /dev/null
++++ b/port-runtime/wardrobe/weighted_punk_reader.inc
+@@ -0,0 +1,30 @@
++/* Versioned app-owned preview resource only. Never native costume registration. */
++#include <stdlib.h>
++#include <string.h>
++#include <math.h>
++#define WDR_HDR 32u
++#define WDR_BIND (66u*64u)
++#define WDR_TEX (2u*4194304u+1024u)
++#define WDR_STRIDE 56u
++static uint32_t wdr_u32(const uint8_t*p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
++static uint16_t wdr_u16(const uint8_t*p){return (uint16_t)p[0]|(uint16_t)p[1]<<8;}
++static float wdr_f32(const uint8_t*p){uint32_t u=wdr_u32(p);float f;memcpy(&f,&u,4);return f;}
++static bool wdr1_read(const uint8_t*p,size_t n,WardrobeMesh*m){
++ if(!m)return false;memset(m,0,sizeof *m);
++ if(!p||n<WDR_HDR+WDR_BIND+WDR_TEX||memcmp(p,"WDR1",4)||wdr_u32(p+4)!=1||wdr_u32(p+28)!=66)return false;
++ unsigned v=wdr_u32(p+8),k=wdr_u32(p+12);if(!v||v>WARDROBE_MAX_VERTICES||!k||k>WARDROBE_MAX_INDICES||k%3||n!=WDR_HDR+WDR_BIND+WDR_TEX+(size_t)v*WDR_STRIDE+(size_t)k*4)return false;
++ unsigned first=0;for(unsigned i=0;i<3;i++){unsigned count=wdr_u32(p+16+4*i);if(!count||count%3||count>k-first)goto fail;m->section[i]=(WardrobeSection){first,count,i+1,{1,1,1,1}};first+=count;m->texture[i]=(WardrobeTexture){p+WDR_HDR+WDR_BIND+(i?(i-1)*4194304u:8388608u),i?4194304u:1024u,i+1};}
++ if(first!=k)goto fail;
++ for(unsigned i=0;i<66;i++)for(unsigned j=0;j<16;j++){float x=wdr_f32(p+WDR_HDR+i*64+j*4);if(!isfinite(x)||fabsf(x)>1000.f)goto fail;m->bind[i][j]=x;}
++ m->vertices=calloc(v,sizeof *m->vertices);m->indices=malloc((size_t)k*4);if(!m->vertices||!m->indices)goto fail;
++ const uint8_t*data=p+WDR_HDR+WDR_BIND+WDR_TEX;
++ for(unsigned i=0;i<v;i++){const uint8_t*q=data+i*WDR_STRIDE;WardrobeVertex*dst=m->vertices+i;
++  for(unsigned j=0;j<3;j++){dst->pos[j]=wdr_f32(q+4*j);dst->normal[j]=wdr_f32(q+12+4*j);if(!isfinite(dst->pos[j])||fabsf(dst->pos[j])>5||!isfinite(dst->normal[j]))goto fail;}
++  float norm=dst->normal[0]*dst->normal[0]+dst->normal[1]*dst->normal[1]+dst->normal[2]*dst->normal[2];if(norm<.90f||norm>1.10f)goto fail;
++  for(unsigned j=0;j<2;j++){dst->uv[j]=wdr_f32(q+24+4*j);if(!isfinite(dst->uv[j])||fabsf(dst->uv[j])>4)goto fail;}
++  float sum=0;for(unsigned j=0;j<4;j++){dst->joint[j]=wdr_u16(q+32+2*j);dst->weight[j]=wdr_f32(q+40+4*j);if(dst->joint[j]>=66||!isfinite(dst->weight[j])||dst->weight[j]<0||dst->weight[j]>1.001f)goto fail;sum+=dst->weight[j];}if(fabsf(sum-1.f)>.002f)goto fail;
++ }
++ for(unsigned i=0;i<k;i++){uint32_t x=wdr_u32(data+(size_t)v*WDR_STRIDE+4*i);if(x>=v)goto fail;m->indices[i]=x;}
++ m->vertex_count=v;m->index_count=k;m->section_count=m->texture_count=3;m->bone_count=66;return true;
++ fail:wardrobe_free(m);return false;
++}
 --- a/r11-overrides/manifest.json
 +++ b/r11-overrides/manifest.json
 @@ -2,8 +2,8 @@
@@ -1600,16 +1846,16 @@
      "path": "port-input/pad.c",
 -    "sha256": "8c1f399c00e1b6e143f177cba3247d47baefbf0a3d8861e9501a0cd80616b503",
 -    "bytes": 27433
-+    "sha256": "515d3ceb3aa26f11b412ea6bffc3b9f987eeef78d8b14d51ba42f61e98cd4df4",
-+    "bytes": 32583
++    "sha256": "a81779fa70511289804cd890518a96b502190d4bb5c5dd25f40a6aac4eb5bf9b",
++    "bytes": 35309
    },
    {
      "phase": "pre",
      "path": "port-input/pad.h",
 -    "sha256": "78a6ef2137eb6a41be1b953d03ab82899fbf3d3f1c0077397d0e850a001862a7",
 -    "bytes": 5249
-+    "sha256": "85e4763a90ac67724e14720d79e1ba6330985b5e87fd2d1a937355c1904ac77b",
-+    "bytes": 5886
++    "sha256": "42fb19a14793c4c78d681729cadc158bda8fa657ac332923623c15be4ff457e4",
++    "bytes": 6136
    },
    {
      "phase": "pre",
@@ -1643,14 +1889,22 @@
    },
    {
      "phase": "pre",
-@@ -122,8 +122,8 @@
+@@ -122,14 +122,14 @@
    {
      "phase": "pre",
      "path": "ios-runtime-draft/gl.c",
 -    "sha256": "5540a3da9c2f6715c75790bea033774fcdedf3cde41230966d47abd9d44a0663",
 -    "bytes": 198808
-+    "sha256": "67b57379cf6ec11897fc1a176bc69adc9d268f85933a9a73d18f68f6b829a701",
-+    "bytes": 202332
++    "sha256": "7a3094eb167a7d7ce05e1a9f80e4127b4ffb793792f5605c997332f4994e7209",
++    "bytes": 203348
+   },
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/menu_policy.h",
+-    "sha256": "186e1a6a079611dea174f7c7844f01f4c27b924cfc0d5dd1c23787fbc70953cb",
+-    "bytes": 1441
++    "sha256": "5ae1622a36ef6e8ae3569d3025e57e4c5dee57e0e9688dd6f9cb593573c2c6db",
++    "bytes": 1740
    },
    {
      "phase": "pre",
@@ -1668,8 +1922,8 @@
      "path": "simulator-smoke/online-prep/duo-integration/options.c",
 -    "sha256": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
 -    "bytes": 66514
-+    "sha256": "7db883a4b8fb4bb2b11c50cca5b996d0808c0eb5cdfe623ff0be900dcd273387",
-+    "bytes": 81788
++    "sha256": "d1e091416a46380116bd187ae4c1812ac4ad8808d432fd14b94543633275002f",
++    "bytes": 82150
    },
    {
      "phase": "post",
@@ -1684,16 +1938,16 @@
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
 -    "bytes": 144445
-+    "sha256": "90aaf2b6cde1a4dc52a4643edb9efe8dfcfe0b57d381c68304f6cb0bfb9f9fd8",
-+    "bytes": 160595
++    "sha256": "94fc859ad9c6ad8da5c7ce84725530a966d01aa9a0fd49e3e5fa9fedf8afd6f5",
++    "bytes": 161988
    },
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/draw.c",
 -    "sha256": "f431f30a5134b1841bb55978388ec179f68dc847fc0544cd25231db246e3d527",
 -    "bytes": 199197
-+    "sha256": "b15379460a07ff4bb06d4f3d1dddaad4a20b0084919afe7105cf70693c46c147",
-+    "bytes": 203071
++    "sha256": "1cc99eac5d6a797d9301d3f5b669a34e8700910f642c560abf0e555df6ee7557",
++    "bytes": 204087
    },
    {
      "phase": "pre",
@@ -2002,7 +2256,105 @@
  }
  
  static int g_fog_smooth = 1, g_fog_skip = 1, g_shadow_soft = 1, g_draw_3d;
-@@ -2441,7 +2494,7 @@
+@@ -1346,11 +1399,22 @@
+ }
+ 
+ /* ---- textures: level 0 goes up on unlock, smaller levels come from glGenerateMipmap ---- */
++/* Keep the last successful conversion capacity after a failed growth.
++   Callers must abandon that upload rather than decode into NULL. */
+ static uint8_t* scratch(uint32_t n) {
+     static uint8_t* b;
+     static uint32_t cap;
+-    if (n > cap) free(b), b = malloc(cap = n);
++    if (n > cap) {
++        uint8_t* next = realloc(b, n);
++        if (!next) return NULL;
++        b = next;
++        cap = n;
++    }
+     return b;
++}
++static void texture_scratch_failed(uint32_t f,uint32_t w,uint32_t h) {
++    static unsigned reports;
++    if (reports < 16) { ++reports; vlog("gl: texture conversion allocation failed format=%u size=%ux%u; previous storage retained\n",f,w,h); }
+ }
+ /* 1 if every DXT1 block is 4-colour (c0 > c1): no transparent texels, so RGB565 loses nothing but precision */
+ static int dxt1_opaque(const uint8_t* p, uint32_t w, uint32_t h) {
+@@ -1512,6 +1576,7 @@
+     uint32_t s = 3;
+     while (s > 1 && ((w >> s) < 8 || (h >> s) < 8)) s--;
+     uint8_t* rgba = scratch(w * h * 4 + (w >> s) * (h >> s) * 2);
++    if (!rgba) {texture_scratch_failed(f,w,h); return -1;}
+     uint16_t* o = (uint16_t*)(rgba + w * h * 4);
+     dxt1_decode(p, w, h, rgba);
+     uint32_t ow = w >> s, oh = h >> s, k = 1u << s;
+@@ -1665,7 +1730,10 @@
+     uint32_t aw=w,ah=h,bpp=0;
+     uint64_t bytes=(uint64_t)pitch_of(f,w)*rows_of(f,h);
+     int mips = r->levels > 1;
+-    if (is_dxt(f) && !(r->usage & 0x601) && r->levels > 1 && !dxt_mips(r) && upload_dxt_small(f, p, w, h)) {
++    int small = is_dxt(f) && !(r->usage & 0x601) && r->levels > 1 && !dxt_mips(r)
++        ? upload_dxt_small(f, p, w, h) : 0;
++    if (small < 0) return;
++    if (small) {
+         uint32_t shift=3;while(shift>1&&((w>>shift)<8||(h>>shift)<8))shift--;
+         aw=w>>shift; ah=h>>shift; bpp=2; mips=0;
+     }
+@@ -1675,11 +1743,13 @@
+            world art) goes up as RGB565, the rest as RGBA8 */
+         if (f == FMT_DXT1 && !(w & 3) && !(h & 3) && dxt1_opaque(p, w, h)) {
+             uint16_t* o = (uint16_t*)scratch(w * h * 2);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             dxt1_to_565(p, w, h, o);
+             bpp=2;
+             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, o);
+         } else {
+             uint8_t* o = scratch(w * h * 4);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             dxt_decode_any(f, p, w, h, o);
+             bpp=4;
+             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, o);
+@@ -1696,6 +1766,7 @@
+         case 21: case 22: { bpp=4; /* A8R8G8B8, X8R8G8B8: BGRA bytes */
+             if(movie_bgra && f==22 && r->usage==0x200 && !r->cube && r->levels<=1 && usm_movie_upload_bgra(w,h,p))break;
+             uint8_t* o = scratch(n * 4);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             for (uint32_t i = 0; i < n; i++)
+                 o[4 * i] = p[4 * i + 2], o[4 * i + 1] = p[4 * i + 1], o[4 * i + 2] = p[4 * i], o[4 * i + 3] = f == 22 ? 255 : p[4 * i + 3];
+             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, o);
+@@ -1704,6 +1775,7 @@
+         case 23: bpp=2; glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, p); break;
+         case 24: case 25: case 26: case 30: { bpp=2; /* X1R5G5B5, A1R5G5B5, A4R4G4B4, X4R4G4B4: alpha moves to the low bits */
+             uint16_t* o = (uint16_t*)scratch(n * 2);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             const uint16_t* s = (const uint16_t*)p;
+             int is4 = f == 26 || f == 30;
+             for (uint32_t i = 0; i < n; i++)
+@@ -1713,6 +1785,7 @@
+         }
+         case 28: { bpp=4; /* A8: Alpha only -> RGBA */
+             uint8_t* o = scratch(n * 4);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             for (uint32_t i = 0; i < n; i++) {
+                 o[4 * i] = 255, o[4 * i + 1] = 255, o[4 * i + 2] = 255, o[4 * i + 3] = p[i];
+             }
+@@ -1721,6 +1794,7 @@
+         }
+         case 50: { bpp=4; /* L8: Luminance -> RGBA */
+             uint8_t* o = scratch(n * 4);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             for (uint32_t i = 0; i < n; i++) {
+                 o[4 * i] = p[i], o[4 * i + 1] = p[i], o[4 * i + 2] = p[i], o[4 * i + 3] = 255;
+             }
+@@ -1729,6 +1803,7 @@
+         }
+         case 51: { bpp=4; /* A8L8: Luminance + Alpha -> RGBA */
+             uint8_t* o = scratch(n * 4);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             for (uint32_t i = 0; i < n; i++) {
+                 o[4 * i] = p[2 * i], o[4 * i + 1] = p[2 * i], o[4 * i + 2] = p[2 * i], o[4 * i + 3] = p[2 * i + 1];
+             }
+@@ -2441,7 +2516,7 @@
  typedef struct {
      uint32_t prim, n, base;
      int32_t idx;                    /* -1: none; GPU: byte offset in the index buffer; client: offset in this command */
@@ -2011,7 +2363,7 @@
      uint32_t data[16], stride[16];  /* client: offset in this command of each stream's vertices (0: none) */
      int32_t vbias;                  /* client, set by pack_client: GL offset of a stream's vertices = vbias + data[s] + element offset */
      uint32_t iofs;                  /* client, set by pack_client: byte offset of this draw's indices in g_client_ibo */
-@@ -2642,7 +2695,7 @@
+@@ -2642,7 +2717,7 @@
                  if (q && row >= 0 && row < 256) {
                      const float *f = (const float*)(q + e[i].off), *w = (const float*)st.vsc[row];
                      report(" | depth %.1f zwrite %u fog %d", w[0] * f[0] + w[1] * f[1] + w[2] * f[2] + w[3], st.rs[14],
@@ -2020,7 +2372,7 @@
                  }
                  break;
              }
-@@ -2686,7 +2739,7 @@
+@@ -2686,7 +2761,7 @@
                             free roam; a fixed blue-grey looked like grey slabs), black for an additive pass */
          float far = far_dist();
          fog_cfg_load();
@@ -2029,7 +2381,7 @@
          float fs = far * g_fog_start;
          v4[0] = fs, v4[1] = far > fs ? 1.f / (far - fs) : 0, v4[2] = on;
          /* w: an opaque fogged draw (no blend, no alpha test) may skip its texture work where the fog has fully taken it */
-@@ -2702,7 +2755,7 @@
+@@ -2702,7 +2777,7 @@
          const int32_t *grade_sc=(const int32_t*)st.scissor;
          bool grade_world=on&&st.rs[28]&&st.rs[7]&&st.rs[14]&&st.vs&&!st.rs[27]&&
             (!st.rs[174]||(grade_sc[0]<=0&&grade_sc[1]<=0&&grade_sc[2]>=(int32_t)st.viewport[2]&&grade_sc[3]>=(int32_t)st.viewport[3]));
@@ -2038,7 +2390,7 @@
          uni(p, U_FOGC, p->fogc, 1, v4);
      }
      DT(2);
-@@ -2862,6 +2915,7 @@
+@@ -2862,6 +2937,7 @@
  #undef TOUCHES
  }
  __attribute__((hot)) static void run(Arena* a) {
@@ -2046,7 +2398,7 @@
      int packed = 0;  /* the very first buffer is packed after its C_INIT: there is no GL context before it */
      if (s_context != EGL_NO_CONTEXT) pack_client(a), packed = 1;
      for (uint32_t o = 0; o < a->n;) {
-@@ -2869,9 +2923,11 @@
+@@ -2869,9 +2945,11 @@
          uint8_t* q = (uint8_t*)(h + 1);
          o += sizeof *h + h->size;
          g_rcmd = (int)h->type;
@@ -2058,7 +2410,7 @@
              if (!packed && s_context != EGL_NO_CONTEXT) pack_client(a), packed = 1;
              break;
          case C_PATCH: {
-@@ -2920,10 +2976,10 @@
+@@ -2920,10 +2998,10 @@
              break;
          case C_FREE: free_(*(Res**)q); break;
          case C_PRESENT: {
@@ -2071,7 +2423,7 @@
          }
          }
          if (h->type != C_DRAW && h->type != C_PATCH) gc_reset();  /* those used raw GL */
-@@ -3176,7 +3232,11 @@
+@@ -3176,7 +3254,11 @@
         && !usm_direct_menu_active() && !usm_tutorial_pointer_active()
         && !usm_pad_escape_target(NULL);
      g_world_draws = 0;
@@ -2084,7 +2436,7 @@
      flush();
      g_presents++;
  }
-@@ -3565,6 +3625,7 @@
+@@ -3565,6 +3647,7 @@
      static uint32_t timed;
      uint64_t t = ++timed & 7 ? 0 : now_us(), t0 = t;
      if(duo_pending){int tag=duo_pending;duo_pending=0;extern void duo_skin(int,const float*);duo_skin(tag,(const float*)g_main->vsc);}
@@ -2092,7 +2444,7 @@
      patch_state();
      RT(0);
      if (log_on()) spike_note(g_main, n);
-@@ -3572,7 +3633,7 @@
+@@ -3572,7 +3655,7 @@
      const int32_t* sc = (const int32_t*)g_main->scissor;
      if (g_main->rs[28] && g_main->rs[14] && g_main->vs && !usm_stencil_clips(g_main->rs[52],g_main->rs[56]) && main_view(g_main) &&
          (!g_main->rs[174] || (sc[0] <= 0 && sc[1] <= 0 && sc[2] >= (int32_t)g_main->viewport[2] && sc[3] >= (int32_t)g_main->viewport[3])))
@@ -2101,7 +2453,7 @@
      static struct { uint32_t decl, fvf, gen, used; int ne; Elem e[32]; } lay;  /* recording: one thread at a time */
      const D3DState* m = g_main;
      if (g_gc_off || lay.decl != m->decl || lay.fvf != m->fvf || lay.gen != g_layout_gen) {
-@@ -3612,7 +3673,8 @@
+@@ -3612,7 +3695,8 @@
          /* no fog for the sky only: a mesh around the camera reaching past the distance, drawn without depth writes. The
             far city skyline (same shape, depth writes on) and far windows/decals (no depth writes) are fogged: left
             out, they stood out as grey/brown slabs */
@@ -2111,7 +2463,7 @@
          d->idx = idx ? (int32_t)((const uint8_t*)idx - (uint8_t*)ib->bits[0]) : -1;
          memcpy(push(C_DRAW,DRAW_GPU_BYTES),d,DRAW_GPU_BYTES);
      } else {
-@@ -3654,6 +3716,8 @@
+@@ -3654,6 +3738,8 @@
          DrawCmd* d = push(C_DRAW, size);
          memset(d, 0, sizeof *d);
          d->prim = prim, d->n = n, d->client = 1, d->idx32 = (uint8_t)idx32, d->idx = idx ? (int32_t)ioff : -1;
@@ -2190,7 +2542,7 @@
  /* Native title ignores WM_LBUTTONUP while its own selection animation is running (623892).
     Hold the queued release, not the UI thread, until that real state settles. */
  bool usm_title_defer_up(void){
-@@ -347,6 +366,11 @@
+@@ -347,8 +366,20 @@
  extern void usm_free_profile_arm(void);
  extern bool usm_free_file_transition_begin(void),usm_free_file_transition_ready(void);extern void usm_free_file_transition_end(void);
  static const char* r8_free_prepare(void*unused){(void)unused;if(!usm_mode_can_enter()||!usm_free_prepare_path(g_save_dir)||!usm_free_registry_enter())return NULL;return usm_free_prepared_path();}
@@ -2201,13 +2553,27 @@
 +#endif
  static bool r8_free_restore(void*unused){(void)unused;if(!usm_mode_restore())return false;extern void duo_leave(void);duo_leave();usm_free_registry_restore();vlog("[FREE] returned to original title; campaign root restored\n");return true;}
  bool usm_free_title_visible(void){uint64_t t=usm_now_ns(),last=atomic_load(&r8_free_title_seen);return !usm_free_mode_active()&&atomic_load(&r8_free_mode_ready)&&last&&t>=last&&t-last<180000000ull;}
++static USMSoloTitle solo_title;
++static _Atomic uint32_t solo_visual_actor;
++static uint64_t solo_visual_deadline; /* guest-owner thread only */
++bool usm_free_title_pending_visual(void){return atomic_load(&solo_visual_actor)!=0;}
++static void solo_title_visual_end(uint32_t actor){
++ if(actor&&atomic_load(&solo_visual_actor)==actor){usm_pad_native_transition_end(actor);atomic_store(&solo_visual_actor,0);solo_visual_deadline=0;}
++}
  static _Atomic bool title_custom_gradient;
-@@ -357,17 +381,89 @@
+ void usm_title_gradient_custom(bool ready){atomic_store(&title_custom_gradient,ready);}
+ void usm_free_title_art_ready(bool ready){atomic_store(&r8_free_art_ready,ready);if(!ready)atomic_store(&title_custom_gradient,false);}
+@@ -357,17 +388,104 @@
  static _Atomic uint64_t update_title_seen;
  bool usm_update_title_visible(void){uint64_t t=usm_now_ns(),last=atomic_load(&update_title_seen);return last&&t>=last&&t-last<180000000ull;}
  #endif
 -void usm_free_title_tick(void){bool title=title_recent();if(!title)duo_title_hide();
 +void usm_free_title_tick(void){TitleNativeWindow window=title_native_context();bool title=window.fresh;if(!window.current){duo_title_hide();usm_free_menu_cancel(&r8_free_menu);}
++
++ uint32_t visual=atomic_load(&solo_visual_actor);uint64_t now=usm_now_ns();
++ if(visual&&(!window.current||visual!=usm_title_actor||usm_android_paused()||!usm_pad_native_transition_active(visual)||now>solo_visual_deadline)){
++  solo_title.pending=0;solo_title_visual_end(visual);
++ }
   usm_wardrobe_title_sync(usm_title_actor,title&&duo_page()==TITLE_MAIN&&!usm_free_mode_active()&&title_pointer_ready(usm_title_actor),usm_now_ns());
  #ifdef USM_UPDATE_ENABLED
   atomic_store(&update_title_seen,title?usm_now_ns():0);
@@ -2224,7 +2590,6 @@
 +/* Solo custom row owns its complete native pointer gesture, including disabled
 + * taps and release after a canceled drag. Selection itself is deferred to the
 + * exact guest title vtable, never to a cursor mapped to original New Game. */
-+static USMSoloTitle solo_title;
 +static bool solo_title_ready(void){
 + return title_native_context().fresh&&!usm_android_paused()&&title_pointer_ready(usm_title_actor)&&duo_page()==TITLE_MAIN&&
 + !usm_wardrobe_input_owns()&&!usm_free_mode_active()&&atomic_load(&r8_free_art_ready)&&atomic_load(&r8_free_mode_ready)&&usm_mode_can_enter();
@@ -2233,7 +2598,15 @@
 + bool row=title_native_context().current&&!usm_wardrobe_input_owns()&&duo_page()==TITLE_MAIN&&title_slot_at(x,y)==TITLE_FREE;
 + USMSoloTitle next=solo_title;
 + bool owned=solo_title_route(&next,msg,row,row&&solo_title_ready(),usm_title_actor,usm_now_ns());
-+ if(commit)solo_title=next;
++ if(commit){
++  if(next.pending&&!solo_title.pending){
++   /* Only a fresh valid semantic UP can acquire the input fence. On
++      failure require a fresh tap; no native confirm or fake highlight. */
++   if(usm_pad_native_transition_begin(next.actor)){atomic_store(&solo_visual_actor,next.actor);solo_visual_deadline=next.pending+5000000000ull;}
++   else next.pending=0;
++  }
++  solo_title=next;
++ }
 + return owned;
 +}
 +#include "title_custom_gesture.h"
@@ -2264,22 +2637,25 @@
 +bool usm_free_confirm_tick(Ctx*c){
 + if(!solo_title.pending)return false;
 + uint64_t t=usm_now_ns();uint32_t a=usm_title_actor;
-+ if(!c||!title_native_context().current||usm_wardrobe_input_owns()||duo_page()!=TITLE_MAIN||a!=solo_title.actor||
-+    t<solo_title.pending||t-solo_title.pending>5000000000ull){solo_title.pending=0;return false;}
++ if(!c||!title_native_context().current||usm_android_paused()||usm_wardrobe_input_owns()||duo_page()!=TITLE_MAIN||a!=solo_title.actor||
++    !usm_pad_native_transition_active(solo_title.actor)||t<solo_title.pending||t-solo_title.pending>5000000000ull){
++  solo_title.pending=0;solo_title_visual_end(solo_title.actor);return false;
++ }
 + if(!solo_title_ready())return true;
 + uint32_t vt=LD32(a),anim=LD32(a+0xe8);
-+ if(!title_mem(vt,0x50)||LD32(vt+0x3c)!=0x623500u||LD32(vt+0x40)!=0x6235e0u||LD32(vt+0x4c)!=0x6236c0u||!title_mem(anim,0x2e)){solo_title.pending=0;return false;}
++ if(!title_mem(vt,0x50)||LD32(vt+0x3c)!=0x623500u||LD32(vt+0x40)!=0x6235e0u||LD32(vt+0x4c)!=0x6236c0u||!title_mem(anim,0x2e)){solo_title.pending=0;solo_title_visual_end(a);return false;}
 + if(LD8(anim+0x2d))return true;
 + uint16_t row=LD16(a+0x104);uint32_t arg=0,old_ecx=c->ecx,old_esp=c->esp;
 + if(row!=1){uint32_t f=((row+6-1)%6)<=3?0x623500u:0x6235e0u;
 +  c->ecx=a;guest_call(f,1,&arg);c->ecx=old_ecx;c->esp=old_esp;return true;}
 + solo_title.pending=0;
-+ if(!usm_free_file_transition_begin())return false;
++ if(!usm_free_file_transition_begin()){solo_title_visual_end(a);return false;}
 + bool ok=usm_free_menu_down(&r8_free_menu,150,430,t,true)&&usm_free_menu_up(&r8_free_menu,150,430,t,true,r8_free_prepare,NULL);
 + if(ok)ok=usm_mode_enter();
-+ if(!ok){usm_free_registry_restore();usm_free_menu_reset(&r8_free_menu);usm_free_file_transition_end();return false;}
++ if(!ok){usm_free_registry_restore();usm_free_menu_reset(&r8_free_menu);usm_free_file_transition_end();solo_title_visual_end(a);return false;}
 + usm_free_profile_arm();usm_free_file_transition_end();
 + c->ecx=a;guest_call(0x6236c0u,1,&arg);c->ecx=old_ecx;c->esp=old_esp;
++ solo_visual_deadline=usm_now_ns()+5000000000ull; /* bounded native exit animation */
 + vlog("[FREE] exact original New Game confirm (no cursor)\n");return true;
 +}
  void usm_free_title_event(unsigned msg,int32_t x,int32_t y){
@@ -2297,7 +2673,7 @@
      if(msg==0x0201u)usm_free_menu_down(&r8_free_menu,x,y,t,ready);
      else if(msg==0x0202u&&r8_free_menu.down){if(!usm_free_file_transition_begin()){usm_free_menu_cancel(&r8_free_menu);atomic_store(&r8_free_mode_ready,false);vlog("[FREE] existing save handles; selection canceled\n");return;}
          if(usm_free_menu_up(&r8_free_menu,x,y,t,ready,r8_free_prepare,NULL)){if(usm_mode_enter()){usm_free_profile_arm();vlog("[FREE] sandbox selected; dispatching original New Game\n");}else{usm_free_registry_restore();usm_free_menu_reset(&r8_free_menu);}}usm_free_file_transition_end();}
-@@ -378,11 +474,15 @@
+@@ -378,11 +496,15 @@
  extern unsigned duo_title_confirm_pending(void);
  extern void duo_title_confirm_cancel(void),duo_leave(void);
  extern bool duo_title_confirm_commit(unsigned);
@@ -2315,7 +2691,7 @@
   uint32_t vt=LD32(a),anim=LD32(a+0xe8);
   if(!title_mem(vt,0x50)||LD32(vt+0x3c)!=0x623500u||LD32(vt+0x40)!=0x6235e0u||LD32(vt+0x4c)!=0x6236c0u||!title_mem(anim,0x2e)){duo_title_confirm_cancel();return false;}
   if(LD8(anim+0x2d))return true;
-@@ -395,16 +495,19 @@
+@@ -395,16 +517,19 @@
    * guest input message). Preserve original save/registry transaction exactly. */
   if(ok)ok=usm_free_menu_down(&r8_free_menu,150,430,t,true)&&usm_free_menu_up(&r8_free_menu,150,430,t,true,r8_free_prepare,NULL);
   if(ok)ok=usm_mode_enter();
@@ -2327,18 +2703,28 @@
  }
  bool usm_title_map_cursor(int32_t*x,int32_t*y){
 - if(!x||!y||!title_recent())return false;
+- if(usm_wardrobe_input_owns()){*x=-32;*y=-32;return true;}
 + if(!x||!y)return false;
 + TitleNativeWindow window=title_native_context();
 + if(!window.current)return false;
 + if(!window.fresh||usm_android_paused()){*x=-32;*y=-32;return true;}
-  if(usm_wardrobe_input_owns()){*x=-32;*y=-32;return true;}
++ if(usm_wardrobe_input_owns()||usm_free_title_pending_visual()){*x=-32;*y=-32;return true;}
   if(!title_pointer_ready(usm_title_actor)){*x=-32;*y=-32;return true;}
 - int i=title_hit(*x,*y);if(duo_title_free(*x,*y)&&(r8_free_menu.down||usm_free_mode_active()))i=1; /* original New Game */
 + int i=title_hit(*x,*y);if(!(duo_page()==TITLE_MAIN&&title_slot_at(*x,*y)==TITLE_FREE)&&duo_title_free(*x,*y)&&(r8_free_menu.down||usm_free_mode_active()))i=1; /* original New Game */
   if(i<0){*x=-32;*y=-32;return true;}
   uint32_t p=LD32(usm_title_actor+0xec+4*(unsigned)i),g=0;
   if(!title_mem(0x96191cu,4))return false;g=LD32(0x96191cu);
-@@ -595,13 +698,26 @@
+@@ -522,7 +647,7 @@
+  else if(caller==0x613a2fu&&(p==LD32(a+0xb8)||p==LD32(a+0xbc))){
+    /* Original two-layer slanted selection art; preserve shape, texture, z and relative outline. */
+    unsigned i=LD16(a+0x104);
+-   if(atomic_load(&title_custom_gradient)||duo_page()!=TITLE_MAIN||title_original_slot(i)<0||i==4){for(unsigned k=0;k<4;k++){STF32(q+20*k,-2048.f);STF32(q+20*k+4,-2048.f);}return true;}
++   if(atomic_load(&title_custom_gradient)||usm_free_title_pending_visual()||duo_page()!=TITLE_MAIN||title_original_slot(i)<0||i==4){for(unsigned k=0;k<4;k++){STF32(q+20*k,-2048.f);STF32(q+20*k+4,-2048.f);}return true;}
+    float cy=title_row_y(i);
+    uint32_t first=LD32(a+0xec),selected=LD32(a+0xec+4*i);
+    float delta=LDF32(selected+0x38)-LDF32(first+0x38);if(!isfinite(delta))return false;
+@@ -595,13 +720,26 @@
   return (ra==0x61c416u&&p==LD32(a+0x70)&&title_panel_name(p,"pm_splash_back_04"))||
          (ra==0x61c40cu&&p==LD32(a+0x74)&&title_panel_name(p,"pm_splash_back_venom"));
  }
@@ -2366,7 +2752,7 @@
          /* animated menu panels extend outside the canvas: mask that above the menu, below the cursor (depth 0) */
          uint32_t sp = c->esp;
          side_bars(c, &h, 0.5f);
-@@ -799,22 +915,42 @@
+@@ -799,22 +937,42 @@
  static void remote_matrix(uint32_t p,float m[16]){for(unsigned i=0;i<16;i++)m[i]=LDF32(p+4*i);}
  /* Original f4139a0 direction ignores input w; f414360 point adds translation regardless of homogeneous w. */
  static void remote_mul(const float*a,const float*b,float*out){for(unsigned r=0;r<4;r++)for(unsigned c=0;c<4;c++){out[4*r+c]=r==3?b[12+c]:0.f;for(unsigned k=0;k<3;k++)out[4*r+c]+=a[4*r+k]*b[4*k+c];}}
@@ -2409,7 +2795,7 @@
   if(peer||match){extern int remote_tag(uint32_t);extern void duo_next(int);duo_next(peer?remote_tag(pp):1);} if(peer){static _Atomic unsigned total;unsigned t=atomic_fetch_add(&total,1)+1;peer_gpu_generation(pp,c->tls[0],t);if(t<=20||t%100==0)vlog("[PEERGPU] consumed=%u palette=%08x section_bones=%u first=%u\n",t,pp,n,first);}
   if(match&&title_mem(node+0x80,4)&&title_mem(LD32(node+0x80),64)&&title_mem(0x972b20u,n*48)){
    float inv[16],root[16],product[16],err=0.f,invErr=0.f;remote_matrix(LD32(node+0x80),inv);remote_matrix(node,root);remote_mul(root,inv,product);
-@@ -840,16 +976,15 @@
+@@ -840,16 +998,15 @@
  #define PEER_SLOTS 256u
  #define PEER_SLOT 4352u
  static _Atomic uint32_t peer_base,peer_slots,peer_epoch;
@@ -2428,7 +2814,7 @@
   if(!usm_stock_event_candidate(web_read_guest,NULL,stock_pc,stock_edi,out))return false;
   /* Bounded local evidence only. Never record the opaque argument or claim
      accepted mission, actors, checkpoints, crime classification or outcome. */
-@@ -860,7 +995,7 @@
+@@ -860,7 +1017,7 @@
  
  #if defined(USM_R17_STOCK_SIGNAL_OBSERVER) && USM_R17_STOCK_SIGNAL_OBSERVER
  void live_stock_signal_probe(Ctx*c,uint32_t pc,uint32_t mode,uint32_t esp,uint32_t thread){
@@ -2437,7 +2823,7 @@
   USMStockSignal sig;if(!usm_stock_signal(web_read_guest,NULL,pc,mode,esp,thread,&sig))return;
   static uint64_t last[USM_SIGNAL_I_HAVE_BEEN_HIT+1];uint64_t now=usm_now_ns();
   if(!last[sig.kind]||now<last[sig.kind]||now-last[sig.kind]>=1000000000ull){last[sig.kind]=now;vlog("[STOCK_SIGNAL_OBSERVED] emit=%u mode=%u catalog=unknown\n",(unsigned)sig.kind,(unsigned)sig.mode);}
-@@ -875,8 +1010,8 @@
+@@ -875,8 +1032,8 @@
   __real_f_76e050(c);
   uint32_t now=title_mem(tls,4)?LD32(tls):0;
   uint32_t e=atomic_fetch_add(&peer_epoch,1)+1;
@@ -2448,7 +2834,7 @@
    for(unsigned j=0;j<atomic_load(&peer_slots);j++){
     if(atomic_load(&peer_life[j])==2&&peer_slot_tls[j]==tls&&e-peer_slot_epoch[j]>=3)
      atomic_store(&peer_life[j],3);
-@@ -906,7 +1041,24 @@
+@@ -906,7 +1063,24 @@
   uint32_t base=atomic_load(&peer_base),n=atomic_load(&peer_slots);
   return base&&p>=base+128u&&p-base-128u<PEER_SLOT*n&&(p-base-128u)%PEER_SLOT==0;
  }
@@ -2473,7 +2859,7 @@
  #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
   wd_stock_hero_draw(c); /* read-only actual local actor candidate; no online/render mutation */
  #endif
-@@ -919,24 +1071,50 @@
+@@ -919,24 +1093,50 @@
   }
   extern int duo_role(void);extern bool live_objectives_enabled(void);extern void dr_obj_solo_pose(const float*,uint64_t);bool duo=duo_role()!=0;if((!duo&&!live_objectives_enabled())||(duo&&(!peer_diag_on()||!remote_mesh_probe_on()))||!usm_free_mode_active()||usm_pad_context_mode()!=USM_TOUCH_WORLD||usm_loading_active()||tutorial_recent()||pause_recent()||title_recent()||profile_recent())return;
   if(LD8(0x96ff99u)||LD8(0x96ff9au))return;
@@ -2537,7 +2923,7 @@
   /* Current hero, world, owner Ctx, vertex format, bone count and mesh
      have been checked above. A new room can have a different hero address. */
   static uint64_t next_allocation_attempt;
-@@ -996,6 +1174,15 @@
+@@ -996,6 +1196,15 @@
   uint32_t args[4]={mesh,slot,slot+64,0};guest_call(0x770360u,4,args);
   if(i<4||i%30==0)vlog("[PEERDIAG] submit=%u sample=%u root=%.3f %.3f %.3f local=%.3f %.3f %.3f palette=%08x mesh=%08x\n",i,sample,(double)xyz[0],(double)xyz[1],(double)xyz[2],(double)x,(double)y,(double)z,palette,mesh);
   }
@@ -2553,7 +2939,7 @@
  }
  #endif
  
-@@ -1125,7 +1312,7 @@
+@@ -1125,7 +1334,7 @@
        static unsigned count;if(count++<8)vlog("[R9RADAR] anchor=%.2f %.2f yoff=%.2f\n",(double)cx,(double)cy,(double)g_radar_yoff);
  #endif
      }
@@ -2562,7 +2948,7 @@
  }
  
  void f_60cf40(Ctx* c) {  /* fe_distance_race::Draw: the whole animated widget at the right-hand boundary */
-@@ -1172,6 +1359,45 @@
+@@ -1172,6 +1381,45 @@
     is active. The nested +5cc object draws its PanelFile at return 632373.
     Confirm constructor-owned interface frames and active owner, never fog,
     a generic 3D draw or the unrelated corner minimap. */
@@ -2608,7 +2994,7 @@
  static _Atomic uint64_t r11_map_seen;
  bool usm_native_map_active(void){
   uint64_t n=usm_now_ns(),t=atomic_load(&r11_map_seen);
-@@ -1187,7 +1413,7 @@
+@@ -1187,7 +1435,7 @@
   if(!title_panel_name(first,"zm_interface_frame")||!title_panel_name(second,"zm_interface_frame2"))return false;
   unsigned matches=0;for(unsigned i=0;i<n;i++){uint32_t q=LD32(list+4*i);if(q==first)matches|=1;if(q==second)matches|=2;}
   if(matches!=3)return false;
@@ -2617,7 +3003,7 @@
   usm_pad_tutorial_forget();usm_touch_mark_direct_menu();
  #ifdef USM_HOST
   static unsigned traced;if(traced++<8)vlog("[R11MAP] native verified owner=%08x panel=%08x context=%d\n",a-0x5ccu,p,usm_pad_context_mode());
-@@ -2073,6 +2299,9 @@
+@@ -2073,6 +2321,9 @@
  }
  bool usm_panel_recent_punchkick(void){uint64_t t=panel_punchkick_seen,n=usm_now_ns();return t&&n>=t&&n-t<=650000000ull;}
  void f_77afe0(Ctx*c){
@@ -2627,7 +3013,7 @@
   pause_resume_invalidate();panel_mini_quad(c);
   if(pause_transition_panel(c))pause_transition_seen=usm_now_ns();
   r8_qte_visible_quad(c);
-@@ -2096,13 +2325,14 @@
+@@ -2096,13 +2347,14 @@
  #include <pthread.h>
  #include <stdlib.h>
  #include <stdatomic.h>
@@ -2644,7 +3030,7 @@
  #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
  static unsigned wd_stock_profile_hint(void){return atomic_load(&profile_generation);}
  #endif
-@@ -2114,6 +2344,16 @@
+@@ -2114,6 +2366,16 @@
   usm_profile_keys_clear(&profile_keys);
   profile_back_pending=0;profile_back_requested=0;profile_back_busy=false;
  }
@@ -2661,7 +3047,7 @@
  static bool profile_valid(uint32_t a){
   if(!title_mem(a,0x148)||LD32(a)!=0x895790u||LD16(a+0x138)>=8u)return false;
   for(unsigned i=0;i<8;i++){uint32_t p=LD32(a+0xc4+4*i);if(!title_mem(p,0x68)||LD32(p)!=0x879fe0u)return false;}
-@@ -2125,22 +2365,41 @@
+@@ -2125,22 +2387,41 @@
   return title_mem(anim,0x2e)&&!LD8(anim+0x2d);
  }
  bool usm_profile_active(void){
@@ -2710,7 +3096,7 @@
  /* Original manager has seven actors. Slot 3 is title (6138f0),
     slot 5 is Create Profile (633200), current profile owner is a+140.
     State1 originally refuses profile-level cancel; use its own controller's
-@@ -2170,10 +2429,10 @@
+@@ -2170,10 +2451,10 @@
   return usm_profile_active()&&t&&n>=t&&n-t<180000000ull;
  }
  bool usm_profile_back_request(void){
@@ -2724,7 +3110,7 @@
   if(ok){usm_profile_keys_clear(&profile_keys);profile_back_pending=gen;profile_back_requested=usm_now_ns();profile_back_busy=true;}
   pthread_mutex_unlock(&profile_key_lock);return ok;
  }
-@@ -2209,10 +2468,22 @@
+@@ -2209,10 +2490,22 @@
  #endif
   return true;
  }
@@ -2748,7 +3134,7 @@
   pthread_mutex_unlock(&profile_key_lock);return r;
  }
  bool usm_profile_key_dispatch_allowed(uint32_t ascii){return usm_profile_key_valid(ascii)&&profile_game_context();}
-@@ -2235,9 +2506,13 @@
+@@ -2235,9 +2528,13 @@
   return t&&n>=t&&n-t<180000000ull&&profile_valid(profile_actor)&&(!title_recent()||usm_title_seen<=t);
  }
  static void profile_mark(uint32_t a){
@@ -2984,7 +3370,37 @@
  
      init_gui_gl();
      if(!s_prog||!s_font_tex){usm_free_title_art_ready(false);usm_wardrobe_renderer_ready(false);usm_wardrobe_presented(false,wd_now);return;}
-@@ -1127,9 +1177,161 @@
+@@ -1081,6 +1131,9 @@
+           int slot=title_original_slot(row);if(slot<0||row==4)continue;char label[64];bool disabled,selected;
+           if(!usm_title_label_read(row,label,&disabled,&selected)){complete=false;continue;}if(selected)selected_slot=slot;
+         }
++        extern bool usm_free_title_pending_visual(void);
++        bool semantic_free=page==TITLE_MAIN&&usm_free_title_pending_visual();
++        selected_slot=title_visual_slot(page,selected_slot,semantic_free);
+         init_menu_art();bool custom=complete&&menu_art[1].tex&&menu_art[2].tex;
+         WDState wardrobe={0};WDLayout wardrobe_layout={0};
+         if(wd_scope==1||wd_scope==2){
+@@ -1108,6 +1161,7 @@
+         if(custom&&page==TITLE_MAIN)for(unsigned row=0;row<6;row++){
+           int slot=title_original_slot(row);if(slot<0||row==4)continue;char label[64];bool disabled,selected;
+           if(!usm_title_label_read(row,label,&disabled,&selected))continue;
++          if(semantic_free)selected=false;
+           float y=title_slot_center(slot)*1.5f;
+           draw_text_box((TITLE_LEFT+18.f)*2.f,y-40.f,(TITLE_RIGHT-TITLE_LEFT-28.f)*2.f,80.f,title_font,label,0,disabled?disabled_level:1.f,disabled?disabled_level:selected?.92f:.63f,disabled?disabled_level:selected?.58f:.21f,title_alpha);
+         }
+@@ -1118,8 +1172,9 @@
+           int slot=page?i+1:i+TITLE_FREE;
+           const char*label=page==TITLE_DUO_PAGE?duo_extra[i]:page==TITLE_OPTIONS_PAGE?opt_extra[i]:main_extra[i];
+           if(!page&&i<2&&dr_obj_enabled())label=i?"DUO + TASK":"FREE ROAM + TASK";
+-          float y=title_slot_center(slot)*1.5f;float alpha=(!free_available&&((!page&&i==0)||(page==TITLE_DUO_PAGE&&i<2)))?.45f:1.f;
+-          draw_text_box((TITLE_LEFT+18.f)*2.f,y-40.f,(TITLE_RIGHT-TITLE_LEFT-28.f)*2.f,80.f,title_font,label,0,.98f,.56f,.16f,alpha*title_alpha);
++          float y=title_slot_center(slot)*1.5f;bool selected=semantic_free&&slot==TITLE_FREE;
++          float alpha=(!selected&&!free_available&&((!page&&i==0)||(page==TITLE_DUO_PAGE&&i<2)))?.45f:1.f;
++          draw_text_box((TITLE_LEFT+18.f)*2.f,y-40.f,(TITLE_RIGHT-TITLE_LEFT-28.f)*2.f,80.f,title_font,label,0,selected?1.f:.98f,selected?.92f:.56f,selected?.58f:.16f,alpha*title_alpha);
+         }
+         flush_verts(1);
+         usm_free_title_art_ready(true);
+@@ -1127,9 +1182,161 @@
          else if(wd_scope!=1)usm_wardrobe_presented(false,wd_now);
          cleanup_gui_gl_state();return;
      }usm_free_title_art_ready(false);}
@@ -3149,7 +3565,7 @@
      }
      if(labels&&s_original_font){
       float nx[3]={0},ny[3]={0},nw[3]={0};
-@@ -1148,6 +1350,9 @@
+@@ -1148,6 +1355,9 @@
       }
       for(int k=0;k<3;k++)if(labels&(1<<k)){
        float x=nx[k],y=ny[k],w=nw[k];
@@ -3389,7 +3805,105 @@
  }
  
  static int g_fog_smooth = 1, g_fog_skip = 1, g_shadow_soft = 1, g_draw_3d;
-@@ -2438,7 +2488,7 @@
+@@ -1343,11 +1393,22 @@
+ }
+ 
+ /* ---- textures: level 0 goes up on unlock, smaller levels come from glGenerateMipmap ---- */
++/* Keep the last successful conversion capacity after a failed growth.
++   Callers must abandon that upload rather than decode into NULL. */
+ static uint8_t* scratch(uint32_t n) {
+     static uint8_t* b;
+     static uint32_t cap;
+-    if (n > cap) free(b), b = malloc(cap = n);
++    if (n > cap) {
++        uint8_t* next = realloc(b, n);
++        if (!next) return NULL;
++        b = next;
++        cap = n;
++    }
+     return b;
++}
++static void texture_scratch_failed(uint32_t f,uint32_t w,uint32_t h) {
++    static unsigned reports;
++    if (reports < 16) { ++reports; vlog("gl: texture conversion allocation failed format=%u size=%ux%u; previous storage retained\n",f,w,h); }
+ }
+ /* 1 if every DXT1 block is 4-colour (c0 > c1): no transparent texels, so RGB565 loses nothing but precision */
+ static int dxt1_opaque(const uint8_t* p, uint32_t w, uint32_t h) {
+@@ -1509,6 +1570,7 @@
+     uint32_t s = 3;
+     while (s > 1 && ((w >> s) < 8 || (h >> s) < 8)) s--;
+     uint8_t* rgba = scratch(w * h * 4 + (w >> s) * (h >> s) * 2);
++    if (!rgba) {texture_scratch_failed(f,w,h); return -1;}
+     uint16_t* o = (uint16_t*)(rgba + w * h * 4);
+     dxt1_decode(p, w, h, rgba);
+     uint32_t ow = w >> s, oh = h >> s, k = 1u << s;
+@@ -1662,7 +1724,10 @@
+     uint32_t aw=w,ah=h,bpp=0;
+     uint64_t bytes=(uint64_t)pitch_of(f,w)*rows_of(f,h);
+     int mips = r->levels > 1;
+-    if (is_dxt(f) && !(r->usage & 0x601) && r->levels > 1 && !dxt_mips(r) && upload_dxt_small(f, p, w, h)) {
++    int small = is_dxt(f) && !(r->usage & 0x601) && r->levels > 1 && !dxt_mips(r)
++        ? upload_dxt_small(f, p, w, h) : 0;
++    if (small < 0) return;
++    if (small) {
+         uint32_t shift=3;while(shift>1&&((w>>shift)<8||(h>>shift)<8))shift--;
+         aw=w>>shift; ah=h>>shift; bpp=2; mips=0;
+     }
+@@ -1672,11 +1737,13 @@
+            world art) goes up as RGB565, the rest as RGBA8 */
+         if (f == FMT_DXT1 && !(w & 3) && !(h & 3) && dxt1_opaque(p, w, h)) {
+             uint16_t* o = (uint16_t*)scratch(w * h * 2);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             dxt1_to_565(p, w, h, o);
+             bpp=2;
+             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, o);
+         } else {
+             uint8_t* o = scratch(w * h * 4);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             dxt_decode_any(f, p, w, h, o);
+             bpp=4;
+             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, o);
+@@ -1693,6 +1760,7 @@
+         case 21: case 22: { bpp=4; /* A8R8G8B8, X8R8G8B8: BGRA bytes */
+             if(movie_bgra && f==22 && r->usage==0x200 && !r->cube && r->levels<=1 && usm_movie_upload_bgra(w,h,p))break;
+             uint8_t* o = scratch(n * 4);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             for (uint32_t i = 0; i < n; i++)
+                 o[4 * i] = p[4 * i + 2], o[4 * i + 1] = p[4 * i + 1], o[4 * i + 2] = p[4 * i], o[4 * i + 3] = f == 22 ? 255 : p[4 * i + 3];
+             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, o);
+@@ -1701,6 +1769,7 @@
+         case 23: bpp=2; glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, p); break;
+         case 24: case 25: case 26: case 30: { bpp=2; /* X1R5G5B5, A1R5G5B5, A4R4G4B4, X4R4G4B4: alpha moves to the low bits */
+             uint16_t* o = (uint16_t*)scratch(n * 2);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             const uint16_t* s = (const uint16_t*)p;
+             int is4 = f == 26 || f == 30;
+             for (uint32_t i = 0; i < n; i++)
+@@ -1710,6 +1779,7 @@
+         }
+         case 28: { bpp=4; /* A8: Alpha only -> RGBA */
+             uint8_t* o = scratch(n * 4);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             for (uint32_t i = 0; i < n; i++) {
+                 o[4 * i] = 255, o[4 * i + 1] = 255, o[4 * i + 2] = 255, o[4 * i + 3] = p[i];
+             }
+@@ -1718,6 +1788,7 @@
+         }
+         case 50: { bpp=4; /* L8: Luminance -> RGBA */
+             uint8_t* o = scratch(n * 4);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             for (uint32_t i = 0; i < n; i++) {
+                 o[4 * i] = p[i], o[4 * i + 1] = p[i], o[4 * i + 2] = p[i], o[4 * i + 3] = 255;
+             }
+@@ -1726,6 +1797,7 @@
+         }
+         case 51: { bpp=4; /* A8L8: Luminance + Alpha -> RGBA */
+             uint8_t* o = scratch(n * 4);
++            if (!o) {texture_scratch_failed(f,w,h); return;}
+             for (uint32_t i = 0; i < n; i++) {
+                 o[4 * i] = p[2 * i], o[4 * i + 1] = p[2 * i], o[4 * i + 2] = p[2 * i], o[4 * i + 3] = p[2 * i + 1];
+             }
+@@ -2438,7 +2510,7 @@
  typedef struct {
      uint32_t prim, n, base;
      int32_t idx;                    /* -1: none; GPU: byte offset in the index buffer; client: offset in this command */
@@ -3398,7 +3912,7 @@
      uint32_t data[16], stride[16];  /* client: offset in this command of each stream's vertices (0: none) */
      int32_t vbias;                  /* client, set by pack_client: GL offset of a stream's vertices = vbias + data[s] + element offset */
      uint32_t iofs;                  /* client, set by pack_client: byte offset of this draw's indices in g_client_ibo */
-@@ -2639,7 +2689,7 @@
+@@ -2639,7 +2711,7 @@
                  if (q && row >= 0 && row < 256) {
                      const float *f = (const float*)(q + e[i].off), *w = (const float*)st.vsc[row];
                      report(" | depth %.1f zwrite %u fog %d", w[0] * f[0] + w[1] * f[1] + w[2] * f[2] + w[3], st.rs[14],
@@ -3407,7 +3921,7 @@
                  }
                  break;
              }
-@@ -2683,7 +2733,7 @@
+@@ -2683,7 +2755,7 @@
                             free roam; a fixed blue-grey looked like grey slabs), black for an additive pass */
          float far = far_dist();
          fog_cfg_load();
@@ -3416,7 +3930,7 @@
          float fs = far * g_fog_start;
          v4[0] = fs, v4[1] = far > fs ? 1.f / (far - fs) : 0, v4[2] = on;
          /* w: an opaque fogged draw (no blend, no alpha test) may skip its texture work where the fog has fully taken it */
-@@ -2699,7 +2749,7 @@
+@@ -2699,7 +2771,7 @@
          const int32_t *grade_sc=(const int32_t*)st.scissor;
          bool grade_world=on&&st.rs[28]&&st.rs[7]&&st.rs[14]&&st.vs&&!st.rs[27]&&
             (!st.rs[174]||(grade_sc[0]<=0&&grade_sc[1]<=0&&grade_sc[2]>=(int32_t)st.viewport[2]&&grade_sc[3]>=(int32_t)st.viewport[3]));
@@ -3425,7 +3939,7 @@
          uni(p, U_FOGC, p->fogc, 1, v4);
      }
      DT(2);
-@@ -2859,6 +2909,7 @@
+@@ -2859,6 +2931,7 @@
  #undef TOUCHES
  }
  __attribute__((hot)) static void run(Arena* a) {
@@ -3433,7 +3947,7 @@
      int packed = 0;  /* the very first buffer is packed after its C_INIT: there is no GL context before it */
      if (s_context != EGL_NO_CONTEXT) pack_client(a), packed = 1;
      for (uint32_t o = 0; o < a->n;) {
-@@ -2866,9 +2917,11 @@
+@@ -2866,9 +2939,11 @@
          uint8_t* q = (uint8_t*)(h + 1);
          o += sizeof *h + h->size;
          g_rcmd = (int)h->type;
@@ -3445,7 +3959,7 @@
              if (!packed && s_context != EGL_NO_CONTEXT) pack_client(a), packed = 1;
              break;
          case C_PATCH: {
-@@ -2917,9 +2970,9 @@
+@@ -2917,9 +2992,9 @@
              break;
          case C_FREE: free_(*(Res**)q); break;
          case C_PRESENT: {
@@ -3457,7 +3971,7 @@
          }
          }
          if (h->type != C_DRAW && h->type != C_PATCH) gc_reset();  /* those used raw GL */
-@@ -3172,7 +3225,11 @@
+@@ -3172,7 +3247,11 @@
         && !usm_direct_menu_active() && !usm_tutorial_pointer_active()
         && !usm_pad_escape_target(NULL);
      g_world_draws = 0;
@@ -3470,7 +3984,7 @@
      flush();
      g_presents++;
  }
-@@ -3607,7 +3664,8 @@
+@@ -3607,7 +3686,8 @@
          /* no fog for the sky only: a mesh around the camera reaching past the distance, drawn without depth writes. The
             far city skyline (same shape, depth writes on) and far windows/decals (no depth writes) are fogged: left
             out, they stood out as grey/brown slabs */
@@ -3480,7 +3994,7 @@
          d->idx = idx ? (int32_t)((const uint8_t*)idx - (uint8_t*)ib->bits[0]) : -1;
          memcpy(push(C_DRAW,DRAW_GPU_BYTES),d,DRAW_GPU_BYTES);
      } else {
-@@ -3649,6 +3707,8 @@
+@@ -3649,6 +3729,8 @@
          DrawCmd* d = push(C_DRAW, size);
          memset(d, 0, sizeof *d);
          d->prim = prim, d->n = n, d->client = 1, d->idx32 = (uint8_t)idx32, d->idx = idx ? (int32_t)ioff : -1;
@@ -3656,6 +4170,18 @@
   }
   profile_actor=a;
   atomic_store(&profile_text_l,88);atomic_store(&profile_text_r,552);
+--- a/r11-overrides/pre/ios-runtime-draft/menu_policy.h
++++ b/r11-overrides/pre/ios-runtime-draft/menu_policy.h
+@@ -15,3 +15,9 @@
+ static inline int title_native_row(int page,int slot){if(page==TITLE_OPTIONS_PAGE){if(slot==1)return 4;if(slot==2)return 3;return -1;}if(page!=TITLE_MAIN)return -1;switch(slot){case TITLE_CONTINUE:return 0;case TITLE_NEW:return 1;case TITLE_LOAD:return 2;case TITLE_QUIT:return 5;default:return -1;}}
+ static inline int title_scroll_clamp(int top,int count,int rows){int max=count>rows?count-rows:0;return top<0?0:top>max?max:top;}
+ static inline int title_scroll_focus(int top,int row,int count,int rows){if(row<top)top=row;else if(row>=top+rows)top=row-rows+1;return title_scroll_clamp(top,count,rows);}
++
++/* Native row movement is an implementation detail of accepted Free Roam.
++ * Visible selection reflects what the user actually tapped, not New Game. */
++static inline int title_visual_slot(int page,int native_slot,bool solo_pending){
++ return page==TITLE_MAIN&&solo_pending?TITLE_FREE:native_slot;
++}
 --- a/r11-overrides/pre/ios-runtime-draft/shims_user32.c
 +++ b/r11-overrides/pre/ios-runtime-draft/shims_user32.c
 @@ -46,8 +46,12 @@
@@ -4485,9 +5011,11 @@
  static unsigned gesture_hint;
  static uint64_t gesture_seen,gesture_start;
  #include "hero_motion.h"
-@@ -44,9 +45,17 @@
+@@ -43,16 +44,26 @@
+  }return b;
  }
  static void ft_clear_locked(void);
++static void cancel_mobile_traversal_for_escape_locked(void);
  static void clear_camera_locked(void);
 -static bool orbit_hold,swing_assist_scope;
 -static USMSwingInputAssist swing_assist;
@@ -4506,14 +5034,46 @@
  static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
  static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
  
-@@ -158,13 +167,15 @@
+ static bool scene_menu,movie_active,menu_open;
+ static USMTouchMode touch_mode=USM_TOUCH_WORLD;
+ static USMNativePointer native_pointer;
++static uint32_t native_transition_actor;
+ static uint64_t prompt_seen[USM_ACTION_COUNT],paired_seen;
+ static uint64_t visible_prompt_frame,visible_prompt_line_frame,tutorial_body_frame;
+ #define TUTORIAL_FRESH_NS UINT64_C(350000000)
+@@ -132,7 +143,7 @@
+   uint64_t now=clock_ns();
+   if(next==USM_TOUCH_WORLD&&touch_mode==USM_TOUCH_NATIVE_MENU&&tutorial_mask&&tutorial_fresh_locked(now))tutorial_carry=now;
+   else forget_tutorial_locked();
+-  touch_mode=next;usm_native_pointer_clear(&native_pointer);memset(prompt_seen,0,sizeof prompt_seen);paired_seen=visible_prompt_frame=visible_prompt_line_frame=0;memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;}
++  touch_mode=next;native_transition_actor=0;usm_native_pointer_clear(&native_pointer);memset(prompt_seen,0,sizeof prompt_seen);paired_seen=visible_prompt_frame=visible_prompt_line_frame=0;memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;}
+ }
+ void usm_pad_context_scene(bool m,bool c){pthread_mutex_lock(&lock);scene_menu=m && !c;update_context_locked();pthread_mutex_unlock(&lock);}
+ void usm_pad_context_movie(bool m){pthread_mutex_lock(&lock);movie_active=m;if(m)forget_tutorial_locked();update_context_locked();pthread_mutex_unlock(&lock);}
+@@ -158,13 +169,30 @@
  void usm_pad_pause_resume_clear(void){pthread_mutex_lock(&lock);pause_resume_clear_locked();pthread_mutex_unlock(&lock);}
  
  bool usm_pad_native_pointer_enabled(void){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked();pthread_mutex_unlock(&lock);return r;}
 -bool usm_pad_native_pointer_begin(uint64_t owner,float x,float y,uint32_t now){pthread_mutex_lock(&lock);bool r=false;uint64_t t=clock_ns();
-+static bool native_pointer_begin_kind(uint64_t owner,float x,float y,uint32_t now,bool map_drag){pthread_mutex_lock(&lock);bool r=false;uint64_t t=clock_ns();
-  if(native_pointer_enabled_locked()&&!pause_resume_owner){
+- if(native_pointer_enabled_locked()&&!pause_resume_owner){
 -  if(owner&&!native_pointer.owner&&!native_pointer.delivered_owner&&!native_pointer.count&&pause_resume_recent_locked(t)&&pause_resume_hit(x,y)){
++/* The accepted semantic title UP has already been consumed (no native
++ * button still delivered). Any queued later taps belong to the old title,
++ * never the original profile/next screen. Fence new input until owner exit. */
++bool usm_pad_native_transition_begin(uint32_t actor){
++ pthread_mutex_lock(&lock);bool ok=actor&&native_pointer_enabled_locked()&&!native_transition_actor&&!native_pointer.delivered_owner&&!pause_resume_owner;
++ if(ok){usm_native_pointer_clear(&native_pointer);native_transition_actor=actor;}
++ pthread_mutex_unlock(&lock);return ok;
++}
++bool usm_pad_native_transition_active(uint32_t actor){
++ pthread_mutex_lock(&lock);bool ok=actor&&native_transition_actor==actor&&native_pointer_enabled_locked();pthread_mutex_unlock(&lock);return ok;
++}
++void usm_pad_native_transition_end(uint32_t actor){
++ pthread_mutex_lock(&lock);if(actor&&native_transition_actor==actor){native_transition_actor=0;usm_native_pointer_clear(&native_pointer);}pthread_mutex_unlock(&lock);
++}
++
++static bool native_pointer_begin_kind(uint64_t owner,float x,float y,uint32_t now,bool map_drag){pthread_mutex_lock(&lock);bool r=false;uint64_t t=clock_ns();
++ if(native_pointer_enabled_locked()&&!native_transition_actor&&!pause_resume_owner){
 +  if(!map_drag&&owner&&!native_pointer.owner&&!native_pointer.delivered_owner&&!native_pointer.count&&pause_resume_recent_locked(t)&&pause_resume_hit(x,y)){
     pause_resume_owner=owner;pause_resume_touch_actor=pause_resume_actor;pause_resume_down=t;pause_resume_dragged=false;r=true;
 -  }else if(!pause_resume_recent_locked(t)||!pause_resume_hit(x,y))r=usm_native_pointer_begin(&native_pointer,owner,x,y,now);
@@ -4525,7 +5085,18 @@
  bool usm_pad_native_pointer_move(uint64_t owner,float x,float y,uint32_t now){pthread_mutex_lock(&lock);bool r=false;
   if(owner&&pause_resume_owner==owner){if(!pause_resume_hit(x,y))pause_resume_dragged=true;r=true;}
   else r=native_pointer_enabled_locked()&&usm_native_pointer_move(&native_pointer,owner,x,y,now);
-@@ -187,7 +198,7 @@
+@@ -177,8 +205,8 @@
+   pause_resume_cancel_locked();r=true;
+  }else r=native_pointer_enabled_locked()&&usm_native_pointer_finish(&native_pointer,owner,x,y,commit,now);
+  pthread_mutex_unlock(&lock);return r;}
+-bool usm_pad_native_pointer_peek(USMNativeMsg*out,uint32_t hwnd,uint32_t min,uint32_t max,bool remove){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked()&&usm_native_pointer_peek(&native_pointer,out,hwnd,min,max,remove);pthread_mutex_unlock(&lock);return r;}
+-bool usm_pad_native_pointer_cursor(int32_t*x,int32_t*y){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked()&&usm_native_pointer_cursor(&native_pointer,x,y);pthread_mutex_unlock(&lock);return r;}
++bool usm_pad_native_pointer_peek(USMNativeMsg*out,uint32_t hwnd,uint32_t min,uint32_t max,bool remove){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked()&&!native_transition_actor&&usm_native_pointer_peek(&native_pointer,out,hwnd,min,max,remove);pthread_mutex_unlock(&lock);return r;}
++bool usm_pad_native_pointer_cursor(int32_t*x,int32_t*y){pthread_mutex_lock(&lock);bool r=false;if(native_pointer_enabled_locked()){if(native_transition_actor&&x&&y){*x=*y=-32;r=true;}else r=usm_native_pointer_cursor(&native_pointer,x,y);}pthread_mutex_unlock(&lock);return r;}
+ 
+ static int32_t axis(float f) { if (!isfinite(f)) return 0; if (f>1) f=1; if(f< -1)f=-1; return (int32_t)lroundf(f*32767.f); }
+ static void cancel_slide_locked(Contact*c);
+@@ -187,7 +215,7 @@
   uint64_t actions=mask&((BIT(USM_ACTION_COUNT))-1);if(!actions)return NULL;
   if(pressed){for(unsigned a=0;a<USM_ACTION_COUNT;a++)if(!usm_pad_action_allowed(touch_mode,(USMAction)a))actions&=~BIT(a);}
   if(!actions)return NULL;
@@ -4534,7 +5105,52 @@
   uint64_t before=held_locked();
   Contact *free_slot=0,*s=0;
   for(unsigned i=0;i<MAX_CONTACTS;i++){if(contacts[i].owner==owner){s=&contacts[i];break;}if(!contacts[i].owner&&!free_slot)free_slot=&contacts[i];}
-@@ -235,7 +246,51 @@
+@@ -215,11 +243,16 @@
+  /* The touch and its pulse-only status must become visible in one lock
+   * transaction, never let a guest poll observe an unintended held Jump. */
+  if(c&&!c->jump_since&&!c->jump_pulse_only&&mc_active().hold_swing&&now&&touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state>=0&&usm_motion_fresh(now,swing_seen)){
+-  c->jump_since=now;
+-  /* Genuine original prompt/meter contexts retain their existing hold behavior. */
+-  bool jump_prompt=(prompt_seen[USM_JUMP]&&now>=prompt_seen[USM_JUMP]&&now-prompt_seen[USM_JUMP]<650000000ull)||
+-   (tutorial_carry&&now>=tutorial_carry&&now-tutorial_carry<TUTORIAL_CARRY_NS&&(tutorial_mask&BIT(USM_JUMP)));
+-  c->jump_pulse_only=!jump_prompt&&!ft_live_locked();
++  /* Genuine original prompt/meter contexts retain held Jump. Raw R2
++     remains accessible through the combined hold only when the original
++     escape UI actually presents a Swing instruction. A generic Jump hold
++     must not become an accidental alternate-trigger escape input. */
++  bool carry=tutorial_carry&&now>=tutorial_carry&&now-tutorial_carry<TUTORIAL_CARRY_NS;
++  bool jump_prompt=(prompt_seen[USM_JUMP]&&now>=prompt_seen[USM_JUMP]&&now-prompt_seen[USM_JUMP]<650000000ull)||(carry&&(tutorial_mask&BIT(USM_JUMP)));
++  bool swing_prompt=(prompt_seen[USM_SWING]&&now>=prompt_seen[USM_SWING]&&now-prompt_seen[USM_SWING]<650000000ull)||(carry&&(tutorial_mask&BIT(USM_SWING)));
++  bool escape=ft_live_locked()!=0;
++  c->jump_since=(!escape||swing_prompt)?now:0;
++  c->jump_pulse_only=!jump_prompt&&!escape;
+  }
+  pthread_mutex_unlock(&lock);
+ }
+@@ -231,11 +264,74 @@
+  if(pulse_owner[USM_ZIP]==c->owner&&!(held_locked()&BIT(USM_ZIP))){frame_bits&=~BIT(USM_ZIP);pulse_owner[USM_ZIP]=0;}
+  c->slide_owned=false;
+ }
++/* Exact reader+visible native escape meter activation may happen without
++ * leaving WORLD. Cancel only old automatic Jump-hold promotion; explicit
++ * Swing/R2 contacts and physical triggers remain untouched. Existing Jump
++ * pulse/held semantics are retained and this hold cannot re-arm on expiry. */
++static void cancel_mobile_traversal_for_escape_locked(void){
++ bool demoted=false,pulse_demoted=false;
++ for(unsigned i=0;i<MAX_CONTACTS;i++){
++  Contact*c=&contacts[i];if(!c->owner||!c->jump_since)continue;
++  if(c->jump_promoted){
++   demoted=true;pulse_demoted|=pulse_owner[USM_SWING]==c->owner;
++   cancel_slide_locked(c);c->active&=~BIT(USM_SWING);
++   unsigned n=0;for(unsigned j=0;j<edge_count[USM_SWING];j++)if(edges[USM_SWING][j].owner!=c->owner)edges[USM_SWING][n++]=edges[USM_SWING][j];edge_count[USM_SWING]=n;
++  }
++  c->jump_since=0;c->jump_promoted=false;
++ }
++ if(demoted&&!(held_locked()&BIT(USM_SWING))&&(!pulse_owner[USM_SWING]||pulse_demoted)){
++  frame_bits&=~BIT(USM_SWING);pulse_owner[USM_SWING]=0;
++ }
++}
+ static bool slide_live_locked(const Contact*c,uint64_t now){
   return touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state==1&&usm_motion_fresh(now,swing_seen)&&
    (c->active&BIT(USM_SWING))&&!ft_live_locked();
  }
@@ -4586,7 +5202,7 @@
   for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].slide_owned&&!slide_live_locked(&contacts[i],now))cancel_slide_locked(&contacts[i]);
  }
  bool usm_pad_mobile_webzip_slide(uint64_t owner,bool inside,uint64_t now){
-@@ -275,11 +330,15 @@
+@@ -275,11 +371,15 @@
   for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){cancel_slide_locked(&contacts[i]);promoted|=contacts[i].jump_promoted;contacts[i]=(Contact){0};}
   if(promoted){unsigned n=0;for(unsigned i=0;i<edge_count[USM_SWING];i++)if(edges[USM_SWING][i].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][i];edge_count[USM_SWING]=n;}
   for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}pthread_mutex_unlock(&lock);}
@@ -4605,10 +5221,13 @@
   uint64_t removed=0;
   for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){removed|=contacts[i].active;contacts[i]=(Contact){0};}
   for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}
-@@ -288,35 +347,48 @@
+@@ -288,35 +388,48 @@
    unsigned n=0;for(unsigned i=0;i<edge_count[a];i++)if(edges[a][i].owner!=owner)edges[a][n++]=edges[a][i];edge_count[a]=n;
    if((pulse_owner[a]==owner||(removed&BIT(a)))&&!(held&BIT(a))){frame_bits&=~BIT(a);pulse_owner[a]=0;}
   }
+- pthread_mutex_unlock(&lock);
+-}
+-void usm_pad_reset(void){pthread_mutex_lock(&lock);if(native_pointer_enabled_locked())usm_native_pointer_cancel_all(&native_pointer,0);else usm_native_pointer_clear(&native_pointer);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;menu_read=menu_count=0;memset(prompt_seen,0,sizeof prompt_seen);paired_seen=visible_prompt_frame=visible_prompt_line_frame=0;forget_tutorial_locked();pthread_mutex_unlock(&lock);}
 +}
 +void usm_pad_cancel(uint64_t owner){
 + if(!owner)return;
@@ -4641,9 +5260,9 @@
 +void usm_pad_gamepad_disconnect(void){
 + pthread_mutex_lock(&lock);cancel_owner_locked(USM_GC_OWNER);
 + gc_raw=gc_blocked=gc_applied=0;gc_orbit_hold=false;memset(gc_axes,0,sizeof gc_axes);memset(gc_axis_live,0,sizeof gc_axis_live);memset(gc_axis_blocked,0,sizeof gc_axis_blocked);
-  pthread_mutex_unlock(&lock);
- }
- void usm_pad_reset(void){pthread_mutex_lock(&lock);if(native_pointer_enabled_locked())usm_native_pointer_cancel_all(&native_pointer,0);else usm_native_pointer_clear(&native_pointer);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;menu_read=menu_count=0;memset(prompt_seen,0,sizeof prompt_seen);paired_seen=visible_prompt_frame=visible_prompt_line_frame=0;forget_tutorial_locked();pthread_mutex_unlock(&lock);}
++ pthread_mutex_unlock(&lock);
++}
++void usm_pad_reset(void){pthread_mutex_lock(&lock);native_transition_actor=0;if(native_pointer_enabled_locked())usm_native_pointer_cancel_all(&native_pointer,0);else usm_native_pointer_clear(&native_pointer);memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;menu_read=menu_count=0;memset(prompt_seen,0,sizeof prompt_seen);paired_seen=visible_prompt_frame=visible_prompt_line_frame=0;forget_tutorial_locked();pthread_mutex_unlock(&lock);}
  void usm_pad_swap_ab(bool swap){pthread_mutex_lock(&lock);swap_ab=swap;pthread_mutex_unlock(&lock);}
  static USMPad snapshot_locked(uint64_t actions){
   const uint64_t map[USM_ACTION_COUNT]={swap_ab?BIT(0):BIT(1),swap_ab?BIT(1):BIT(0),BIT(3),BIT(2),BIT(6),BIT(7),BIT(10),BIT(4),BIT(5),BIT(11),BIT(13),BIT(15),BIT(12),BIT(14)};
@@ -4674,7 +5293,7 @@
  USMPad usm_pad_guest_snapshot_ex(uint64_t now,bool observe,bool axes){
   pthread_mutex_lock(&lock);
   if(!now)now=clock_ns();
-@@ -336,22 +408,22 @@
+@@ -336,22 +449,22 @@
    }
    if(!(prior_bits&group)){
     next|=group;
@@ -4703,7 +5322,16 @@
    for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].jump_since){
     uint64_t owner=contacts[i].owner;contacts[i].active&=~BIT(USM_SWING);contacts[i].jump_since=0;contacts[i].jump_promoted=false;
     unsigned n=0;for(unsigned j=0;j<edge_count[USM_SWING];j++)if(edges[USM_SWING][j].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][j];edge_count[USM_SWING]=n;
-@@ -405,5 +477,20 @@
+@@ -381,7 +494,7 @@
+ 
+ void usm_pad_menu_set_open(bool open) {
+  pthread_mutex_lock(&lock);
+- if(menu_open!=open){menu_open=open;memset(prompt_seen,0,sizeof prompt_seen);paired_seen=visible_prompt_frame=visible_prompt_line_frame=0;forget_tutorial_locked();usm_native_pointer_clear(&native_pointer);menu_read=menu_count=0;memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;}
++ if(menu_open!=open){menu_open=open;native_transition_actor=0;memset(prompt_seen,0,sizeof prompt_seen);paired_seen=visible_prompt_frame=visible_prompt_line_frame=0;forget_tutorial_locked();usm_native_pointer_clear(&native_pointer);menu_read=menu_count=0;memset(contacts,0,sizeof contacts);memset(sticks,0,sizeof sticks);clear_edges_locked();hero_slot=-1;}
+  pthread_mutex_unlock(&lock);
+ }
+ bool usm_pad_menu_is_open(void){pthread_mutex_lock(&lock);bool r=menu_open;pthread_mutex_unlock(&lock);return r;}
+@@ -405,5 +518,20 @@
  
  
  /* Local manual orbit permission, clear on menus/context and explicit center. */
@@ -4748,7 +5376,15 @@
  bool usm_pad_actual_swing(void);
  bool usm_pad_spider_known(void);
  /* Positive-only native nearby last-attacker cue, expiring automatically. */
-@@ -77,6 +79,7 @@
+@@ -73,10 +75,15 @@
+ 
+ /* Native PC menu pointer only; the custom mobile options queue remains separate. */
+ bool usm_pad_native_pointer_enabled(void);
++/* Only an accepted semantic title transition owns this generation. */
++bool usm_pad_native_transition_begin(uint32_t title_actor);
++bool usm_pad_native_transition_active(uint32_t title_actor);
++void usm_pad_native_transition_end(uint32_t title_actor);
+ void usm_pad_pause_resume_seen(uint64_t actor,uint64_t now);
  void usm_pad_pause_resume_clear(void);
  bool usm_pad_pause_resume_request(uint64_t owner);
  bool usm_pad_native_pointer_begin(uint64_t owner,float x,float y,uint32_t now_ms);
@@ -4756,7 +5392,7 @@
  bool usm_pad_native_pointer_move(uint64_t owner,float x,float y,uint32_t now_ms);
  bool usm_pad_native_pointer_finish(uint64_t owner,float x,float y,bool commit,uint32_t now_ms);
  bool usm_pad_native_pointer_peek(USMNativeMsg *out,uint32_t hwnd,uint32_t min,uint32_t max,bool remove);
-@@ -85,9 +88,17 @@
+@@ -85,9 +92,17 @@
  
  /* Real, guarded game meter and relative look gestures. */
  void usm_pad_escape_reader(uint32_t actor,unsigned previous);
@@ -4838,8 +5474,8 @@
 +# Guard the original mobile control contract on every exact source build
 +# (these are host tests, not physical-device gameplay).
 +export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
-+for test in camera_owner_stall swing_input_assist relative_camera swing_touch test_pad_swing mobile_hold_traversal pad_edge_delivery webzip_slide test_pause_resume tutorial_latch gesture_hint city_hud_placement native_menu_pointer native_owner_transition; do
-+ xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-input "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
++for test in camera_owner_stall swing_input_assist relative_camera swing_touch test_pad_swing mobile_hold_traversal pad_edge_delivery webzip_slide test_pause_resume tutorial_latch gesture_hint city_hud_placement native_menu_pointer native_owner_transition context_hold_escape solo_title_fence; do
++ xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-input -I ios-runtime-draft "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
 + "simulator-smoke/out/$test-test"
 +done
 +xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -I port-input port-input/tests/physical_gamepad.c port-input/pad.c -pthread -lm -o simulator-smoke/out/physical-gamepad-test
@@ -4915,7 +5551,30 @@
  typedef struct {
   uint32_t magic,slot,seq,index;
   uint64_t rig;
-@@ -111,8 +119,12 @@
+@@ -102,7 +110,21 @@
+  return ok;
+ }
+ static bool send_wire(const void*p,size_t n){return nearby?room_send(p,n):inviteMode?duo_link_write(&invited,p,n):duo_write_packet(&conn,p,n);}
+-static int receive_wire(void*p,size_t n,uint64_t now){return nearby?room_read(p,n):inviteMode?duo_link_read(&invited,p,n,now/1000000):duo_read_packet(&conn,p,n);}
++#if defined(TRIO_TEST) && !defined(__APPLE__)
++extern int room_read_stamped(void*,size_t,uint64_t*) __attribute__((weak));
++#endif
++static int receive_wire(void*p,size_t n,uint64_t now,uint64_t*at){
++ *at=now;
++ if(nearby){
++#if defined(__APPLE__)
++  return room_read_stamped(p,n,at);
++#elif defined(TRIO_TEST)
++  if(room_read_stamped)return room_read_stamped(p,n,at);
++#endif
++  return room_read(p,n);
++ }
++ return inviteMode?duo_link_read(&invited,p,n,now/1000000):duo_read_packet(&conn,p,n);
++}
+ static int signPacket(const Packet*b,unsigned char*out){
+ #ifdef __APPLE__
+  CCHmac(kCCHmacAlgSHA256,key,32,b,offsetof(Packet,mac),out);return 1;
+@@ -111,8 +133,12 @@
  #endif
  }
  #include "activity.inc"
@@ -4928,7 +5587,7 @@
  #endif
  static int unequal(const uint8_t*a,const uint8_t*b,int n){unsigned d=0;while(n--)d|=*a++^*b++;return d!=0;}
  static bool objective_mac(const uint8_t k[32],const void*p,size_t n,uint8_t out[32]){
-@@ -171,8 +183,8 @@
+@@ -171,8 +197,8 @@
   if(!w||!r||!streams[showing].playing||sample!=streams[showing].visible_seq||now/1000000!=streams[showing].visible_since||!streams[showing].visible.visible||!web_path_valid(&streams[showing].visible,r))return false;
   *w=streams[showing].visible;return true;
  }
@@ -4939,7 +5598,7 @@
  static Remote remotes[2];
  // One bounded repair per outgoing rigid snapshot, only within the jitter window.
  // Host forwards only validated frames. No independent prediction at the relay.
-@@ -200,50 +212,104 @@
+@@ -200,50 +226,104 @@
  static void live_receive(uint64_t now,uint64_t rig);
  static uint64_t tx,lastPulse;
  static uint32_t pulseSeq;
@@ -5017,10 +5676,10 @@
 + live_receive(now,activeRig);event_tick(now/1000000);original_event_tick(now);
  #ifdef USM_R18_ORIGINAL_OBSERVATION
   r18_original_tick(now/1000000);
-+#endif
+ #endif
 +#ifdef USM_ORIGINAL_SELECT_TRANSPORT
 + original_select_tick(now/1000000);
- #endif
++#endif
   objective_completed();objective_publish();
   if(!objective_ready())return;
  
@@ -5060,7 +5719,7 @@
   if(objective_opt_in){objective_city_seen=now;memcpy(objective_pos,r+12,sizeof objective_pos);objective_tick(now);live_receive(now,rig);objective_completed();objective_publish();if(!objective_ready())return false;}
   if(now-tx>=33000000){
    Packet packet;memset(&packet,0,sizeof packet);packet.magic=0x334f5355;packet.slot=slot;packet.seq=++seq;packet.rig=rig;
-@@ -266,10 +332,13 @@
+@@ -266,10 +346,13 @@
    }
    tx=now;
   }
@@ -5075,8 +5734,12 @@
  #endif
   }
   if(++count%250==0)fprintf(stderr,"[PLAY] frames=%u mix=%u held=%u late=%u reorder=%u disconnect=%u delay=%.1f\n",count,streams[showing].blends,streams[showing].held,streams[showing].late,streams[showing].reorders,streams[showing].disconnects,streams[showing].delay);
-@@ -288,32 +357,56 @@
-   int n=receive_wire(&b,DUO_PACKET_WIRE_SIZE,now);if(n<0)break;
+@@ -285,35 +368,65 @@
+ static void live_receive(uint64_t now,uint64_t rig){
+  for(int i=0;i<64;i++){
+   Packet b;unsigned char tag[32];
+-  int n=receive_wire(&b,DUO_PACKET_WIRE_SIZE,now);if(n<0)break;
++  uint64_t received=now;int n=receive_wire(&b,DUO_PACKET_WIRE_SIZE,now,&received);if(n<0)break;
    if(n>0&&!memcmp(&b,"DRP1",4)){if(objective_opt_in){drs_receive(&objectives,(const uint8_t*)&b,DRS_PACKET,now/1000000);objective_publish();}continue;}
    if(!objective_ready())continue;
 -  if((nearby?n!=DUO_PACKET_WIRE_SIZE:n<=0)||b.magic!=0x334f5355||(nearby?room_source(slot,b.slot)<0:b.slot!=1-slot)||b.index>
@@ -5087,6 +5750,12 @@
 -#endif
 +  if((nearby?n!=DUO_PACKET_WIRE_SIZE:n<=0)||b.magic!=0x334f5355||(nearby?(room_source(slot,b.slot)<0||activeCapacity<2||activeCapacity>3||b.slot>=activeCapacity):b.slot!=1-slot)||b.index>(nearby?OEC_PACKET_INDEX:7u)
   ||!signPacket(&b,tag)||unequal(tag,b.mac,32))continue;
++  /* MC receipt may precede this game-thread pulse by many frames. Drop
++   * expired pose/pulse/OEC before any replay, liveness or playout changes.
++   * A callback racing the tick can have a slightly newer monotonic time;
++   * cap to this game tick rather than fabricate an old receipt. */
++  uint64_t observed=room_observed_at(now,received);
++  if(nearby&&!room_queue_arrival_fresh(room_queue_class(b.index),now,observed))continue;
    if(b.index==7){event_read(&b,now/1000000);continue;}
  #ifdef USM_R18_ORIGINAL_OBSERVATION
    if(b.index==8){r18_original_read(&b,now/1000000);continue;}
@@ -5095,7 +5764,7 @@
 +  if(b.index==UOS_PACKET_INDEX){original_select_read(&b,now/1000000);continue;}
 +  if(b.index==8)continue;
 +#endif
-+  if(b.index==OEC_PACKET_INDEX){original_event_read(&b,now);continue;}
++  if(b.index==OEC_PACKET_INDEX){original_event_read(&b,observed);continue;}
 +  /* Reserved optional feature indices must never enter pose assembly. */
 +  if(b.index>6)continue;
    int who=nearby?room_source(slot,b.slot):0; Remote*peer=&remotes[who];
@@ -5107,8 +5776,9 @@
 +      !original_event_nonzero((const uint8_t*)b.middle,sizeof b.middle)&&
 +      !original_event_nonzero(b.payload,sizeof b.payload)&&uso2_newer(b.seq,peer->heard,peer->heard!=0)){
      if(nearby&&!slot)room_forward(b.slot,&b,DUO_PACKET_WIRE_SIZE);
-     peer->heard=b.seq;streams[who].pulse=now/1000000;
-+    if(duo_guide_authenticated)duo_guide_authenticated(who,now);
+-    peer->heard=b.seq;streams[who].pulse=now/1000000;
++    peer->heard=b.seq;streams[who].pulse=observed/1000000;
++    if(duo_guide_authenticated)duo_guide_authenticated(who,observed);
      if(peer->heard%10==1)fprintf(stderr,"[PULSE] alive %u\n",peer->heard);
     }
     continue;
@@ -5140,7 +5810,7 @@
    WebPath rope={0};
    if(f.web_mask){
     if(f.web_mask!=3||f.anim!=1)continue;
-@@ -323,16 +416,22 @@
+@@ -323,16 +436,22 @@
    }
    int32_t step=(int32_t)(b.seq-peer->last);
    if(peer->seen&&step<=0&&(step<=-64||(peer->seen&(1ull<<(-step)))))continue;
@@ -5165,31 +5835,32 @@
     parts=a;a->pieces[b.index-1]=b;
     memcpy(a->world+(b.index-1)*14,b.payload,b.index==5?640:896);
     a->mask|=1u<<(b.index-1);if(a->mask!=31)continue;
-@@ -341,8 +440,26 @@
+@@ -341,8 +460,26 @@
    bool ok=true;
    for(int j=0;j<66;j++){ok&=valid(peer->partial[j],5000);for(int a=12;a<15;a++)ok&=fabsf(peer->partial[j][a]-root[a])<16;}
    if(!ok)continue;
+-  if(!queue_pose(&streams[who],now/1000000,f.tick,b.seq,root,peer->partial))continue;
+-  if(!peer->seen||step>0){peer->seen=!peer->seen||step>=64?1:(peer->seen<<step)|1;peer->last=b.seq;}
 +  if(relayOnly){
 +   /* Same 66-pose integrity as local queue, without publishing to local
 +    * playout or inventing actor/skin. Only complete authenticated assembly
 +    * can reach another approved seat. One relay per accepted seq/piece. */
 +   float relative[66][16];if(!usm_palette_relative(root,peer->partial,66,relative))continue;
 +   if(!peer->seen||step>0){
-+    peer->seen=!peer->seen||step>=64?1:(peer->seen<<step)|1;peer->last=b.seq;peer->lastTick=f.tick;peer->lastPoseAt=now;
++    peer->seen=!peer->seen||step>=64?1:(peer->seen<<step)|1;peer->last=b.seq;peer->lastTick=f.tick;peer->lastPoseAt=observed;
 +   }else peer->seen|=1ull<<(-step);
 +   // No stale local marker/buffer from a prior matching family.
 +   matched_rig_at[who]=0;streams[who].n=0;streams[who].playing=false;streams[who].pose_stale=true;
 +   matched_rig_update(now);cached_at[b.slot]=0;
-+   if(duo_guide_authenticated)duo_guide_authenticated(who,now);
++   if(duo_guide_authenticated)duo_guide_authenticated(who,observed);
 +   if(parts){for(int k=0;k<5;k++)room_forward(b.slot,&parts->pieces[k],DUO_PACKET_WIRE_SIZE);}
 +   else room_forward(b.slot,&b,DUO_PACKET_WIRE_SIZE);
 +   continue;
 +  }
-   if(!queue_pose(&streams[who],now/1000000,f.tick,b.seq,root,peer->partial))continue;
--  if(!peer->seen||step>0){peer->seen=!peer->seen||step>=64?1:(peer->seen<<step)|1;peer->last=b.seq;}
-+  matched_rig_at[who]=now;matched_rig_update(now);
-+  if(duo_guide_pose_authenticated)duo_guide_pose_authenticated(who,now);
-+  if(!peer->seen||step>0){peer->seen=!peer->seen||step>=64?1:(peer->seen<<step)|1;peer->last=b.seq;peer->lastTick=f.tick;peer->lastPoseAt=now;}
++  if(!queue_pose(&streams[who],observed/1000000,f.tick,b.seq,root,peer->partial))continue;
++  matched_rig_at[who]=observed;matched_rig_update(now);
++  if(duo_guide_pose_authenticated)duo_guide_pose_authenticated(who,observed);
++  if(!peer->seen||step>0){peer->seen=!peer->seen||step>=64?1:(peer->seen<<step)|1;peer->last=b.seq;peer->lastTick=f.tick;peer->lastPoseAt=observed;}
    else peer->seen|=1ull<<(-step);
    if(nearby&&!slot){
     if(parts){for(int k=0;k<5;k++)room_forward(b.slot,&parts->pieces[k],DUO_PACKET_WIRE_SIZE);}
@@ -5998,7 +6669,7 @@
 +}
 --- a/simulator-smoke/online-prep/native-wire/Nearby.inc
 +++ b/simulator-smoke/online-prep/native-wire/Nearby.inc
-@@ -1,145 +1,340 @@
+@@ -1,147 +1,348 @@
  #import <MultipeerConnectivity/MultipeerConnectivity.h>
  #include "room.h"
 -#ifdef USM_R18_ORIGINAL_OBSERVATION
@@ -6009,14 +6680,21 @@
 +#include "room_launch.h"
 +// New launch barrier protocol; older R17/R18 clients cannot silently mix.
 +static NSString *const service=@"usm-roam21";
++@interface RoamQueuedFrame : NSObject
++@property(nonatomic,strong) NSData *data;
++@property(nonatomic) uint64_t arrival;
++@end
++@implementation RoamQueuedFrame
++@end
++static uint64_t roomReceiptNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t)||t.tv_sec<0||t.tv_nsec<0||t.tv_nsec>=1000000000L||(uint64_t)t.tv_sec>UINT64_MAX/1000000000ull)return 0;return (uint64_t)t.tv_sec*1000000000ull+(uint64_t)t.tv_nsec;}
  @interface RoamRoom : NSObject<MCSessionDelegate,MCNearbyServiceAdvertiserDelegate,MCNearbyServiceBrowserDelegate>
  @property(nonatomic,strong) MCPeerID *identity,*owner;
  @property(nonatomic,strong) MCNearbyServiceAdvertiser *ad;
  @property(nonatomic,strong) MCNearbyServiceBrowser *browser;
  @property(nonatomic,strong) NSMutableArray<MCSession*> *links;
- @property(nonatomic,strong) NSMutableArray<NSData*> *queue;
+-@property(nonatomic,strong) NSMutableArray<NSData*> *queue;
 -@property(nonatomic,strong) NSMutableSet<MCSession*> *accepted,*acks;
-+@property(nonatomic,strong) NSMutableDictionary<NSNumber*,NSNumber*> *oecArrival;
++@property(nonatomic,strong) NSMutableArray<RoamQueuedFrame*> *queue;
 +@property(nonatomic,strong) NSMutableSet<MCSession*> *accepted;
 +@property(nonatomic,strong) NSMutableDictionary<NSValue*,MCPeerID*> *approvedPeers,*invitedPeers;
 +@property(nonatomic) ULHost launchHost;
@@ -6074,7 +6752,7 @@
 - @synchronized(r){r.closed=YES;[r.queue removeAllObjects];r.ticket=nil;}
 - dispatch_async(dispatch_get_main_queue(),^{[r.ad stopAdvertisingPeer];[r.browser stopBrowsingForPeers];for(MCSession*s in r.links){s.delegate=nil;[s disconnect];}});
 + NSString*ticket;BOOL notify;
-+ @synchronized(r){r.closed=YES;[r.queue removeAllObjects];[r.oecArrival removeAllObjects];ticket=r.ticket;notify=r.host&&r.offered&&ticket!=nil;r.ticket=nil;}
++ @synchronized(r){r.closed=YES;[r.queue removeAllObjects];ticket=r.ticket;notify=r.host&&r.offered&&ticket!=nil;r.ticket=nil;}
 + dispatch_async(dispatch_get_main_queue(),^{
 +  [r.ad stopAdvertisingPeer];[r.browser stopBrowsingForPeers];
 +  BOOL sent=NO;
@@ -6130,25 +6808,30 @@
   NSArray*links;@synchronized(r){if(r.closed||!r.started)return false;links=r.links.copy;}
   NSData*d=[NSData dataWithBytes:p length:n];BOOL ok=YES;
 - for(MCSession*s in links)ok&=transmit(s,d,recoveryFrame(p,n));return ok;
-+ for(MCSession*s in links)ok&=transmit(r,s,d,recoveryFrame(p,n));return ok;
- }
- int room_read(void*p,size_t n){
+-}
+-int room_read(void*p,size_t n){
 - RoamRoom*r=currentRoom();if(!r)return -1;
 - @synchronized(r){if(!r.queue.count)return -1;NSData*d=r.queue.firstObject;[r.queue removeObjectAtIndex:0];if(d.length!=n)return 0;memcpy(p,d.bytes,n);return (int)n;}
+-}
++ for(MCSession*s in links)ok&=transmit(r,s,d,recoveryFrame(p,n));return ok;
++}
++int room_read_stamped(void*p,size_t n,uint64_t*arrival){
++ if(arrival)*arrival=0;
 + RoamRoom*r=currentRoom();if(!r||!p||n!=1188)return -1;
 + @synchronized(r){
 +  if(r.closed)return -1;
++  uint64_t now=roomReceiptNow();
 +  while(r.queue.count){
-+   NSData*d=r.queue.firstObject;[r.queue removeObjectAtIndex:0];if(d.length!=n||n<16)return 0;
++   RoamQueuedFrame*entry=r.queue.firstObject;[r.queue removeObjectAtIndex:0];NSData*d=entry.data;
++   if(d.length!=n||n<16)return 0;
 +   uint32_t h[4];memcpy(h,d.bytes,sizeof h);
-+   if(room_queue_class(h[3])==ROOM_QUEUE_OEC){
-+    NSNumber*arrival=r.oecArrival[@(h[1])];[r.oecArrival removeObjectForKey:@(h[1])];
-+    if(!arrival||!room_oec_arrival_fresh(lobbyTime(),arrival.unsignedLongLongValue))continue;
-+   }
++   if(!room_queue_arrival_fresh(room_queue_class(h[3]),now,entry.arrival))continue;
++   if(arrival)*arrival=entry.arrival;
 +   memcpy(p,d.bytes,n);return (int)n;
 +  }return -1;
 + }
- }
++}
++int room_read(void*p,size_t n){return room_read_stamped(p,n,NULL);}
  @implementation RoamRoom
  - (void)advertiser:(MCNearbyServiceAdvertiser*)a didNotStartAdvertisingPeer:(NSError*)e{dispatch_async(dispatch_get_main_queue(),^{self.error=@"Allow local network access in Settings.";});}
  - (void)browser:(MCNearbyServiceBrowser*)b didNotStartBrowsingForPeers:(NSError*)e{dispatch_async(dispatch_get_main_queue(),^{self.error=@"Local discovery unavailable.";});}
@@ -6374,7 +7057,7 @@
 +  ULKind kind=[self readControl:d seat:c.seat],reply=ul_client_command(&c,kind);
 +  if(kind==UL_ABORT_CMD&&c.stage==UL_FAILED){
 +   self.launchClient=c;self.error=@"Host ended the room.";
-+   @synchronized(self){self.closed=YES;[self.queue removeAllObjects];[self.oecArrival removeAllObjects];}setRoomHealth(self,3);
++   @synchronized(self){self.closed=YES;[self.queue removeAllObjects];}setRoomHealth(self,3);
 +   [self.browser stopBrowsingForPeers];s.delegate=nil;[s disconnect];return;
 +  }
 +  if(!reply)return;self.launchClient=c;
@@ -6397,14 +7080,16 @@
   for(NSInteger j=(NSInteger)self.queue.count-1;j>=0;j--){
 -  uint32_t prev[2];memcpy(prev,self.queue[j].bytes,8);
 -  if(prev[1]==src[1]&&++count>=32)[self.queue removeObjectAtIndex:j];
-+  uint32_t prev[4];memcpy(prev,self.queue[j].bytes,sizeof prev);
+- }
+- [self.queue addObject:d];
++  uint32_t prev[4];memcpy(prev,self.queue[j].data.bytes,sizeof prev);
 +  if(prev[1]==src[1]&&room_queue_class(prev[3])==cls&&++count>=limit)[self.queue removeObjectAtIndex:j];
 + }
-+ if(cls==ROOM_QUEUE_OEC){
-+  if(!self.oecArrival)self.oecArrival=[NSMutableDictionary dictionary];
-+  self.oecArrival[@(src[1])]=@(lobbyTime());
++ RoamQueuedFrame*entry=[RoamQueuedFrame new];entry.data=d;entry.arrival=roomReceiptNow();
++ if(!room_queue_arrival_fresh(cls,entry.arrival,entry.arrival))return;
++ [self.queue addObject:entry];
+ 
   }
-  [self.queue addObject:d];
  
 --- a/simulator-smoke/online-prep/native-wire/USMDuoLobby.m
 +++ b/simulator-smoke/online-prep/native-wire/USMDuoLobby.m
@@ -6464,7 +7149,7 @@
   if(status<0){[self finishWaiting:@"No connection. Check both phones are on the same Wi-Fi and retry."];return;}
 --- a/simulator-smoke/online-prep/native-wire/room.h
 +++ b/simulator-smoke/online-prep/native-wire/room.h
-@@ -1,6 +1,14 @@
+@@ -1,19 +1,31 @@
  #pragma once
  #include <string.h>
  #include "duo_config.h"
@@ -6479,7 +7164,13 @@
  #if defined(__APPLE__) || defined(TRIO_TEST)
  unsigned room_event(void);
  int room_take(const DuoConfig *);
-@@ -10,10 +18,10 @@
+ bool room_send(const void*,size_t);
+ int room_read(void*,size_t);
++/* New MC receipt timestamp. Test transports may omit this weak optional ABI. */
++#if defined(__APPLE__)
++int room_read_stamped(void*,size_t,uint64_t*);
++#endif
+ void room_forward(int,const void*,size_t);
  void room_stop(void);
  #else
  static inline unsigned room_event(void){return 0;}
@@ -6494,7 +7185,7 @@
  static inline void room_stop(void){}
  #endif
  static inline int room_source(unsigned self,unsigned source){
-@@ -27,5 +35,13 @@
+@@ -27,5 +39,23 @@
  static inline bool room_frame(int self,int sender,const void*data,size_t n){
   if(n!=1188||!data||sender<0||sender>2||self==sender)return false;
   uint32_t v[2];memcpy(v,data,8);
@@ -6505,10 +7196,20 @@
 +/* Queue classes prevent pose bursts from evicting the latest actual
 + * authored-event report. OEC reports are observations, not a backlog;
 + * discard stale local delivery delay before game-thread receipt. */
-+enum {ROOM_QUEUE_MOTION,ROOM_QUEUE_SELECTION,ROOM_QUEUE_OEC};
-+static inline unsigned room_queue_class(uint32_t index){return index==9u?ROOM_QUEUE_SELECTION:index==10u?ROOM_QUEUE_OEC:ROOM_QUEUE_MOTION;}
-+static inline unsigned room_queue_limit(unsigned cls){return cls==ROOM_QUEUE_OEC?1u:cls==ROOM_QUEUE_SELECTION?8u:32u;}
++enum {ROOM_QUEUE_MOTION,ROOM_QUEUE_SELECTION,ROOM_QUEUE_OEC,ROOM_QUEUE_HEARTBEAT,ROOM_QUEUE_EVENT,ROOM_QUEUE_CLASSES};
++static inline unsigned room_queue_class(uint32_t index){return index==9u?ROOM_QUEUE_SELECTION:index==10u?ROOM_QUEUE_OEC:index==6u?ROOM_QUEUE_HEARTBEAT:index>=7u?ROOM_QUEUE_EVENT:ROOM_QUEUE_MOTION;}
++static inline unsigned room_queue_limit(unsigned cls){return cls==ROOM_QUEUE_OEC||cls==ROOM_QUEUE_HEARTBEAT?1u:cls==ROOM_QUEUE_SELECTION?8u:32u;}
 +static inline bool room_oec_arrival_fresh(uint64_t now_ms,uint64_t arrival_ms){return arrival_ms&&now_ms>=arrival_ms&&now_ms-arrival_ms<=350u;}
++
++/* Queued motion cannot be restamped after the guest resumes. Heartbeats
++ * coalesce separately from pose bursts; actual receipt drives its age.
++ * Selection and other reliable/control messages keep their protocol TTL. */
++static inline bool room_queue_arrival_fresh(unsigned cls,uint64_t now_ns,uint64_t at_ns){
++ if(cls!=ROOM_QUEUE_MOTION&&cls!=ROOM_QUEUE_HEARTBEAT&&cls!=ROOM_QUEUE_OEC)return true;
++ uint64_t ttl=cls==ROOM_QUEUE_HEARTBEAT?1000000000ull:350000000ull;
++ return at_ns&&now_ns>=at_ns&&now_ns-at_ns<=ttl;
++}
++static inline uint64_t room_observed_at(uint64_t now,uint64_t received){return !received?0:received<=now?received:now;}
 --- /dev/null
 +++ b/simulator-smoke/online-prep/native-wire/room_launch.h
 @@ -0,0 +1,102 @@
@@ -6715,7 +7416,7 @@
 +}
 --- /dev/null
 +++ b/simulator-smoke/online-prep/native-wire/test_room_queue_policy.c
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,40 @@
 +#include "room.h"
 +#include <assert.h>
 +#include <stdio.h>
@@ -6738,12 +7439,22 @@
 + for(unsigned i=0;i<100;i++){enqueue(1,i%6,120+i);enqueue(2,i%6,120+i);}
 + for(unsigned i=0;i<20;i++)enqueue(1,9,230+i);
 + enqueue(1,10,250);
-+ unsigned n[3][3]={{0}};uint64_t a[3]={0};
++ enqueue(2,6,251);enqueue(2,6,252);for(unsigned i=0;i<100;i++)enqueue(2,i%6,253+i);
++ unsigned n[3][ROOM_QUEUE_CLASSES]={{0}};uint64_t a[3]={0};
 + for(unsigned i=0;i<size;i++){unsigned cls=room_queue_class(q[i].index);n[q[i].seat][cls]++;if(cls==ROOM_QUEUE_OEC)a[q[i].seat]=q[i].at;}
 + assert(n[1][ROOM_QUEUE_OEC]==1&&a[1]==250&&n[2][ROOM_QUEUE_OEC]==1&&a[2]==110);
++ assert(n[2][ROOM_QUEUE_HEARTBEAT]==1);
 + assert(n[1][ROOM_QUEUE_MOTION]==32&&n[2][ROOM_QUEUE_MOTION]==32&&n[1][ROOM_QUEUE_SELECTION]==8);
 + assert(room_oec_arrival_fresh(600,250)&&!room_oec_arrival_fresh(601,250));
 + assert(!room_oec_arrival_fresh(600,110)&&!room_oec_arrival_fresh(0,0)&&!room_oec_arrival_fresh(99,100));
++ assert(room_queue_arrival_fresh(ROOM_QUEUE_MOTION,1350000000ull,1000000000ull));
++ assert(!room_queue_arrival_fresh(ROOM_QUEUE_MOTION,1350000001ull,1000000000ull));
++ assert(room_queue_arrival_fresh(ROOM_QUEUE_HEARTBEAT,2000000000ull,1000000000ull));
++ assert(!room_queue_arrival_fresh(ROOM_QUEUE_HEARTBEAT,2000000001ull,1000000000ull));
++ assert(!room_queue_arrival_fresh(ROOM_QUEUE_MOTION,100,0));
++ assert(!room_queue_arrival_fresh(ROOM_QUEUE_HEARTBEAT,100,101));
++ assert(room_queue_arrival_fresh(ROOM_QUEUE_SELECTION,9000000000ull,1000000000ull));
++ assert(room_observed_at(100,50)==50&&room_observed_at(100,101)==100);
 + puts("Room queue policy: independent sender/class bounds, latest OEC per seat survives pose bursts, queued stale report rejected PASS");
 +}
 --- /dev/null
@@ -7582,7 +8293,7 @@
 +}
 --- /dev/null
 +++ b/simulator-smoke/test_r21_integration_contract.py
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,61 @@
 +"""Integration presence and source-only packaging guard, not gameplay proof.
 +Checks the effective source tree before public Apple compile. These narrow
 +assertions specifically prevent an independently rebased patch from erasing
@@ -7603,6 +8314,10 @@
 +net='simulator-smoke/online-prep/native-wire/'
 +require(pre+'port-input/USMTouchView.m','USM_UI_STOCK_OPEN=104','stockState==2||stockState==3','usm_wd_stock_request(stockState==3?4:1)','v.action==USM_UI_STOCK_OPEN&&stockState==3','usm_wd_stock_request(3)','usm_pad_mobile_boost_touch','usm_pad_hud_geometry_publish','activateNativeMapClose','handoffMovementIfPossible','releaseWorldContactsForPause')
 +require(pre+'port-input/pad.c','usm_pad_boost_available','usm_pad_hud_geometry_publish','physical_gamepad.h')
++require(pre+'port-input/pad.c','usm_pad_native_transition_begin','usm_pad_native_transition_active')
++require('port-runtime/wardrobe/wardrobe_gl.c','weighted_punk_reader.inc','wdr1_read','WD_CLASSIC')
++require(net+'Nearby.inc','room_read_stamped','roomReceiptNow')
++require(duo+'live.c','room_queue_arrival_fresh','room_observed_at')
 +require('port-input/escape_meter.inc','usm_pad_escape_confirm','ft.reader==actor','ft.right=previous==1')
 +require(pre+'ios-runtime-draft/gl.c','render_wait_active','egl_make_surface_retry')
 +require(post+'draw.c','render_wait_active','egl_make_surface_retry')
@@ -7821,6 +8536,72 @@
 + puts("Actual original startup sky gate: shared host/join enum, exact caller, one-shot, campaign/rain/invalid/missing/rollback preserved, solo RNG unaffected PASS");
 +}
 --- /dev/null
++++ b/simulator-smoke/test_stale_live_receive.c
+@@ -0,0 +1,63 @@
++#define _POSIX_C_SOURCE 200809L
++#include "duo_config.h"
++#include "duo_link.h"
++#include "room.h"
++#include "objective_runtime.h"
++#include "peer_rig_family.h"
++#include "uso2_wire.h"
++#include "web_path.h"
++#include <arpa/inet.h>
++#include <sys/socket.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <openssl/hmac.h>
++#include <assert.h>
++#include <stdio.h>
++extern bool live_start(uint64_t);
++extern void live_pulse(uint64_t),live_close(void);
++extern unsigned live_compatible_peers(void);
++extern bool livePose(unsigned,uint64_t,uint64_t,const float*,const float(*)[16],float*,float(*)[16],unsigned*);
++typedef struct {uint32_t magic,slot,seq,index;uint64_t rig;uint8_t meta[USO2_SIZE];float basis[9],middle[6];uint32_t format;uint8_t payload[924],mac[32];} Packet;
++_Static_assert(offsetof(Packet,mac)==1156,"packet");
++static int fd=-1,host=-1,base;static bool selected;
++static unsigned pulses,poses;static uint64_t pulse_at,pose_at,stamp;
++static const uint8_t room[16]={1,2,3},key[32]={4,5,6};
++static Packet captured;static bool have_capture;
++static struct sockaddr_in addr(int i){struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons((uint16_t)(base+i)),.sin_addr={.s_addr=htonl(INADDR_LOOPBACK)}};return a;}
++int duo_role(void){return 2;}
++bool duo_take_selected(DuoConfig*c){if(selected)return false;selected=true;*c=(DuoConfig){.token=1,.role=1,.invite={{127,0,0,1},24000,{0},{0}},.name="PEER"};memcpy(c->invite.room,room,16);memcpy(c->invite.key,key,32);return true;}
++bool lobby_take(DuoLink*l,const DuoConfig*c){(void)l;(void)c;return false;}
++unsigned room_event(void){return 3;}
++int room_take(const DuoConfig*c){return !memcmp(c->invite.room,room,16)&&!memcmp(c->invite.key,key,32)?1:-1;}
++bool room_send(const void*p,size_t n){if(n!=1188)return false;Packet b;memcpy(&b,p,n);if(b.index==0&&!have_capture){captured=b;have_capture=true;}return true;}
++int room_read(void*p,size_t n){struct sockaddr_in src={0};socklen_t z=sizeof src;ssize_t r=recvfrom(fd,p,n,0,(void*)&src,&z);if(r<0)return -1;return r==(ssize_t)n&&src.sin_addr.s_addr==htonl(INADDR_LOOPBACK)&&ntohs(src.sin_port)==base&&room_frame(1,0,p,n)?(int)n:0;}
++int room_read_stamped(void*p,size_t n,uint64_t*at){*at=stamp;return room_read(p,n);}
++void room_forward(int sender,const void*p,size_t n){(void)sender;(void)p;(void)n;assert(0);}
++void room_stop(void){if(fd>=0)close(fd);fd=-1;}
++void duo_guide_authenticated(int who,uint64_t t){assert(who==0);pulses++;pulse_at=t;}
++void duo_guide_pose_authenticated(int who,uint64_t t){assert(who==0);poses++;pose_at=t;}
++void room_name(int who,const char*n){(void)who;(void)n;}
++void trace_verified(unsigned s,unsigned seq,const float*r,const float (*bones)[16],const WebPath*w,const char*n){(void)s;(void)seq;(void)r;(void)bones;(void)w;(void)n;}
++bool dr_obj_enabled(void){return false;}
++bool dr_obj_rule(DRRules*r,uint8_t d[32]){(void)r;(void)d;return false;}
++void dr_obj_reset(void){}
++void dr_obj_publish(unsigned s,uint32_t score,const DRRules*r,const float*p){(void)s;(void)score;(void)r;(void)p;}
++static void inject(Packet*p){unsigned n=0;uint8_t digest[32];assert(HMAC(EVP_sha256(),key,32,(const unsigned char*)p,1156,digest,&n)&&n==32);memcpy(p->mac,digest,32);struct sockaddr_in a=addr(1);assert(sendto(host,p,1188,0,(void*)&a,sizeof a)==1188);}
++static void send_pose(uint32_t seq,uint32_t tick){assert(have_capture);Packet b=captured;USO2Frame f;assert(uso2_decode(b.meta,sizeof b.meta,key,room,&f));f.slot=0;f.seq=seq;f.tick=tick;b.slot=0;b.seq=seq;assert(uso2_encode(&f,key,b.meta));inject(&b);}
++static void send_heartbeat(uint32_t seq){Packet b={.magic=0x334f5355,.slot=0,.seq=seq,.index=6};memcpy(b.meta,room,16);inject(&b);}
++int main(void){base=25000+getpid()%9000;fd=socket(AF_INET,SOCK_DGRAM,0);host=socket(AF_INET,SOCK_DGRAM,0);assert(fd>=0&&host>=0&&fcntl(fd,F_SETFL,O_NONBLOCK)==0);struct sockaddr_in a=addr(1),h=addr(0);assert(!bind(fd,(void*)&a,sizeof a)&&!bind(host,(void*)&h,sizeof h));
++ assert(live_start(1000000000ull));float root[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,1,0,1},bone[66][16],out[16],ob[66][16];unsigned sample=0;for(unsigned i=0;i<66;i++)memcpy(bone[i],root,sizeof root);
++ uint64_t tag=peer_rig_family(3)->tag;livePose(0,tag,1000000000ull,root,bone,out,ob,&sample);assert(have_capture);
++ /* Simulate app suspended for 9 s: authenticated old UDP packets sit in MC
++    queue and are delivered to live.c only now. No stale peer resurrection. */
++ stamp=1000000000ull;send_pose(1,1000);send_pose(2,1033);send_heartbeat(1);live_pulse(10000000000ull);
++ assert(!poses&&!pulses&&!live_compatible_peers());
++ /* Current packet after reconnect is accepted with original receipt time,
++    not time of later game queue drain. Old replay has no freshness credit. */
++ stamp=10100000000ull;send_pose(3,10100);send_heartbeat(2);live_pulse(10300000000ull);
++ assert(poses==1&&pulses==1&&pose_at==stamp&&pulse_at==stamp&&live_compatible_peers()==1);
++ stamp=10110000000ull;send_pose(3,10100);send_heartbeat(2);live_pulse(10400000000ull);assert(poses==1&&pulses==1);
++ live_pulse(10750000001ull);assert(!live_compatible_peers());
++ /* Second current sample from same approved seat restores normal status. */
++ stamp=10800000000ull;send_pose(4,10800);send_heartbeat(3);live_pulse(10850000000ull);assert(poses==2&&pulses==2&&pose_at==stamp&&pulse_at==stamp&&live_compatible_peers()==1);
++ live_close();close(host);puts("Actual UDP packet source/room/HMAC: old paused pose + heartbeat cannot revive; fresh reconnect uses receipt stamp, replay ignored, exact expiry and recovery PASS");}
+--- /dev/null
 +++ b/simulator-smoke/test_startup_sky.c
 @@ -0,0 +1,23 @@
 +#include "freeroam_session_mode.h"
@@ -7932,6 +8713,110 @@
 + put(mesh+0x14,bind);put(par+4,67);fake_now+=110000000ull;original_crime_observe(&c);assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
 + puts("Read-only crime hero gate: all 18 exact stock PCM LODs, 66/67 bones, wrong sections/IDs/bind/palette rejected, existing radar/expiry fixture PASS");
 +}
+--- /dev/null
++++ b/simulator-smoke/test_texture_scratch_oom.py
+@@ -0,0 +1,101 @@
++"""Actual PRE/POST texture conversion code under deterministic malloc failure.
++Synthetic pixel/block inputs only. No driver or device memory-pressure claim."""
++from pathlib import Path
++import os, re, subprocess, tempfile
++ROOT=Path(__file__).resolve().parents[1]
++SOURCES=['r11-overrides/pre/ios-runtime-draft/gl.c','r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c']
++PRE=r'''
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <assert.h>
++typedef unsigned GLenum,GLuint;
++typedef int GLint;
++#define FMT_DXT1 0x31545844u
++#define GL_TEXTURE_2D 1u
++#define GL_RGBA 2u
++#define GL_RGB 3u
++#define GL_UNSIGNED_BYTE 4u
++#define GL_UNSIGNED_SHORT_5_5_5_1 5u
++#define GL_UNSIGNED_SHORT_5_6_5 6u
++#define GL_UNSIGNED_SHORT_4_4_4_4 7u
++#define GL_COMPRESSED_RGBA_S3TC_DXT1_EXT 8u
++#define GL_COMPRESSED_RGBA_S3TC_DXT3_EXT 9u
++#define GL_COMPRESSED_RGBA_S3TC_DXT5_EXT 10u
++#define USM_MOVIE_BGRA_LEVEL 0x80000000u
++typedef struct {uint32_t w,h,fmt,base,uploaded,gl,usage,levels,cube,gl_bytes,tp[4];} Res;
++static unsigned fail,allocs,uploads,generated,logs;static uint64_t hash;
++static void *fault_realloc(void *old,size_t bytes){++allocs;if(fail)return NULL;return realloc(old,bytes);}
++static void *fault_malloc(size_t bytes){return fault_realloc(NULL,bytes);}
++#define realloc fault_realloc
++#define malloc fault_malloc
++static int g_texmax,g_has_dxt1,g_has_s3tc,g_frame;static uint64_t g_tex_live;
++#define vlog(...) (++logs)
++static uint64_t now_us(void){return 0;}
++static int is_dxt(uint32_t f){return f==FMT_DXT1||f==0x33545844u||f==0x35545844u;}
++static uint32_t pitch_of(uint32_t f,uint32_t w){return is_dxt(f)?(w+3)/4*(f==FMT_DXT1?8:16):w*4;}
++static uint32_t rows_of(uint32_t f,uint32_t h){return is_dxt(f)?(h+3)/4:h;}
++static void texmax_load(void){}
++static int dxt_mips(const Res*r){(void)r;return 0;}
++static int usm_movie_upload_bgra(uint32_t w,uint32_t h,const uint8_t*p){(void)w;(void)h;(void)p;return 0;}
++static void glGenTextures(int n,GLuint*p){assert(n==1);*p=17;}
++static void glBindTexture(GLenum t,GLuint x){assert(t==1&&x);}
++static void glTexParameteri(GLenum t,GLenum p,GLint v){(void)t;(void)p;(void)v;}
++static void glGenerateMipmap(GLenum t){assert(t==1);++generated;}
++static void record(const void*p,size_t n){assert(p);++uploads;hash=1469598103934665603ull;const uint8_t*b=p;while(n--){hash^=*b++;hash*=1099511628211ull;}}
++static void glTexImage2D(GLenum t,GLint l,GLint i,uint32_t w,uint32_t h,GLint b,GLenum f,GLenum ty,const void*p){(void)t;(void)l;(void)i;(void)b;record(p,(size_t)w*h*(ty==GL_UNSIGNED_BYTE?(f==GL_RGBA?4:3):2));}
++static void glCompressedTexImage2D(GLenum t,GLint l,GLenum i,uint32_t w,uint32_t h,GLint b,uint32_t z,const void*p){(void)t;(void)l;(void)i;(void)w;(void)h;(void)b;record(p,z);}
++'''
++MAIN=r'''
++int main(int argc,char**argv){
++ assert(argc==3);unsigned kind=(unsigned)atoi(argv[1]),mode=(unsigned)atoi(argv[2]);
++ uint8_t pixels[64*64*4];for(unsigned i=0;i<sizeof pixels;i++)pixels[i]=(uint8_t)(i*13u+7u);
++ uint32_t formats[]={FMT_DXT1,FMT_DXT1,0x33545844u,0x35545844u,21,22,24,25,26,30,28,50,51,FMT_DXT1,FMT_DXT1,23};
++ assert(kind<sizeof formats/sizeof *formats);
++ if(kind==0||kind==13||kind==14){for(unsigned i=0;i<sizeof pixels;i+=8){pixels[i]=255;pixels[i+1]=255;pixels[i+2]=0;pixels[i+3]=0;}}
++ if(kind==1){for(unsigned i=0;i<sizeof pixels;i+=8){pixels[i]=0;pixels[i+1]=0;pixels[i+2]=255;pixels[i+3]=255;}}
++ if(kind==13)g_texmax=1;
++ if(kind==14)g_has_dxt1=1;
++ Res r={.w=4,.h=4,.fmt=formats[kind],.levels=1};
++ upload_(&r,0,pixels);assert(r.uploaded&&r.gl_bytes&&uploads==1);
++ unsigned old=r.uploaded,oldbytes=r.gl_bytes,oldset=uploads,oldgen=generated;
++ uint64_t oldlive=g_tex_live,oldhash=hash;GLuint oldgl=r.gl;
++ if(mode==0){r.w=64;r.h=64;r.levels=kind==13?2:1;upload_(&r,0,pixels);assert(uploads==2);printf("%llu/%u/%u/%u\n",(unsigned long long)hash,r.uploaded,r.gl_bytes,generated);return 0;}
++ r.w=64;r.h=64;r.levels=kind==13?2:1;fail=1;
++ upload_(&r,0,pixels);
++ if(kind>=14){assert(uploads==2);return 0;} /* no scratch on direct formats */
++ assert(r.uploaded==old&&r.gl_bytes==oldbytes&&g_tex_live==oldlive&&r.gl==oldgl&&uploads==oldset&&generated==oldgen&&hash==oldhash);
++ Res fresh={.w=64,.h=64,.fmt=r.fmt,.levels=r.levels};
++ upload_(&fresh,0,pixels);assert(!fresh.uploaded&&!fresh.gl_bytes&&g_tex_live==oldlive&&uploads==oldset);
++ /* A smaller texture still succeeds during failed large growth. */
++ r.w=r.h=4;r.levels=1;upload_(&r,0,pixels);assert(uploads==oldset+1&&hash==oldhash&&r.gl_bytes==oldbytes);
++ fail=0;r.w=r.h=64;r.levels=kind==13?2:1;upload_(&r,0,pixels);assert(uploads==oldset+2);
++ printf("%llu/%u/%u/%u\n",(unsigned long long)hash,r.uploaded,r.gl_bytes,generated);
++ return 0;
++}
++'''
++def function(s,name):
++    match=re.search(r'^static[^\n]*\b'+re.escape(name)+r'\([^\n]*\)\s*\{',s,re.M)
++    if not match: raise AssertionError(name)
++    start=match.start();i=match.end();depth=1
++    while depth:
++        if s[i]=='{':depth+=1
++        elif s[i]=='}':depth-=1
++        i+=1
++    return s[start:i]+'\n'
++def extract(s):
++    names=['scratch','texture_scratch_failed','dxt1_opaque','dxt1_to_565','dxt_decode_any','dxt1_decode','upload_dxt_small','full_size_mips','upload_']
++    return ''.join(function(s,n) for n in names if n!='texture_scratch_failed' or n in s)
++with tempfile.TemporaryDirectory() as tmp:
++    t=Path(tmp);normal=[]
++    for i,p in enumerate(SOURCES):
++        s=(ROOT/p).read_text();f=t/f'{i}.c';f.write_text(PRE+extract(s)+MAIN);exe=t/f'{i}'
++        subprocess.run([os.environ.get('CC','cc'),'-std=c11','-O1','-g','-fsanitize=undefined','-fno-sanitize-recover=all',str(f),'-o',str(exe)],check=True)
++        for k in range(16):
++            expected=subprocess.check_output([exe,str(k),'0'])
++            actual=subprocess.check_output([exe,str(k),'1'])
++            if k<14:assert expected==actual,(p,k,expected,actual)
++            if i==0:normal.append(expected)
++            else:assert expected==normal[k],(p,k)
++    print('Actual PRE/POST all scratch conversion paths, retained texture accounting, direct compressed/raw paths, smaller-capacity reuse and exact successful retry PASS')
 --- /dev/null
 +++ b/simulator-smoke/test_title_custom_gesture.c
 @@ -0,0 +1,29 @@
