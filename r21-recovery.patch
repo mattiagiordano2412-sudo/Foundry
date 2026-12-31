@@ -1482,8 +1482,8 @@
      "path": "port-input/USMTouchView.m",
 -    "sha256": "42c1ddcb1b2b46e9c6b173fd79fa1d05df991da456e22275a9ea3d55a701525a",
 -    "bytes": 33562
-+    "sha256": "1f8c81724aaf7685cf12fe833ad6d7c8f043c2e773c44cbcc99970dc00597063",
-+    "bytes": 46685
++    "sha256": "4daace8191ad5223375aaa1900f13d6483b7d4330d890c1f25a3698a30b2be6c",
++    "bytes": 47330
    },
    {
      "phase": "pre",
@@ -3601,7 +3601,7 @@
  @property(nonatomic) CGPoint anchor;
  @property(nonatomic) CGFloat menuScrollY;
 -@property(nonatomic) BOOL menuDragged,slideZipInside,slideZipLit;
-+@property(nonatomic) BOOL menuDragged,slideZipInside,slideZipLit,slideBoostInside,slideBoostLit;
++@property(nonatomic) BOOL menuDragged,tapCanceled,slideZipInside,slideZipLit,slideBoostInside,slideBoostLit;
  @end
  @implementation USMTouchToken
  @end
@@ -3855,16 +3855,27 @@
    if(!hit && (!cameraOwner||cameraFromSwing) && usm_pad_stick_allowed(contextMode,1) && CGRectContainsPoint(cameraZone,p)){
     if(cameraOwner&&cameraFromSwing)usm_pad_camera_end(cameraOwner,false);
     v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;cameraFromSwing=NO;usm_pad_camera_begin(v.ident);hit=YES;
-@@ -193,7 +315,7 @@
+@@ -193,7 +315,18 @@
   }[self setNeedsDisplay];
  }
  - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
 - (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleStart||v.role==RoleUiTap||v.role==RoleProfileKeyboard)continue;CGPoint p=[touch locationInView:self];
-+ (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleStart||v.role==RoleUiTap||v.role==RoleProfileKeyboard||v.role==RoleBoost)continue;CGPoint p=[touch locationInView:self];
++ (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleBoost)continue;CGPoint p=[touch locationInView:self];
++  /* Tap-only UI actions must not rearm after a drag leaves their target.
++     Native pointer, hold/slide traversal and QTE have independent gestures. */
++  if(v.role==RoleStart){if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)>=30)v.tapCanceled=YES;continue;}
++  if(v.role==RoleUiTap){
++   BOOL inside=NO;for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==v.action&&CGRectContainsPoint(keys[i].box,p)){inside=YES;break;}
++   if(!inside)v.tapCanceled=YES;continue;
++  }
++  if(v.role==RoleProfileKeyboard){
++   float x=0,y=0;if(!usm_profile_active()||![self nativePointerPoint:p clamp:NO x:&x y:&y]||!usm_profile_keyboard_hit(x,y))v.tapCanceled=YES;
++   continue;
++  }
    if(v.role==RoleMenu){
     CGRect c=[self menuCanvas];
     CGFloat dy=p.y-v.menuScrollY;
-@@ -207,17 +329,34 @@
+@@ -207,17 +340,34 @@
    if(v.role==RoleButton){
     const BOOL traversalTouch=v.action==USM_SWING||(v.action==USM_JUMP&&mc_active().hold_swing);
     if(traversalTouch&&contextMode==USM_TOUCH_WORLD&&!menuShown){
@@ -3901,7 +3912,7 @@
     }
     if((v.action==USM_SWING||(v.action==USM_JUMP&&actualSwing&&mc_active().hold_swing))&&contextMode==USM_TOUCH_WORLD&&!menuShown){
      BOOL owns=cameraOwner==v.ident,busy=cameraOwner&&!owns;float dx=0,dy=0;
-@@ -231,6 +370,7 @@
+@@ -231,6 +381,7 @@
    }
    if(v.role==RoleEscape){if(![self insideEscape:p])v.escapeTag=0;continue;}
    if(v.role==RoleNativePointer){float x=0,y=0;if([self nativePointerPoint:p clamp:YES x:&x y:&y])usm_pad_native_pointer_move(v.ident,x,y,(uint32_t)(touchNow()/1000000ull));continue;}
@@ -3909,16 +3920,30 @@
    if(v.role==RoleMove){CGPoint d=vector(p,v.anchor,radius);usm_pad_stick(v.ident,0,d.x,d.y);moveKnob=d;}
    else {CGPoint d=CGPointMake(p.x-v.anchor.x,v.anchor.y-p.y);v.anchor=p;usm_pad_camera_delta(v.ident,d.x,d.y,touchNow());}
   }[self setNeedsDisplay];
-@@ -241,7 +381,7 @@
+@@ -241,9 +392,9 @@
    USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;
    if(v.role==RoleEscape&&commit&&v.escapeTag==meterTag){
     CGPoint p=[touch locationInView:self];uint64_t t=touchNow();int ms=(int)MIN(3001ull,t>=v.escapeBegan?(t-v.escapeBegan)/1000000ull:3001ull);int d=(int)MIN(161.,hypot(p.x-v.anchor.x,p.y-v.anchor.y));
 -   if(usm_logic_qte_accept(v.escapePolicy,d,ms,[self insideEscape:p])&&usm_pad_escape_tap(v.escapeTag)){lastTap=t;if(usm_pad_haptics_enabled()){[feedback impactOccurred];[feedback prepare];}}
+-  }
+-  if(v.role==RoleStart&&commit&&startUI){CGPoint p=[touch locationInView:self];if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)<30)usm_press_start_request();}
 +   if(usm_logic_qte_accept(v.escapePolicy,d,ms,[self insideEscape:p])&&usm_pad_escape_tap(v.escapeTag)){lastTap=t;[self emitHaptic:USM_HAPTIC_ESCAPE];}
-   }
-   if(v.role==RoleStart&&commit&&startUI){CGPoint p=[touch locationInView:self];if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)<30)usm_press_start_request();}
++  }
++  if(v.role==RoleStart&&commit&&!v.tapCanceled&&startUI){CGPoint p=[touch locationInView:self];if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)<30)usm_press_start_request();}
    if(v.role==RoleCamera||(v.role==RoleButton&&(v.action==USM_SWING||v.action==USM_JUMP)&&cameraOwner==v.ident)){
-@@ -261,10 +401,14 @@
+    if(commit){CGPoint p=[touch locationInView:self];usm_pad_camera_delta(v.ident,p.x-v.anchor.x,v.anchor.y-p.y,touchNow());}
+    usm_pad_camera_end(v.ident,commit);
+@@ -253,18 +404,22 @@
+    int scroll=fabs(dy)>30&&fabs(dy)>fabs(dx)?(int)MAX(-8,MIN(8,lround(-dy/35))):0;
+    if(!v.menuDragged&&CGRectContainsPoint(c,p)&&(scroll||hypot(dx,dy)<20))usm_pad_menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,scroll);
+   }
+-  if(v.role==RoleProfileKeyboard&&commit&&usm_profile_active()){
++  if(v.role==RoleProfileKeyboard&&commit&&!v.tapCanceled&&usm_profile_active()){
+    float x=0,y=0;if([self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y]&&usm_profile_keyboard_hit(x,y))[self becomeFirstResponder];
+   }
+   if(v.role==RoleNativePointer){float x=0,y=0;BOOL inside=[self nativePointerPoint:[touch locationInView:self] clamp:NO x:&x y:&y];usm_pad_native_pointer_finish(v.ident,x,y,commit&&inside,(uint32_t)(touchNow()/1000000ull));}
+-  if(v.role==RoleUiTap&&commit){
++  if(v.role==RoleUiTap&&commit&&!v.tapCanceled){
     CGPoint p=[touch locationInView:self];BOOL inside=NO;
     for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==v.action&&CGRectContainsPoint(keys[i].box,p)){inside=YES;break;}
     if(inside){
@@ -3933,7 +3958,7 @@
      rebuild=YES;
     }
    }
-@@ -274,7 +418,7 @@
+@@ -274,7 +429,7 @@
    if(v.ident==cameraOwner){cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
    [tokens removeObjectForKey:touch];
   }
@@ -3942,7 +3967,7 @@
  }
  - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev{(void)ev;[self finish:touches commit:YES];}
  - (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev{(void)ev;[self finish:touches commit:NO];}
-@@ -322,7 +466,13 @@
+@@ -322,7 +477,13 @@
   [self drawQTEArt:sprite inRect:CGRectMake(p.x-20+shift,p.y-20,40,40) alpha:opacity];
  }
  - (void)drawRect:(CGRect)rect {
@@ -3957,7 +3982,7 @@
   if(profileBackUI||pauseResumeUI){meterBox=CGRectZero;if(!keyCount)return;CGRect b=keys[0].box;
    if(pauseResumeUI){id art=comicIcons[USM_PAUSE];if([art isKindOfClass:UIImage.class])[(UIImage*)art drawInRect:CGRectInset(b,7,7) blendMode:kCGBlendModeNormal alpha:.95];return;}
    UIImage *caption=usmBackCaption();if(caption){UIBezierPath*panel=[UIBezierPath bezierPathWithRect:CGRectInset(b,3,3)];[[UIColor colorWithRed:.35 green:.05 blue:.05 alpha:.94]setFill];[panel fill];[[UIColor blackColor]setStroke];panel.lineWidth=2;[panel stroke];CGSize z=caption.size;CGFloat f=MIN((b.size.width-22)/z.width,24/z.height);z.width*=f;z.height*=f;[caption drawInRect:CGRectMake(CGRectGetMidX(b)-z.width/2,CGRectGetMidY(b)-z.height/2,z.width,z.height)];}return;
-@@ -352,6 +502,15 @@
+@@ -352,6 +513,15 @@
    [self drawQTEArt:qtePolicy.mode==1?3:0 inRect:CGRectMake(center.x-icon*.5f+shift,center.y-43-bump,icon,icon) alpha:.96];
   }
  
@@ -3973,7 +3998,7 @@
   NSArray *icons=@[@"arrow.up",@"hand.tap.fill",@"hand.raised.fingers.spread.fill",@"figure.kickboxing",@"bolt.fill",@"point.topleft.down.to.point.bottomright.curvepath.fill",@"pause.fill",@"map.fill",@"scope",@"gearshape.fill"];
   NSArray *fallback=@[@"↑",@"A",@"P",@"K",@"Z",@"W",@"Ⅱ",@"M",@"◎",@"⚙"];
   for(NSUInteger i=0;i<keyCount;i++){
-@@ -370,7 +529,10 @@
+@@ -370,7 +540,10 @@
    uint32_t visiblePrompt=usm_ui_prompt_for_key(k.action,liveLayout,world?promptMask:0,mc_active().hold_swing);
    CGFloat opacity=usm_ui_opacity(a,active,visiblePrompt,world&&meterTag,world&&swinging);
    if(!active){if(usm_patch_value(USM_PATCH_TOUCH_POLICY,0)==1)opacity=MAX(opacity,.75);opacity=MAX(.35,opacity*usm_patch_value(USM_PATCH_TOUCH_OPACITY,100)/100.0);}
@@ -3985,7 +4010,7 @@
    CGRect ink=CGRectMake(CGRectGetMidX(k.box)-d/2,CGRectGetMidY(k.box)-d/2,d,d);
    if(active)[self circle:CGRectInset(k.box,5,5) active:YES];
    id custom=comicIcons[a];
-@@ -384,10 +546,10 @@
+@@ -384,10 +557,10 @@
   [self drawGestureCue];
   if(mapUI||!usm_pad_stick_allowed(contextMode,0)||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
   if(moveOwner){
@@ -6497,9 +6522,16 @@
    BOOL contextOK=overlay.visibleActionCount==8;
    direct=YES;usm_pad_context_scene(true,false);contextOK=contextOK&&overlay.visibleActionCount==0;
    direct=NO;usm_pad_context_scene(false,false);usm_pad_context_movie(true);contextOK=contextOK&&overlay.visibleActionCount==1;
-@@ -88,24 +164,82 @@
+@@ -86,26 +162,91 @@
+   usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);
+   contextOK=contextOK&&overlay.visibleActionCount==8;
    loading=YES;contextOK=contextOK&&overlay.visibleActionCount==0;loading=NO;
-   start=YES;contextOK=contextOK&&overlay.visibleActionCount==0;start=NO;
+-  start=YES;contextOK=contextOK&&overlay.visibleActionCount==0;start=NO;
++  start=YES;contextOK=contextOK&&overlay.visibleActionCount==0;
++  CGPoint startPoint=CGPointMake(CGRectGetMidX(overlay.bounds),CGRectGetMidY(overlay.bounds));
++  USMFixtureTouch *startDrag=beginTouch(overlay,startPoint);moveTouch(overlay,startDrag,CGPointMake(startPoint.x+80,startPoint.y));moveTouch(overlay,startDrag,startPoint);endTouch(overlay,startDrag);
++  contextOK=contextOK&&start; /* canceled swipe may not start original UI */
++  tap(overlay,startPoint);contextOK=contextOK&&!start;
    contextOK=contextOK&&overlay.visibleActionCount==8;
 -  if(overlay&&!overlay.hidden){
 -   UIGraphicsImageRenderer *rr=[[UIGraphicsImageRenderer alloc]initWithSize:overlay.bounds.size];
@@ -6534,7 +6566,10 @@
 +  BOOL stockOK=overlay.visibleActionCount==1;unsigned oldCalls=stockCalls;
 +  tap(overlay,applyKey);stockOK=stockOK&&stockCalls==oldCalls;usm_pad_reset();
 +  tap(overlay,backKey);stockOK=stockOK&&stockRequest==1&&stockCalls==oldCalls+1;
-+  stockPending=NO;stockState=2;stockOK=stockOK&&overlay.visibleActionCount==2;tap(overlay,applyKey);stockOK=stockOK&&stockRequest==2&&stockCalls==oldCalls+2;
++  stockPending=NO;stockState=2;stockOK=stockOK&&overlay.visibleActionCount==2;
++  USMFixtureTouch *applyDrag=beginTouch(overlay,applyKey);moveTouch(overlay,applyDrag,CGPointMake(applyKey.x,applyKey.y+90));moveTouch(overlay,applyDrag,applyKey);endTouch(overlay,applyDrag);
++  stockOK=stockOK&&!stockPending&&stockCalls==oldCalls+1; /* no accidental real costume apply */
++  tap(overlay,applyKey);stockOK=stockOK&&stockRequest==2&&stockCalls==oldCalls+2;
 +  stockPending=NO;stockState=3;stockOK=stockOK&&overlay.visibleActionCount==2;snapshots=captureOverlay(overlay,@"stock-hub-overlay.png")&&snapshots;tap(overlay,applyKey);stockOK=stockOK&&stockRequest==3&&stockCalls==oldCalls+3;
 +  stockPending=NO;stockState=3;stockOK=stockOK&&overlay.visibleActionCount==2;tap(overlay,backKey);stockOK=stockOK&&stockRequest==4&&stockCalls==oldCalls+4;
 +  stockPending=NO;stockState=2;loading=YES;stockOK=stockOK&&overlay.visibleActionCount==0;tap(overlay,applyKey);stockOK=stockOK&&stockCalls==oldCalls+4;loading=NO;

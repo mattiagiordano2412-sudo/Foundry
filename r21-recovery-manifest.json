@@ -224,7 +224,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "881836850a93709ee72599ebc9f9fa7dbe40bda2a861a9addf7096cde2bc1774",
-    "after": "7e570c97a436efe5b097a454c4ab68a9f85d012981d5d7629461a01d8962b5ce",
+    "after": "13d57800686a68381aca2ede3cf0a30d69cea0a5189b5bc7596c17376d5f024b",
     "bytes": 10222
   },
   {
@@ -320,8 +320,8 @@
   {
     "path": "r11-overrides/pre/port-input/USMTouchView.m",
     "before": "42c1ddcb1b2b46e9c6b173fd79fa1d05df991da456e22275a9ea3d55a701525a",
-    "after": "1f8c81724aaf7685cf12fe833ad6d7c8f043c2e773c44cbcc99970dc00597063",
-    "bytes": 46685
+    "after": "4daace8191ad5223375aaa1900f13d6483b7d4330d890c1f25a3698a30b2be6c",
+    "bytes": 47330
   },
   {
     "path": "r11-overrides/pre/port-input/hud_placement.h",
@@ -494,8 +494,8 @@
   {
     "path": "simulator-smoke/shell_fixture.m",
     "before": "b08fd06d8d5e136d90b80a8394d5d93f9150da1923f321b0ea4a42e89c6992f9",
-    "after": "bd19ad1756e0520319452ac69e3a9f612682132a7336e4f165136dbc222c5fc1",
-    "bytes": 19969
+    "after": "d02ca149dec7464a57cd0b5ba8b3a22763750bb250e2e3b03906ca026ab8f4f5",
+    "bytes": 20679
   },
   {
     "path": "simulator-smoke/shell_test.sh",

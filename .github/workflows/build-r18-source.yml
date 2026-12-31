@@ -135,20 +135,8 @@ jobs:
         run: |
           python3 -m pip install --break-system-packages 'PyYAML==6.0.3'
           cd base && bash simulator-smoke/verify_sdk_abi.sh simulator-smoke/out simulator-smoke/sdk-abi-output
-      - name: Run actual UIKit simulator shell with synthetic engine
-        id: UIKitShell
-        continue-on-error: true
-        timeout-minutes: 12
-        run: |
-          cd base
-          mkdir -p simulator-smoke/out/shell
-          set +e
-          bash simulator-smoke/shell_test.sh 2>&1 | tee simulator-smoke/out/shell/shell-run.log
-          status=${PIPESTATUS[0]}
-          echo "${status}" > simulator-smoke/out/shell/shell-exit-code.txt
-          exit "${status}"
       - name: Upload source-only runtime and SDK ABI metadata
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: r21-regression-source-only-ios-runtime
@@ -162,6 +150,26 @@ jobs:
             base/simulator-smoke/sdk-abi-output/*-version.txt
             base/simulator-smoke/sdk-abi-output/validation.txt
             base/simulator-smoke/sdk-abi-output/*-install-names.txt
+          retention-days: 1
+          if-no-files-found: warn
+      - name: Run actual UIKit simulator shell with synthetic engine
+        id: UIKitShell
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          cd base
+          mkdir -p simulator-smoke/out/shell
+          set +e
+          bash simulator-smoke/shell_test.sh 2>&1 | tee simulator-smoke/out/shell/shell-run.log
+          status=${PIPESTATUS[0]}
+          echo "${status}" > simulator-smoke/out/shell/shell-exit-code.txt
+          exit "${status}"
+      - name: Upload real UIKit shell test receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r21-uikit-shell-test-receipts
+          path: |
             base/simulator-smoke/out/shell/missing.json
             base/simulator-smoke/out/shell/fixture.json
             base/simulator-smoke/out/shell/*.png
