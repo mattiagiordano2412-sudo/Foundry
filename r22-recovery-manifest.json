@@ -66,10 +66,22 @@
     "bytes": 316
   },
   {
+    "path": "port-runtime/integration/r9-update/resource_overlay.c",
+    "before": "62ea7ce25ce6504f9d3359d1f18c8c382d9af64224a5185e2e9d4c86c61c0a48",
+    "after": "48e8f16328386f618ec56368016cf9d75d8fac390a00810e6078e59f139c85cd",
+    "bytes": 3039
+  },
+  {
+    "path": "port-runtime/wardrobe/rebel_native_asset.h",
+    "before": null,
+    "after": "fef406b5cba72991697e4660229c2dcbacbfcac688ad64938b496d867c70c206",
+    "bytes": 558
+  },
+  {
     "path": "port-runtime/wardrobe/test_wardrobe_preservation.c",
     "before": "a51e66afb630de667957d5794778ea750efd9d45f22adb9bf409d6508cc4f644",
-    "after": "f7ad05e69047ed5b805ef5e3b1548e5cd2c382f172f96cc8c4354bf417e85f39",
-    "bytes": 4055
+    "after": "c6fc3e853e233c1dc4919b5858ed14b9bb407e287b1e3bc13e3179290f572dc4",
+    "bytes": 5087
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_art_pose.c",
@@ -86,20 +98,20 @@
   {
     "path": "port-runtime/wardrobe/wardrobe_bridge.c",
     "before": "b7a7b2e70dbfeab584efbb38b08dcbcd66576a281cafaf23780ab99ded1a2b8d",
-    "after": "7ae2acb5c239b42ccad506e5e267d59eb05c596b55858ca1551c57e3139cbc64",
-    "bytes": 10305
+    "after": "99b19bd4ceb28c79d06e1273de17bff6c67f85aea98c7bd90ef530b0111ccdf4",
+    "bytes": 10807
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_bridge.h",
     "before": "72735fe53304023e13b84d2c91cfa900d6633c4cd5ae5085851436aab4ddaccc",
-    "after": "fe5334d14ebc3e114dec0bf47a1a3b12a9534f6b77ce51302318866088d2a374",
-    "bytes": 2256
+    "after": "c01134a9815cf5cd30fc519c55fa3574d86e841351fd59df76c2121c50179a51",
+    "bytes": 2340
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_free_entry.inc",
     "before": null,
-    "after": "b173dae95d1ba10266a26774d6073d58ee90def514d5e63e5b60f892ec921d32",
-    "bytes": 9607
+    "after": "24d27d8cf13f0bf1bae5ce70863bc44fe4d192612dd05e3123ef7349b23c0cf2",
+    "bytes": 10123
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_gl.c",
@@ -110,8 +122,14 @@
   {
     "path": "port-runtime/wardrobe/wardrobe_native_ui.inc",
     "before": "f32ac7b614a89ed58dfc82a86db0d0f5160bd0d0c6b4314d0b38eb2b63f847b7",
-    "after": "5b54f43807df0347ba953cbc1e9d14e5dee4d93c5c41c6059fc3d35f094682a0",
-    "bytes": 5280
+    "after": "db458811d7eebbec7f50109c82b5ebc8d20e1cc6c569ffb892ac234de124a382",
+    "bytes": 5375
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_stock_live.h",
+    "before": "e0349a1a3e45bdc9321bc571ad09a99bfd6ece8abdb4ba90594e375b7077a3a2",
+    "after": "3d44a6a27cdf505337f33673533874db8c0d09ac110359521d3a93df600ad4d7",
+    "bytes": 3034
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_stock_native.inc",
@@ -122,7 +140,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "da6fe72f70b03d34eb8bd9f6e3d7bf2669b9b52fca26bb70e0c0543739af187a",
-    "after": "4ce7492b587ddad5125c97b3a6713bab5baf32523eb8f08b77004040cb173a89",
+    "after": "c6173ac49206077d40616ab9070a800b1db980b565550c3db04741cfd4180e6f",
     "bytes": 10223
   },
   {
@@ -140,8 +158,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "6a059fa7aaaec7b3f88fec3f39f8212c2903a4ec5a6b0a0f3666107419c529f6",
-    "after": "1368c43a5a3af9569b924035c9b753cc8fb1617d30a92798421d42da9e88d7db",
-    "bytes": 179228
+    "after": "65daf2c914bc4e5b9db15ee662eb986b93bca5a09b7c6ac6aea5c5136ecdb32f",
+    "bytes": 179426
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
@@ -210,6 +228,12 @@
     "bytes": 28692
   },
   {
+    "path": "simulator-smoke/online-prep/duo-integration/original_select_resolver.h",
+    "before": null,
+    "after": "0351f39e4bc881a70bf7f189eba1aa54e389618dbefdd68fb4bd4a244a8a8abd",
+    "bytes": 4737
+  },
+  {
     "path": "simulator-smoke/shell_fixture.m",
     "before": "92604e8713dd5dee0efcc1334f34cb2d243527301598780dcddf86bd61b87db2",
     "after": "4f72039f7da9f46e06764199a25591a173aac05c8abc5c91944bf36cc5302a33",
@@ -226,6 +250,12 @@
     "before": null,
     "after": "9b7cf88985e5a7922e7579d81b540160bac4a79f1c11d3a20ce2ce58523457b6",
     "bytes": 3456
+  },
+  {
+    "path": "simulator-smoke/test_original_select_resolver.c",
+    "before": null,
+    "after": "98a32d602b5795c4cc46b84f77ec7ea4b9ea6c41ae304cf5a9ff8c00381c15ce",
+    "bytes": 2425
   },
   {
     "path": "simulator-smoke/test_r21_integration_contract.py",
