@@ -76,6 +76,11 @@ jobs:
               b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
           print('exact R21 source-only regression correction:',len(expected))
           PY
+      - name: Test Free Roam file isolation and fail-closed preparation
+        run: |
+          cd base
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_session_paths_r21.c port-runtime/integration/session_paths.c -o /tmp/usm-session-paths-r21
+          /tmp/usm-session-paths-r21
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK
         run: cd base && bash simulator-smoke/compile_r11_device.sh
