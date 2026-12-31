@@ -12,16 +12,58 @@
     "bytes": 1838
   },
   {
+    "path": "port-input/tests/touch_ux.c",
+    "before": null,
+    "after": "bf0a188c8280c67a36d37b876242dce44a2289e7d60710c812d76663899d0b65",
+    "bytes": 4051
+  },
+  {
+    "path": "port-input/touch_ux.h",
+    "before": null,
+    "after": "76cdf095f4b8694c6e79d955576f3edac1d9e9798132b233ea6838329087f473",
+    "bytes": 2304
+  },
+  {
+    "path": "port-runtime/integration/freeroam_session_mode.c",
+    "before": "fbe7c888e76e66d0ab02879051a18e586e36c4e4d008d5d9408771cbef436feb",
+    "after": "76388b6fc661685005fffb1036e07fa835b2816a64448b9ef066efed001b9ba6",
+    "bytes": 3516
+  },
+  {
+    "path": "port-runtime/integration/freeroam_session_mode.h",
+    "before": "3476d902c54d407b33584d4bef2ab2755ec2d15f505767ca621139101c9b0399",
+    "after": "2b4ec247dcc61fc0bebfb768cfb8f4a52798c54500172254604ba89c153a8ef4",
+    "bytes": 1726
+  },
+  {
     "path": "r11-overrides/manifest.json",
     "before": "881836850a93709ee72599ebc9f9fa7dbe40bda2a861a9addf7096cde2bc1774",
-    "after": "f9a170c3e86aa1011097e5bf73546752845306a1a9257070ad7af8c526a61484",
-    "bytes": 8915
+    "after": "d5fc0ffc204fc59b3544d7681c321b597120a555190330c591a72534ea20e9c5",
+    "bytes": 9121
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
     "after": "1fd98ec08c253c8ae8a768b0f72ad104e368d5d04abf4d9eb4c047fa7f506f3d",
     "bytes": 144742
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c",
+    "before": "75c22de4b0df03ed95cf9108db0e7184e1938937460edbac5e84a51811a1f1f5",
+    "after": "3335c612f0e94e0cc51c9c66b2e06f6b9d3af7b1a0aa2eb1d2c80ce1ae1203bf",
+    "bytes": 9405
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
+    "before": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
+    "after": "84669b647b8a040d5a02358d80a0b02a0fb2e6ca8e100cafb7509af4eeec9c9e",
+    "bytes": 68409
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/teammate_guide.h",
+    "before": null,
+    "after": "31eabd49978d7544c1eb31ade71a23203cc985b5bfe2c72d881c5adddb7eef98",
+    "bytes": 2714
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/fps60.c",
@@ -32,8 +74,8 @@
   {
     "path": "r11-overrides/pre/port-input/USMTouchView.m",
     "before": "42c1ddcb1b2b46e9c6b173fd79fa1d05df991da456e22275a9ea3d55a701525a",
-    "after": "a4f265f1b902a5dd33cfaa29eda6d9f9f938d2a46d7c38bed34b569e7d15f0cb",
-    "bytes": 33954
+    "after": "4bcb0b1250e2141e0ea5b2544c64053c0718846832de40a7cab15f8574fb164a",
+    "bytes": 39412
   },
   {
     "path": "r11-overrides/pre/port-input/pad.c",
@@ -52,5 +94,23 @@
     "before": "7ba9efd975618e3622d7436518b0a4271add3a5f0c3c4d0e05197fb7b02837dd",
     "after": "5e31cce51d896c6a2708c7fdaf73b0ef2f271431f105f7a62983b8e5b871ae46",
     "bytes": 3701
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/live.c",
+    "before": "d668706f830c2d24e117e477737f9634d09c9643bba8ea2594a9d624244fbeb9",
+    "after": "38710642fb0ccf052717a2007744d1de6c3bcb63c59257a4a83d3402eacc8c36",
+    "bytes": 18841
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/Nearby.inc",
+    "before": "fd1fbc4d3ce8486c97d315cd1d557831a1f10425441de569a18f6b0219524f45",
+    "after": "23efac0e16a12978d03c715a337184802026a25df640a8290ed83b42ecd3edb1",
+    "bytes": 12230
+  },
+  {
+    "path": "simulator-smoke/test_startup_sky.c",
+    "before": null,
+    "after": "a09ea7c45e67fd007084ca874af15ebdd0c6ffb9bb12205ccfa38eb857ff4d28",
+    "bytes": 1756
   }
 ]
