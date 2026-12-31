@@ -1,0 +1,274 @@
+--- a/port-app/Info.plist
++++ b/port-app/Info.plist
+@@ -8,8 +8,8 @@
+ <key>CFBundleName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundleDisplayName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundlePackageType</key><string>APPL</string>
+-<key>CFBundleShortVersionString</key><string>1.23</string>
+-<key>CFBundleVersion</key><string>23</string>
++<key>CFBundleShortVersionString</key><string>1.24</string>
++<key>CFBundleVersion</key><string>24</string>
+ <key>LSRequiresIPhoneOS</key><true/>
+ <key>MinimumOSVersion</key><string>18.0</string>
+ <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+--- a/port-input/tests/boost_latch_test.c
++++ b/port-input/tests/boost_latch_test.c
+@@ -48,4 +48,30 @@
+  usm_pad_cancel(a);require(frame(),0);
+  printf("%s: native Jump+R2 verified for deliberate entry and second finger; zero false/repeated Jump edges\n",combined?"combined Jump/hold":"explicit Swing");
+ }
+-int main(void){gesture(false);gesture(true);}
++static void simultaneous(bool combined){
++ const uint64_t hold=81,move=82,look=83;
++ reset();assert(!usm_pad_camera_claim(look,true));
++ pol=mc_stock();pol.hold_swing=combined;
++ if(!combined){pol.idle|=MC_SWING;pol.swing|=MC_SWING;pol.combat|=MC_SWING;}
++ start(combined,hold);usm_pad_observe_swing(1);
++ usm_pad_stick(move,0,.35f,-.72f);
++ USMPad base=frame();assert(base.lx&&base.ly&&(base.buttons&R));
++ assert(usm_pad_camera_begin_traversal(hold,now()));
++ usm_pad_camera_delta(hold,-18,0,now());
++ assert(usm_pad_camera_claim(look,true));
++ assert(!usm_pad_camera_claim(84,false));
++ usm_pad_camera_delta(look,12,8,now());
++ usm_pad_camera_delta(hold,-30,0,now());
++ assert(usm_pad_mobile_boost_slide(hold,true,now()));
++ USMPad p=frame();assert(p.rx>0&&p.ry>0&&p.lx==base.lx&&p.ly==base.ly&&p.buttons==(J|base.buttons));
++ usm_pad_camera_delta(look,-10,-8,now());p=frame();
++ assert(p.rx<0&&p.ry<0&&p.buttons==base.buttons&&p.lx==base.lx&&p.ly==base.ly);
++ usm_pad_camera_end(look,true);usm_pad_release(look);p=frame();
++ assert(!p.rx&&!p.ry&&p.buttons==base.buttons&&p.lx==base.lx&&p.ly==base.ly);
++ assert(usm_pad_camera_claim(85,false));usm_pad_release(hold);
++ usm_pad_camera_delta(85,12,0,now());p=frame();
++ assert(p.rx>0&&p.buttons==(base.buttons&~R)&&p.lx==base.lx&&p.ly==base.ly);
++ usm_pad_cancel(85);usm_pad_release(move);require(frame(),0);
++ puts("Swing plus independent look, movement, boost and both release orders PASS");
++}
++int main(void){gesture(false);gesture(true);simultaneous(false);simultaneous(true);}
+--- a/port-input/tests/test_original_crime_controls_r22.c
++++ b/port-input/tests/test_original_crime_controls_r22.c
+@@ -29,8 +29,9 @@
+   size_t m=usm_ui_layout_context(next,11,7,w,h,USM_TOUCH_WORLD,false,false,0,base|USM_UI_LIVE_COMBAT);
+   assert(has(next,m,USM_ACTION)&&has(next,m,USM_PUNCH)&&has(next,m,USM_KICK));
+ #ifndef OLD
+-  assert(usm_ui_layout_additive(old,n,next,m));
+-  next[0].x+=1;assert(!usm_ui_layout_additive(old,n,next,m));next[0].x-=1;
++  assert(has(old,n,USM_UI_WEBZIP)&&!has(next,m,USM_UI_WEBZIP)&&has(next,m,USM_ZIP));
++  assert(usm_ui_combat_transition(old,n,next,m));
++  next[0].x+=1;assert(!usm_ui_combat_transition(old,n,next,m));next[0].x-=1;
+   assert(!usm_ui_layout_additive(next,m,old,n)); /* shrinking/moving while held prohibited */
+   assert(!usm_ui_layout_additive(old,n,old,n));
+ #endif
+--- a/port-input/touch_layout.h
++++ b/port-input/touch_layout.h
+@@ -76,6 +76,7 @@
+ #endif
+    if(!visible)continue;
+    int a=slot;if(a==USM_ZIP&&(live&USM_UI_LIVE_SPIDER))a=USM_UI_WEBZIP;
++   if(a==USM_UI_WEBZIP&&(live&USM_UI_LIVE_COMBAT)&&!(live&USM_UI_LIVE_ESCAPE))continue;
+    if(profile)usm_ui_add_layout_slot(keys,&n,a,(unsigned)slot,rx,by,step,s,profile);
+    else usm_ui_add(keys,&n,a,rx-(i%3)*step,by-(i/3)*step,s);
+  }
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -32,8 +32,8 @@
+   {
+     "phase": "pre",
+     "path": "port-input/relative_drag.inc",
+-    "sha256": "9e0b08bff7501cf34f0901ab7b12de92b61e5be6cea12dd5c674c15b3db28cfe",
+-    "bytes": 6237
++    "sha256": "02fe2d722faf36d48bc2071f60c8929f1b35228d7d28db73cffd4337a658d0d8",
++    "bytes": 6972
+   },
+   {
+     "phase": "pre",
+@@ -44,20 +44,20 @@
+   {
+     "phase": "pre",
+     "path": "port-input/pad.h",
+-    "sha256": "6d1e45998fc9c02ff259d425beacb97b56a9a89ba4d26ee3ee891b478f09cb3e",
+-    "bytes": 6681
++    "sha256": "84eee0a28b138ebd67e9f1d67e1b59113d5f0eab371ae7201f791a34d9f5fe6a",
++    "bytes": 6740
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/USMTouchView.m",
+-    "sha256": "f7573109ee6c8385a2f13ffced8236ae855483d65b105950aade9428cd5de067",
+-    "bytes": 49744
++    "sha256": "6466b54a308e8c76007f01e1f5b22146b4af60cae416a46f2a3d9a59631c66a6",
++    "bytes": 50045
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/touch_layout.h",
+-    "sha256": "0b07371b11113205188c27aeca412d4f44cd8f9bc41b2be1b28a5ca91109585a",
+-    "bytes": 9725
++    "sha256": "6bdf1c887f56a60ed3cb05446bca32c493eb74588218fc0a2d5f3340134868b6",
++    "bytes": 10766
+   },
+   {
+     "phase": "pre",
+--- a/r11-overrides/pre/port-input/USMTouchView.m
++++ b/r11-overrides/pre/port-input/USMTouchView.m
+@@ -122,7 +122,7 @@
+  if(CGRectIsEmpty(b)||keyCount>USM_UI_MAX_KEYS)return NO;
+  for(NSUInteger i=0;i<keyCount;i++){CGRect box=keys[i].box;prior[i]=(USMUIKey){keys[i].action,box.origin.x,box.origin.y,box.size.width,box.size.height};}
+  size_t n=usm_ui_layout_context(next,b.origin.x,b.origin.y,b.size.width,b.size.height,contextMode,alternateBank,toolsOpen,prompt,live);
+- return usm_ui_layout_additive(prior,keyCount,next,n);
++ return usm_ui_combat_transition(prior,keyCount,next,n);
+ }
+ - (void)emitHaptic:(USMTouchHaptic)kind {
+  if(!usm_pad_haptics_enabled()||kind==USM_HAPTIC_NONE)return;
+@@ -247,8 +247,8 @@
+  BOOL world=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!meterTag;
+  BOOL visibleCombat=world&&(usm_pad_actual_combat()||USMObservedOriginalCrime());
+  unsigned live=(actual?USM_UI_LIVE_SWING:0)|(meterTag?USM_UI_LIVE_ESCAPE:0)|(visibleCombat?USM_UI_LIVE_COMBAT:0)|(usm_pad_spider_known()?USM_UI_LIVE_SPIDER:0);
+- // Additive-only reveal while holding a button: never move/remove the
+- // old target or submit a new action for an existing contact.
++ // Combat may hide the paired shortcut. Existing contact tokens keep
++ // their original actions until release, including a held Web Zip.
+  if(!menuShown&&(p!=promptMask||live!=liveLayout)&&(![self buttonIsHeld]||[self canRevealDuringHold:live prompt:p])){promptMask=p;liveLayout=live;[self rebuildKeys];}
+  CGRect nextMeter=meterTag?[self escapeBox]:CGRectZero; // keep hit geometry current before the next paint
+  CGRect nextBoost=[self nativeBoostBox];
+@@ -369,9 +369,15 @@
+    if(!moveOwner){v.role=RoleMove;v.anchor=p;moveAnchor=p;moveKnob=CGPointZero;moveOwner=v.ident;usm_pad_stick(v.ident,0,0,0);hit=YES;}
+    else if(contextMode==USM_TOUCH_WORLD){v.role=RoleMoveStandby;v.anchor=p;hit=YES;}
+   }
+-  if(!hit && (!cameraOwner||cameraFromSwing) && usm_pad_stick_allowed(contextMode,1) && CGRectContainsPoint(cameraZone,p)){
+-   if(cameraOwner&&cameraFromSwing)usm_pad_camera_end(cameraOwner,false);
+-   v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;cameraFromSwing=NO;usm_pad_camera_begin(v.ident);hit=YES;
++  if(!hit&&(!cameraOwner||cameraFromSwing)&&usm_pad_stick_allowed(contextMode,1)){
++   /* While holding Swing, the free strip ABOVE the left stick is also
++      available for look. Buttons, Boost, QTE and stick contacts win first. */
++   BOOL right=CGRectContainsPoint(cameraZone,p);
++   BOOL upperLeft=!meterTag&&p.x>=CGRectGetMinX(moveZone)&&p.x<CGRectGetMinX(cameraZone)&&
++                  p.y>=CGRectGetMinY(cameraZone)&&p.y<CGRectGetMinY(moveZone);
++   if((right||upperLeft)&&usm_pad_camera_claim(v.ident,!right)){
++    v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;cameraFromSwing=NO;hit=YES;
++   }
+   }
+   if(hit)[tokens setObject:v forKey:touch];
+  }[self setNeedsDisplay];
+--- a/r11-overrides/pre/port-input/pad.h
++++ b/r11-overrides/pre/port-input/pad.h
+@@ -102,6 +102,7 @@
+ uint64_t usm_pad_escape_target(float *needle);
+ bool usm_pad_escape_tap(uint64_t tag);
+ void usm_pad_camera_begin(uint64_t owner);
++bool usm_pad_camera_claim(uint64_t owner,bool swing_only);
+ bool usm_pad_traversal_camera_allowed(uint64_t owner,uint64_t now);
+ bool usm_pad_traversal_camera_owned(uint64_t owner);
+ bool usm_pad_camera_begin_traversal(uint64_t owner,uint64_t now);
+--- a/r11-overrides/pre/port-input/relative_drag.inc
++++ b/r11-overrides/pre/port-input/relative_drag.inc
+@@ -46,6 +46,24 @@
+  pthread_mutex_lock(&lock);bool yes=!drag.owner&&traversal_look_live_locked(owner,now);
+  if(yes){clear_camera_locked();drag.owner=owner;drag.traversal=true;drag.prior_orbit=orbit_hold;}
+  pthread_mutex_unlock(&lock);return yes;
++}
++/* A separate finger can take over same-thumb look. Commit the change
++ * under one lock and never transfer the underlying button or move stick. */
++bool usm_pad_camera_claim(uint64_t owner,bool swing_only){
++ if(!owner)return false;
++ pthread_mutex_lock(&lock);
++ bool swing=false;
++ for(unsigned i=0;i<MAX_CONTACTS;i++){
++  Contact*c=&contacts[i];
++  if(c->owner&&c->owner!=owner&&(c->active&BIT(USM_SWING))&&!(c->active&BIT(USM_ZIP))){swing=true;break;}
++ }
++ bool ok=touch_mode==USM_TOUCH_WORLD&&!menu_open&&(!drag.owner||drag.traversal)&&
++         (!swing_only||(swing&&!ft_live_locked()));
++ if(ok){
++  if(drag.traversal)clear_traversal_camera_locked();
++  clear_camera_locked();drag.owner=owner;
++ }
++ pthread_mutex_unlock(&lock);return ok;
+ }
+ void usm_pad_camera_begin(uint64_t owner){
+  if(!owner)return;
+--- a/r11-overrides/pre/port-input/touch_layout.h
++++ b/r11-overrides/pre/port-input/touch_layout.h
+@@ -22,6 +22,19 @@
+   if(matches!=1)return false;
+  }
+  for(size_t i=0;i<newCount;i++)for(size_t j=i+1;j<newCount;j++)if(next[i].action==next[j].action)return false;
++ return true;
++}
++/* A live combat transition may retire Web Zip. Every other original
++ * hit target must stay put even when the number of visible keys is equal. */
++static inline bool usm_ui_combat_transition(const USMUIKey*prior,size_t n,const USMUIKey*next,size_t m){
++ if(!prior||!next||n>USM_UI_MAX_KEYS||m>USM_UI_MAX_KEYS)return false;
++ USMUIKey keep[USM_UI_MAX_KEYS];size_t k=0;
++ for(size_t i=0;i<n;i++)if(prior[i].action!=USM_UI_WEBZIP)keep[k++]=prior[i];
++ if(k==n)return usm_ui_layout_additive(prior,n,next,m);
++ for(size_t i=0;i<m;i++)if(next[i].action==USM_UI_WEBZIP)return false;
++ if(m!=k)return usm_ui_layout_additive(keep,k,next,m);
++ for(size_t i=0;i<k;i++)if(keep[i].action!=next[i].action||keep[i].x!=next[i].x||
++    keep[i].y!=next[i].y||keep[i].w!=next[i].w||keep[i].h!=next[i].h)return false;
+  return true;
+ }
+ static inline float usm_ui_clamp(float x,float a,float b){return x<a?a:x>b?b:x;}
+@@ -139,6 +152,9 @@
+    if((live&USM_UI_LIVE_COMBAT)&&!(live&USM_UI_LIVE_ESCAPE)&&(slot==USM_ACTION||slot==USM_PUNCH||slot==USM_KICK))visible=true;
+    if(!visible)continue;
+    int a=slot;if(a==USM_ZIP&&(live&USM_UI_LIVE_SPIDER))a=USM_UI_WEBZIP;
++   /* Suppress only the paired traversal shortcut. Raw combat L2 is
++      independently emitted below. Escape prompts retain their own policy. */
++   if(a==USM_UI_WEBZIP&&(live&USM_UI_LIVE_COMBAT)&&!(live&USM_UI_LIVE_ESCAPE))continue;
+    if(profile)usm_ui_add_layout_slot(keys,&n,a,(unsigned)slot,rx,by,step,s,profile);
+    else usm_ui_add(keys,&n,a,rx-(i%3)*step,by-(i/3)*step,s);
+  }
+--- a/simulator-smoke/shell_fixture.m
++++ b/simulator-smoke/shell_fixture.m
+@@ -357,7 +357,7 @@
+   USMFixtureTouch *crimeHeld=beginTouch(overlay,CGPointMake(CGRectGetMidX(actionBox),CGRectGetMidY(actionBox)));
+   BOOL crimeHeldStable=guestFrame().buttons==PADBIT(0);
+   crimeObserved=YES;
+-  BOOL crimeReveal=overlay.visibleActionCount==8&&!usm_pad_actual_combat()&&overlay.visibleActionCount==8;
++  BOOL crimeReveal=overlay.visibleActionCount==7&&!usm_pad_actual_combat()&&overlay.visibleActionCount==7;
+   crimeHeldStable=crimeHeldStable&&guestFrame().buttons==PADBIT(0);
+   BOOL crimeScreenshot=captureOverlay(overlay,@"crime-overlay.png");
+   CGRect punchBox=fixtureActionBox(safe,USM_UI_LIVE_SPIDER|USM_UI_LIVE_COMBAT,USM_PUNCH),kickBox=fixtureActionBox(safe,USM_UI_LIVE_SPIDER|USM_UI_LIVE_COMBAT,USM_KICK);
+@@ -445,6 +445,19 @@
+   CGRect swingKey=fixtureActionBox(safe,USM_UI_LIVE_SPIDER,USM_SWING),zipKey=fixtureActionBox(safe,USM_UI_LIVE_SPIDER,USM_UI_WEBZIP);
+   BOOL swingGeometry=!CGRectIsEmpty(swingKey);CGPoint swingCenter=CGPointMake(CGRectGetMidX(swingKey),CGRectGetMidY(swingKey));
+   CGRect prospectiveBoost=fixtureProspectiveBoostBox(safe,USM_UI_LIVE_SPIDER,USM_SWING);
++  /* A dedicated second finger above the move stick must deliver look
++     while the original Swing contact survives Boost and camera release. */
++  USMFixtureTouch *heldR24=beginTouch(overlay,swingCenter);
++  BOOL dualR24=guestFrame().buttons==PADBIT(7);
++  usm_pad_observe_swing(1);(void)overlay.visibleActionCount;
++  CGPoint freeR24=CGPointMake(CGRectGetMinX(safe)+safe.size.width*.35,CGRectGetMinY(safe)+safe.size.height*.21);
++  USMFixtureTouch *lookR24=beginTouch(overlay,freeR24);
++  moveTouch(overlay,lookR24,CGPointMake(freeR24.x+18,freeR24.y-10));
++  USMPad cameraR24=guestFrame();
++  dualR24=dualR24&&cameraR24.rx>0&&cameraR24.ry>0&&!cameraR24.lx&&!cameraR24.ly&&cameraR24.buttons==PADBIT(7);
++  endTouch(overlay,lookR24);dualR24=dualR24&&guestFrame().buttons==PADBIT(7);
++  endTouch(overlay,heldR24);resetWorld(overlay);usm_pad_observe_swing(0);(void)overlay.visibleActionCount;
++  swingGeometry=swingGeometry&&dualR24;
+   /* Dynamic Boost appears underneath a real held Swing contact. Its tiny
+      motion must NOT queue native Jump; leaving then reentering must, while
+      R2 remains owned by the original touch. */
+--- a/simulator-smoke/test_r21_integration_contract.py
++++ b/simulator-smoke/test_r21_integration_contract.py
+@@ -67,7 +67,7 @@
+ info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
+ assert info['CFBundleIdentifier']=='org.usm.personal'
+ assert info['UILaunchScreen']=={}
+-assert info['CFBundleShortVersionString']=='1.23' and info['CFBundleVersion']=='23'
++assert info['CFBundleShortVersionString']=='1.24' and info['CFBundleVersion']=='24'
+ assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
+ over=root/'r11-overrides'
+ manifest=json.loads((over/'manifest.json').read_text())
+--- a/simulator-smoke/test_r9_contextual.c
++++ b/simulator-smoke/test_r9_contextual.c
+@@ -8,7 +8,7 @@
+   const float*c=cases[k];USMUIKey keys[USM_UI_MAX_KEYS],neutral[USM_UI_MAX_KEYS];size_t n=usm_ui_layout_context(keys,c[0],c[1],c[2],c[3],USM_TOUCH_WORLD,false,tools,prompt,live),m=usm_ui_layout(neutral,c[0],c[1],c[2],c[3],USM_TOUCH_WORLD,false,tools,0);
+   assert(n>=2&&n<=USM_UI_MAX_KEYS);assert(has(keys,n,USM_PAUSE)&&has(keys,n,USM_UI_TOOLS));
+   for(int a=0;a<6;a++)if(a!=USM_ZIP||!(live&USM_UI_LIVE_SPIDER))assert(has(keys,n,a)==usm_ui_show_world(a,live,tools,prompt));
+-  if(live&USM_UI_LIVE_SPIDER){assert(has(keys,n,USM_UI_WEBZIP)==usm_ui_show_world(USM_ZIP,live,tools,prompt));if(prompt&(1u<<USM_ZIP))assert(has(keys,n,USM_ZIP));}
++  if(live&USM_UI_LIVE_SPIDER){assert(has(keys,n,USM_UI_WEBZIP)==(usm_ui_show_world(USM_ZIP,live,tools,prompt)&&(!(live&USM_UI_LIVE_COMBAT)||(live&USM_UI_LIVE_ESCAPE))));if(prompt&(1u<<USM_ZIP))assert(has(keys,n,USM_ZIP));}
+   if(!tools&&(live&USM_UI_LIVE_SWING)&&!(live&(USM_UI_LIVE_COMBAT|USM_UI_LIVE_ESCAPE))&&!prompt){assert(has(keys,n,USM_SWING)&&has(keys,n,(live&USM_UI_LIVE_SPIDER)?USM_UI_WEBZIP:USM_ZIP)&&has(keys,n,USM_JUMP)&&!has(keys,n,USM_PUNCH)&&!has(keys,n,USM_KICK));}
+   if(!tools&&(live&USM_UI_LIVE_ESCAPE)&&!prompt)assert(n==2);
+   for(size_t i=0;i<n;i++){

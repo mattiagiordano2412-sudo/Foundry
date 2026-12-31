@@ -1,0 +1,74 @@
+[
+  {
+    "path": "port-app/Info.plist",
+    "before": "284f56a42463735a476dd7dccab7d49027c9cd2b870667ae1b5e84fb650beace",
+    "after": "2c27ac17852ead308f7a71457df98592af08b9025eb60360ea1897c807f50cbf",
+    "bytes": 1384
+  },
+  {
+    "path": "port-input/tests/boost_latch_test.c",
+    "before": "a4e3d06de0d6a61437ba25770fa1f4bec7f155367823d49107d9054659eab7fc",
+    "after": "5946a21fc9c56a3564e6f4a636777d547e513d43b7d3b646f2d98f6d72b90498",
+    "bytes": 4866
+  },
+  {
+    "path": "port-input/tests/test_original_crime_controls_r22.c",
+    "before": "909ceb97db6236e45dfcd3d654fa38f62318030274048ff9d245f42f1f0c8499",
+    "after": "675cf003e34e687aa8a06dc722132f637d19ffd193d4d85a532e1ebe149c2aa6",
+    "bytes": 2786
+  },
+  {
+    "path": "port-input/touch_layout.h",
+    "before": "0531089332a4eea4c685f6311bef1985a46cee4a925397969ebfd538639f0b3d",
+    "after": "026573b08ad92f79315a15035a94937456cdc1118c70b59449810511faca8715",
+    "bytes": 6285
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "259fc72bece0eb25218ca4ab250243ccbf2e3c10fe9d724ce82f50a18ea33ace",
+    "after": "a65fa33a02cd873934ca36cbabf1e80053f68816d020c933f0c8057c78865dfa",
+    "bytes": 10224
+  },
+  {
+    "path": "r11-overrides/pre/port-input/USMTouchView.m",
+    "before": "f7573109ee6c8385a2f13ffced8236ae855483d65b105950aade9428cd5de067",
+    "after": "6466b54a308e8c76007f01e1f5b22146b4af60cae416a46f2a3d9a59631c66a6",
+    "bytes": 50045
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.h",
+    "before": "6d1e45998fc9c02ff259d425beacb97b56a9a89ba4d26ee3ee891b478f09cb3e",
+    "after": "84eee0a28b138ebd67e9f1d67e1b59113d5f0eab371ae7201f791a34d9f5fe6a",
+    "bytes": 6740
+  },
+  {
+    "path": "r11-overrides/pre/port-input/relative_drag.inc",
+    "before": "9e0b08bff7501cf34f0901ab7b12de92b61e5be6cea12dd5c674c15b3db28cfe",
+    "after": "02fe2d722faf36d48bc2071f60c8929f1b35228d7d28db73cffd4337a658d0d8",
+    "bytes": 6972
+  },
+  {
+    "path": "r11-overrides/pre/port-input/touch_layout.h",
+    "before": "0b07371b11113205188c27aeca412d4f44cd8f9bc41b2be1b28a5ca91109585a",
+    "after": "6bdf1c887f56a60ed3cb05446bca32c493eb74588218fc0a2d5f3340134868b6",
+    "bytes": 10766
+  },
+  {
+    "path": "simulator-smoke/shell_fixture.m",
+    "before": "4f72039f7da9f46e06764199a25591a173aac05c8abc5c91944bf36cc5302a33",
+    "after": "54fac8244ae267899d641cd9ae5216b16861c8ba1ae29ba3e7e09005febfe12d",
+    "bytes": 48601
+  },
+  {
+    "path": "simulator-smoke/test_r21_integration_contract.py",
+    "before": "295b1612e96e891bdd3e5f38e28aea62df1b24173b4a5c3a09e4557a7df04ea7",
+    "after": "29a5dba4d661cae663f3479e9570b96e9dcca721082ec63954b615a6409c523e",
+    "bytes": 7174
+  },
+  {
+    "path": "simulator-smoke/test_r9_contextual.c",
+    "before": "bbf863e4d4fa9f981a92137a779d3eefe74b14832544a6ebf5361d30ea583c91",
+    "after": "1df1f22e5a1d2f798a8f7a1519fdec1c565ecf7e5a00c4f32cf37ad8740156ff",
+    "bytes": 2427
+  }
+]
