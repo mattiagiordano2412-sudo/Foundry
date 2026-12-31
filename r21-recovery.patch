@@ -166,7 +166,7 @@
    }
 --- a/port-input/pad.h
 +++ b/port-input/pad.h
-@@ -72,6 +72,7 @@
+@@ -72,9 +72,13 @@
  
  /* Real, guarded game meter and relative look gestures. */
  void usm_pad_escape_reader(uint32_t actor,unsigned previous);
@@ -174,6 +174,12 @@
  void usm_pad_escape_draw(uint32_t meter,float value);
  uint64_t usm_pad_escape_target(float *needle);
  bool usm_pad_escape_tap(uint64_t tag);
+ void usm_pad_camera_begin(uint64_t owner);
++bool usm_pad_traversal_camera_allowed(uint64_t owner,uint64_t now);
++bool usm_pad_traversal_camera_owned(uint64_t owner);
++bool usm_pad_camera_begin_traversal(uint64_t owner,uint64_t now);
+ void usm_pad_camera_delta(uint64_t owner,float dx,float dy,uint64_t now);
+ void usm_pad_camera_end(uint64_t owner,bool commit);
 --- /dev/null
 +++ b/port-input/qte_escape_layout.h
 @@ -0,0 +1,32 @@
@@ -208,6 +214,30 @@
 +  if(d<best){best=d;*out=(USMEscapeRect){x-40,y-40,80,80};}
 + }
 + return isfinite(best);
++}
+--- /dev/null
++++ b/port-input/tests/bonus_map_placement.c
+@@ -0,0 +1,21 @@
++#include "hud_placement.h"
++#include <assert.h>
++#include <stdio.h>
++int main(void){
++ const float devices[][4]={{568,320,0,0},{667,375,0,0},{812,375,44,21},{844,390,47,21},{932,430,59,21},{956,440,62,21}};
++ unsigned n=0;
++ for(unsigned i=0;i<sizeof devices/sizeof*devices;i++){
++  const float*w=devices[i];USMHUDGeometry g={.kind=2,.count=1,.safe={w[2]*1280/w[0],0,(w[0]-2*w[2])*1280/w[0],(w[1]-w[3])*720/w[1]},.keys={{(w[0]-w[2]-58)*1280/w[0],10*720/w[1],48*1280/w[0],48*720/w[1]}}};
++  USMHUDRect p,b;bool race=false;
++  assert(hud_map_progress_panel(&g,true,true,&p,&race)&&race&&p.h==252);
++  assert(hud_map_bonus_panel(&g,true,p,true,true,&b)&&b.h==146&&hud_rect_clear(&g,b)&&!hud_rect_overlap(p,b));n++;
++  assert(hud_map_bonus_panel(&g,true,p,false,true,&b)&&b.h==74&&hud_rect_clear(&g,b)&&!hud_rect_overlap(p,b));n++;
++  assert(hud_map_bonus_panel(&g,false,p,true,false,&b)&&b.h==146&&hud_rect_clear(&g,b));n++;
++  assert(!hud_map_bonus_panel(&g,false,p,false,false,&b));n++;
++  g.keys[g.count++]=(USMHUDRect){g.safe.x+20,g.safe.y+300,40,40};
++  assert(hud_map_progress_panel(&g,true,true,&p,&race)&&race&&p.h==252);
++  assert(!hud_map_bonus_panel(&g,true,p,true,true,&b));n++;
++  g.kind=1;assert(!hud_map_bonus_panel(&g,false,p,true,true,&b));n++;
++ }
++ printf("%u native map reward geometry cases: SE/notched sizes, independent panels, control collision and scope PASS\n",n);
 +}
 --- /dev/null
 +++ b/port-input/tests/boost_layout.c
@@ -878,6 +908,70 @@
 + /* Actual original native map close edge still reaches guest exactly once, including VoiceOver's press/release sequence. */
 + usm_pad_context_scene(true,false);usm_pad_button(8,USM_MAP,true);usm_pad_release(8);usm_pad_guest_frame();assert(usm_pad_guest_snapshot(now(),true).buttons==(1ull<<4));usm_pad_guest_frame();assert(!usm_pad_guest_snapshot(now(),true).buttons);
 + puts("PASS safe joystick ring, deterministic handoff, no sensitivity change, reveal/reduced motion, distinct haptics, modal map exclusion, real pad pause/map pulses and release");
++}
+--- /dev/null
++++ b/port-input/tests/traversal_camera_gate.c
+@@ -0,0 +1,61 @@
++#include "pad.h"
++#include <assert.h>
++#include <stdio.h>
++#include <time.h>
++#define NS(ms) ((uint64_t)(ms)*UINT64_C(1000000))
++#define R (UINT64_C(1)<<7)
++#define J (UINT64_C(1)<<1)
++static uint64_t now(void){struct timespec t;assert(clock_gettime(CLOCK_MONOTONIC,&t)==0);return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
++static void reset(int state){usm_pad_context_scene(false,false);usm_pad_context_movie(false);usm_pad_menu_set_open(false);usm_pad_reset();usm_pad_swap_ab(false);usm_pad_observe_swing(state);}
++static USMPad frame(uint64_t t){usm_pad_guest_frame();return usm_pad_guest_snapshot_ex(t,true,true);}
++static void meter(void){usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.5f);}
++extern bool usm_orbit_hold_live(void);
++int main(void){
++ reset(0);uint64_t t=now();usm_pad_button(1,USM_SWING,true);assert(frame(t+NS(1)).buttons==R);
++ assert(!usm_pad_traversal_camera_allowed(1,t+NS(2))&&!usm_pad_camera_begin_traversal(1,t+NS(2)));
++ usm_pad_camera_delta(1,0,45,t+NS(3));assert(!frame(t+NS(3)).ry);
++ /* Dedicated manual owner remains available even before rope attachment. */
++ usm_pad_camera_begin(99);usm_pad_camera_delta(99,0,7,t+NS(4));assert(frame(t+NS(4)).ry>0);
++ usm_pad_observe_swing(1);assert(usm_pad_traversal_camera_allowed(1,t+NS(5))&&!usm_pad_camera_begin_traversal(1,t+NS(5)));
++ usm_pad_camera_end(99,false);assert(!usm_pad_traversal_camera_allowed(2,t+NS(5))&&!usm_pad_camera_begin_traversal(2,t+NS(5)));
++ assert(usm_pad_camera_begin_traversal(1,t+NS(5))&&usm_pad_traversal_camera_owned(1));usm_pad_camera_delta(1,7,0,t+NS(6));assert(frame(t+NS(6)).rx>0&&usm_orbit_hold_live());
++ /* Actual native state loss invalidates cached/queued same-thumb look now. */
++ usm_pad_observe_swing(0);assert(!usm_pad_guest_snapshot_ex(t+NS(7),true,true).rx&&!usm_orbit_hold_live()&&!usm_pad_traversal_camera_owned(1));
++ usm_pad_observe_swing(1);assert(!usm_pad_traversal_camera_owned(1)&&usm_pad_traversal_camera_allowed(1,t+NS(8)));assert(usm_pad_camera_begin_traversal(1,t+NS(8))&&usm_pad_traversal_camera_owned(1));usm_pad_camera_delta(1,0,8,t+NS(9));meter();
++ assert(!usm_pad_guest_snapshot_ex(t+NS(9),true,true).ry&&!usm_pad_traversal_camera_allowed(1,t+NS(9)));
++ assert(usm_pad_snapshot().buttons&R); /* genuine raw R2 preserved */
++ /* Native escape does not cancel a dedicated look finger. */
++ usm_pad_camera_begin(99);usm_pad_camera_delta(99,9,0,t+NS(10));meter();assert(frame(t+NS(10)).rx>0);usm_pad_camera_end(99,false);
++ usm_pad_release(1);reset(1);t=now();usm_pad_button(100,USM_SWING,true);assert(frame(t).buttons==R);usm_pad_mobile_jump_begin(2,t);
++ assert(!usm_pad_traversal_camera_allowed(2,t+NS(1)));assert(!usm_pad_camera_begin_traversal(2,t+NS(1)));assert((frame(t+NS(1)).buttons&(J|R))==(J|R));
++ assert(frame(t+NS(190)).buttons&R);assert(usm_pad_traversal_camera_allowed(2,t+NS(191)));
++ assert(usm_pad_camera_begin_traversal(2,t+NS(191)));usm_pad_camera_delta(2,0,8,t+NS(192));assert(frame(t+NS(192)).ry>0);
++ usm_pad_release(2);assert(!usm_pad_guest_snapshot_ex(t+NS(193),true,true).ry);usm_pad_release(100);
++ /* Normal final fresh movement remains after commit while actual swing
++    persists; after the following frame the intentional manual orbit latch
++    remains R11 behavior, until native recenter/manual center. */
++ reset(1);t=now();usm_pad_button(3,USM_SWING,true);assert(frame(t+NS(1)).buttons&R);
++ assert(usm_pad_camera_begin_traversal(3,t+NS(2)));usm_pad_camera_delta(3,8,0,t+NS(3));usm_pad_camera_end(3,true);usm_pad_release(3);
++ assert(frame(t+NS(3)).rx>0&&usm_orbit_hold_live());assert(!frame(t+NS(20)).rx&&usm_orbit_hold_live());
++ usm_pad_observe_swing(0);assert(usm_orbit_hold_live()); /* do not erase user's released manual orbit */
++ /* A committed sampled look should keep manual orbit even if actual state
++    changes before a second poll in that same frame; stale axis must vanish. */
++ reset(1);t=now();usm_pad_button(11,USM_SWING,true);assert(frame(t+NS(1)).buttons&R);
++ assert(usm_pad_camera_begin_traversal(11,t+NS(2)));usm_pad_camera_delta(11,8,0,t+NS(3));assert(frame(t+NS(3)).rx>0);
++ usm_pad_camera_end(11,true);usm_pad_release(11);usm_pad_observe_swing(0);
++ assert(usm_orbit_hold_live()&&!usm_pad_guest_snapshot_ex(t+NS(4),true,true).rx);
++ /* A prior dedicated committed orbit is not owned by a later canceled
++    traversal gesture. Preserve its latch while dropping only stale axes. */
++ reset(1);t=now();usm_pad_camera_begin(99);usm_pad_camera_delta(99,8,0,t+NS(1));assert(frame(t+NS(1)).rx>0);usm_pad_camera_end(99,true);
++ usm_pad_button(12,USM_SWING,true);assert(usm_pad_camera_begin_traversal(12,t+NS(2)));usm_pad_camera_delta(12,0,8,t+NS(3));usm_pad_observe_swing(0);
++ assert(usm_orbit_hold_live()&&!usm_pad_guest_snapshot_ex(t+NS(4),true,true).ry);
++ /* Native telemetry age gate applies even if last delta is fresh. */
++ reset(1);t=now();usm_pad_button(4,USM_SWING,true);assert(usm_pad_camera_begin_traversal(4,t+NS(1)));
++ usm_pad_camera_delta(4,8,0,t+NS(250));assert(!usm_pad_traversal_camera_allowed(4,t+NS(251)));assert(!frame(t+NS(251)).rx);
++ for(unsigned mode=0;mode<3;mode++){
++  reset(1);t=now();usm_pad_button(5,USM_SWING,true);assert(usm_pad_camera_begin_traversal(5,t+NS(1)));usm_pad_camera_delta(5,8,0,t+NS(2));
++  if(mode==0)usm_pad_context_scene(true,false);else if(mode==1)usm_pad_context_movie(true);else usm_pad_menu_set_open(true);
++  assert(!frame(t+NS(2)).rx&&!usm_pad_traversal_camera_allowed(5,t+NS(3)));
++ }
++ puts("Traversal camera: exact actual same R2 owner, attach/detach, foreign owner, escape, stale frame, dedicated look and release PASS");return 0;
 +}
 --- /dev/null
 +++ b/port-input/touch_ux.h
@@ -1838,32 +1932,32 @@
      "path": "port-input/relative_drag.inc",
 -    "sha256": "7ba9efd975618e3622d7436518b0a4271add3a5f0c3c4d0e05197fb7b02837dd",
 -    "bytes": 3789
-+    "sha256": "5e31cce51d896c6a2708c7fdaf73b0ef2f271431f105f7a62983b8e5b871ae46",
-+    "bytes": 3701
++    "sha256": "182353d0a9c318747b16a4c9620fb0bd96d4621b6a841b00a279f81c3b46ab1c",
++    "bytes": 5887
    },
    {
      "phase": "pre",
      "path": "port-input/pad.c",
 -    "sha256": "8c1f399c00e1b6e143f177cba3247d47baefbf0a3d8861e9501a0cd80616b503",
 -    "bytes": 27433
-+    "sha256": "a81779fa70511289804cd890518a96b502190d4bb5c5dd25f40a6aac4eb5bf9b",
-+    "bytes": 35309
++    "sha256": "d46f8d852bbb777ab73b84485fffa1f58d90d385c63b2c8713612c04bea89c04",
++    "bytes": 35606
    },
    {
      "phase": "pre",
      "path": "port-input/pad.h",
 -    "sha256": "78a6ef2137eb6a41be1b953d03ab82899fbf3d3f1c0077397d0e850a001862a7",
 -    "bytes": 5249
-+    "sha256": "42fb19a14793c4c78d681729cadc158bda8fa657ac332923623c15be4ff457e4",
-+    "bytes": 6136
++    "sha256": "6bab177cf97fa9ec03e7910071a28fa280bddac0157464faa3bac7d56cd22688",
++    "bytes": 6323
    },
    {
      "phase": "pre",
      "path": "port-input/USMTouchView.m",
 -    "sha256": "42c1ddcb1b2b46e9c6b173fd79fa1d05df991da456e22275a9ea3d55a701525a",
 -    "bytes": 33562
-+    "sha256": "4daace8191ad5223375aaa1900f13d6483b7d4330d890c1f25a3698a30b2be6c",
-+    "bytes": 47330
++    "sha256": "3c379f2238bc504559097b9ddc4d89df517c5fb8facf0e1547314827630a2e48",
++    "bytes": 47810
    },
    {
      "phase": "pre",
@@ -1922,24 +2016,24 @@
      "path": "simulator-smoke/online-prep/duo-integration/options.c",
 -    "sha256": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
 -    "bytes": 66514
-+    "sha256": "d1e091416a46380116bd187ae4c1812ac4ad8808d432fd14b94543633275002f",
-+    "bytes": 82150
++    "sha256": "4983d7e59ce4068b65472a744f0f1b8ebda5015724ac001b2bf2c273558f2953",
++    "bytes": 84848
    },
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/menu.c",
 -    "sha256": "75c22de4b0df03ed95cf9108db0e7184e1938937460edbac5e84a51811a1f1f5",
 -    "bytes": 6988
-+    "sha256": "aecfe9317e654b99c4f480ea63a0a8c689ac57eef81dfd4a9bd7f0e0b96a40ef",
-+    "bytes": 9724
++    "sha256": "dbe806aaca87e9b0cd38c0656d33fa7bafb2d61e6855cba3fcbdb0caad267145",
++    "bytes": 10047
    },
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
 -    "bytes": 144445
-+    "sha256": "94fc859ad9c6ad8da5c7ce84725530a966d01aa9a0fd49e3e5fa9fedf8afd6f5",
-+    "bytes": 161988
++    "sha256": "5ff9e22742b3db7502453d8efa31966b9f5da921bf4978b693a7a97e8d7ac14f",
++    "bytes": 162740
    },
    {
      "phase": "post",
@@ -1997,8 +2091,8 @@
 +  {
 +    "phase": "pre",
 +    "path": "port-input/hud_placement.h",
-+    "sha256": "c170b9e4b7a7ebf33e9e9a64c407d18f8101261caca5e41eeda2fdd56038ec23",
-+    "bytes": 3136
++    "sha256": "5cb64640f3b034ff21157d9a93048591772e5b0580abd4fce69c705acee6e55d",
++    "bytes": 3777
 +  },
 +  {
 +    "phase": "pre",
@@ -2948,18 +3042,20 @@
  }
  
  void f_60cf40(Ctx* c) {  /* fe_distance_race::Draw: the whole animated widget at the right-hand boundary */
-@@ -1172,6 +1381,45 @@
+@@ -1172,6 +1381,57 @@
     is active. The nested +5cc object draws its PanelFile at return 632373.
     Confirm constructor-owned interface frames and active owner, never fog,
     a generic 3D draw or the unrelated corner minimap. */
 +#include "original_progress.h"
 +#include "original_race_progress.h"
++#include "original_bonus_progress.h"
 +static pthread_mutex_t progress_map_lock=PTHREAD_MUTEX_INITIALIZER;
 +static USMOriginalProgress progress_map;
 +static USMRaceProgress race_progress_map;
-+static uint64_t progress_map_at,race_progress_map_at,race_progress_attempt;
++static USMBonusProgress bonus_progress_map;
++static uint64_t progress_map_at,race_progress_map_at,race_progress_attempt,bonus_progress_map_at;
 +static void original_progress_map_observe(uint64_t now){
-+ USMOriginalProgress next={0};USMRaceProgress race={0};
++ USMOriginalProgress next={0};USMRaceProgress race={0};USMBonusProgress bonus={0};
 + /* Actual native map owner already verified; keep observation local to current
 +    isolated Free Roam profile, never read guest memory on renderer thread.
 +    Optional race flags must not invalidate the original four native totals. */
@@ -2971,9 +3067,11 @@
 + if(race_due)race_progress_attempt=now;
 + pthread_mutex_unlock(&progress_map_lock);
 + bool race_ok=race_due&&scope&&usm_original_race_progress(web_read_guest,NULL,&race);
++ bool bonus_ok=race_due&&scope&&usm_original_bonus_progress(web_read_guest,NULL,&bonus);
 + pthread_mutex_lock(&progress_map_lock);
 + if(ok){progress_map=next;progress_map_at=now;}else progress_map_at=0;
-+ if(race_due){if(race_ok){race_progress_map=race;race_progress_map_at=now;}else race_progress_map_at=0;}
++ if(race_due){if(race_ok){race_progress_map=race;race_progress_map_at=now;}else race_progress_map_at=0;
++  if(bonus_ok){bonus_progress_map=bonus;bonus_progress_map_at=now;}else bonus_progress_map_at=0;}
 + pthread_mutex_unlock(&progress_map_lock);
 +}
 +bool usm_original_progress_map_snapshot(USMOriginalProgress*out){
@@ -2991,10 +3089,18 @@
 + if(ok)*out=race_progress_map;
 + pthread_mutex_unlock(&progress_map_lock);return ok;
 +}
++bool usm_original_bonus_progress_map_snapshot(USMBonusProgress*out){
++ if(!out)return false;memset(out,0,sizeof *out);
++ if(!usm_free_mode_active()||usm_loading_active())return false;
++ uint64_t now=usm_now_ns();pthread_mutex_lock(&progress_map_lock);
++ bool ok=bonus_progress_map_at&&now>=bonus_progress_map_at&&now-bonus_progress_map_at<350000000ull;
++ if(ok)*out=bonus_progress_map;
++ pthread_mutex_unlock(&progress_map_lock);return ok;
++}
  static _Atomic uint64_t r11_map_seen;
  bool usm_native_map_active(void){
   uint64_t n=usm_now_ns(),t=atomic_load(&r11_map_seen);
-@@ -1187,7 +1435,7 @@
+@@ -1187,7 +1447,7 @@
   if(!title_panel_name(first,"zm_interface_frame")||!title_panel_name(second,"zm_interface_frame2"))return false;
   unsigned matches=0;for(unsigned i=0;i<n;i++){uint32_t q=LD32(list+4*i);if(q==first)matches|=1;if(q==second)matches|=2;}
   if(matches!=3)return false;
@@ -3003,7 +3109,7 @@
   usm_pad_tutorial_forget();usm_touch_mark_direct_menu();
  #ifdef USM_HOST
   static unsigned traced;if(traced++<8)vlog("[R11MAP] native verified owner=%08x panel=%08x context=%d\n",a-0x5ccu,p,usm_pad_context_mode());
-@@ -2073,6 +2321,9 @@
+@@ -2073,6 +2333,9 @@
  }
  bool usm_panel_recent_punchkick(void){uint64_t t=panel_punchkick_seen,n=usm_now_ns();return t&&n>=t&&n-t<=650000000ull;}
  void f_77afe0(Ctx*c){
@@ -3013,7 +3119,7 @@
   pause_resume_invalidate();panel_mini_quad(c);
   if(pause_transition_panel(c))pause_transition_seen=usm_now_ns();
   r8_qte_visible_quad(c);
-@@ -2096,13 +2347,14 @@
+@@ -2096,13 +2359,14 @@
  #include <pthread.h>
  #include <stdlib.h>
  #include <stdatomic.h>
@@ -3030,7 +3136,7 @@
  #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
  static unsigned wd_stock_profile_hint(void){return atomic_load(&profile_generation);}
  #endif
-@@ -2114,6 +2366,16 @@
+@@ -2114,6 +2378,16 @@
   usm_profile_keys_clear(&profile_keys);
   profile_back_pending=0;profile_back_requested=0;profile_back_busy=false;
  }
@@ -3047,7 +3153,7 @@
  static bool profile_valid(uint32_t a){
   if(!title_mem(a,0x148)||LD32(a)!=0x895790u||LD16(a+0x138)>=8u)return false;
   for(unsigned i=0;i<8;i++){uint32_t p=LD32(a+0xc4+4*i);if(!title_mem(p,0x68)||LD32(p)!=0x879fe0u)return false;}
-@@ -2125,22 +2387,41 @@
+@@ -2125,22 +2399,41 @@
   return title_mem(anim,0x2e)&&!LD8(anim+0x2d);
  }
  bool usm_profile_active(void){
@@ -3096,7 +3202,7 @@
  /* Original manager has seven actors. Slot 3 is title (6138f0),
     slot 5 is Create Profile (633200), current profile owner is a+140.
     State1 originally refuses profile-level cancel; use its own controller's
-@@ -2170,10 +2451,10 @@
+@@ -2170,10 +2463,10 @@
   return usm_profile_active()&&t&&n>=t&&n-t<180000000ull;
  }
  bool usm_profile_back_request(void){
@@ -3110,7 +3216,7 @@
   if(ok){usm_profile_keys_clear(&profile_keys);profile_back_pending=gen;profile_back_requested=usm_now_ns();profile_back_busy=true;}
   pthread_mutex_unlock(&profile_key_lock);return ok;
  }
-@@ -2209,10 +2490,22 @@
+@@ -2209,10 +2502,22 @@
  #endif
   return true;
  }
@@ -3134,7 +3240,7 @@
   pthread_mutex_unlock(&profile_key_lock);return r;
  }
  bool usm_profile_key_dispatch_allowed(uint32_t ascii){return usm_profile_key_valid(ascii)&&profile_game_context();}
-@@ -2235,9 +2528,13 @@
+@@ -2235,9 +2540,13 @@
   return t&&n>=t&&n-t<180000000ull&&profile_valid(profile_actor)&&(!title_recent()||usm_title_seen<=t);
  }
  static void profile_mark(uint32_t a){
@@ -3163,7 +3269,7 @@
  static uint64_t usm_now_ns(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1000000000ull+t.tv_nsec;}
  static _Atomic int menu,role;
  static int pressed;
-@@ -21,6 +23,23 @@
+@@ -21,6 +23,28 @@
  static DuoConfig selection;static bool selected;
  static float anchors[3][3],screen[3][2];
  static uint64_t published[3],seen;
@@ -3184,10 +3290,15 @@
 +void duo_guide_pose_authenticated(int who,uint64_t now){if((unsigned)who>=2||!now)return;
 + pthread_mutex_lock(&lock);pose_received[who]=authenticated[who]=now;pthread_mutex_unlock(&lock);
 +}
++/* Rig epoch change: retain peer liveness while removing stale actor
++ * position, clip projection and visible name immediately. */
++void duo_guide_pose_invalidated(int who){if((unsigned)who>=2)return;
++ pthread_mutex_lock(&lock);pose_received[who]=point_at[who]=clip_at[who]=published[who+1]=0;pthread_mutex_unlock(&lock);
++}
  int duo_page(void){return atomic_load(&menu);}
  int duo_role(void){return atomic_load(&role);}
  /* UIKit/Android native configuration confirmation is semantic, not a cursor. */
-@@ -29,18 +48,23 @@
+@@ -29,18 +53,23 @@
   if(r>1||!stamp||duo_page()!=TITLE_DUO_PAGE||duo_role()||duo_config_state(&actual)!=DUO_CONFIG_READY||actual!=r)return false;
   return atomic_compare_exchange_strong(&role_request,&zero,stamp+(r+1));
  }
@@ -3214,7 +3325,7 @@
   atomic_store(&role_request,0);atomic_store(&role,r);atomic_store(&menu,TITLE_MAIN);pressed=0;
   fprintf(stderr,"[ROOM] semantic role=%u selected\n",r);return true;
  }
-@@ -51,7 +75,13 @@
+@@ -51,7 +80,13 @@
  static int blockx,blocky,free_x,free_y;
  static bool free_event;
  static void block_cursor(int x,int y){native_block=true;blockx=x;blocky=y;}
@@ -3229,7 +3340,7 @@
  int duo_title_native(int x,int y){if(native_block&&x==blockx&&y==blocky)return -1;return title_native_row(duo_page(),title_slot_at(x,y));}
  bool duo_title_free(int x,int y){return (duo_page()==TITLE_MAIN&&title_slot_at(x,y)==TITLE_FREE)||(free_event&&x==free_x&&y==free_y);}
  static int hit(int x,int y){
-@@ -99,7 +129,7 @@
+@@ -99,7 +134,7 @@
     if(!duo_config_take(h-1,&selection)){pressed=0;pthread_mutex_unlock(&lock);return true;}
     selected=true;memcpy(n,selection.name,32);
    }
@@ -3238,7 +3349,7 @@
    atomic_store(&role,h);atomic_store(&menu,0);pressed=0;
    fprintf(stderr,"[ROOM] role=%d selected\n",h);
   }
-@@ -109,31 +139,51 @@
+@@ -109,31 +144,51 @@
  void duo_remote_name(const char*n){room_name(0,n);}
  void room_points(int who,const float*a,const float*b){if((unsigned)who>1)return;
   pthread_mutex_lock(&lock);
@@ -3302,7 +3413,7 @@
 +}
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
-@@ -1015,6 +1015,44 @@
+@@ -1015,6 +1015,46 @@
   flush_verts(0);glBindTexture(GL_TEXTURE_2D,wd_background.tex);add_quad(0,0,1280,720,0,0,1,1,1,1,1,alpha);flush_verts(1);glBindTexture(GL_TEXTURE_2D,s_font_tex);return true;
  }
  #include "wardrobe_native_ui.inc"
@@ -3317,7 +3428,9 @@
 +#endif
 +#include "original_progress.h"
 +#include "original_race_progress.h"
++#include "original_bonus_progress.h"
 +extern bool usm_original_race_progress_map_snapshot(USMRaceProgress*);
++extern bool usm_original_bonus_progress_map_snapshot(USMBonusProgress*);
 +#include "hud_placement.h"
 +extern bool usm_original_progress_map_snapshot(USMOriginalProgress*);
 +extern bool usm_native_map_active(void);
@@ -3347,7 +3460,7 @@
  void options_menu_render(uint32_t screen_w,uint32_t screen_h){
      const unsigned wd_scope=usm_wardrobe_frame_flags();const uint64_t wd_now=wd_now_ns();
      const bool show_pc_back=wd_scope!=2&&!g_open&&usm_pc_options_visual_active();
-@@ -1024,9 +1062,21 @@
+@@ -1024,9 +1064,22 @@
      if(!show_free){usm_free_title_art_ready(false);usm_wardrobe_renderer_ready(false);usm_wardrobe_presented(false,wd_now);WDState discard;WDLayout geometry;(void)usm_wardrobe_render_state(wd_now,&discard,&geometry);}
      extern int duo_labels(char [3][32],float [3][2]);
      char dn[3][32];float at[3][2];int labels=g_open||show_free||show_pc_back?0:duo_labels(dn,at);
@@ -3361,16 +3474,17 @@
 -    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible)return;
 +    USMOriginalCrimeAlert crime;float crime_xy[2]={0},crime_radar[2]={0};bool crime_marker=false,radar_marker=false;char crime_title[32]={0};
 +    bool crimeVisible=!g_open&&!show_free&&!show_pc_back&&usm_free_mode_active()&&usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_loading_active()&&usm_original_crime_overlay_snapshot(&crime,crime_xy,&crime_marker,crime_radar,&radar_marker,crime_title);
-+    USMOriginalProgress city_progress={0};USMRaceProgress race_progress={0};
++    USMOriginalProgress city_progress={0};USMRaceProgress race_progress={0};USMBonusProgress bonus_progress={0};
 +    const bool showMapProgress=!g_open&&!show_free&&!show_pc_back&&usm_native_map_active();
 +    const bool progressVisible=showMapProgress&&usm_original_progress_map_snapshot(&city_progress);
 +    const bool raceProgressVisible=showMapProgress&&usm_original_race_progress_map_snapshot(&race_progress);
++    const bool bonusProgressVisible=showMapProgress&&usm_original_bonus_progress_map_snapshot(&bonus_progress);
 +    if(crimeVisible)objectiveVisible=false; /* never substitute a custom room task for actual crime */
-+    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible&&!guideWorld&&!crimeVisible&&!progressVisible&&!raceProgressVisible)return;
++    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible&&!guideWorld&&!crimeVisible&&!progressVisible&&!raceProgressVisible&&!bonusProgressVisible)return;
  
      init_gui_gl();
      if(!s_prog||!s_font_tex){usm_free_title_art_ready(false);usm_wardrobe_renderer_ready(false);usm_wardrobe_presented(false,wd_now);return;}
-@@ -1081,6 +1131,9 @@
+@@ -1081,6 +1134,9 @@
            int slot=title_original_slot(row);if(slot<0||row==4)continue;char label[64];bool disabled,selected;
            if(!usm_title_label_read(row,label,&disabled,&selected)){complete=false;continue;}if(selected)selected_slot=slot;
          }
@@ -3380,7 +3494,7 @@
          init_menu_art();bool custom=complete&&menu_art[1].tex&&menu_art[2].tex;
          WDState wardrobe={0};WDLayout wardrobe_layout={0};
          if(wd_scope==1||wd_scope==2){
-@@ -1108,6 +1161,7 @@
+@@ -1108,6 +1164,7 @@
          if(custom&&page==TITLE_MAIN)for(unsigned row=0;row<6;row++){
            int slot=title_original_slot(row);if(slot<0||row==4)continue;char label[64];bool disabled,selected;
            if(!usm_title_label_read(row,label,&disabled,&selected))continue;
@@ -3388,7 +3502,7 @@
            float y=title_slot_center(slot)*1.5f;
            draw_text_box((TITLE_LEFT+18.f)*2.f,y-40.f,(TITLE_RIGHT-TITLE_LEFT-28.f)*2.f,80.f,title_font,label,0,disabled?disabled_level:1.f,disabled?disabled_level:selected?.92f:.63f,disabled?disabled_level:selected?.58f:.21f,title_alpha);
          }
-@@ -1118,8 +1172,9 @@
+@@ -1118,8 +1175,9 @@
            int slot=page?i+1:i+TITLE_FREE;
            const char*label=page==TITLE_DUO_PAGE?duo_extra[i]:page==TITLE_OPTIONS_PAGE?opt_extra[i]:main_extra[i];
            if(!page&&i<2&&dr_obj_enabled())label=i?"DUO + TASK":"FREE ROAM + TASK";
@@ -3400,7 +3514,7 @@
          }
          flush_verts(1);
          usm_free_title_art_ready(true);
-@@ -1127,9 +1182,161 @@
+@@ -1127,9 +1185,195 @@
          else if(wd_scope!=1)usm_wardrobe_presented(false,wd_now);
          cleanup_gui_gl_state();return;
      }usm_free_title_art_ready(false);}
@@ -3452,7 +3566,8 @@
 +      hud_rows=hud_center_rows(&hud_geometry,guideWorld,crimeVisible||objectiveVisible,&status_box,&crime_box);
 +    }
 +    bool drawRaceProgress=false;
-+    if(hud_map_progress_panel(&hud_geometry,progressVisible,raceProgressVisible,&progress_box,&drawRaceProgress)){
++    const bool baseProgressVisible=hud_map_progress_panel(&hud_geometry,progressVisible,raceProgressVisible,&progress_box,&drawRaceProgress);
++    if(baseProgressVisible){
 +      /* Compact comic-style native totals on the genuine zoom map only.
 +         No synthetic objectives or percentages; the denominator is the
 +         original game variable, omitted when the stock max is unavailable. */
@@ -3497,6 +3612,39 @@
 +       }
 +       flush_verts(1);
 +      }
++    }
++    USMHUDRect bonus_box={0};
++    if(bonusProgressVisible&&hud_map_bonus_panel(&hud_geometry,baseProgressVisible,progress_box,bonus_progress.rewards_valid,bonus_progress.story_valid,&bonus_box)){
++      static const char*heads[]={ "BONUSES UNLOCKED","BONUS SBLOCCATI","BONUS DEBLOQUES","BONI FREIGESCHALTET","EXTRAS DESBLOQUEADOS" };
++      static const char*local_heads[]={ "LOCAL BONUSES UNLOCKED","BONUS LOCALI SBLOCCATI","BONUS LOCAUX","LOKALE BONI","EXTRAS LOCALES" };
++      static const char*names[5][6]={
++       {"COMIC COVERS","LANDMARKS","COSTUMES","CHARACTERS","CONCEPT ART","STORY"},
++       {"COPERTINE","LUOGHI","COSTUMI","PERSONAGGI","BOZZETTI","STORIA"},
++       {"COUVERTURES","LIEUX","COSTUMES","PERSONNAGES","CROQUIS","HISTOIRE"},
++       {"COMIC-COVER","ORTE","KOSTUME","FIGUREN","KONZEPTKUNST","STORY"},
++       {"PORTADAS","LUGARES","TRAJES","PERSONAJES","BOCETOS","HISTORIA"}
++      };
++      unsigned l=city_overlay_locale();
++      draw_rect(bonus_box.x,bonus_box.y,bonus_box.w,bonus_box.h,.017f,.012f,.02f,.94f);
++      draw_rect(bonus_box.x,bonus_box.y,bonus_box.w,3,.86f,.13f,.12f,1);flush_verts(0);
++      if(bonus_progress.rewards_valid){
++       draw_text_box(bonus_box.x+12,bonus_box.y+6,436,25,1.42f,duo_role()?local_heads[l]:heads[l],0,1,.85f,.63f,1);
++       for(unsigned i=0;i<USM_BONUS_ROWS;i++){
++        float x=bonus_box.x+12.f+147.f*(i%3),y=bonus_box.y+34.f+52.f*(i/3);
++        char value[24];snprintf(value,sizeof value,"%u/%u",(unsigned)bonus_progress.unlocked[i],(unsigned)bonus_progress.maximum[i]);
++        bool done=bonus_progress.unlocked[i]==bonus_progress.maximum[i];
++        draw_text_box(x,y,140,21,1.15f,names[l][i],0,.87f,.80f,.74f,1);
++        draw_text_box(x,y+21,140,27,1.60f,value,0,done?.56f:1,done?1:.95f,done?.58f:.84f,1);
++       }
++      }
++      if(bonus_progress.story_valid){
++       if(bonus_progress.rewards_valid){flush_verts(1);draw_rect(bonus_box.x+298,bonus_box.y+86,2,48,.61f,.20f,.15f,.90f);flush_verts(0);}
++       float x=bonus_box.x+12.f+(bonus_progress.rewards_valid?294.f:0.f),y=bonus_box.y+(bonus_progress.rewards_valid?86.f:10.f);
++       char value[24];snprintf(value,sizeof value,"%u%%",(unsigned)bonus_progress.story_percent);
++       draw_text_box(x,y,140,21,1.15f,names[l][5],0,.87f,.80f,.74f,1);
++       draw_text_box(x,y+21,140,27,1.60f,value,0,1,.95f,.84f,1);
++      }
++      flush_verts(1);
 +    }
 +    if(crimeVisible){
 +      static const char*alerts[]={"CRIME REPORTED","CRIMINE SEGNALATO","CRIME SIGNALE","VERBRECHEN GEMELDET","DELITO ALERTADO"};
@@ -3565,7 +3713,7 @@
      }
      if(labels&&s_original_font){
       float nx[3]={0},ny[3]={0},nw[3]={0};
-@@ -1148,6 +1355,9 @@
+@@ -1148,6 +1392,9 @@
       }
       for(int k=0;k<3;k++)if(labels&(1<<k)){
        float x=nx[k],y=ny[k],w=nw[k];
@@ -4635,29 +4783,32 @@
   }
   if(direct!=directUI){
    // A verified direct screen may arrive while UI is still showing an old controller.
-@@ -116,6 +187,7 @@
+@@ -116,22 +187,46 @@
   }
   if(self.isFirstResponder&&!usm_profile_active()){[self resignFirstResponder];usm_profile_clear_keys();}
   uint64_t now=touchNow();
 + BOOL repaint=NO;for(int a=0;a<=USM_UI_WEBZIP;a++)if(keyReveal[a]){repaint=YES;if(usm_touch_reveal(now,keyReveal[a],UIAccessibilityIsReduceMotionEnabled())>=1.f)keyReveal[a]=0;}if(repaint)[self setNeedsDisplay];
   float level=0;uint64_t epoch=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen)?usm_pad_escape_target(&level):0;
-  if(epoch!=meterTag){qtePolicy=usm_logic_qte_policy(isfinite(level)?(int)lroundf(MAX(0,MIN(1,level))*1000.f):0);}
+- if(epoch!=meterTag){qtePolicy=usm_logic_qte_policy(isfinite(level)?(int)lroundf(MAX(0,MIN(1,level))*1000.f):0);}
++ BOOL escapeChanged=epoch!=meterTag;
++ if(escapeChanged){qtePolicy=usm_logic_qte_policy(isfinite(level)?(int)lroundf(MAX(0,MIN(1,level))*1000.f):0);}
   if(epoch!=meterTag||needle!=level){meterTag=epoch;needle=level;[self setNeedsDisplay];}
-@@ -123,15 +195,36 @@
+  if(meterTag)[self setNeedsDisplay];
   unsigned cue=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&!meterTag)?usm_pad_gesture_hint_at(now):0;
   if(cue!=gestureCue||cue){gestureCue=cue;[self setNeedsDisplay];}
   BOOL actual=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&usm_pad_actual_swing();
 - if(actual!=actualSwing){actualSwing=actual;if(!actual)for(USMTouchToken*v in tokens.objectEnumerator)v.slideZipLit=NO;[self setNeedsDisplay];}
-+ if(actual!=actualSwing){
++ if(actual!=actualSwing||escapeChanged){
 +  actualSwing=actual;
-+  /* The combined Jump/hold finger changes meaning at actual rope attach.
-+     Re-anchor at the transition so movement before attachment cannot become
-+     the first relative-camera sample. A separate camera finger is unaffected. */
++  /* Both combined Jump/hold and explicit Swing fingers change meaning at
++     real rope attachment/detachment and verified escape transitions. Never
++     turn a preattach thumb drift into the first actual camera sample.
++     A dedicated camera finger is unaffected. */
 +  for(UITouch *touch in tokens.keyEnumerator){
 +   USMTouchToken *v=[tokens objectForKey:touch];
 +   if(!v)continue;
-+   if(!actual){v.slideZipLit=NO;v.slideBoostInside=v.slideBoostLit=NO;}
-+   if(v.role!=RoleButton||v.action!=USM_JUMP||!mc_active().hold_swing)continue;
++   if(!actual||epoch){v.slideZipInside=v.slideZipLit=NO;v.slideBoostInside=v.slideBoostLit=NO;}
++   if(v.role!=RoleButton||(v.action!=USM_SWING&&(v.action!=USM_JUMP||!mc_active().hold_swing)))continue;
 +   if(cameraFromSwing&&cameraOwner==v.ident){
 +    usm_pad_camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;
 +   }
@@ -4683,7 +4834,7 @@
  - (void)resetInput { if(self.isFirstResponder)[self resignFirstResponder];usm_profile_clear_keys();[self resetTouchGeometry];[self rebuildKeys]; }
  - (void)layoutSubviews {
   [super layoutSubviews];CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);if(CGRectIsEmpty(b))return;
-@@ -148,29 +241,55 @@
+@@ -148,29 +243,55 @@
  static CGPoint vector(CGPoint p,CGPoint a,CGFloat rad){CGFloat x=(p.x-a.x)/rad,y=(a.y-p.y)/rad;CGFloat m=hypot(x,y);if(m>1){x/=m;y/=m;}return CGPointMake(x,y);}
  - (CGRect)escapeBox {
   CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
@@ -4749,7 +4900,7 @@
    }
    if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&usm_profile_active()){
      float x=0,y=0;
-@@ -181,10 +300,13 @@
+@@ -181,10 +302,13 @@
    }
    if(!hit&&contextMode==USM_TOUCH_NATIVE_MENU&&((directUI&&!toolsOpen)||!CGRectContainsPoint(nativeFallback,p))){
      float x=0,y=0;
@@ -4765,7 +4916,7 @@
    if(!hit && (!cameraOwner||cameraFromSwing) && usm_pad_stick_allowed(contextMode,1) && CGRectContainsPoint(cameraZone,p)){
     if(cameraOwner&&cameraFromSwing)usm_pad_camera_end(cameraOwner,false);
     v.role=RoleCamera;v.anchor=p;cameraOwner=v.ident;cameraFromSwing=NO;usm_pad_camera_begin(v.ident);hit=YES;
-@@ -193,7 +315,18 @@
+@@ -193,7 +317,18 @@
   }[self setNeedsDisplay];
  }
  - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
@@ -4785,7 +4936,7 @@
    if(v.role==RoleMenu){
     CGRect c=[self menuCanvas];
     CGFloat dy=p.y-v.menuScrollY;
-@@ -207,17 +340,34 @@
+@@ -207,11 +342,22 @@
    if(v.role==RoleButton){
     const BOOL traversalTouch=v.action==USM_SWING||(v.action==USM_JUMP&&mc_active().hold_swing);
     if(traversalTouch&&contextMode==USM_TOUCH_WORLD&&!menuShown){
@@ -4810,19 +4961,34 @@
       /* This visible native Webzip slide is not a camera gesture. Keep R2
          owned by the original touch, cancel only its own relative look. */
       if(cameraOwner==v.ident){usm_pad_camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
-      v.slideZipInside=YES;v.anchor=p;continue;
+@@ -219,18 +365,31 @@
      }
      if(v.slideZipInside||v.slideZipLit){v.slideZipInside=v.slideZipLit=NO;v.anchor=p;continue;}
-+   }
-+   /* Do not accumulate pre-swing or post-landing thumb drift into a late
-+      camera impulse when a Jump hold changes observed traversal state. */
-+   if(v.action==USM_JUMP&&mc_active().hold_swing&&!actualSwing){
+    }
+-   if((v.action==USM_SWING||(v.action==USM_JUMP&&actualSwing&&mc_active().hold_swing))&&contextMode==USM_TOUCH_WORLD&&!menuShown){
++   /* An actual R2 held by this same traversal contact is required, not
++      a different finger/controller or an unpromoted combined Jump. */
++   uint64_t lookNow=touchNow();
++   if(traversalTouch&&(!actualSwing||meterTag||!usm_pad_traversal_camera_allowed(v.ident,lookNow))){
 +    if(cameraOwner==v.ident){usm_pad_camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
 +    v.anchor=p;continue;
-    }
-    if((v.action==USM_SWING||(v.action==USM_JUMP&&actualSwing&&mc_active().hold_swing))&&contextMode==USM_TOUCH_WORLD&&!menuShown){
++   }
++   if(traversalTouch&&actualSwing&&contextMode==USM_TOUCH_WORLD&&!menuShown){
      BOOL owns=cameraOwner==v.ident,busy=cameraOwner&&!owns;float dx=0,dy=0;
-@@ -231,6 +381,7 @@
++    if(owns&&!usm_pad_traversal_camera_owned(v.ident)){
++     /* A native detach/reattach can occur between two UIKit timer ticks.
++        Drop the stale UI owner and re-anchor before deliberately reacquiring. */
++     cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;v.anchor=p;continue;
++    }
+     if(busy){v.anchor=p;continue;}
+     if(usm_swing_drag_delta(p.x-v.anchor.x,v.anchor.y-p.y,owns,busy,&dx,&dy)){
+-     if(!owns){cameraOwner=v.ident;cameraFromSwing=YES;usm_pad_camera_begin(v.ident);}
+-     v.anchor=p;usm_pad_camera_delta(v.ident,dx,dy,touchNow());
++     if(!owns){if(!usm_pad_camera_begin_traversal(v.ident,lookNow)){v.anchor=p;continue;}cameraOwner=v.ident;cameraFromSwing=YES;}
++     v.anchor=p;usm_pad_camera_delta(v.ident,dx,dy,lookNow);
+     }
+    }
+    continue;
    }
    if(v.role==RoleEscape){if(![self insideEscape:p])v.escapeTag=0;continue;}
    if(v.role==RoleNativePointer){float x=0,y=0;if([self nativePointerPoint:p clamp:YES x:&x y:&y])usm_pad_native_pointer_move(v.ident,x,y,(uint32_t)(touchNow()/1000000ull));continue;}
@@ -4830,7 +4996,7 @@
    if(v.role==RoleMove){CGPoint d=vector(p,v.anchor,radius);usm_pad_stick(v.ident,0,d.x,d.y);moveKnob=d;}
    else {CGPoint d=CGPointMake(p.x-v.anchor.x,v.anchor.y-p.y);v.anchor=p;usm_pad_camera_delta(v.ident,d.x,d.y,touchNow());}
   }[self setNeedsDisplay];
-@@ -241,9 +392,9 @@
+@@ -241,9 +400,9 @@
    USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;
    if(v.role==RoleEscape&&commit&&v.escapeTag==meterTag){
     CGPoint p=[touch locationInView:self];uint64_t t=touchNow();int ms=(int)MIN(3001ull,t>=v.escapeBegan?(t-v.escapeBegan)/1000000ull:3001ull);int d=(int)MIN(161.,hypot(p.x-v.anchor.x,p.y-v.anchor.y));
@@ -4843,7 +5009,7 @@
    if(v.role==RoleCamera||(v.role==RoleButton&&(v.action==USM_SWING||v.action==USM_JUMP)&&cameraOwner==v.ident)){
     if(commit){CGPoint p=[touch locationInView:self];usm_pad_camera_delta(v.ident,p.x-v.anchor.x,v.anchor.y-p.y,touchNow());}
     usm_pad_camera_end(v.ident,commit);
-@@ -253,18 +404,22 @@
+@@ -253,18 +412,22 @@
     int scroll=fabs(dy)>30&&fabs(dy)>fabs(dx)?(int)MAX(-8,MIN(8,lround(-dy/35))):0;
     if(!v.menuDragged&&CGRectContainsPoint(c,p)&&(scroll||hypot(dx,dy)<20))usm_pad_menu_enqueue((p.x-c.origin.x)/c.size.width,(p.y-c.origin.y)/c.size.height,scroll);
    }
@@ -4868,7 +5034,7 @@
      rebuild=YES;
     }
    }
-@@ -274,7 +429,7 @@
+@@ -274,7 +437,7 @@
    if(v.ident==cameraOwner){cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
    [tokens removeObjectForKey:touch];
   }
@@ -4877,7 +5043,7 @@
  }
  - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev{(void)ev;[self finish:touches commit:YES];}
  - (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev{(void)ev;[self finish:touches commit:NO];}
-@@ -322,7 +477,13 @@
+@@ -322,7 +485,13 @@
   [self drawQTEArt:sprite inRect:CGRectMake(p.x-20+shift,p.y-20,40,40) alpha:opacity];
  }
  - (void)drawRect:(CGRect)rect {
@@ -4892,7 +5058,7 @@
   if(profileBackUI||pauseResumeUI){meterBox=CGRectZero;if(!keyCount)return;CGRect b=keys[0].box;
    if(pauseResumeUI){id art=comicIcons[USM_PAUSE];if([art isKindOfClass:UIImage.class])[(UIImage*)art drawInRect:CGRectInset(b,7,7) blendMode:kCGBlendModeNormal alpha:.95];return;}
    UIImage *caption=usmBackCaption();if(caption){UIBezierPath*panel=[UIBezierPath bezierPathWithRect:CGRectInset(b,3,3)];[[UIColor colorWithRed:.35 green:.05 blue:.05 alpha:.94]setFill];[panel fill];[[UIColor blackColor]setStroke];panel.lineWidth=2;[panel stroke];CGSize z=caption.size;CGFloat f=MIN((b.size.width-22)/z.width,24/z.height);z.width*=f;z.height*=f;[caption drawInRect:CGRectMake(CGRectGetMidX(b)-z.width/2,CGRectGetMidY(b)-z.height/2,z.width,z.height)];}return;
-@@ -352,6 +513,15 @@
+@@ -352,6 +521,15 @@
    [self drawQTEArt:qtePolicy.mode==1?3:0 inRect:CGRectMake(center.x-icon*.5f+shift,center.y-43-bump,icon,icon) alpha:.96];
   }
  
@@ -4908,7 +5074,7 @@
   NSArray *icons=@[@"arrow.up",@"hand.tap.fill",@"hand.raised.fingers.spread.fill",@"figure.kickboxing",@"bolt.fill",@"point.topleft.down.to.point.bottomright.curvepath.fill",@"pause.fill",@"map.fill",@"scope",@"gearshape.fill"];
   NSArray *fallback=@[@"↑",@"A",@"P",@"K",@"Z",@"W",@"Ⅱ",@"M",@"◎",@"⚙"];
   for(NSUInteger i=0;i<keyCount;i++){
-@@ -370,7 +540,10 @@
+@@ -370,7 +548,10 @@
    uint32_t visiblePrompt=usm_ui_prompt_for_key(k.action,liveLayout,world?promptMask:0,mc_active().hold_swing);
    CGFloat opacity=usm_ui_opacity(a,active,visiblePrompt,world&&meterTag,world&&swinging);
    if(!active){if(usm_patch_value(USM_PATCH_TOUCH_POLICY,0)==1)opacity=MAX(opacity,.75);opacity=MAX(.35,opacity*usm_patch_value(USM_PATCH_TOUCH_OPACITY,100)/100.0);}
@@ -4920,7 +5086,7 @@
    CGRect ink=CGRectMake(CGRectGetMidX(k.box)-d/2,CGRectGetMidY(k.box)-d/2,d,d);
    if(active)[self circle:CGRectInset(k.box,5,5) active:YES];
    id custom=comicIcons[a];
-@@ -384,10 +557,10 @@
+@@ -384,10 +565,10 @@
   [self drawGestureCue];
   if(mapUI||!usm_pad_stick_allowed(contextMode,0)||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
   if(moveOwner){
@@ -4937,7 +5103,7 @@
    // Unverified legacy screen: show the exact 64-point fallback controller region.
 --- /dev/null
 +++ b/r11-overrides/pre/port-input/hud_placement.h
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,57 @@
 +#pragma once
 +#include "pad.h"
 +#include <math.h>
@@ -4976,6 +5142,16 @@
 +  if(hud_rect_clear(g,r)){*out=r;*show_races=true;return true;}
 + }
 + return city&&hud_map_panel(g,out);
++}
++/* Rewards are independent of city/race totals and must not hide either.
++ * Place beneath the existing left strip, or standalone when it is absent.
++ * If a real control occupies that space omit rewards rather than obscure it. */
++static inline bool hud_map_bonus_panel(const USMHUDGeometry*g,bool base,USMHUDRect prior,bool rewards,bool story,USMHUDRect*out){
++ if(!g||g->kind!=2||!out||(!rewards&&!story))return false;
++ float x=g->safe.x+16,y=g->safe.y+16;
++ if(base){if(!hud_rect_clear(g,prior)||prior.x!=x)return false;y=prior.y+prior.h+8;}
++ USMHUDRect r={x,y,460,rewards?146:74};
++ if(!hud_rect_clear(g,r))return false;*out=r;return true;
 +}
 +/* Never displace projected native incident coordinates to a false target.
 + * If the complete icon/label would cover a real control or another HUD,
@@ -5127,7 +5303,7 @@
   }
   pthread_mutex_unlock(&lock);
  }
-@@ -231,11 +264,74 @@
+@@ -231,11 +264,75 @@
   if(pulse_owner[USM_ZIP]==c->owner&&!(held_locked()&BIT(USM_ZIP))){frame_bits&=~BIT(USM_ZIP);pulse_owner[USM_ZIP]=0;}
   c->slide_owned=false;
  }
@@ -5136,6 +5312,7 @@
 + * Swing/R2 contacts and physical triggers remain untouched. Existing Jump
 + * pulse/held semantics are retained and this hold cannot re-arm on expiry. */
 +static void cancel_mobile_traversal_for_escape_locked(void){
++ if(drag.traversal)clear_traversal_camera_locked();
 + bool demoted=false,pulse_demoted=false;
 + for(unsigned i=0;i<MAX_CONTACTS;i++){
 +  Contact*c=&contacts[i];if(!c->owner||!c->jump_since)continue;
@@ -5202,15 +5379,20 @@
   for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].slide_owned&&!slide_live_locked(&contacts[i],now))cancel_slide_locked(&contacts[i]);
  }
  bool usm_pad_mobile_webzip_slide(uint64_t owner,bool inside,uint64_t now){
-@@ -275,11 +371,15 @@
+@@ -272,14 +369,19 @@
+ void usm_pad_stick(uint64_t owner,unsigned side,float x,float y){if(!owner||side>1)return; pthread_mutex_lock(&lock);if(!usm_pad_stick_allowed(touch_mode,side)){pthread_mutex_unlock(&lock);return;}if(!sticks[side].owner||sticks[side].owner==owner){if(!sticks[1-side].owner||sticks[1-side].owner!=owner){sticks[side].owner=owner;sticks[side].x=axis(x);sticks[side].y=axis(y);}}pthread_mutex_unlock(&lock);}
+ void usm_pad_release(uint64_t owner){if(!owner)return;
+  pthread_mutex_lock(&lock);bool promoted=false;
++ if(drag.traversal&&drag.owner==owner)clear_traversal_camera_locked();
   for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){cancel_slide_locked(&contacts[i]);promoted|=contacts[i].jump_promoted;contacts[i]=(Contact){0};}
   if(promoted){unsigned n=0;for(unsigned i=0;i<edge_count[USM_SWING];i++)if(edges[USM_SWING][i].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][i];edge_count[USM_SWING]=n;}
   for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}pthread_mutex_unlock(&lock);}
 -void usm_pad_cancel(uint64_t owner){
 - if(!owner)return;
 - pthread_mutex_lock(&lock);
+- if(drag.owner==owner){clear_camera_locked();orbit_hold=false;}
 +static void cancel_owner_locked(uint64_t owner){
-  if(drag.owner==owner){clear_camera_locked();orbit_hold=false;}
++ if(drag.owner==owner){if(drag.traversal)clear_traversal_camera_locked();else{clear_camera_locked();orbit_hold=false;}}
   if(pause_resume_owner==owner)pause_resume_cancel_locked();
 + /* UIKit may discard a touch when only the native menu substate changes
 +    (e.g. original outfit selector), without a guest context transition.
@@ -5221,7 +5403,7 @@
   uint64_t removed=0;
   for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){removed|=contacts[i].active;contacts[i]=(Contact){0};}
   for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}
-@@ -288,35 +388,48 @@
+@@ -288,35 +390,48 @@
    unsigned n=0;for(unsigned i=0;i<edge_count[a];i++)if(edges[a][i].owner!=owner)edges[a][n++]=edges[a][i];edge_count[a]=n;
    if((pulse_owner[a]==owner||(removed&BIT(a)))&&!(held&BIT(a))){frame_bits&=~BIT(a);pulse_owner[a]=0;}
   }
@@ -5293,7 +5475,7 @@
  USMPad usm_pad_guest_snapshot_ex(uint64_t now,bool observe,bool axes){
   pthread_mutex_lock(&lock);
   if(!now)now=clock_ns();
-@@ -336,22 +449,22 @@
+@@ -336,22 +451,23 @@
    }
    if(!(prior_bits&group)){
     next|=group;
@@ -5311,18 +5493,19 @@
  }
  USMPad usm_pad_guest_snapshot(uint64_t now,bool observe){return usm_pad_guest_snapshot_ex(now,observe,observe);}
 -void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);ft_frame_locked();usm_swing_input_frame(&swing_assist);drag.sampled=false;drag.x=drag.y=0;if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
-+void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);ft_frame_locked();drag.sampled=false;drag.x=drag.y=0;if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;boost_frame_owner=0;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
++void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);ft_frame_locked();drag.sampled=false;drag.x=drag.y=0;if(!drag.owner&&!drag.dx&&!drag.dy)drag.traversal=false;if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;boost_frame_owner=0;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
  void usm_pad_hero_slot(int slot){pthread_mutex_lock(&lock);hero_slot=(slot>=0&&slot<6)?slot:-1;pthread_mutex_unlock(&lock);}
  int usm_pad_hero_slot_get(void){pthread_mutex_lock(&lock);int s=hero_slot;pthread_mutex_unlock(&lock);return s;}
  void usm_pad_observe_swing(int state){
   pthread_mutex_lock(&lock);
++ if(drag.traversal&&state!=1)clear_traversal_camera_locked();
   if(touch_mode==USM_TOUCH_WORLD&&!menu_open&&(state==0||state==1)){swing_state=state;swing_seen=clock_ns();}
 - else{swing_state=-1;swing_seen=0;swing_assist_scope=false;usm_swing_input_reset(&swing_assist);
 + else{swing_state=-1;swing_seen=0;
    for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].jump_since){
     uint64_t owner=contacts[i].owner;contacts[i].active&=~BIT(USM_SWING);contacts[i].jump_since=0;contacts[i].jump_promoted=false;
     unsigned n=0;for(unsigned j=0;j<edge_count[USM_SWING];j++)if(edges[USM_SWING][j].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][j];edge_count[USM_SWING]=n;
-@@ -381,7 +494,7 @@
+@@ -381,7 +497,7 @@
  
  void usm_pad_menu_set_open(bool open) {
   pthread_mutex_lock(&lock);
@@ -5331,7 +5514,7 @@
   pthread_mutex_unlock(&lock);
  }
  bool usm_pad_menu_is_open(void){pthread_mutex_lock(&lock);bool r=menu_open;pthread_mutex_unlock(&lock);return r;}
-@@ -405,5 +518,20 @@
+@@ -405,5 +521,20 @@
  
  
  /* Local manual orbit permission, clear on menus/context and explicit center. */
@@ -5392,7 +5575,7 @@
  bool usm_pad_native_pointer_move(uint64_t owner,float x,float y,uint32_t now_ms);
  bool usm_pad_native_pointer_finish(uint64_t owner,float x,float y,bool commit,uint32_t now_ms);
  bool usm_pad_native_pointer_peek(USMNativeMsg *out,uint32_t hwnd,uint32_t min,uint32_t max,bool remove);
-@@ -85,9 +92,17 @@
+@@ -85,9 +92,20 @@
  
  /* Real, guarded game meter and relative look gestures. */
  void usm_pad_escape_reader(uint32_t actor,unsigned previous);
@@ -5401,6 +5584,9 @@
  uint64_t usm_pad_escape_target(float *needle);
  bool usm_pad_escape_tap(uint64_t tag);
  void usm_pad_camera_begin(uint64_t owner);
++bool usm_pad_traversal_camera_allowed(uint64_t owner,uint64_t now);
++bool usm_pad_traversal_camera_owned(uint64_t owner);
++bool usm_pad_camera_begin_traversal(uint64_t owner,uint64_t now);
  void usm_pad_camera_delta(uint64_t owner,float dx,float dy,uint64_t now);
  void usm_pad_camera_end(uint64_t owner,bool commit);
 +
@@ -5453,7 +5639,79 @@
  #define LOOK_MAX_RATE_X 420.f /* points/sec to full calibrated yaw */
  #define LOOK_MAX_RATE_Y 540.f
  #define LOOK_CAP_X .68f
-@@ -81,9 +80,8 @@
+@@ -16,9 +15,38 @@
+  uint64_t owner,stamp,last_sample,sample_stamp,first_stamp;
+  float dx,dy;
+  int32_t x,y;
+- bool sampled;
++ bool sampled,traversal,engaged,applied,prior_orbit;
+ } drag;
+ static void clear_camera_locked(void){memset(&drag,0,sizeof drag);}
++/* Same-thumb look belongs only to a currently held native R2 contact.
++ * Actual Spider swing telemetry, not a held visual button or a different
++ * physical controller, authorizes this optional relative camera path. */
++static bool traversal_look_state_locked(uint64_t now){
++ return touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state==1&&usm_motion_fresh(now,swing_seen)&&!ft_live_locked();
++}
++static bool traversal_look_live_locked(uint64_t owner,uint64_t now){
++ if(!owner||!traversal_look_state_locked(now))return false;
++ for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner)return (contacts[i].active&BIT(USM_SWING))!=0;
++ return false;
++}
++static void clear_traversal_camera_locked(void){
++ /* A canceled traversal owns only the latch it created. Previously released
++  * deliberate manual orbit, and a committed look already delivered to the
++  * native camera, remain the original R11 orbit policy. */
++ bool restore=drag.traversal&&drag.engaged&&!(drag.owner==0&&drag.applied),prior=drag.prior_orbit;
++ clear_camera_locked();if(restore)orbit_hold=prior;
++}
++bool usm_pad_traversal_camera_allowed(uint64_t owner,uint64_t now){
++ pthread_mutex_lock(&lock);bool yes=traversal_look_live_locked(owner,now);pthread_mutex_unlock(&lock);return yes;
++}
++bool usm_pad_traversal_camera_owned(uint64_t owner){
++ pthread_mutex_lock(&lock);bool yes=owner&&drag.owner==owner&&drag.traversal;pthread_mutex_unlock(&lock);return yes;
++}
++bool usm_pad_camera_begin_traversal(uint64_t owner,uint64_t now){
++ pthread_mutex_lock(&lock);bool yes=!drag.owner&&traversal_look_live_locked(owner,now);
++ if(yes){clear_camera_locked();drag.owner=owner;drag.traversal=true;drag.prior_orbit=orbit_hold;}
++ pthread_mutex_unlock(&lock);return yes;
++}
+ void usm_pad_camera_begin(uint64_t owner){
+  if(!owner)return;
+  pthread_mutex_lock(&lock);
+@@ -31,10 +59,11 @@
+  if(!owner||!now||!isfinite(dx)||!isfinite(dy))return;
+  pthread_mutex_lock(&lock);
+  if(drag.owner==owner&&touch_mode==USM_TOUCH_WORLD&&!menu_open){
++  if(drag.traversal&&!traversal_look_live_locked(owner,now)){clear_traversal_camera_locked();pthread_mutex_unlock(&lock);return;}
+   if(drag.stamp&&(now<drag.stamp||now-drag.stamp>LOOK_MAX_AGE_NS)){
+    drag.dx=drag.dy=0;drag.first_stamp=0;
+   }
+-  if(fabsf(dx)+fabsf(dy)>=.75f)orbit_hold=true;
++  if(fabsf(dx)+fabsf(dy)>=.75f){orbit_hold=true;drag.engaged=true;}
+   /* Bound pathological UIKit samples without amplifying ordinary motion. */
+   if(!drag.first_stamp)drag.first_stamp=now;
+   drag.dx=fminf(180.f,fmaxf(-180.f,drag.dx+fminf(90.f,fmaxf(-90.f,dx))));
+@@ -45,7 +74,7 @@
+ }
+ void usm_pad_camera_end(uint64_t owner,bool commit){
+  pthread_mutex_lock(&lock);
+- if(drag.owner==owner){if(commit)drag.owner=0;else{clear_camera_locked();orbit_hold=false;}}
++ if(drag.owner==owner){if(commit)drag.owner=0;else if(drag.traversal)clear_traversal_camera_locked();else{clear_camera_locked();orbit_hold=false;}}
+  pthread_mutex_unlock(&lock);
+ }
+ /* Softly suppress cross-axis noise, not deliberate diagonal or vertical look.
+@@ -66,6 +95,9 @@
+  return (int32_t)lroundf(copysignf(m*32767.f,a));
+ }
+ static void drag_sample_locked(uint64_t now,bool observe,int32_t*x,int32_t*y){
++ if(drag.traversal&&(drag.owner?!traversal_look_live_locked(drag.owner,now):!traversal_look_state_locked(now))){
++  if(observe)clear_traversal_camera_locked();*x=*y=0;return;
++ }
+  if(drag.sampled){
+   if(now<drag.sample_stamp||now-drag.sample_stamp>LOOK_MAX_AGE_NS)*x=*y=0;
+   else{*x=drag.x;*y=drag.y;}
+@@ -81,9 +113,8 @@
    else if(drag.first_stamp&&now>drag.first_stamp&&now-drag.first_stamp>dt)
     dt=now-drag.first_stamp;
    if(dt<LOOK_MIN_DT_NS)dt=LOOK_MIN_DT_NS;
@@ -5465,6 +5723,14 @@
    float elapsed=(float)dt/1.e9f;
    float dx=drag.dx,dy=drag.dy;
    drag_intent(&dx,&dy);
+@@ -91,6 +122,7 @@
+   *y=drag_axis(dy,elapsed,LOOK_MAX_RATE_Y,LOOK_CAP_Y);
+  }
+  if(observe){
++  if(drag.traversal&&(*x||*y))drag.applied=true;
+   drag.x=*x;drag.y=*y;drag.sampled=true;drag.sample_stamp=now;
+   drag.last_sample=now;drag.dx=drag.dy=0;drag.first_stamp=0;
+  }
 --- a/simulator-smoke/compile_r11_device.sh
 +++ b/simulator-smoke/compile_r11_device.sh
 @@ -60,6 +60,27 @@
@@ -5474,7 +5740,7 @@
 +# Guard the original mobile control contract on every exact source build
 +# (these are host tests, not physical-device gameplay).
 +export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
-+for test in camera_owner_stall swing_input_assist relative_camera swing_touch test_pad_swing mobile_hold_traversal pad_edge_delivery webzip_slide test_pause_resume tutorial_latch gesture_hint city_hud_placement native_menu_pointer native_owner_transition context_hold_escape solo_title_fence; do
++for test in camera_owner_stall swing_input_assist relative_camera swing_touch test_pad_swing mobile_hold_traversal pad_edge_delivery webzip_slide test_pause_resume tutorial_latch gesture_hint city_hud_placement native_menu_pointer native_owner_transition context_hold_escape solo_title_fence traversal_camera_gate; do
 + xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-input -I ios-runtime-draft "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
 + "simulator-smoke/out/$test-test"
 +done
@@ -5529,7 +5795,7 @@
  #include <stdlib.h>
  #include <string.h>
  #include <math.h>
-@@ -11,7 +12,13 @@
+@@ -11,7 +12,14 @@
  #include "playout.h"
  #include "room.h"
  static bool nearby;
@@ -5540,10 +5806,11 @@
 +extern void duo_guide_expected(unsigned) __attribute__((weak));
 +extern void duo_guide_authenticated(int,uint64_t) __attribute__((weak));
 +extern void duo_guide_pose_authenticated(int,uint64_t) __attribute__((weak));
++extern void duo_guide_pose_invalidated(int) __attribute__((weak));
  static unsigned showing;
  #ifdef __APPLE__
  #include <CommonCrypto/CommonHMAC.h>
-@@ -21,6 +28,7 @@
+@@ -21,6 +29,7 @@
  #endif
  #include "uso2_wire.h"
  #include "palette_math.h"
@@ -5551,7 +5818,7 @@
  typedef struct {
   uint32_t magic,slot,seq,index;
   uint64_t rig;
-@@ -102,7 +110,21 @@
+@@ -102,7 +111,21 @@
   return ok;
  }
  static bool send_wire(const void*p,size_t n){return nearby?room_send(p,n):inviteMode?duo_link_write(&invited,p,n):duo_write_packet(&conn,p,n);}
@@ -5574,7 +5841,7 @@
  static int signPacket(const Packet*b,unsigned char*out){
  #ifdef __APPLE__
   CCHmac(kCCHmacAlgSHA256,key,32,b,offsetof(Packet,mac),out);return 1;
-@@ -111,8 +133,12 @@
+@@ -111,8 +134,12 @@
  #endif
  }
  #include "activity.inc"
@@ -5587,18 +5854,18 @@
  #endif
  static int unequal(const uint8_t*a,const uint8_t*b,int n){unsigned d=0;while(n--)d|=*a++^*b++;return d!=0;}
  static bool objective_mac(const uint8_t k[32],const void*p,size_t n,uint8_t out[32]){
-@@ -171,8 +197,8 @@
+@@ -171,8 +198,8 @@
   if(!w||!r||!streams[showing].playing||sample!=streams[showing].visible_seq||now/1000000!=streams[showing].visible_since||!streams[showing].visible.visible||!web_path_valid(&streams[showing].visible,r))return false;
   *w=streams[showing].visible;return true;
  }
 -typedef struct {uint32_t seq,mask;Packet pieces[5];uint8_t header[208];float world[66][16];} Assembly;
 -typedef struct {Assembly assembly[8]; uint64_t seen; float partial[66][16];unsigned rx,state,lastAnim;uint32_t last,heard;} Remote;
 +typedef struct {uint32_t seq,mask;uint64_t rig,started;Packet pieces[5];uint8_t header[208];float world[66][16];} Assembly;
-+typedef struct {Assembly assembly[8]; uint64_t seen; float partial[66][16];unsigned rx,state,lastAnim;uint32_t last,heard,lastTick;uint64_t lastPoseAt;} Remote;
++typedef struct {Assembly assembly[8]; uint64_t seen; float partial[66][16];unsigned rx,state,lastAnim;uint32_t last,heard,lastTick;uint64_t lastPoseAt,currentRig;uint32_t rigEpochSeq;bool rigEpoch;} Remote;
  static Remote remotes[2];
  // One bounded repair per outgoing rigid snapshot, only within the jitter window.
  // Host forwards only validated frames. No independent prediction at the relay.
-@@ -200,50 +226,104 @@
+@@ -200,50 +227,110 @@
  static void live_receive(uint64_t now,uint64_t rig);
  static uint64_t tx,lastPulse;
  static uint32_t pulseSeq;
@@ -5612,13 +5879,19 @@
 + unsigned n=0;if(activeRig)for(unsigned i=0;i<2;i++)if(matched_rig_at[i]&&now>=matched_rig_at[i]&&now-matched_rig_at[i]<=650000000ull)n++;
 + atomic_store(&compatible_peer_count,n);
 +}
++/* Only verified remote family transitions invalidate position/rope HUD state.
++ * Do not reset stable seat, HMAC replay or authenticated connection. */
++static void invalidate_remote_pose(int who){
++ matched_rig_at[who]=0;streams[who].n=0;streams[who].playing=false;streams[who].pose_stale=true;
++ if(duo_guide_pose_invalidated)duo_guide_pose_invalidated(who);
++}
 +static void rig_transition(uint64_t rig){
 + if(activeRig==rig)return;
 + activeRig=rig;tx=0;local_web=(WebPath){0};
 + memset(matched_rig_at,0,sizeof matched_rig_at);atomic_store(&compatible_peer_count,0);
 + memset(cached_at,0,sizeof cached_at);
 + for(unsigned i=0;i<2;i++){
-+  streams[i].n=0;streams[i].playing=false;streams[i].pose_stale=true;
++  invalidate_remote_pose(i);
 +  memset(remotes[i].assembly,0,sizeof remotes[i].assembly);
 + }
 + /* Replay windows, room/seat and pulse sequence are intentionally retained. */
@@ -5719,7 +5992,7 @@
   if(objective_opt_in){objective_city_seen=now;memcpy(objective_pos,r+12,sizeof objective_pos);objective_tick(now);live_receive(now,rig);objective_completed();objective_publish();if(!objective_ready())return false;}
   if(now-tx>=33000000){
    Packet packet;memset(&packet,0,sizeof packet);packet.magic=0x334f5355;packet.slot=slot;packet.seq=++seq;packet.rig=rig;
-@@ -266,10 +346,13 @@
+@@ -266,10 +353,13 @@
    }
    tx=now;
   }
@@ -5734,7 +6007,7 @@
  #endif
   }
   if(++count%250==0)fprintf(stderr,"[PLAY] frames=%u mix=%u held=%u late=%u reorder=%u disconnect=%u delay=%.1f\n",count,streams[showing].blends,streams[showing].held,streams[showing].late,streams[showing].reorders,streams[showing].disconnects,streams[showing].delay);
-@@ -285,35 +368,65 @@
+@@ -285,35 +375,60 @@
  static void live_receive(uint64_t now,uint64_t rig){
   for(int i=0;i<64;i++){
    Packet b;unsigned char tag[32];
@@ -5788,16 +6061,11 @@
 +   * Endpoints still render ONLY an exact local verified family tag. */
 +  bool match=rig&&b.rig==rig;
 +  bool known=peer_rig_tag_known(b.rig);
-+  bool relayOnly=nearby&&!slot&&!match&&known;
-+  if((nearby&&!known)||(!match&&!relayOnly)){
-+   // A definitely different known tag cannot keep old matching pose visible.
-+   USO2Frame other;
-+   if(known&&b.format==2&&uso2_decode(b.meta,sizeof b.meta,key,activeRoom,&other)&&other.kind==USO2_POSE&&other.slot==b.slot&&other.seq==b.seq&&uso2_newer(b.seq,peer->last,peer->seen!=0)){
-+    matched_rig_at[who]=0;streams[who].n=0;streams[who].playing=false;streams[who].pose_stale=true;
-+    matched_rig_update(now);
-+   }
-+   continue;
-+  }
++  bool observeOnly=nearby&&!match;
++  // Every known-family frame must pass the same complete pose validation,
++  // even when not renderable by this endpoint. Invalid mismatch is not a
++  // family transition, and a client must never forward it.
++  if((nearby&&!known)||(!nearby&&!match))continue;
    USO2Frame f;
    if(b.format!=2||!uso2_decode(b.meta,sizeof b.meta,key,activeRoom,&f)||f.kind!=USO2_POSE||f.slot!=b.slot||f.seq!=b.seq)continue;
    float root[16]={0};root[15]=1;memcpy(root+12,f.pos,12);
@@ -5810,7 +6078,7 @@
    WebPath rope={0};
    if(f.web_mask){
     if(f.web_mask!=3||f.anim!=1)continue;
-@@ -323,16 +436,22 @@
+@@ -323,16 +438,27 @@
    }
    int32_t step=(int32_t)(b.seq-peer->last);
    if(peer->seen&&step<=0&&(step<=-64||(peer->seen&(1ull<<(-step)))))continue;
@@ -5818,7 +6086,12 @@
 +  // assembly slot. After a real gap (>1 s) allow new sequence epochs to
 +  // advance normally; incomplete slots also expire independently.
 +  if(b.index&&peer->seen&&step>64&&now>=peer->lastPoseAt&&now-peer->lastPoseAt<1000000000ull)continue;
-+  if(relayOnly&&peer->seen&&((step>0&&!uso2_newer(f.tick,peer->lastTick,true))||(step<0&&!uso2_newer(peer->lastTick,f.tick,true))))continue;
++  if(nearby&&peer->seen){
++   if((step>0&&!uso2_newer(f.tick,peer->lastTick,true))||(step<0&&!uso2_newer(peer->lastTick,f.tick,true)))continue;
++   // Old family packets are never allowed to flip a newer peer epoch.
++   if(peer->currentRig&&b.rig!=peer->currentRig&&step<=0)continue;
++   if(peer->rigEpoch&&b.seq!=peer->rigEpochSeq&&!uso2_newer(b.seq,peer->rigEpochSeq,true))continue;
++  }
    Assembly *parts=NULL;
    if(b.index==0){
     float rel[66][16];if(!usm_palette_rigid_decode(b.payload,924,66,rel)||!usm_palette_world(root,rel,66,peer->partial))continue;
@@ -5835,35 +6108,108 @@
     parts=a;a->pieces[b.index-1]=b;
     memcpy(a->world+(b.index-1)*14,b.payload,b.index==5?640:896);
     a->mask|=1u<<(b.index-1);if(a->mask!=31)continue;
-@@ -341,8 +460,26 @@
+@@ -341,8 +467,40 @@
    bool ok=true;
    for(int j=0;j<66;j++){ok&=valid(peer->partial[j],5000);for(int a=12;a<15;a++)ok&=fabsf(peer->partial[j][a]-root[a])<16;}
    if(!ok)continue;
 -  if(!queue_pose(&streams[who],now/1000000,f.tick,b.seq,root,peer->partial))continue;
 -  if(!peer->seen||step>0){peer->seen=!peer->seen||step>=64?1:(peer->seen<<step)|1;peer->last=b.seq;}
-+  if(relayOnly){
-+   /* Same 66-pose integrity as local queue, without publishing to local
-+    * playout or inventing actor/skin. Only complete authenticated assembly
-+    * can reach another approved seat. One relay per accepted seq/piece. */
++  bool switchRig=nearby&&peer->currentRig&&peer->currentRig!=b.rig;
++  if(observeOnly||switchRig){
++   // Validate all affine transforms before invalidating an existing actor.
 +   float relative[66][16];if(!usm_palette_relative(root,peer->partial,66,relative))continue;
++  }
++  if(switchRig){
++   // A genuine complete newer family is the new epoch. Preserve replay
++   // and the current packet data, but retire all incomplete old assemblies.
++   peer->rigEpoch=true;peer->rigEpochSeq=b.seq;invalidate_remote_pose(who);
++   matched_rig_update(now);cached_at[b.slot]=0;
++   for(unsigned j=0;j<8;j++)peer->assembly[j].mask=0;
++  }
++  if(observeOnly){
++   peer->currentRig=b.rig;
++   /* Same 66-pose integrity as local queue, without publishing to local
++    * playout or inventing actor/skin. Only a host forwards complete valid
++    * frames to another approved seat. One relay per accepted seq/piece. */
 +   if(!peer->seen||step>0){
 +    peer->seen=!peer->seen||step>=64?1:(peer->seen<<step)|1;peer->last=b.seq;peer->lastTick=f.tick;peer->lastPoseAt=observed;
 +   }else peer->seen|=1ull<<(-step);
 +   // No stale local marker/buffer from a prior matching family.
-+   matched_rig_at[who]=0;streams[who].n=0;streams[who].playing=false;streams[who].pose_stale=true;
-+   matched_rig_update(now);cached_at[b.slot]=0;
++   if(matched_rig_at[who]||streams[who].n||streams[who].playing){invalidate_remote_pose(who);matched_rig_update(now);}
++   cached_at[b.slot]=0;
 +   if(duo_guide_authenticated)duo_guide_authenticated(who,observed);
-+   if(parts){for(int k=0;k<5;k++)room_forward(b.slot,&parts->pieces[k],DUO_PACKET_WIRE_SIZE);}
-+   else room_forward(b.slot,&b,DUO_PACKET_WIRE_SIZE);
++   if(!slot){if(parts){for(int k=0;k<5;k++)room_forward(b.slot,&parts->pieces[k],DUO_PACKET_WIRE_SIZE);}
++    else room_forward(b.slot,&b,DUO_PACKET_WIRE_SIZE);}
++
 +   continue;
 +  }
 +  if(!queue_pose(&streams[who],observed/1000000,f.tick,b.seq,root,peer->partial))continue;
++  if(nearby)peer->currentRig=b.rig;
 +  matched_rig_at[who]=observed;matched_rig_update(now);
 +  if(duo_guide_pose_authenticated)duo_guide_pose_authenticated(who,observed);
 +  if(!peer->seen||step>0){peer->seen=!peer->seen||step>=64?1:(peer->seen<<step)|1;peer->last=b.seq;peer->lastTick=f.tick;peer->lastPoseAt=observed;}
    else peer->seen|=1ull<<(-step);
    if(nearby&&!slot){
     if(parts){for(int k=0;k<5;k++)room_forward(b.slot,&parts->pieces[k],DUO_PACKET_WIRE_SIZE);}
+--- /dev/null
++++ b/simulator-smoke/online-prep/duo-integration/original_bonus_progress.h
+@@ -0,0 +1,56 @@
++#pragma once
++/* Actual original bonus-menu flags. Native getters f625780 (characters),
++ * f626fa0 (concept), f626400 (landmarks), f6269d0 (covers), f614ac0
++ * (costumes) use named type42 lookup and match raw 1.0. Original menu
++ * constructors/row limits independently confirm 40/19/15/79/6 slots.
++ * STORY_PERCENT_COMPLETE signed native profile+3c4 (f576aad);
++ * STORY_MISSIONS_COMPLETED profile+3cc (f576b2f).
++ * Bonus rewards are NOT city tokens/mission counts or map locations. */
++#include "original_progress.h"
++#include "original_race_progress.h"
++enum { USM_BONUS_COVERS,USM_BONUS_LANDMARKS,USM_BONUS_COSTUMES,USM_BONUS_CHARACTERS,USM_BONUS_CONCEPT,USM_BONUS_ROWS };
++typedef struct {uint8_t unlocked[USM_BONUS_ROWS],maximum[USM_BONUS_ROWS],story_percent;bool rewards_valid,story_valid;uint32_t story_missions;} USMBonusProgress;
++typedef struct {uint32_t root,profile,table,data,rows,flags,bits[5],percent,missions;bool profile_valid,rewards_valid,story_valid;} USMBonusRaw;
++static inline bool ubp_profile(USMProgressRead rd,void*c,USMBonusRaw*out){
++ USMOriginalProgress progress={0};
++ if(!uop_once(rd,c,&out->root,&out->profile,&progress))return false;
++ out->profile_valid=true;
++ uint32_t p,m;if(uop_read32(rd,c,out->profile+0x3c4u,&p)&&p<=100u&&uop_read32(rd,c,out->profile+0x3ccu,&m)&&m<=1000000u){out->percent=p;out->missions=m;out->story_valid=true;}
++ return true;
++}
++static inline bool ubp_rewards(USMProgressRead rd,void*c,USMBonusRaw*out){
++ USMRaceProgressRaw t={0};uint32_t size,count;
++ if(!urp_u32(rd,c,USM_RACE_GV_SLOT,&t.table)||!t.table||t.table>0x7fffffe4u||!urp_u32(rd,c,t.table,&size)||size!=USM_RACE_GV_SIZE||
++ !urp_u32(rd,c,t.table+4,&t.data)||!t.data||t.data>0x80000000u-USM_RACE_GV_SIZE||
++ !urp_u32(rd,c,t.table+0xc,&t.rows)||!t.rows||t.rows>0x80000000u-8u*USM_RACE_GV_COUNT||
++ !urp_u32(rd,c,t.table+0x10,&count)||count!=USM_RACE_GV_COUNT||!urp_u32(rd,c,t.table+0x18,&t.flags)||(t.flags&6u)!=6u)return false;
++ static const struct {const char*name;uint32_t off,count;} a[]={
++  {"gv_unlockable_covers",0x5e4,79},{"gv_unlockable_landmark",0x5a8,15},{"gv_unlockable_costumes",0x720,6},
++  {"gv_unlockable_chars",0x4bc,40},{"gv_unlockable_concept",0x55c,19}};
++ for(unsigned i=0;i<USM_BONUS_ROWS;i++)if(!urp_named(rd,c,&t,a[i].name,a[i].off,a[i].count))return false;
++ uint32_t bits[5]={0};unsigned idx=0;
++ for(unsigned i=0;i<USM_BONUS_ROWS;i++)for(unsigned j=0;j<a[i].count;j++){
++  uint32_t v;if(!urp_u32(rd,c,t.data+a[i].off+4*j,&v)||(v!=0u&&v!=0x3f800000u))return false;
++  if(v)bits[idx/32]|=1u<<(idx%32);idx++;
++ }
++ if(idx!=159)return false;
++ out->table=t.table;out->data=t.data;out->rows=t.rows;out->flags=t.flags;memcpy(out->bits,bits,sizeof bits);out->rewards_valid=true;return true;
++}
++static inline bool usm_original_bonus_progress(USMProgressRead rd,void*c,USMBonusProgress*out){
++ if(!out)return false;memset(out,0,sizeof *out);USMBonusRaw a={0},b={0};
++ if(!ubp_profile(rd,c,&a))return false;
++ (void)ubp_rewards(rd,c,&a);
++ if(!ubp_profile(rd,c,&b)||a.root!=b.root||a.profile!=b.profile)return false;
++ (void)ubp_rewards(rd,c,&b);
++ /* Confirm profile identity still holds after last named-table read. */
++ USMBonusRaw z={0};if(!ubp_profile(rd,c,&z)||a.root!=z.root||a.profile!=z.profile)return false;
++ USMBonusProgress v={0};
++ if(a.rewards_valid&&b.rewards_valid&&a.table==b.table&&a.data==b.data&&a.rows==b.rows&&a.flags==b.flags&&!memcmp(a.bits,b.bits,sizeof a.bits)){
++  static const uint8_t maximum[USM_BONUS_ROWS]={79,15,6,40,19};unsigned idx=0;
++  memcpy(v.maximum,maximum,sizeof maximum);
++  for(unsigned i=0;i<USM_BONUS_ROWS;i++)for(unsigned j=0;j<maximum[i];j++,idx++)if((a.bits[idx/32]>>(idx%32))&1u)v.unlocked[i]++;
++  v.rewards_valid=true;
++ }
++ if(a.story_valid&&b.story_valid&&z.story_valid&&a.percent==b.percent&&a.percent==z.percent&&a.missions==b.missions&&a.missions==z.missions){v.story_percent=(uint8_t)a.percent;v.story_missions=a.missions;v.story_valid=true;}
++ if(!v.story_valid&&!v.rewards_valid)return false;*out=v;return true;
++}
 --- /dev/null
 +++ b/simulator-smoke/online-prep/duo-integration/original_catalog.h
 @@ -0,0 +1,63 @@
@@ -6669,7 +7015,7 @@
 +}
 --- a/simulator-smoke/online-prep/native-wire/Nearby.inc
 +++ b/simulator-smoke/online-prep/native-wire/Nearby.inc
-@@ -1,147 +1,348 @@
+@@ -1,147 +1,438 @@
  #import <MultipeerConnectivity/MultipeerConnectivity.h>
  #include "room.h"
 -#ifdef USM_R18_ORIGINAL_OBSERVATION
@@ -6702,7 +7048,8 @@
 +@property(nonatomic) uint64_t launchSent;
 +@property(nonatomic) ULStage launchSentStage;
 +@property(nonatomic) NSUInteger retryGeneration;
-+@property(nonatomic) uint64_t reconnectStart;
++@property(nonatomic) uint64_t reconnectStart,reconnectObservedAt;
++@property(nonatomic) uint8_t reconnectHealthy,retiredSeats;
 +@property(nonatomic) BOOL reconnecting;
  @property(nonatomic,copy) NSString *code,*ticket,*error;
  @property(nonatomic,weak) UIViewController *ui;
@@ -6711,6 +7058,7 @@
  @property(nonatomic) BOOL host,started,offered,closed;
  @property(nonatomic) uint64_t token;
 +- (void)launchTick:(uint64_t)now;
++- (void)retryDiscovery:(NSUInteger)generation;
  @end
  static RoamRoom *activeRoomUI;
  #include <stdatomic.h>
@@ -6722,6 +7070,13 @@
  extern int local_density_index(void);
 -static MCSession *newSession(RoamRoom*r){
 +static NSValue *sessionKey(MCSession*s){return [NSValue valueWithNonretainedObject:s];}
++/* Caller holds room lock or runs on the main MC lifecycle queue. */
++static uint8_t roomLinkBit(RoamRoom*r,MCSession*s){if(!r||!s||!r.links)return 0;NSUInteger i=[r.links indexOfObjectIdenticalTo:s];return i<2?(uint8_t)(1u<<i):0;}
++static BOOL exactApprovedConnection(RoamRoom*r,MCSession*s){
++ MCPeerID*p=r.approvedPeers[sessionKey(s)];NSArray<MCPeerID*>*peers=s.connectedPeers;
++ return p&&peers.count==1&&[peers.firstObject isEqual:p];
++}
++
 +static MCSession *newSession(RoamRoom*r,MCPeerID*p){
   MCSession*s=[[MCSession alloc]initWithPeer:r.identity securityIdentity:nil encryptionPreference:MCEncryptionRequired];
 - s.delegate=r;[r.links addObject:s];return s;
@@ -6730,14 +7085,14 @@
 - NSArray *peers=s.connectedPeers;
 - return peers.count==1&&[s sendData:d toPeers:peers withMode:reliable?MCSessionSendDataReliable:MCSessionSendDataUnreliable error:nil];
 -}
-+ s.delegate=r;[r.links addObject:s];if(!r.invitedPeers)r.invitedPeers=[NSMutableDictionary dictionary];r.invitedPeers[sessionKey(s)]=p;return s;
++ s.delegate=r;@synchronized(r){[r.links addObject:s];if(!r.invitedPeers)r.invitedPeers=[NSMutableDictionary dictionary];r.invitedPeers[sessionKey(s)]=p;}return s;
 +}
 +/* Delegate connection callbacks run asynchronously; never use count==1
 + * as identity proof. Actual sends target only the originally user-approved
 + * MC peer, even if a stale/replaced session callback has not run yet. */
 +static BOOL transmitRoom(RoamRoom*r,MCSession*s,NSData*d,BOOL reliable,BOOL closing){
 + if(!r||!s||!d)return NO;MCPeerID*approved;
-+ @synchronized(r){if(r.closed&&!closing)return NO;approved=r.approvedPeers[sessionKey(s)];}
++ @synchronized(r){uint8_t bit=roomLinkBit(r,s);if((r.closed&&!closing)||!bit||(r.retiredSeats&bit))return NO;approved=r.approvedPeers[sessionKey(s)];}
 + NSArray<MCPeerID*> *peers=s.connectedPeers;
 + return approved&&peers.count==1&&[peers.firstObject isEqual:approved]&&
 +  [s sendData:d toPeers:@[approved] withMode:reliable?MCSessionSendDataReliable:MCSessionSendDataUnreliable error:nil];
@@ -6798,14 +7153,17 @@
  void room_forward(int sender,const void*p,size_t n){
   RoamRoom*r=currentRoom();if(!r||!r.host||!room_frame(0,sender,p,n))return;
   MCSession*other=nil;
-  @synchronized(r){if(r.started&&!r.closed&&r.links.count==2)other=r.links[2-sender];}
+- @synchronized(r){if(r.started&&!r.closed&&r.links.count==2)other=r.links[2-sender];}
 - if(other)transmit(other,[NSData dataWithBytes:p length:n],recoveryFrame(p,n));
++ @synchronized(r){if(r.started&&!r.closed&&r.links.count==2&&!(r.retiredSeats&(1u<<(sender-1)))&&!(r.retiredSeats&(1u<<(2-sender))))other=r.links[2-sender];}
 + if(other)transmit(r,other,[NSData dataWithBytes:p length:n],recoveryFrame(p,n));
  }
  bool room_send(const void*p,size_t n){
 - RoamRoom*r=currentRoom();if(!r||n!=1188)return false;
+- NSArray*links;@synchronized(r){if(r.closed||!r.started)return false;links=r.links.copy;}
 + RoamRoom*r=currentRoom();if(!r||!p||n!=1188)return false;
-  NSArray*links;@synchronized(r){if(r.closed||!r.started)return false;links=r.links.copy;}
++ NSMutableArray<MCSession*>*links=[NSMutableArray array];@synchronized(r){if(r.closed||!r.started)return false;for(MCSession*s in r.links){uint8_t bit=roomLinkBit(r,s);if(bit&&!(r.retiredSeats&bit))[links addObject:s];}}
++ if(!links.count)return false;
   NSData*d=[NSData dataWithBytes:p length:n];BOOL ok=YES;
 - for(MCSession*s in links)ok&=transmit(s,d,recoveryFrame(p,n));return ok;
 -}
@@ -6839,33 +7197,80 @@
 +/* Reconnect stays inside the same authenticated room, same stable seat and
 + * the identical MC peer identity approved during the original lobby. It does
 + * not reset game packet sequence numbers or negotiate a replacement peer. */
++- (uint8_t)approvedLinkMask{
++ uint8_t mask=0;@synchronized(self){for(MCSession*s in self.links){uint8_t bit=roomLinkBit(self,s);if(bit&&!(self.retiredSeats&bit)&&self.approvedPeers[sessionKey(s)])mask|=bit;}}return mask;
++}
++- (uint8_t)connectedApprovedMask{
++ uint8_t mask=0;@synchronized(self){for(MCSession*s in self.links){uint8_t bit=roomLinkBit(self,s);if(bit&&!(self.retiredSeats&bit)&&exactApprovedConnection(self,s))mask|=bit;}}return mask;
++}
 +- (BOOL)allLinksConnected{
-+ for(MCSession*s in self.links){MCPeerID*p=self.approvedPeers[sessionKey(s)]?:self.invitedPeers[sessionKey(s)];if(!p||s.connectedPeers.count!=1||![s.connectedPeers.firstObject isEqual:p])return NO;}
-+ return self.links.count>0;
++ uint8_t expected=[self approvedLinkMask];return expected&&[self connectedApprovedMask]==expected;
++}
++- (void)haltDiscovery{
++ [self.ad stopAdvertisingPeer];[self.browser stopBrowsingForPeers];
++}
++/* Terminal remains the active room's last visible state until explicit
++ * user exit/new invitation clears it through room_stop. A late delegate
++ * callback cannot restore health or re-publish the old shared startup sky. */
++- (void)terminalReconnect{
++ NSString*ticket;@synchronized(self){self.closed=YES;[self.queue removeAllObjects];ticket=self.ticket;self.ticket=nil;}
++ self.reconnecting=NO;self.reconnectStart=self.reconnectObservedAt=0;self.reconnectHealthy=0;self.retryGeneration++;
++ ULHost h=self.launchHost;h.stage=UL_FAILED;self.launchHost=h;
++ ULClient c=self.launchClient;c.stage=UL_FAILED;self.launchClient=c;
++ setRoomHealth(self,3);[self haltDiscovery];
++ if(!self.started)self.error=@"Room disconnected before launch. Rejoin.";
++ /* No connected approved seat can be counted as healthy now, except a
++  * prelaunch failure. Give any such peer a best-effort signed close, not
++  * a new room or a retry. Preserve terminal status throughout. */
++ BOOL sent=NO;DuoInvite v={0};
++ if(self.host&&self.offered&&ticket&&duo_invite_decode(ticket.UTF8String,&v)){
++  for(NSUInteger i=0;i<self.links.count;i++){
++   MCSession*s=self.links[i];uint8_t control[UL_CTRL_BYTES];
++   if(exactApprovedConnection(self,s)&&ul_control_encode_sky(UL_ABORT_CMD,(unsigned)i+1,(unsigned)self.startSky,v.room,v.key,control))
++    sent|=transmitRoom(self,s,[NSData dataWithBytes:control length:sizeof control],YES,YES);
++  }
++ }
++ volatile uint8_t*w=(volatile uint8_t*)&v;for(size_t i=0;i<sizeof v;i++)w[i]=0;
++ for(MCSession*s in self.links)s.delegate=nil;
++ void(^closeLinks)(void)=^{for(MCSession*s in self.links)[s disconnect];};
++ if(sent)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,350*NSEC_PER_MSEC),dispatch_get_main_queue(),closeLinks);else closeLinks();
++}
++/* Return YES when the current retry epoch has resolved. This checks the
++ * deadline BEFORE granting RECOVERED, on timer AND connection callbacks. */
++- (BOOL)resolveReconnect:(uint64_t)now current:(uint8_t)current{
++ if(self.closed)return YES;
++ if(self.reconnectObservedAt&&now<self.reconnectObservedAt){[self terminalReconnect];return YES;}
++ uint8_t approved=[self approvedLinkMask];
++ ULReconnectResult result=ul_reconnect_evaluate(self.host,self.started,approved,(uint8_t)(current&approved),(uint8_t)(self.reconnectHealthy&approved),self.reconnectStart,now);
++ if(result.kind==ULR_RETRY){self.reconnectHealthy=result.keep;self.reconnectObservedAt=now;return NO;}
++ if(result.kind==ULR_TERMINAL){[self terminalReconnect];return YES;}
++ self.reconnecting=NO;self.reconnectStart=self.reconnectObservedAt=0;self.reconnectHealthy=0;self.retryGeneration++;self.launchSent=0;
++ if(result.kind==ULR_PARTIAL){
++  // Freeze expired seats for this room, without disturbing retained seats.
++  @synchronized(self){self.retiredSeats|=result.retire;
++   for(NSInteger j=(NSInteger)self.queue.count-1;j>=0;j--){uint32_t h[4];NSData*d=self.queue[j].data;
++    if(d.length>=sizeof h){memcpy(h,d.bytes,sizeof h);if(h[1]>=1u&&h[1]<=2u&&(result.retire&(1u<<(h[1]-1u))))[self.queue removeObjectAtIndex:j];}}
++  }
++  for(MCSession*s in self.links)if(result.retire&roomLinkBit(self,s)){s.delegate=nil;[s disconnect];}
++  setRoomHealth(self,2);[self haltDiscovery];return YES;
++ }
++ setRoomHealth(self,self.retiredSeats?2:0);
++ if(self.host){if(self.offered)[self.ad stopAdvertisingPeer];}else if(self.offered)[self.browser stopBrowsingForPeers];
++ return YES;
++}
++- (void)restartDiscovery:(NSUInteger)generation{
++ if(self.closed||!self.reconnecting||generation!=self.retryGeneration)return;
++ uint64_t now=roomReceiptNow()/1000000ull;
++ if(!now||now<self.reconnectStart||now-self.reconnectStart>=UL_RECONNECT_TTL_MS){[self retryDiscovery:generation];return;}
++ if(self.host){[self.ad stopAdvertisingPeer];[self.ad startAdvertisingPeer];}
++ else{[self.browser stopBrowsingForPeers];[self.browser startBrowsingForPeers];}
++ uint64_t remaining=UL_RECONNECT_TTL_MS-(now-self.reconnectStart),delay=remaining<8000ull?remaining:8000ull;
++ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delay*NSEC_PER_MSEC)),dispatch_get_main_queue(),^{[self retryDiscovery:generation];});
 +}
 +- (void)retryDiscovery:(NSUInteger)generation{
 + if(self.closed||!self.reconnecting||generation!=self.retryGeneration)return;
-+ if([self allLinksConnected]){
-+  self.reconnecting=NO;self.reconnectStart=0;setRoomHealth(self,0);
-+  if(self.host){if(self.offered)[self.ad stopAdvertisingPeer];}else if(self.offered)[self.browser stopBrowsingForPeers];
-+  return;
-+ }
-+ if(self.reconnectStart&&lobbyTime()-self.reconnectStart>=UL_RECONNECT_TTL_MS){
-+  self.reconnecting=NO;self.retryGeneration++;
-+  unsigned healthy=0;for(MCSession*s in self.links)if(s.connectedPeers.count==1)healthy++;
-+  // Host with another live seat may keep playing. Client without host or
-+  // host with no seats left gets terminal status, not endless retries.
-+  int health=(int)ul_reconnect_timeout_health(self.host,healthy);setRoomHealth(self,health);
-+  [self.ad stopAdvertisingPeer];[self.browser stopBrowsingForPeers];
-+  if(!self.started)self.error=@"Room disconnected before launch. Rejoin.";
-+  return;
-+ }
-+ if(self.host){
-+  [self.ad stopAdvertisingPeer];[self.ad startAdvertisingPeer];
-+ }else{
-+  [self.browser stopBrowsingForPeers];[self.browser startBrowsingForPeers];
-+ }
-+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,8*NSEC_PER_SEC),dispatch_get_main_queue(),^{[self retryDiscovery:generation];});
++ if([self resolveReconnect:roomReceiptNow()/1000000ull current:[self connectedApprovedMask]])return;
++ [self restartDiscovery:generation];
 +}
  - (void)browser:(MCNearbyServiceBrowser*)b foundPeer:(MCPeerID*)p withDiscoveryInfo:(NSDictionary*)info{
   dispatch_async(dispatch_get_main_queue(),^{
@@ -6874,7 +7279,7 @@
 + if(self.reconnecting||self.started){
 +  if(self.host||!self.reconnecting||![p isEqual:self.owner]||self.links.count!=1)return;
 +  MCSession*s=self.links.firstObject;
-+  if(s.connectedPeers.count||![p isEqual:self.approvedPeers[sessionKey(s)]])return;
++  if((self.retiredSeats&roomLinkBit(self,s))||s.connectedPeers.count||![p isEqual:self.approvedPeers[sessionKey(s)]])return;
 +  [b invitePeer:p toSession:s withContext:[self.code dataUsingEncoding:NSASCIIStringEncoding] timeout:7];
 +  return;
 + }
@@ -6891,7 +7296,7 @@
 - reply(YES,newSession(self));
 + if(self.closed||![d isEqual:[self.code dataUsingEncoding:NSASCIIStringEncoding]]){reply(NO,nil);return;}
 + if(self.offered||self.reconnecting||self.started){
-+  for(MCSession*s in self.links)if(!s.connectedPeers.count&&[p isEqual:self.approvedPeers[sessionKey(s)]]){reply(YES,s);return;}
++  for(MCSession*s in self.links)if(!(self.retiredSeats&roomLinkBit(self,s))&&!s.connectedPeers.count&&[p isEqual:self.approvedPeers[sessionKey(s)]]){reply(YES,s);return;}
 +  reply(NO,nil);return;
 + }
 + if(self.offered||self.links.count>=self.capacity-1){reply(NO,nil);return;}
@@ -6989,17 +7394,50 @@
 + [alert addAction:[UIAlertAction actionWithTitle:@"Accept" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){[self accept:s peer:peer];}]];
   [self.ui presentViewController:alert animated:YES completion:nil];
  }
++/* One retry epoch per actual approved disconnection. Duplicate callbacks
++ * cannot extend its deadline; an unapproved identity cannot substitute. */
++- (void)approvedDisconnected:(uint8_t)bit receipt:(uint64_t)receipt mask:(uint8_t)receiptMask now:(uint64_t)now{
++ uint8_t current=(uint8_t)([self connectedApprovedMask]&~bit);
++ if(!self.reconnecting){
++  self.reconnecting=YES;self.reconnectStart=self.reconnectObservedAt=receipt;self.reconnectHealthy=(uint8_t)(receiptMask&current);setRoomHealth(self,1);
++  NSUInteger generation=++self.retryGeneration;
++  if(![self resolveReconnect:now current:current])[self restartDiscovery:generation];
++ }else{
++  self.reconnectHealthy&=(uint8_t)~bit;[self resolveReconnect:now current:current];
++ }
++}
  - (void)session:(MCSession*)s peer:(MCPeerID*)p didChangeState:(MCSessionState)state{
++ // Timestamp the actual delegate receipt before waiting on the main queue;
++ // capture only exact approved connections observed at that time.
++ uint64_t receipt=roomReceiptNow()/1000000ull;uint8_t receiptMask=[self connectedApprovedMask];
   dispatch_async(dispatch_get_main_queue(),^{
   if(self.closed)return;
++ uint8_t bit=roomLinkBit(self,s);if(!bit)return;
++ if(self.retiredSeats&bit){[s disconnect];return;}
 + MCPeerID* approved=self.approvedPeers[sessionKey(s)];
 + if(approved){
-+  if(![p isEqual:approved]){[s disconnect];return;}
-+  if(state==MCSessionStateConnected&&[self allLinksConnected]){
-+   self.reconnecting=NO;self.retryGeneration++;self.reconnectStart=0;self.launchSent=0;setRoomHealth(self,0);
-+   if(self.host){if(self.offered)[self.ad stopAdvertisingPeer];}else if(self.offered)[self.browser stopBrowsingForPeers];
-+  }else if(state==MCSessionStateNotConnected&&!self.reconnecting){
-+   self.reconnecting=YES;self.reconnectStart=lobbyTime();setRoomHealth(self,1);[self retryDiscovery:++self.retryGeneration];
++  uint64_t now=roomReceiptNow()/1000000ull;
++  if(![p isEqual:approved]){
++   // Ignore a stale departure of an unrelated peer only if the actual
++   // originally approved connection is still exact and healthy.
++   if(state==MCSessionStateNotConnected&&exactApprovedConnection(self,s))return;
++   [s disconnect];[self approvedDisconnected:bit receipt:receipt mask:receiptMask now:now];return;
++  }
++  if(state==MCSessionStateConnected){
++   if(self.reconnecting){
++    uint8_t current=[self connectedApprovedMask];
++    // A provably predeadline event may resolve even if its handler waited,
++    // provided the very same approved links are still connected. Never
++    // count a seat first observed after the cutoff as part of this event.
++    if(receipt&&receipt>=self.reconnectStart&&receipt>=self.reconnectObservedAt&&receipt<=now&&receipt-self.reconnectStart<UL_RECONNECT_TTL_MS){
++     if(![self resolveReconnect:receipt current:(uint8_t)(receiptMask&current)])[self resolveReconnect:now current:current];
++    }else [self resolveReconnect:now current:current];
++   }
++   else if([self allLinksConnected]){self.launchSent=0;setRoomHealth(self,self.retiredSeats?2:0);}
++  }else if(state==MCSessionStateNotConnected){
++   // Explicit disconnection is authoritative even if connectedPeers has
++   // not yet reflected it. Never grant a new deadline within this retry.
++   [self approvedDisconnected:bit receipt:receipt mask:receiptMask now:now];
 +  }
 +  return;
 + }
@@ -7011,13 +7449,12 @@
  - (void)session:(MCSession*)s didReceiveData:(NSData*)d fromPeer:(MCPeerID*)p{
   if(d.length!=1188){
 - if(d.length>82)return;
-- dispatch_async(dispatch_get_main_queue(),^{
++ if(d.length>UL_OFFER_BYTES)return;
+  dispatch_async(dispatch_get_main_queue(),^{
 - if(self.closed||self.started||![s.connectedPeers containsObject:p])return;
 - NSString*m=[[NSString alloc]initWithData:d encoding:NSASCIIStringEncoding];
-+ if(d.length>UL_OFFER_BYTES)return;
-+ dispatch_async(dispatch_get_main_queue(),^{
 + if(self.closed||![s.connectedPeers containsObject:p]||![p isEqual:self.invitedPeers[sessionKey(s)]])return;
-+ NSUInteger index=[self.links indexOfObjectIdenticalTo:s];if(index==NSNotFound)return;
++ NSUInteger index=[self.links indexOfObjectIdenticalTo:s];if(index==NSNotFound||index>=2||(self.retiredSeats&(1u<<index)))return;
   if(self.host){
 - if(!self.offered&&[m isEqual:@"YES"]){[self.acks addObject:s];[self offer];}
 - else if(self.offered&&[m isEqual:@"ACK"]){
@@ -7068,10 +7505,11 @@
   }
   @synchronized(self){
 - if(!self.started||self.closed||![s.connectedPeers containsObject:p])return;
-+ if(!self.started||self.closed||s.connectedPeers.count!=1||![s.connectedPeers.firstObject isEqual:p]||![p isEqual:self.approvedPeers[sessionKey(s)]])return;
-  NSUInteger i=[self.links indexOfObjectIdenticalTo:s];if(i==NSNotFound||!room_frame((int)self.seat,self.host?(int)i+1:0,d.bytes,d.length))return;
+- NSUInteger i=[self.links indexOfObjectIdenticalTo:s];if(i==NSNotFound||!room_frame((int)self.seat,self.host?(int)i+1:0,d.bytes,d.length))return;
 - // Bound each player's backlog independently. A burst cannot evict the other player.
 - uint32_t src[2];memcpy(src,d.bytes,8);unsigned count=0;
++ if(!self.started||self.closed||s.connectedPeers.count!=1||![s.connectedPeers.firstObject isEqual:p]||![p isEqual:self.approvedPeers[sessionKey(s)]])return;
++ NSUInteger i=[self.links indexOfObjectIdenticalTo:s];if(i==NSNotFound||i>=2||(self.retiredSeats&(1u<<i))||!room_frame((int)self.seat,self.host?(int)i+1:0,d.bytes,d.length))return;
 + // Bound per-player and per-class backlog; retain only the latest OEC
 + // report per source so paused game delivery cannot revive old events.
 + uint32_t src[4];memcpy(src,d.bytes,sizeof src);unsigned count=0;
@@ -7212,7 +7650,7 @@
 +static inline uint64_t room_observed_at(uint64_t now,uint64_t received){return !received?0:received<=now?received:now;}
 --- /dev/null
 +++ b/simulator-smoke/online-prep/native-wire/room_launch.h
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,117 @@
 +#pragma once
 +#include <stdbool.h>
 +#include <stdint.h>
@@ -7296,6 +7734,21 @@
 +}
 +#define UL_RECONNECT_TTL_MS 120000ull
 +static inline unsigned ul_reconnect_timeout_health(bool host,unsigned healthy){return host&&healthy?2u:3u;}
++/* Exact approved link masks (bit0/bit1 = original MCSession array index).
++ * Do not credit a connection first observed after the monotonic deadline.
++ * A started host may keep only seats previously confirmed AND still live;
++ * otherwise timeout is terminal. Prelaunch cannot continue partially. */
++typedef enum {ULR_RETRY,ULR_RECOVERED,ULR_PARTIAL,ULR_TERMINAL} ULReconnectKind;
++typedef struct {ULReconnectKind kind;uint8_t keep,retire;} ULReconnectResult;
++static inline ULReconnectResult ul_reconnect_evaluate(bool host,bool launched,uint8_t approved,uint8_t current,uint8_t previous,uint64_t start,uint64_t now){
++ if(!approved||(approved&~3u)||(current&~approved)||(previous&~approved)||!start||!now||now<start)return (ULReconnectResult){ULR_TERMINAL,0,approved};
++ if(now-start>=UL_RECONNECT_TTL_MS){
++  uint8_t keep=(uint8_t)(current&previous);
++  return host&&launched&&keep?(ULReconnectResult){ULR_PARTIAL,keep,(uint8_t)(approved&~keep)}:(ULReconnectResult){ULR_TERMINAL,0,approved};
++ }
++ return (ULReconnectResult){current==approved?ULR_RECOVERED:ULR_RETRY,current,0};
++}
++
 +#define UL_CTRL_BYTES 56u
 +static inline bool ul_mac(const uint8_t key[32],const uint8_t p[24],uint8_t out[32]){
 +#ifdef __APPLE__
@@ -7494,15 +7947,68 @@
 + }
 + puts("Versioned authenticated 2/3-player offer: actual enum0/1/3, invalid/rain/old length reject, HMAC sky mismatch reject, all-seat launch PASS");
 +}
+--- /dev/null
++++ b/simulator-smoke/online-prep/native-wire/test_terminal_reconnect.c
+@@ -0,0 +1,34 @@
++#include "room_launch.h"
++#include <assert.h>
++#include <stdio.h>
++static void eq(ULReconnectResult r,ULReconnectKind k,unsigned keep,unsigned retire){assert(r.kind==k&&r.keep==keep&&r.retire==retire);}
++int main(void){
++ const uint64_t start=1000,end=start+UL_RECONNECT_TTL_MS;
++ eq(ul_reconnect_evaluate(true,true,3,1,1,start,start),ULR_RETRY,1,0);
++ eq(ul_reconnect_evaluate(true,true,3,2,1,start,end-2),ULR_RETRY,2,0);
++ eq(ul_reconnect_evaluate(true,true,3,3,2,start,end-1),ULR_RECOVERED,3,0);
++ // Both currently present but only seat 1 proved live before cutoff.
++ eq(ul_reconnect_evaluate(true,true,3,3,1,start,end),ULR_PARTIAL,1,2);
++ eq(ul_reconnect_evaluate(true,true,3,3,0,start,end),ULR_TERMINAL,0,3);
++ eq(ul_reconnect_evaluate(true,true,3,0,1,start,end),ULR_TERMINAL,0,3);
++ eq(ul_reconnect_evaluate(true,true,3,2,1,start,end),ULR_TERMINAL,0,3);
++ eq(ul_reconnect_evaluate(true,true,3,2,2,start,end),ULR_PARTIAL,2,1);
++ // Prelaunch may not bypass the all-seat barrier via partial continuation.
++ eq(ul_reconnect_evaluate(true,false,3,3,1,start,end),ULR_TERMINAL,0,3);
++ eq(ul_reconnect_evaluate(false,true,1,1,0,start,end-1),ULR_RECOVERED,1,0);
++ eq(ul_reconnect_evaluate(false,true,1,1,0,start,end),ULR_TERMINAL,0,1);
++ // A previously retired host is now responsible only for its last live
++ // approved seat; current valid same-seat reconnect is still allowed.
++ eq(ul_reconnect_evaluate(true,true,1,0,0,start,start),ULR_RETRY,0,0);
++ eq(ul_reconnect_evaluate(true,true,1,1,0,start,end-1),ULR_RECOVERED,1,0);
++ eq(ul_reconnect_evaluate(true,true,1,1,0,start,end),ULR_TERMINAL,0,1);
++ // A raw connection count/unknown seat cannot become an approved mask.
++ eq(ul_reconnect_evaluate(true,true,1,2,0,start,start),ULR_TERMINAL,0,1);
++ eq(ul_reconnect_evaluate(true,true,1,1,2,start,start),ULR_TERMINAL,0,1);
++ eq(ul_reconnect_evaluate(true,true,0,0,0,start,start),ULR_TERMINAL,0,0);
++ eq(ul_reconnect_evaluate(true,true,4,0,0,start,start),ULR_TERMINAL,0,4);
++ eq(ul_reconnect_evaluate(true,true,3,3,3,start,start-1),ULR_TERMINAL,0,3);
++ eq(ul_reconnect_evaluate(false,true,1,1,1,0,end),ULR_TERMINAL,0,1);
++ eq(ul_reconnect_evaluate(false,true,1,1,1,start,0),ULR_TERMINAL,0,1);
++ puts("Terminal reconnect reducer: exact deadline, same approved seat before cutoff, prior-live host continuation only, prelaunch/late/clock/mask rejection PASS");
++}
+--- a/simulator-smoke/online-prep/native-wire/verify-native-wire.sh
++++ b/simulator-smoke/online-prep/native-wire/verify-native-wire.sh
+@@ -37,6 +37,12 @@
+ cc -std=c11 -O1 -Wall -Wextra -Werror test_stock_event_probe.c -o "$tmp/stock-event-probe"
+ "$tmp/stock-event-probe"
+ 
++# Exact terminal reconnect deadline and MC delegate wiring (device transport
++# still requires real iPhone validation).
++cc -std=c11 -O1 -Wall -Wextra -Werror -Wno-misleading-indentation -Wno-deprecated-declarations test_terminal_reconnect.c "${libs[@]}" -o "$tmp/terminal-reconnect"
++"$tmp/terminal-reconnect"
++python3 ../../test_terminal_delegate_source.py Nearby.inc
++
+ cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -Wno-deprecated-declarations pairing.c test_pairing.c "${libs[@]}" -o "$tmp/pairing"
+ "$tmp/pairing"
+ 
 --- a/simulator-smoke/shell_fixture.m
 +++ b/simulator-smoke/shell_fixture.m
-@@ -7,11 +7,55 @@
+@@ -7,11 +7,57 @@
  #include "mod_preset.h"
  #include "quality_profile.h"
  #include "pad.h"
 +#include "physical_gamepad.h"
 +#include "logic_bridge.h"
 +#include "control_policy.h"
++#include "touch_layout.h"
 +#include "layout_profile.h"
 +#include "design_model.h"
 +#ifdef USM_UPDATE_ENABLED
@@ -7520,6 +8026,7 @@
 +static BOOL loading,modal,direct,start,mapSeen,profileSeen,profileBack,pauseResume;
 +static unsigned stockState,stockRequest,stockCalls,profileCalls;static BOOL stockPending,updaterInitialized;
 +static unsigned updaterSync,lobbyPumps;
++static USMControlPolicy fixtureControl;static BOOL fixtureControlSelected;
 +/* The shell's real view/controller code is compiled unchanged. Only the
 + * unavailable translated game, signed update and network providers are stubs.
 + * No network, asset download, signing credentials or original game execution. */
@@ -7532,7 +8039,7 @@
 +int32_t usm_patch_value(USMPatchSetting id,int32_t fallback){(void)id;return fallback;}
 +const USMLayoutProfile*usm_patch_layout(void){return NULL;}
 +const USMUIDesign*usm_patch_ui_design(void){return NULL;}
-+const USMControlPolicy*usm_patch_control_policy(void){return NULL;}
++const USMControlPolicy*usm_patch_control_policy(void){return fixtureControlSelected?&fixtureControl:NULL;}
 +#endif
 +void USMDuoLobbyPump(UIViewController *presenter,void(^ready)(NSUInteger role)){(void)presenter;(void)ready;lobbyPumps++;}
 +bool duo_title_confirm_request(unsigned role){(void)role;return false;}
@@ -7553,7 +8060,7 @@
  char g_lang_letter='e';
  bool usm_direct_menu_active(void){return direct;}
  bool usm_tutorial_pointer_active(void){return modal;}
-@@ -21,10 +65,33 @@
+@@ -21,10 +67,44 @@
  bool usm_press_start_request(void){if(!start)return false;start=false;return true;}
  bool usm_mini_hint_active(void){return false;}
  float usm_mini_hint_left(void){return 0;}
@@ -7584,11 +8091,22 @@
 +static USMPad guestFrame(void){usm_pad_guest_frame();return usm_pad_guest_snapshot(0,true);}
 +#define PADBIT(n) (UINT64_C(1)<<(n))
 +static BOOL noPad(USMPad p){return !p.buttons&&!p.lx&&!p.ly&&!p.rx&&!p.ry;}
++static CGRect fixtureActionBox(CGRect safe,unsigned live,int action){
++ USMUIKey k[USM_UI_MAX_KEYS];size_t n=usm_ui_layout_context(k,safe.origin.x,safe.origin.y,safe.size.width,safe.size.height,USM_TOUCH_WORLD,false,false,0,live);
++ for(size_t i=0;i<n;i++)if(k[i].action==action)return CGRectMake(k[i].x,k[i].y,k[i].w,k[i].h);return CGRectZero;
++}
++static CGPoint fixtureLookPoint(CGRect safe,CGPoint from,CGRect boostBox,CGRect zipBox){
++ const CGFloat directions[][2]={{0,-36},{-36,0},{36,0},{0,36},{-28,-28},{28,-28}};
++ for(unsigned i=0;i<sizeof directions/sizeof *directions;i++){
++  CGPoint p=CGPointMake(from.x+directions[i][0],from.y+directions[i][1]);
++  if(CGRectContainsPoint(safe,p)&&!CGRectContainsPoint(boostBox,p)&&!CGRectContainsPoint(zipBox,p))return p;
++ }return from;
++}
 +static void resetWorld(USMTouchView*v){loading=modal=direct=start=mapSeen=profileSeen=profileBack=pauseResume=NO;stockState=stockRequest=0;stockPending=NO;usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);[v resetInput];(void)v.visibleActionCount;usm_pad_set_haptics(false);}
  static UIView *find(UIView *v,Class cls){
   if(!v)return nil;if([v isKindOfClass:cls])return v;
   for(UIView *c in v.subviews){UIView *r=find(c,cls);if(r)return r;}return nil;
-@@ -53,16 +120,25 @@
+@@ -53,16 +133,25 @@
   NSURL *url=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"shell-test.json"];
   [[NSJSONSerialization dataWithJSONObject:r options:NSJSONWritingPrettyPrinted error:nil] writeToURL:url atomically:YES];
  }
@@ -7615,7 +8133,7 @@
    id delegate=UIApplication.sharedApplication.delegate;
    UIViewController *vc=[delegate window].rootViewController;
    USMTouchView *overlay=(USMTouchView*)find(vc.view,USMTouchView.class);
-@@ -78,7 +154,7 @@
+@@ -78,7 +167,7 @@
    BOOL visible=!overlay.hidden&&!surface.hidden&&status.hidden;
    BOOL iconsReady=overlay.loadedComicIconCount==10;
    BOOL startedPolicy=protectedSession(vc,YES);
@@ -7624,7 +8142,7 @@
    BOOL contextOK=overlay.visibleActionCount==8;
    direct=YES;usm_pad_context_scene(true,false);contextOK=contextOK&&overlay.visibleActionCount==0;
    direct=NO;usm_pad_context_scene(false,false);usm_pad_context_movie(true);contextOK=contextOK&&overlay.visibleActionCount==1;
-@@ -86,26 +162,91 @@
+@@ -86,26 +175,115 @@
    usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);
    contextOK=contextOK&&overlay.visibleActionCount==8;
    loading=YES;contextOK=contextOK&&overlay.visibleActionCount==0;loading=NO;
@@ -7692,6 +8210,30 @@
 +  if(!CGRectIsEmpty(boostRect))tap(overlay,CGPointMake(CGRectGetMidX(boostRect),CGRectGetMidY(boostRect)));
 +  boost=boost&&guestFrame().buttons==(PADBIT(1)|PADBIT(7));usm_pad_observe_swing(1);(void)overlay.visibleActionCount;snapshots=captureOverlay(overlay,@"boost-overlay.png")&&snapshots;usm_pad_observe_swing(0);(void)overlay.visibleActionCount;
 +  boost=boost&&CGRectIsEmpty([overlay nativeBoostBox]);usm_pad_cancel(900);
++  /* Actual UIKit traversal gesture ownership in both supported layouts.
++     No original PE, OS touch delivery, or physical controller is simulated. */
++  fixtureControl=mc_stock();fixtureControl.hold_swing=0;fixtureControl.idle|=MC_SWING;fixtureControl.swing|=MC_SWING;fixtureControl.combat|=MC_SWING;fixtureControlSelected=YES;
++  resetWorld(overlay);usm_pad_observe_swing(0);(void)overlay.visibleActionCount;
++  CGRect swingKey=fixtureActionBox(safe,USM_UI_LIVE_SPIDER,USM_SWING),zipKey=fixtureActionBox(safe,USM_UI_LIVE_SPIDER,USM_UI_WEBZIP);
++  BOOL traversalCamera=!CGRectIsEmpty(swingKey);CGPoint swingCenter=CGPointMake(CGRectGetMidX(swingKey),CGRectGetMidY(swingKey));
++  USMFixtureTouch *swingFinger=beginTouch(overlay,swingCenter);CGPoint beforeAttach=fixtureLookPoint(safe,swingCenter,CGRectZero,zipKey);
++  moveTouch(overlay,swingFinger,beforeAttach);USMPad preAttach=guestFrame();traversalCamera=traversalCamera&&(preAttach.buttons&PADBIT(7))&&!preAttach.rx&&!preAttach.ry;
++  usm_pad_observe_swing(1);(void)overlay.visibleActionCount;moveTouch(overlay,swingFinger,CGPointMake(beforeAttach.x+1,beforeAttach.y));USMPad micro=guestFrame();traversalCamera=traversalCamera&&!micro.rx&&!micro.ry;
++  CGPoint actualLook=fixtureLookPoint(safe,beforeAttach,[overlay nativeBoostBox],zipKey);traversalCamera=traversalCamera&&!CGPointEqualToPoint(actualLook,beforeAttach);
++  moveTouch(overlay,swingFinger,actualLook);USMPad liveLook=guestFrame();traversalCamera=traversalCamera&&(liveLook.rx||liveLook.ry)&&(liveLook.buttons&PADBIT(7));
++  /* Native detach+reattach between UIKit polls must not leave the old owner
++     stuck or replay a large delta from before attachment. */
++  usm_pad_observe_swing(0);usm_pad_observe_swing(1);CGPoint staleLook=fixtureLookPoint(safe,actualLook,[overlay nativeBoostBox],zipKey);
++  moveTouch(overlay,swingFinger,staleLook);USMPad stale=guestFrame();traversalCamera=traversalCamera&&!stale.rx&&!stale.ry;
++  CGPoint freshLook=fixtureLookPoint(safe,staleLook,[overlay nativeBoostBox],zipKey);moveTouch(overlay,swingFinger,freshLook);USMPad fresh=guestFrame();
++  traversalCamera=traversalCamera&&!CGPointEqualToPoint(freshLook,staleLook)&&(fresh.rx||fresh.ry);
++  usm_pad_observe_swing(0);(void)overlay.visibleActionCount;USMPad detached=guestFrame();traversalCamera=traversalCamera&&!detached.rx&&!detached.ry;endTouch(overlay,swingFinger);
++  fixtureControlSelected=NO;resetWorld(overlay);usm_pad_observe_swing(1);usm_pad_button(900,USM_SWING,true);(void)guestFrame();(void)overlay.visibleActionCount;
++  CGRect jumpKey=fixtureActionBox(safe,USM_UI_LIVE_SPIDER|USM_UI_LIVE_SWING,USM_JUMP);zipKey=fixtureActionBox(safe,USM_UI_LIVE_SPIDER|USM_UI_LIVE_SWING,USM_UI_WEBZIP);
++  CGPoint jumpCenter=CGPointMake(CGRectGetMidX(jumpKey),CGRectGetMidY(jumpKey));USMFixtureTouch *jumpFinger=beginTouch(overlay,jumpCenter);
++  CGPoint foreignLook=fixtureLookPoint(safe,jumpCenter,[overlay nativeBoostBox],zipKey);moveTouch(overlay,jumpFinger,foreignLook);USMPad foreign=guestFrame();
++  traversalCamera=traversalCamera&&!CGRectIsEmpty(jumpKey)&&!CGPointEqualToPoint(foreignLook,jumpCenter)&&!foreign.rx&&!foreign.ry&&(foreign.buttons&PADBIT(7));
++  endTouch(overlay,jumpFinger);usm_pad_cancel(900);resetWorld(overlay);
 +  resetWorld(overlay);usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.375f);BOOL escape=overlay.visibleActionCount==2;
 +  CGRect esc=[overlay escapeBox];CGPoint ep=CGPointMake(CGRectGetMidX(esc),CGRectGetMidY(esc));escape=escape&&!CGRectIsEmpty(esc)&&CGRectContainsRect(safe,esc)&&[overlay insideEscape:ep];
 +  if(!CGRectIsEmpty(esc))tap(overlay,ep);escape=escape&&((usm_pad_guest_snapshot(0,true).buttons&(PADBIT(6)|PADBIT(7)))==PADBIT(6));usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.375f);(void)overlay.visibleActionCount;snapshots=captureOverlay(overlay,@"escape-overlay.png")&&snapshots;
@@ -7725,7 +8267,7 @@
 -   writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@(visible),@"eagl_present":@(renderOK),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"context_visibility":@(contextOK),@"active_system_policy":@(startedPolicy),@"scope":@"actual app shell, synthetic engine fixture only"});
 +   BOOL diagnosticsFenced=copying&&[status.text containsString:@"Synthetic session completed"];
 +   BOOL lobbyTimerStopped=lobbyTimer&&!lobbyTimer.valid&&![vc valueForKey:@"duoTimer"];
-+   writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@(visible),@"eagl_present":@(renderOK),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"context_visibility":@(contextOK),@"contextual_controls":@(contextual),@"layout_bounds":@(boundsOK),@"overlay_snapshots":@(snapshots),@"map_accessible_close":@(mapOK),@"stock_affordance":@(stockOK),@"joystick_handoff":@(handoff),@"immediate_pause_touch":@(pauseTouch),@"boost_touch":@(boost),@"escape_touch":@(escape),@"controller_reset":@(controllerLifecycle),@"controller_generation":@(generationFenced),@"terminal_diagnostic_fence":@(diagnosticsFenced),@"terminal_lobby_timer":@(lobbyTimerStopped),@"updater_stub_initialized":@(updaterInitialized),@"active_system_policy":@(startedPolicy),@"scope":@"actual production UIKit shell and pad; synthetic engine, typed coordinate touches, update/network stubs; no original game or physical controller"});
++   writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@(visible),@"eagl_present":@(renderOK),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"context_visibility":@(contextOK),@"contextual_controls":@(contextual),@"layout_bounds":@(boundsOK),@"overlay_snapshots":@(snapshots),@"map_accessible_close":@(mapOK),@"stock_affordance":@(stockOK),@"joystick_handoff":@(handoff),@"immediate_pause_touch":@(pauseTouch),@"boost_touch":@(boost),@"traversal_camera_ownership":@(traversalCamera),@"escape_touch":@(escape),@"controller_reset":@(controllerLifecycle),@"controller_generation":@(generationFenced),@"terminal_diagnostic_fence":@(diagnosticsFenced),@"terminal_lobby_timer":@(lobbyTimerStopped),@"updater_stub_initialized":@(updaterInitialized),@"active_system_policy":@(startedPolicy),@"scope":@"actual production UIKit shell and pad; synthetic engine, typed coordinate touches, update/network stubs; no original game or physical controller"});
    });
   });
  }
@@ -7873,7 +8415,7 @@
 +p=Path(sys.argv[1]);m=json.loads((p/'missing.json').read_text());f=json.loads((p/'fixture.json').read_text())
 +print(json.dumps({'missing':m,'fixture':f},indent=2))
 +required_missing=('controls','missing_rejected','system_restored')
-+required_fixture=('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility','contextual_controls','layout_bounds','overlay_snapshots','map_accessible_close','stock_affordance','joystick_handoff','immediate_pause_touch','boost_touch','escape_touch','controller_reset','controller_generation','terminal_diagnostic_fence','terminal_lobby_timer','updater_stub_initialized','active_system_policy')
++required_fixture=('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility','contextual_controls','layout_bounds','overlay_snapshots','map_accessible_close','stock_affordance','joystick_handoff','immediate_pause_touch','boost_touch','traversal_camera_ownership','escape_touch','controller_reset','controller_generation','terminal_diagnostic_fence','terminal_lobby_timer','updater_stub_initialized','active_system_policy')
 +failed=[f'missing.{k}' for k in required_missing if m.get(k) is not True]+[f'fixture.{k}' for k in required_fixture if f.get(k) is not True]
 +for image in ('touch-controls.png','map-overlay.png','stock-hub-overlay.png','boost-overlay.png','escape-overlay.png'):
 + if not (p/image).is_file() or (p/image).stat().st_size==0:failed.append(image)
@@ -8135,6 +8677,59 @@
 +        improved+=1
 +print(f'Actual GLES: {count} old-mode pixel parity checks, {neutral_count} neutral-night checks ({improved} improved shadow cases), alpha/fog/black/highlights/hue preserved')
 --- /dev/null
++++ b/simulator-smoke/test_original_bonus_progress.c
+@@ -0,0 +1,50 @@
++#include "online-prep/duo-integration/original_bonus_progress.h"
++#include <assert.h>
++#include <stdio.h>
++#define TAB 0x1000u
++#define DATA 0x2000u
++#define ROW 0x4000u
++#define NAME 0x6000u
++#define ROOT 0x9000u
++#define PROFILE 0xa000u
++typedef struct{uint8_t b[0x10000];uint32_t torn;unsigned seen;uint32_t deny;} F;
++static uint32_t map(uint32_t a){return a==USM_RACE_GV_SLOT?0x800:a==0x9682e0u?0x804:a;}
++static bool rd(void*c,uint32_t a,void*out,size_t n){F*f=c;uint32_t q=map(a);if(!a||q>=sizeof f->b||n>sizeof f->b-q||(f->deny>=a&&f->deny-a<n))return false;memcpy(out,f->b+q,n);if(a==f->torn&&++f->seen>1)((uint8_t*)out)[0]^=1;return true;}
++static void w(F*f,uint32_t a,uint32_t v){a=map(a);assert(a+4<sizeof f->b);for(unsigned i=0;i<4;i++)f->b[a+i]=(uint8_t)(v>>(i*8));}
++static uint32_t u(const uint8_t*p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
++static unsigned find(F*f,const char*s){for(unsigned i=0;i<133;i++){uint32_t row=ROW+8*i,a=u(f->b+row);if(!strcmp((char*)f->b+a,s))return row;}assert(0);return 0;}
++static void setup(F*f){
++ memset(f,0,sizeof*f);w(f,USM_RACE_GV_SLOT,TAB);w(f,TAB,6080);w(f,TAB+4,DATA);w(f,TAB+0xc,ROW);w(f,TAB+0x10,133);w(f,TAB+0x18,7);
++ w(f,0x9682e0u,ROOT);w(f,ROOT+0xc0,PROFILE);w(f,PROFILE+0x448,100);w(f,PROFILE+0x3c4,42);w(f,PROFILE+0x3cc,7);
++ static const char*names[]={"gv_unlockable_chars","gv_unlockable_concept","gv_unlockable_costumes","gv_unlockable_covers","gv_unlockable_landmark"};
++ static const unsigned offsets[]={0x4bc,0x55c,0x720,0x5e4,0x5a8};unsigned addr=NAME;
++ for(unsigned i=0;i<133;i++){char dummy[24];const char*s;uint32_t off;
++  if(i<63){snprintf(dummy,sizeof dummy,"aaa%03u",i);s=dummy;off=0;}
++  else if(i<68){s=names[i-63];off=offsets[i-63];}
++  else {snprintf(dummy,sizeof dummy,"zzz%03u",i);s=dummy;off=0;}
++  size_t len=strlen(s)+1;w(f,ROW+8*i,addr);w(f,ROW+8*i+4,DATA+off);memcpy(f->b+addr,s,len);if(i){uint32_t prev=u(f->b+ROW+8*(i-1));assert(strcmp((char*)f->b+prev,s)<0);}addr+=(uint32_t)len;
++ }
++}
++static const unsigned offsets[]={0x5e4,0x5a8,0x720,0x4bc,0x55c},max[]={79,15,6,40,19};
++int main(void){
++ static F f;USMBonusProgress x;setup(&f);assert(usm_original_bonus_progress(rd,&f,&x)&&x.rewards_valid&&x.story_valid&&x.story_percent==42&&x.story_missions==7);
++ for(unsigned i=0;i<5;i++){assert(x.maximum[i]==max[i]&&!x.unlocked[i]);w(&f,DATA+offsets[i],0x3f800000u);w(&f,DATA+offsets[i]+4*(max[i]-1),0x3f800000u);}
++ assert(usm_original_bonus_progress(rd,&f,&x)&&x.rewards_valid);for(unsigned i=0;i<5;i++)assert(x.unlocked[i]==2);
++ for(unsigned i=0;i<5;i++)for(unsigned j=0;j<max[i];j++)w(&f,DATA+offsets[i]+4*j,0x3f800000u);
++ w(&f,PROFILE+0x3c4,100);assert(usm_original_bonus_progress(rd,&f,&x)&&x.story_valid&&x.story_percent==100&&x.rewards_valid);for(unsigned i=0;i<5;i++)assert(x.unlocked[i]==max[i]);
++ for(unsigned i=0;i<5;i++){setup(&f);w(&f,DATA+offsets[i],0x7fc00000);assert(usm_original_bonus_progress(rd,&f,&x)&&x.story_valid&&!x.rewards_valid);}
++ setup(&f);w(&f,DATA+0x5e4,0x42480000);assert(usm_original_bonus_progress(rd,&f,&x)&&x.story_valid&&!x.rewards_valid);
++ setup(&f);w(&f,TAB,6079);assert(usm_original_bonus_progress(rd,&f,&x)&&x.story_valid&&!x.rewards_valid);
++ setup(&f);w(&f,TAB+0x18,3);assert(usm_original_bonus_progress(rd,&f,&x)&&x.story_valid&&!x.rewards_valid);
++ setup(&f);w(&f,find(&f,"gv_unlockable_covers")+4,DATA+0x5e8);assert(usm_original_bonus_progress(rd,&f,&x)&&x.story_valid&&!x.rewards_valid);
++ setup(&f);unsigned row=find(&f,"gv_unlockable_covers");w(&f,row+8,u(f.b+row));assert(usm_original_bonus_progress(rd,&f,&x)&&x.story_valid&&!x.rewards_valid);
++ setup(&f);f.deny=DATA+0x5e4+78*4;assert(usm_original_bonus_progress(rd,&f,&x)&&x.story_valid&&!x.rewards_valid);
++ setup(&f);f.torn=DATA+0x5e4;assert(usm_original_bonus_progress(rd,&f,&x)&&x.story_valid&&!x.rewards_valid);
++ setup(&f);f.torn=PROFILE+0x3c4;assert(usm_original_bonus_progress(rd,&f,&x)&&!x.story_valid&&x.rewards_valid);
++ setup(&f);w(&f,PROFILE+0x3c4,101);assert(usm_original_bonus_progress(rd,&f,&x)&&!x.story_valid&&x.rewards_valid);
++ setup(&f);w(&f,PROFILE+0x3cc,0xffffffff);assert(usm_original_bonus_progress(rd,&f,&x)&&!x.story_valid&&x.rewards_valid);
++ setup(&f);f.torn=ROOT+0xc0;assert(!usm_original_bonus_progress(rd,&f,&x)&&!x.story_valid&&!x.rewards_valid);
++ setup(&f);w(&f,PROFILE+0x448,0);assert(!usm_original_bonus_progress(rd,&f,&x));
++ setup(&f);w(&f,PROFILE+0x3c4,0);w(&f,PROFILE+0x3cc,0);assert(usm_original_bonus_progress(rd,&f,&x)&&x.story_valid&&!x.story_percent&&!x.story_missions);
++ puts("Native bonus/story synthetic layout: zero/partial/all, 16 malformed/torn/absent cases, independent reward/story validity and uninitialized profile rejection PASS.");
++}
+--- /dev/null
 +++ b/simulator-smoke/test_original_event_concordance.c
 @@ -0,0 +1,24 @@
 +#include "original_event_concordance.h"
@@ -8293,7 +8888,7 @@
 +}
 --- /dev/null
 +++ b/simulator-smoke/test_r21_integration_contract.py
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,65 @@
 +"""Integration presence and source-only packaging guard, not gameplay proof.
 +Checks the effective source tree before public Apple compile. These narrow
 +assertions specifically prevent an independently rebased patch from erasing
@@ -8317,6 +8912,8 @@
 +require(pre+'port-input/pad.c','usm_pad_native_transition_begin','usm_pad_native_transition_active')
 +require('port-runtime/wardrobe/wardrobe_gl.c','weighted_punk_reader.inc','wdr1_read','WD_CLASSIC')
 +require(net+'Nearby.inc','room_read_stamped','roomReceiptNow')
++require(net+'Nearby.inc','terminalReconnect','retiredSeats','resolveReconnect','ul_reconnect_evaluate')
++require(pre+'port-input/relative_drag.inc','usm_pad_traversal_camera_allowed','usm_pad_camera_begin_traversal')
 +require(duo+'live.c','room_queue_arrival_fresh','room_observed_at')
 +require('port-input/escape_meter.inc','usm_pad_escape_confirm','ft.reader==actor','ft.right=previous==1')
 +require(pre+'ios-runtime-draft/gl.c','render_wait_active','egl_make_surface_retry')
@@ -8326,6 +8923,8 @@
 +require(pre+'ios-runtime-draft/shims_user32.c','usm_title_semantic_consume','usm_free_confirm_tick','usm_duo_confirm_tick','usm_wd_stock_tick','usm_profile_native_focus_tick')
 +require(post+'hud.c','original_progress_map_observe','usm_original_race_progress_map_snapshot','usm_peer_owner_release_after_world_exit','peer_rig_verify_runtime','original_crime_observe','usm_title_semantic_consume','0x6236c0u')
 +require(post+'options.c','usm_original_race_progress_map_snapshot','hud_crime_marker','live_event_concordance_snapshot','city_crime_title','crime_subtitle','hud_map_progress_panel')
++require(post+'options.c','usm_original_bonus_progress_map_snapshot','hud_map_bonus_panel','BONUS LOCALI SBLOCCATI')
++require(duo+'live.c','rigEpochSeq','invalidate_remote_pose')
 +require(post+'USMApp.m','USMGameController','duo_title_confirm_request','room_stop')
 +require(net+'Nearby.inc','usm-roam21','room_start_sky','ul_control_encode_sky','UL_ABORT_CMD')
 +require(duo+'live.c','live_start','live_presence_only','original_event_tick','live_compatible_peers','room_forward')
@@ -8474,6 +9073,96 @@
 + subprocess.run([os.environ.get('CC','cc'),'-std=c11','-Wall','-Wextra','-Werror','-fsanitize=undefined',str(a),'-o',str(b)],check=True)
 + env=os.environ.copy();env['UBSAN_OPTIONS']='halt_on_error=1:print_stacktrace=1'
 + subprocess.run([str(b)],check=True,env=env)
+--- /dev/null
++++ b/simulator-smoke/test_rig_epoch.c
+@@ -0,0 +1,87 @@
++#define _POSIX_C_SOURCE 200809L
++#include "duo_config.h"
++#include "duo_link.h"
++#include "room.h"
++#include "objective_runtime.h"
++#include "peer_rig_family.h"
++#include "uso2_wire.h"
++#include "web_path.h"
++#include <arpa/inet.h>
++#include <sys/socket.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <openssl/hmac.h>
++#include <assert.h>
++#include <stdio.h>
++#include <math.h>
++extern bool live_start(uint64_t);
++extern void live_pulse(uint64_t),live_close(void);
++extern unsigned live_compatible_peers(void);
++extern bool livePose(unsigned,uint64_t,uint64_t,const float*,const float(*)[16],float*,float(*)[16],unsigned*);
++typedef struct {uint32_t magic,slot,seq,index;uint64_t rig;uint8_t meta[USO2_SIZE];float basis[9],middle[6];uint32_t format;uint8_t payload[924],mac[32];} Packet;
++_Static_assert(offsetof(Packet,mac)==1156,"packet");
++static int fd=-1,host=-1,base;static bool selected;
++static unsigned pulses[2],poses[2],invalidations[2];static uint64_t stamp;
++static const uint8_t room[16]={1,2,3},key[32]={4,5,6};
++static Packet captured;static bool have_capture;
++static struct sockaddr_in addr(int i){struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons((uint16_t)(base+i)),.sin_addr={.s_addr=htonl(INADDR_LOOPBACK)}};return a;}
++int duo_role(void){return 2;}
++bool duo_take_selected(DuoConfig*c){if(selected)return false;selected=true;*c=(DuoConfig){.token=1,.role=1,.invite={{127,0,0,1},24000,{0},{0}},.name="PEER"};memcpy(c->invite.room,room,16);memcpy(c->invite.key,key,32);return true;}
++bool lobby_take(DuoLink*l,const DuoConfig*c){(void)l;(void)c;return false;}
++unsigned room_event(void){return 3;}
++int room_take(const DuoConfig*c){return !memcmp(c->invite.room,room,16)&&!memcmp(c->invite.key,key,32)?1:-1;}
++bool room_send(const void*p,size_t n){if(n!=1188)return false;Packet b;memcpy(&b,p,n);if(b.index==0&&!have_capture){captured=b;have_capture=true;}return true;}
++int room_read(void*p,size_t n){struct sockaddr_in src={0};socklen_t z=sizeof src;ssize_t r=recvfrom(fd,p,n,0,(void*)&src,&z);if(r<0)return -1;return r==(ssize_t)n&&src.sin_addr.s_addr==htonl(INADDR_LOOPBACK)&&ntohs(src.sin_port)==base&&room_frame(1,0,p,n)?(int)n:0;}
++int room_read_stamped(void*p,size_t n,uint64_t*at){*at=stamp;return room_read(p,n);}
++void room_forward(int sender,const void*p,size_t n){(void)sender;(void)p;(void)n;assert(0);}
++void room_stop(void){if(fd>=0)close(fd);fd=-1;}
++void duo_guide_authenticated(int who,uint64_t t){assert((unsigned)who<2&&t==stamp);pulses[who]++;}
++void duo_guide_pose_authenticated(int who,uint64_t t){assert((unsigned)who<2&&t==stamp);poses[who]++;}
++void duo_guide_pose_invalidated(int who){assert((unsigned)who<2);invalidations[who]++;}
++void room_name(int who,const char*n){(void)who;(void)n;}
++void trace_verified(unsigned s,unsigned seq,const float*r,const float (*bones)[16],const WebPath*w,const char*n){(void)s;(void)seq;(void)r;(void)bones;(void)w;(void)n;}
++bool dr_obj_enabled(void){return false;}
++bool dr_obj_rule(DRRules*r,uint8_t d[32]){(void)r;(void)d;return false;}
++void dr_obj_reset(void){}
++void dr_obj_publish(unsigned s,uint32_t score,const DRRules*r,const float*p){(void)s;(void)score;(void)r;(void)p;}
++static void inject(Packet*p){unsigned n=0;uint8_t digest[32];assert(HMAC(EVP_sha256(),key,32,(const unsigned char*)p,1156,digest,&n)&&n==32);memcpy(p->mac,digest,32);struct sockaddr_in a=addr(1);assert(sendto(host,p,1188,0,(void*)&a,sizeof a)==1188);}
++static void send_pose(unsigned source,uint32_t seq,uint32_t tick,uint64_t tag,bool invalid){assert(have_capture);Packet b=captured;USO2Frame f;assert(uso2_decode(b.meta,sizeof b.meta,key,room,&f));f.slot=source;f.seq=seq;f.tick=tick;b.slot=source;b.seq=seq;b.rig=tag;if(invalid)b.basis[0]=NAN;assert(uso2_encode(&f,key,b.meta));inject(&b);}
++static void send_fragment(unsigned source,uint32_t seq,uint32_t tick,uint64_t tag,unsigned i,const float bone[66][16],bool bad){
++ assert(have_capture&&i>=1&&i<=5);Packet b=captured;USO2Frame f;assert(uso2_decode(b.meta,sizeof b.meta,key,room,&f));f.slot=source;f.seq=seq;f.tick=tick;b.slot=source;b.seq=seq;b.rig=tag;b.index=i;memset(b.payload,0,sizeof b.payload);memcpy(b.payload,bone+(i-1)*14,i==5?640:896);if(bad)b.payload[640]=1;assert(uso2_encode(&f,key,b.meta));inject(&b);
++}
++int main(int argc,char**argv){assert(argc==2);bool test_invalid=!strcmp(argv[1],"invalid"),test_fragment=!strcmp(argv[1],"fragment"),test_wrap=!strcmp(argv[1],"wrap");base=25000+getpid()%9000;fd=socket(AF_INET,SOCK_DGRAM,0);host=socket(AF_INET,SOCK_DGRAM,0);assert(fd>=0&&host>=0&&fcntl(fd,F_SETFL,O_NONBLOCK)==0);struct sockaddr_in a=addr(1),h=addr(0);assert(!bind(fd,(void*)&a,sizeof a)&&!bind(host,(void*)&h,sizeof h));
++ assert(live_start(1000000000ull));float root[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,1,0,1},bone[66][16],out[16],ob[66][16];unsigned sample=0;for(unsigned i=0;i<66;i++)memcpy(bone[i],root,sizeof root);
++ uint64_t classic=peer_rig_family(3)->tag,wrestling=peer_rig_family(5)->tag;livePose(0,classic,1000000000ull,root,bone,out,ob,&sample);assert(have_capture);memset(invalidations,0,sizeof invalidations);
++ /* The client has two actual approved source seats (host 0 and relayed 2),
++    both using the current stock-family rig. Host socket pins both sources. */
++ stamp=1100000000ull;send_pose(0,10,1100,classic,false);send_pose(2,test_wrap?UINT32_MAX-3:10,1100,classic,false);live_pulse(stamp);assert(live_compatible_peers()==2&&poses[0]==1&&poses[1]==1);
++ if(test_invalid){
++  // HMAC-valid unknown-redirection family with NaN root must not clear
++  // prior matching actor, advance epoch or create presence.
++  stamp=1150000000ull;send_pose(2,11,1150,wrestling,true);live_pulse(stamp);
++  assert(live_compatible_peers()==2&&!invalidations[1]&&!pulses[1]);
++  stamp=1160000000ull;send_pose(2,11,1151,classic,false);live_pulse(stamp);assert(live_compatible_peers()==2&&poses[1]==2);
++ }else if(test_fragment){
++  // A new family must not invalidate prior mesh on incomplete fragment or
++  // malformed final piece. Complete corrected fifth part authorizes epoch.
++  stamp=1150000000ull;for(unsigned i=1;i<=4;i++)send_fragment(2,11,1150,wrestling,i,bone,false);live_pulse(stamp);assert(live_compatible_peers()==2&&!invalidations[1]&&!pulses[1]);
++  stamp=1160000000ull;send_fragment(2,11,1150,wrestling,5,bone,true);live_pulse(stamp);assert(live_compatible_peers()==2&&!invalidations[1]);
++  stamp=1170000000ull;send_fragment(2,11,1150,wrestling,5,bone,false);live_pulse(stamp);assert(live_compatible_peers()==1&&invalidations[1]==1&&pulses[1]==1);
++ }else if(test_wrap){
++  stamp=1200000000ull;send_pose(2,UINT32_MAX-1,1200,wrestling,false);live_pulse(stamp);assert(live_compatible_peers()==1&&invalidations[1]==1);
++  stamp=1210000000ull;send_pose(2,UINT32_MAX-2,1110,classic,false);live_pulse(stamp);assert(live_compatible_peers()==1&&poses[1]==1);
++  stamp=1300000000ull;send_pose(2,0,1300,classic,false);live_pulse(stamp);assert(live_compatible_peers()==2&&poses[1]==2&&invalidations[1]==2);
++  stamp=1310000000ull;send_pose(2,UINT32_MAX,1290,wrestling,false);live_pulse(stamp);assert(live_compatible_peers()==2&&invalidations[1]==2);
++ }else{
++  // Valid full family switch retires old actor, then delayed old matching
++  // frame sequences cannot revive that pose despite still being in replay window.
++  stamp=1200000000ull;send_pose(2,20,1200,wrestling,false);live_pulse(stamp);assert(live_compatible_peers()==1);
++  stamp=1210000000ull;send_pose(2,11,1110,classic,false);send_pose(2,12,1120,classic,false);live_pulse(stamp);
++  assert(live_compatible_peers()==1&&poses[1]==1&&invalidations[1]==1&&pulses[1]==1&&!invalidations[0]);
++  // Compatible return uses new family epoch only; old replay and a valid
++  // delayed mismatch below transition sequence cannot hide it again.
++  stamp=1300000000ull;send_pose(2,21,1300,classic,false);live_pulse(stamp);assert(live_compatible_peers()==2&&poses[1]==2&&invalidations[1]==2);
++  stamp=1310000000ull;send_pose(2,19,1190,wrestling,false);send_pose(2,20,1200,wrestling,false);send_pose(2,18,1180,classic,false);live_pulse(stamp);assert(live_compatible_peers()==2&&poses[1]==2&&invalidations[1]==2);
++  stamp=1320000000ull;send_pose(2,22,1320,classic,false);live_pulse(stamp);assert(live_compatible_peers()==2&&poses[1]==3&&!invalidations[0]);
++ }
++ live_close();close(host);puts(test_invalid?"Actual UDP signed malformed mismatch rejected, old matching avatar retained, same sequence valid recovery PASS":test_fragment?"Actual UDP incomplete and malformed mismatch fragments cannot retire old actor; corrected complete valid family retires PASS":test_wrap?"Actual UDP rig epochs survive uint32 sequence wrap; previous family cannot reappear PASS":"Actual UDP three-seat mapping, complete rig change retires pose/guide, delayed old family cannot revive or hide, compatible new epoch recovers PASS");}
 --- /dev/null
 +++ b/simulator-smoke/test_session_paths_r21.c
 @@ -0,0 +1,31 @@
@@ -8713,6 +9402,49 @@
 + put(mesh+0x14,bind);put(par+4,67);fake_now+=110000000ull;original_crime_observe(&c);assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
 + puts("Read-only crime hero gate: all 18 exact stock PCM LODs, 66/67 bones, wrong sections/IDs/bind/palette rejected, existing radar/expiry fixture PASS");
 +}
+--- /dev/null
++++ b/simulator-smoke/test_terminal_delegate_source.py
+@@ -0,0 +1,40 @@
++#!/usr/bin/env python3
++"""Exact MC delegate source lifecycle fixtures; actual reducer separately run in C.
++No claim of iPhone MCSession behavior from host source checks."""
++from pathlib import Path
++import sys
++s=Path(sys.argv[1]).read_text()
++def extract(start,end):
++ a=s.index(start);b=s.index(end,a+len(start));return s[a:b]
++def ordered(block,*parts):
++ pos=-1
++ for p in parts:
++  n=block.find(p,pos+1);assert n>=0,(p,block);pos=n
++# Exact approval identity, no count-only success.
++exact=extract('static BOOL exactApprovedConnection','/* Delegate connection callbacks')
++ordered(exact,'approvedPeers[sessionKey(s)]','peers.count==1','[peers.firstObject isEqual:p]')
++mask=extract('- (uint8_t)connectedApprovedMask','- (BOOL)allLinksConnected')
++ordered(mask,'!(self.retiredSeats&bit)','exactApprovedConnection(self,s)','mask|=bit')
++terminal=extract('- (void)terminalReconnect{','/* Return YES')
++ordered(terminal,'self.closed=YES','[self.queue removeAllObjects]','self.ticket=nil','self.retryGeneration++','h.stage=UL_FAILED','c.stage=UL_FAILED','setRoomHealth(self,3)','[self haltDiscovery]','s.delegate=nil','[s disconnect]')
++assert 'room_stop(' not in terminal and 'activeRoomUI=' not in terminal
++resolve=extract('- (BOOL)resolveReconnect:', '- (void)restartDiscovery:')
++ordered(resolve,'if(self.closed)return YES','ul_reconnect_evaluate','ULR_RETRY','ULR_TERMINAL','[self terminalReconnect]','self.retryGeneration++','ULR_PARTIAL','self.retiredSeats|=result.retire','[self.queue removeObjectAtIndex:j]','s.delegate=nil','setRoomHealth(self,2)','setRoomHealth(self,self.retiredSeats?2:0)')
++retry=extract('- (void)retryDiscovery:(NSUInteger)generation{','- (void)browser:')
++ordered(retry,'if(self.closed||!self.reconnecting||generation!=self.retryGeneration)return','resolveReconnect:roomReceiptNow()/1000000ull','connectedApprovedMask','restartDiscovery:generation')
++restart=extract('- (void)restartDiscovery:', '- (void)retryDiscovery:(NSUInteger)generation{')
++ordered(restart,'generation!=self.retryGeneration','roomReceiptNow()/1000000ull','UL_RECONNECT_TTL_MS','remaining<8000ull','dispatch_after')
++disconnect=extract('- (void)approvedDisconnected:', '- (void)session:(MCSession*)s peer:')
++ordered(disconnect,'connectedApprovedMask]&~bit','if(!self.reconnecting)','self.reconnectStart=self.reconnectObservedAt=receipt','self.reconnectHealthy=(uint8_t)(receiptMask&current)','++self.retryGeneration','resolveReconnect:now current:current','restartDiscovery:generation')
++delegate=extract('- (void)session:(MCSession*)s peer:', '- (void)session:(MCSession*)s didReceiveData:')
++ordered(delegate,'receipt=roomReceiptNow()/1000000ull','receiptMask=[self connectedApprovedMask]','dispatch_async','if(self.closed)return','roomLinkBit(self,s)','self.retiredSeats&bit','approvedPeers[sessionKey(s)]','now=roomReceiptNow()/1000000ull','[p isEqual:approved]','exactApprovedConnection(self,s)','[s disconnect]','approvedDisconnected:bit','MCSessionStateConnected','self.reconnecting','connectedApprovedMask','receipt>=self.reconnectObservedAt','receipt-self.reconnectStart<UL_RECONNECT_TTL_MS','resolveReconnect:receipt','receiptMask&current','resolveReconnect:now current:current','MCSessionStateNotConnected','approvedDisconnected:bit')
++# Terminal/retired room cannot send, forward, ingest, reapprove or republish sky.
++transmit=extract('static BOOL transmitRoom','static BOOL transmit(');ordered(transmit,'r.closed&&!closing','r.retiredSeats&bit','approvedPeers','peers.count==1','isEqual:approved')
++forward=extract('void room_forward','bool room_send');ordered(forward,'r.started&&!r.closed','r.retiredSeats&(1u<<(sender-1))','r.retiredSeats&(1u<<(2-sender))')
++send=extract('bool room_send','int room_read_stamped');ordered(send,'r.closed||!r.started','!(r.retiredSeats&bit)','[links addObject:s]','if(!links.count)return false')
++control=extract('- (void)session:(MCSession*)s didReceiveData:', '- (void)session:(MCSession*)s didReceiveStream:');ordered(control,'self.closed','self.retiredSeats&(1u<<index)','self.started||self.closed','self.retiredSeats&(1u<<i)')
++browser=extract('- (void)browser:(MCNearbyServiceBrowser*)b foundPeer:', '- (void)advertiser:(MCNearbyServiceAdvertiser*)a didReceiveInvitation');ordered(browser,'self.closed','self.retiredSeats&roomLinkBit')
++advertiser=extract('- (void)advertiser:(MCNearbyServiceAdvertiser*)a didReceiveInvitation','- (BOOL)sendControl:');ordered(advertiser,'self.closed','self.retiredSeats&roomLinkBit')
++mark=extract('- (void)markStarted{','- (void)launchTick:(uint64_t)now{');ordered(mark,'activeRoomUI!=self','!self.closed&&!self.started','atomic_store(&sharedSky')
++health=extract('static void setRoomHealth','void room_stop');ordered(health,'activeRoomUI==r','atomic_store(&roomHealth,health)','if(health==3)atomic_store(&sharedSky,-1)')
++print('Exact MC delegate source fixture: deadline resolver on callbacks/timer, terminal guard before lifecycle reset, stable approved identities, retired ingress/egress/discovery, no old sky/new room PASS')
 --- /dev/null
 +++ b/simulator-smoke/test_texture_scratch_oom.py
 @@ -0,0 +1,101 @@

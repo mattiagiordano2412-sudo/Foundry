@@ -119,12 +119,19 @@ jobs:
           /tmp/usm-original-races-r21
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input port-input/tests/race_map_placement.c -lm -o /tmp/usm-race-map-r21
           /tmp/usm-race-map-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_original_bonus_progress.c -o /tmp/usm-original-bonus-r21
+          /tmp/usm-original-bonus-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input port-input/tests/bonus_map_placement.c -lm -o /tmp/usm-bonus-map-r21
+          /tmp/usm-bonus-map-r21
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/ios-runtime-draft -Ir11-overrides/post/simulator-smoke/online-prep/duo-integration -Isimulator-smoke/online-prep/native-wire simulator-smoke/test_title_native_hitch.c -o /tmp/usm-title-hitch-r21
           /tmp/usm-title-hitch-r21
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input port-input/tests/dynamic_hud_placement.c -lm -o /tmp/usm-dynamic-hud-r21
           /tmp/usm-dynamic-hud-r21
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_room_queue_policy.c -o /tmp/usm-room-queue-r21
           /tmp/usm-room-queue-r21
+          clang -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_terminal_reconnect.c -o /tmp/usm-terminal-reconnect-r21
+          /tmp/usm-terminal-reconnect-r21
+          python3 simulator-smoke/test_terminal_delegate_source.py simulator-smoke/online-prep/native-wire/Nearby.inc
           python3 simulator-smoke/test_render_pause_gate.py
           python3 simulator-smoke/test_texture_scratch_oom.py
           clang -std=c11 -Wall -Wextra -Werror -Wno-misleading-indentation -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_weighted_punk_reader.c port-runtime/wardrobe/wardrobe_mesh.c -lm -o /tmp/usm-weighted-preview-r21
