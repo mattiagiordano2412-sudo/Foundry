@@ -1,0 +1,127 @@
+--- a/port-app/Info.plist
++++ b/port-app/Info.plist
+@@ -8,8 +8,8 @@
+ <key>CFBundleName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundleDisplayName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundlePackageType</key><string>APPL</string>
+-<key>CFBundleShortVersionString</key><string>1.22</string>
+-<key>CFBundleVersion</key><string>22</string>
++<key>CFBundleShortVersionString</key><string>1.23</string>
++<key>CFBundleVersion</key><string>23</string>
+ <key>LSRequiresIPhoneOS</key><true/>
+ <key>MinimumOSVersion</key><string>18.0</string>
+ <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+--- a/port-input/relative_drag.inc
++++ b/port-input/relative_drag.inc
+@@ -59,8 +59,14 @@
+  }
+ }
+ static int32_t drag_axis(float a,float dt,float rate,float cap){
+- /* Continuous output above zero; no forced 14% minimum as in R7. */
+- float m=fminf(fabsf(a)/(dt*rate),1.f)*cap;
++ /* Fine-control response: reduce gain smoothly around the centre without
++  * adding a dead zone, a minimum turn, a delayed filter or a new latch.
++  * The smoothstep gain rises from 0.65 to 1.0; a deliberate fast swipe
++  * still reaches the exact previous cap. Depends only on elapsed-time
++  * velocity, so refresh rate and same-thumb ownership are unchanged. */
++ float u=fminf(fabsf(a)/(dt*rate),1.f);
++ float gain=.65f+.35f*u*u*(3.f-2.f*u);
++ float m=u*gain*cap;
+  return (int32_t)lroundf(copysignf(m*32767.f,a));
+ }
+ static void drag_sample_locked(uint64_t now,bool observe,int32_t*x,int32_t*y){
+--- a/port-input/tests/camera_owner_stall.c
++++ b/port-input/tests/camera_owner_stall.c
+@@ -10,7 +10,7 @@
+  usm_pad_camera_begin(11);usm_pad_camera_delta(11,-15,0,t+NS(32));usm_pad_camera_delta(10,4,0,t+NS(32));assert(frame(t+NS(32)).rx>0); /* competing owner ignored */
+  usm_pad_camera_end(10,false);usm_pad_camera_begin(11);usm_pad_camera_delta(11,-10,0,t+NS(48));assert(frame(t+NS(48)).rx<0);
+  /* R11 native elapsed time must be preserved after a guest renderer stall. */
+- usm_pad_camera_delta(11,4,0,t+NS(2048));USMPad p=frame(t+NS(2048));fprintf(stderr,"Post-stall 4pt drag: rx=%d\n",p.rx);assert(p.rx>=105&&p.rx<=107);
++ usm_pad_camera_delta(11,4,0,t+NS(2048));USMPad p=frame(t+NS(2048));fprintf(stderr,"Post-stall 4pt drag: rx=%d\n",p.rx);/* R23 centre fine-control gain ~65%; no stall amplification. */assert(p.rx>=68&&p.rx<=70);
+  /* No repeated motion when no new delta. */
+  assert(!frame(t+NS(2064)).rx);usm_pad_camera_end(11,false);
+  usm_pad_camera_begin(12);usm_pad_camera_delta(12,4,0,t+NS(2080));usm_pad_cancel(12);assert(!frame(t+NS(2080)).rx);
+--- a/port-input/tests/relative_camera.c
++++ b/port-input/tests/relative_camera.c
+@@ -21,8 +21,38 @@
+  }
+  return sum/32767.;
+ }
++/* Drive the same production touch-to-native guest snapshot path on exact
++ * elapsed guest samples. This is not a physical touch/device test. */
++static int32_t axis_rate(float rate,bool vertical){
++ start();const uint64_t t=NS(1000);frame(t);
++ const float movement=rate*.016f;
++ usm_pad_camera_delta(99,vertical?0.f:movement,vertical?movement:0.f,t+NS(16));
++ USMPad p=frame(t+NS(16));
++ CHECK((vertical?p.rx:p.ry)==0);return vertical?p.ry:p.rx;
++}
++static void fine_response(void){
++ const float rates[]={1.f,20.f,60.f,120.f,180.f,300.f,420.f,540.f,1000.f};
++ for(unsigned vertical=0;vertical<2;vertical++){
++  const float full=vertical?540.f:420.f,cap=vertical?.44f:.68f;int32_t prev=0;
++  for(unsigned i=0;i<sizeof rates/sizeof rates[0];i++){
++   const float u=fminf(1.f,rates[i]/full);const float legacy=u*cap*32767.f;
++   int32_t p=axis_rate(rates[i],vertical!=0);
++   CHECK(p>0&&p>=prev);CHECK(axis_rate(-rates[i],vertical!=0)==-p);
++   /* Slow precise touches retain motion with 25-35% less gain. Midrange
++    * swipes remain responsive, full-speed swipes keep the previous cap. */
++   if(u<=.30f)CHECK(p>=legacy*.64f-1.f&&p<=legacy*.75f+1.f);
++   if(u>=.5f&&u<1.f)CHECK(p>=legacy*.82f-1.f&&p<=legacy+1.f);
++   if(u==1.f)CHECK(p==(int32_t)lroundf(cap*32767.f));
++   prev=p;
++  }
++ }
++ CHECK(axis_rate(0.f,false)==0&&axis_rate(0.f,true)==0);
++ printf("Fine camera response: 60 pt/s yaw=%d (legacy 3183), saturated yaw=%d/pitch=%d\n",
++  axis_rate(60.f,false),axis_rate(420.f,false),axis_rate(540.f,true));
++}
+ int main(void){
+  uint64_t t=NS(1000);USMPad p;
++ fine_response();
+  start();
+  /* Movement-only across every direction never synthesizes right stick. */
+  for(unsigned i=0;i<32;i++){
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -32,8 +32,8 @@
+   {
+     "phase": "pre",
+     "path": "port-input/relative_drag.inc",
+-    "sha256": "182353d0a9c318747b16a4c9620fb0bd96d4621b6a841b00a279f81c3b46ab1c",
+-    "bytes": 5887
++    "sha256": "9e0b08bff7501cf34f0901ab7b12de92b61e5be6cea12dd5c674c15b3db28cfe",
++    "bytes": 6237
+   },
+   {
+     "phase": "pre",
+--- a/r11-overrides/pre/port-input/relative_drag.inc
++++ b/r11-overrides/pre/port-input/relative_drag.inc
+@@ -90,8 +90,14 @@
+  }
+ }
+ static int32_t drag_axis(float a,float dt,float rate,float cap){
+- /* Continuous output above zero; no forced 14% minimum as in R7. */
+- float m=fminf(fabsf(a)/(dt*rate),1.f)*cap;
++ /* Fine-control response: reduce gain smoothly around the centre without
++  * adding a dead zone, a minimum turn, a delayed filter or a new latch.
++  * The smoothstep gain rises from 0.65 to 1.0; a deliberate fast swipe
++  * still reaches the exact previous cap. Depends only on elapsed-time
++  * velocity, so refresh rate and same-thumb ownership are unchanged. */
++ float u=fminf(fabsf(a)/(dt*rate),1.f);
++ float gain=.65f+.35f*u*u*(3.f-2.f*u);
++ float m=u*gain*cap;
+  return (int32_t)lroundf(copysignf(m*32767.f,a));
+ }
+ static void drag_sample_locked(uint64_t now,bool observe,int32_t*x,int32_t*y){
+--- a/simulator-smoke/test_r21_integration_contract.py
++++ b/simulator-smoke/test_r21_integration_contract.py
+@@ -67,7 +67,7 @@
+ info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
+ assert info['CFBundleIdentifier']=='org.usm.personal'
+ assert info['UILaunchScreen']=={}
+-assert info['CFBundleShortVersionString']=='1.22' and info['CFBundleVersion']=='22'
++assert info['CFBundleShortVersionString']=='1.23' and info['CFBundleVersion']=='23'
+ assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
+ over=root/'r11-overrides'
+ manifest=json.loads((over/'manifest.json').read_text())

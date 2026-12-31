@@ -1,4 +1,4 @@
-name: USM R22 focused-fix source-only iPhoneOS compile
+name: USM R23 focused-fix source-only iPhoneOS compile
 on:
   push:
     branches: [usm-r18-source-only-build-20261231]
@@ -91,6 +91,22 @@ jobs:
           for e in expected:
               b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
           print('exact R22 source-only regression correction:',len(expected))
+          PY
+      - name: Apply exact R23 regression fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r23-recovery-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r23-recovery.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R23 source-only regression correction:',len(expected))
           PY
       - name: Host regression suite (fail closed on any sanitizer error)
         env:

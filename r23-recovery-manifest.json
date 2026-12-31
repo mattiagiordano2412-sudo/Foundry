@@ -1,0 +1,44 @@
+[
+  {
+    "path": "port-app/Info.plist",
+    "before": "f9592fb354246614317e813e421eeb887a1cf94e04cf67a78aa48112549211d0",
+    "after": "284f56a42463735a476dd7dccab7d49027c9cd2b870667ae1b5e84fb650beace",
+    "bytes": 1384
+  },
+  {
+    "path": "port-input/relative_drag.inc",
+    "before": "d12ed5acf5de758a3c52f6b901305fdd0b01404fd74c9ef302ab9dc129a078c4",
+    "after": "5d738e7acc80f5ccbf7d4d5bc4a5637749251a2f472cb4e15bca300dad86767c",
+    "bytes": 3747
+  },
+  {
+    "path": "port-input/tests/camera_owner_stall.c",
+    "before": "a126a74c894ea428fd0adf72559db1a2ed1054ec8772135a979655d9bf5e26e5",
+    "after": "0017e16e4f551eb3fa671eadc26127347278802d81394796a876a023026eb619",
+    "bytes": 1463
+  },
+  {
+    "path": "port-input/tests/relative_camera.c",
+    "before": "d8201fad9a8963ba47d33252fb2bdd4dcac8cae0426816a25a2a2faabb6eb0d9",
+    "after": "6969a674c4e6004c113ca9cd8ced9f20339383951f5a8745d08b7881023237a3",
+    "bytes": 5427
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "aa6714c8166996a27804ba0f99dacf20d7e6147c1953909983512957d52beaaf",
+    "after": "017819fc448f1c088b29280dbbded8bb2476fd9f65dadabd409ba107b47c7623",
+    "bytes": 10223
+  },
+  {
+    "path": "r11-overrides/pre/port-input/relative_drag.inc",
+    "before": "182353d0a9c318747b16a4c9620fb0bd96d4621b6a841b00a279f81c3b46ab1c",
+    "after": "9e0b08bff7501cf34f0901ab7b12de92b61e5be6cea12dd5c674c15b3db28cfe",
+    "bytes": 6237
+  },
+  {
+    "path": "simulator-smoke/test_r21_integration_contract.py",
+    "before": "a79244b39bc8a530cda6622b121ad18f4390f6c8a5d0a85deb722ebad5eacae6",
+    "after": "295b1612e96e891bdd3e5f38e28aea62df1b24173b4a5c3a09e4557a7df04ea7",
+    "bytes": 7174
+  }
+]
