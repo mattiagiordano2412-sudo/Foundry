@@ -134,7 +134,7 @@
   {
     "path": "simulator-smoke/test_stock_alert_rig.c",
     "before": "4c88b7f0430998e3cebbdeffc89d222ac822ca5e0ed1d6fe656e1be86ff276fa",
-    "after": "e7f6da75ec23d6fd7564042e8574acee1ed237079d8a60ff1e11e95ee6584265",
-    "bytes": 7750
+    "after": "baad53f197412c817fb9c19fe01dc06ec13afb61babd75ab0808e0932ed1604a",
+    "bytes": 8420
   }
 ]

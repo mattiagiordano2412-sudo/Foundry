@@ -870,7 +870,28 @@
 +            subprocess.run([str(out)],check=True)
 --- a/simulator-smoke/test_stock_alert_rig.c
 +++ b/simulator-smoke/test_stock_alert_rig.c
-@@ -79,5 +79,22 @@
+@@ -21,7 +21,7 @@
+ static void fput(uint32_t a,float v){memcpy(H(a),&v,4);}
+ static uint64_t fake_now=1000000000ull;
+ static uint64_t usm_now_ns(void){return fake_now;}
+-static bool world=true,modal=false,provider=true;
++static bool world=true,modal=false,provider=true,race_provider=false;
+ #define USM_TOUCH_WORLD 0
+ static int usm_pad_context_mode(void){return modal?1:0;}
+ static bool usm_free_mode_active(void){return world;}
+@@ -37,6 +37,11 @@
+  if(!provider)return false;
+  *out=(USMOriginalCrimeAlert){.instance=1,.script=2,.position={12,0,20},.distance_world=hypotf(12-hero[0],20-hero[2]),.label="FIXTURE"};
+  return true;
++}
++/* Fixture provider only: always give the real overlay a concrete symbol on
++ * Darwin too. A positive synthetic race clears the old cosmetic crime latch. */
++bool usm_original_race_current_read(USMOriginalCrimeRead r,void*c,uint32_t*script,uint32_t*instance){
++ (void)r;(void)c;if(!race_provider)return false;*script=7;*instance=8;return true;
+ }
+ bool usm_original_crime_alert_title(uint32_t script,char out[32]){if(script!=2)return false;strcpy(out,"FIXTURE");return true;}
+ #include "original_crime_overlay.inc"
+@@ -79,5 +84,26 @@
   put(nam,0xeef8a4b7u);put(mesh+0x10,66);put(mesh+8,10);put(par+4,66);put(mesh+0x14,0);
   fake_now+=110000000ull;original_crime_observe(&c);assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
   put(mesh+0x14,bind);put(par+4,67);fake_now+=110000000ull;original_crime_observe(&c);assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
@@ -891,5 +912,9 @@
 + // Change of dynamic event token cannot inherit completion.
 + put(0x51000+0x8c,0x52004);fput(0x617b8,4);fake_now+=110000000ull;original_crime_observe(&c);assert(usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
 + fput(0x617b8,5);fake_now+=110000000ull;original_crime_observe(&c);assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ provider=false;race_provider=true;fake_now+=110000000ull;original_crime_observe(&c);
++ assert(usm_original_race_active_key(&sk,&ik)&&sk==7&&ik==8);
++ race_provider=false;provider=true;fake_now+=110000000ull;original_crime_observe(&c);
++ assert(usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
   puts("Read-only crime hero gate: all 18 exact stock PCM LODs, 66/67 bones, wrong sections/IDs/bind/palette rejected, existing radar/expiry fixture PASS");
  }
