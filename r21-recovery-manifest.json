@@ -30,6 +30,12 @@
     "bytes": 2304
   },
   {
+    "path": "port-runtime/integration/city_light_night.h",
+    "before": null,
+    "after": "377134f8ed0644a2460461170e020be12febea1f8a27f8439d749a4a0a206167",
+    "bytes": 1071
+  },
+  {
     "path": "port-runtime/integration/freeroam_session_mode.c",
     "before": "fbe7c888e76e66d0ab02879051a18e586e36c4e4d008d5d9408771cbef436feb",
     "after": "76388b6fc661685005fffb1036e07fa835b2816a64448b9ef066efed001b9ba6",
@@ -50,7 +56,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "881836850a93709ee72599ebc9f9fa7dbe40bda2a861a9addf7096cde2bc1774",
-    "after": "903d8a805e2cca1d46071ca5397420f6095b75f23772be2d94c2a2367e6529ab",
+    "after": "0b5a3e23077e0027a0bdc9c12a16235cd35c2e1ec7ae0317b7ff427a1c34ac83",
     "bytes": 9472
   },
   {
@@ -60,10 +66,16 @@
     "bytes": 14475
   },
   {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
+    "before": "f431f30a5134b1841bb55978388ec179f68dc847fc0544cd25231db246e3d527",
+    "after": "31add14646c56fb63705ce115fce3dc5eb563c94b129260a5f1d1a3e2d3e741e",
+    "bytes": 199884
+  },
+  {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
-    "after": "1fd98ec08c253c8ae8a768b0f72ad104e368d5d04abf4d9eb4c047fa7f506f3d",
-    "bytes": 144742
+    "after": "bf047f7652b91f0e3e2f95be1dc9bfc53f081bdf600846281e66e4ec6bbeb082",
+    "bytes": 146017
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c",
@@ -74,8 +86,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
     "before": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
-    "after": "84669b647b8a040d5a02358d80a0b02a0fb2e6ca8e100cafb7509af4eeec9c9e",
-    "bytes": 68409
+    "after": "af7f9e6e2c9f91783ffc3994738944b2cbceb88299581d4479d4920ba3b941da",
+    "bytes": 70673
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/teammate_guide.h",
@@ -88,6 +100,12 @@
     "before": "010aa0e8605a013d6df3ad046e8546cf347c7a42d5806a2ae1b968b9763ac497",
     "after": "38b77f62a553ea4cd208ac9690f37bf26b086efa4140c484d49ce0160b014899",
     "bytes": 9840
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/gl.c",
+    "before": "5540a3da9c2f6715c75790bea033774fcdedf3cde41230966d47abd9d44a0663",
+    "after": "50fc310e1b8f7554348fc32e41fc630d9ebc8599faa411cf44366e3e07748efd",
+    "bytes": 199145
   },
   {
     "path": "r11-overrides/pre/port-app/USMApp.m",
@@ -138,6 +156,12 @@
     "bytes": 12933
   },
   {
+    "path": "simulator-smoke/online-prep/duo-integration/crime_marker_geometry.h",
+    "before": null,
+    "after": "f04bb958b3e700dde2c1238d5a1345a479e8bb4dabcf6dbf1da55b656d21e916",
+    "bytes": 1159
+  },
+  {
     "path": "simulator-smoke/online-prep/duo-integration/live.c",
     "before": "d668706f830c2d24e117e477737f9634d09c9643bba8ea2594a9d624244fbeb9",
     "after": "e2a1432a866cd3b76adf1f94ba557d4d3305276e8f91c771f9fb77a3ab871268",
@@ -148,6 +172,18 @@
     "before": null,
     "after": "59e59d92ba1dc0cb68804ef25e424251bbd0070b9d60e1d99d62a1eaca817de3",
     "bytes": 7579
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/original_crime_alert.h",
+    "before": null,
+    "after": "a433ea38a9cbcd2594ce9ae5e3faced3384da03957ff64c2e31bc70ac7839bb2",
+    "bytes": 903
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc",
+    "before": null,
+    "after": "0a697fbc3b2479518af047befe5d992fb3ff1f9453f712d0aa4b0b1cd57b357a",
+    "bytes": 7481
   },
   {
     "path": "simulator-smoke/online-prep/duo-integration/original_select.h",
@@ -180,10 +216,22 @@
     "bytes": 3539
   },
   {
+    "path": "simulator-smoke/test_city_light_night.c",
+    "before": null,
+    "after": "b0e89e8be9bdbf4c796cb922a7bdb22127ecf46e28cab3d11936ed31d84056f5",
+    "bytes": 1312
+  },
+  {
+    "path": "simulator-smoke/test_crime_marker_geometry.c",
+    "before": null,
+    "after": "cf599856a4cb24b900ae5452b246c45c37f886edcbaa0587af50b6ba23329639",
+    "bytes": 755
+  },
+  {
     "path": "simulator-smoke/test_session_paths_r21.c",
     "before": null,
-    "after": "9df7d5bf53f440b4bef8b390e0e9f4cd0b37b012cb3ff0502a1d6350c73d2208",
-    "bytes": 2598
+    "after": "6126b533163e040e3627a3de2993c040ed84b4c270d6dbb8112ed8c3e4296900",
+    "bytes": 2661
   },
   {
     "path": "simulator-smoke/test_startup_sky.c",

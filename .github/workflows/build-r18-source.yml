@@ -81,6 +81,10 @@ jobs:
           cd base
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_session_paths_r21.c port-runtime/integration/session_paths.c -o /tmp/usm-session-paths-r21
           /tmp/usm-session-paths-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_city_light_night.c -lm -o /tmp/usm-night-grade-r21
+          /tmp/usm-night-grade-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_crime_marker_geometry.c -lm -o /tmp/usm-crime-geometry-r21
+          /tmp/usm-crime-geometry-r21
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK
         run: cd base && bash simulator-smoke/compile_r11_device.sh

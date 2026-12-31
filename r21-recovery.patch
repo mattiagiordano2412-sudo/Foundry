@@ -172,6 +172,30 @@
 +#define USM_TOUCH_PAUSE_BLOCK_NS UINT64_C(550000000)
 +static inline bool usm_touch_pause_block(uint64_t now,uint64_t since){return since&&now>=since&&now-since<USM_TOUCH_PAUSE_BLOCK_NS;}
 +static inline bool usm_touch_map_visible(bool menu,bool loading,bool modal,bool start,USMTouchMode mode,bool observed){return !menu&&!loading&&!modal&&!start&&mode==USM_TOUCH_NATIVE_MENU&&observed;}
+--- /dev/null
++++ b/port-runtime/integration/city_light_night.h
+@@ -0,0 +1,21 @@
++#pragma once
++#include <math.h>
++#include <stdbool.h>
++#include <stdint.h>
++/* Exact original native sky enum at 0x91e000: 0 day, 1 night,
++   2 rainy, 3 sunset; unknown must not enable an extra grade. */
++#define USM_SKY_UNKNOWN UINT32_MAX
++static inline uint32_t usm_sky_recorded(bool world,uint32_t original){return world&&original<=3u?original:USM_SKY_UNKNOWN;}
++static inline float usm_city_grade_base(uint32_t c,uint32_t sky){
++ if(!c&&sky!=1u)return 0.f;
++ float r=((c>>16)&255)/255.f,g=((c>>8)&255)/255.f,b=(c&255)/255.f;
++ float l=.2126f*r+.7152f*g+.0722f*b;
++ float n=fminf(1.f,fmaxf(0.f,(.27f-l)/.12f))*fminf(1.f,fmaxf(0.f,(b-r-.025f)/.075f));
++ float warm=fminf(1.f,fmaxf(0.f,(r-b-.06f)/.18f))*fminf(1.f,fmaxf(0.f,(.79f-l)/.18f));
++ float stock=n-warm;
++ /* Color alone cannot distinguish black/neutral night fog from rain. The
++    verified native night enum permits bounded shadow detail in the existing
++    optional restored-only grade. No additional pass, option, or sky write. */
++ if(sky==1u)stock=fmaxf(stock,.65f*fminf(1.f,fmaxf(0.f,(.30f-l)/.20f)));
++ return stock;
++}
 --- a/port-runtime/integration/freeroam_session_mode.c
 +++ b/port-runtime/integration/freeroam_session_mode.c
 @@ -2,17 +2,43 @@
@@ -332,7 +356,18 @@
    },
    {
      "phase": "pre",
-@@ -248,26 +248,26 @@
+@@ -122,8 +122,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/gl.c",
+-    "sha256": "5540a3da9c2f6715c75790bea033774fcdedf3cde41230966d47abd9d44a0663",
+-    "bytes": 198808
++    "sha256": "50fc310e1b8f7554348fc32e41fc630d9ebc8599faa411cf44366e3e07748efd",
++    "bytes": 199145
+   },
+   {
+     "phase": "pre",
+@@ -248,38 +248,38 @@
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/USMApp.m",
@@ -346,8 +381,8 @@
      "path": "simulator-smoke/online-prep/duo-integration/options.c",
 -    "sha256": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
 -    "bytes": 66514
-+    "sha256": "84669b647b8a040d5a02358d80a0b02a0fb2e6ca8e100cafb7509af4eeec9c9e",
-+    "bytes": 68409
++    "sha256": "af7f9e6e2c9f91783ffc3994738944b2cbceb88299581d4479d4920ba3b941da",
++    "bytes": 70673
    },
    {
      "phase": "post",
@@ -362,12 +397,17 @@
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
 -    "bytes": 144445
-+    "sha256": "1fd98ec08c253c8ae8a768b0f72ad104e368d5d04abf4d9eb4c047fa7f506f3d",
-+    "bytes": 144742
++    "sha256": "bf047f7652b91f0e3e2f95be1dc9bfc53f081bdf600846281e66e4ec6bbeb082",
++    "bytes": 146017
    },
    {
      "phase": "post",
-@@ -278,8 +278,8 @@
+     "path": "simulator-smoke/online-prep/duo-integration/draw.c",
+-    "sha256": "f431f30a5134b1841bb55978388ec179f68dc847fc0544cd25231db246e3d527",
+-    "bytes": 199197
++    "sha256": "31add14646c56fb63705ce115fce3dc5eb563c94b129260a5f1d1a3e2d3e741e",
++    "bytes": 199884
+   },
    {
      "phase": "pre",
      "path": "ios-runtime-draft/fps60.c",
@@ -452,9 +492,132 @@
  -(void)endSession:(NSString*)reason { [self showError:reason]; }
  @end
  void usm_ios_session_end(const char*reason){
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
+@@ -10,6 +10,7 @@
+ #include "frame_metrics.h"
+ #include "pad.h"
+ #include "world_fog_state.h"
++#include "city_light_night.h"
+ #include "uniform_epoch.h"
+ #include "quality_profile.h"
+ #include "mod_preset.h"
+@@ -338,8 +339,12 @@
+ static int g_world_fog = 1; /* recorder only */
+ static int r_world_fog = 1; /* renderer only; advanced in ordered C_PRESENT */
+ static uint32_t r_world_back;
++static uint32_t r_sky_time=USM_SKY_UNKNOWN; /* ordered C_PRESENT snapshot */
+ static int duo_pending;
+ void duo_next(int tag){duo_pending=tag;}
++static _Atomic bool crime_pending;
++void usm_original_crime_next(void){atomic_store(&crime_pending,true);}
++
+ static uint32_t g_world_draws;  /* this frame's fogged, depth-writing full-view draws (recording side) */
+ static _Atomic uint32_t g_world_back;   /* times the world view came back (after a mission, the map, a cutscene) */
+ extern volatile int g_cutscene;  /* d3d9_null.c cut_no_fog: the far city draws then too, up to 3x the usual draws */
+@@ -1169,19 +1174,15 @@
+    color grade=1 is unchanged; color grade=2 needs no screen copy/pass. */
+ static float city_grade_strength(uint32_t c) {
+     static int enabled=-1;
+-    static uint32_t last;
++    static uint32_t last,last_sky=USM_SKY_UNKNOWN;
++    static bool valid;
+     static float cached;
+     if(enabled<0){int mode=options_get_color_grade();enabled=mode>=2 && usm_visual_preset_current()!=USM_VISUAL_ORIGINAL?mode:0;}
+-    if(!enabled || !c)return 0.f;
+-    if(last==c)return cached+(enabled==3&&cached!=0.f?12.f:0.f);
+-    last=c;
+-    float r=((c>>16)&255)/255.f,g=((c>>8)&255)/255.f,b=(c&255)/255.f;
+-    float l=.2126f*r+.7152f*g+.0722f*b;
+-    /* Dark blue original sky and warm sunset are independent, smoothly
+-       weighted bands. Neutral grey overcast and bright daylight are untouched. */
+-    float n=fminf(1.f,fmaxf(0.f,(.27f-l)/.12f))*fminf(1.f,fmaxf(0.f,(b-r-.025f)/.075f));
+-    float warm=fminf(1.f,fmaxf(0.f,(r-b-.06f)/.18f))*fminf(1.f,fmaxf(0.f,(.79f-l)/.18f));
+-    cached=n-warm;cached=usm_logic_live_grade(c,(int)lroundf(cached*1000.f),enabled)*.001f;
++    if(!enabled || (!c&&r_sky_time!=1u))return 0.f;
++    if(valid&&last==c&&last_sky==r_sky_time)return cached+(enabled==3&&cached!=0.f?12.f:0.f);
++    last=c;last_sky=r_sky_time;valid=true;
++    cached=usm_city_grade_base(c,r_sky_time);
++    cached=usm_logic_live_grade(c,(int)lroundf(cached*1000.f),enabled)*.001f;
+     return cached+(enabled==3&&cached!=0.f?12.f:0.f);
+ }
+ 
+@@ -2920,10 +2921,10 @@
+             break;
+         case C_FREE: free_(*(Res**)q); break;
+         case C_PRESENT: {
+-            uint32_t payload[4]={0};if(h->size>=16)memcpy(payload,q,16);
++            uint32_t payload[6]={0,0,0,0,USM_SKY_UNKNOWN,0};if(h->size>=16)memcpy(payload,q,16);if(h->size>=24)memcpy(payload,q,24);
+             usm_wardrobe_frame_scope(payload[3]); /* 0 not title, 1 prewarm, 2 logo hidden */
+             present_(payload[0]==1);
+-            r_world_fog=payload[1]==1;r_world_back=payload[2];break;
++            r_world_fog=payload[1]==1;r_world_back=payload[2];r_sky_time=payload[4];break;
+         }
+         }
+         if (h->type != C_DRAW && h->type != C_PATCH) gc_reset();  /* those used raw GL */
+@@ -3176,7 +3177,11 @@
+        && !usm_direct_menu_active() && !usm_tutorial_pointer_active()
+        && !usm_pad_escape_target(NULL);
+     g_world_draws = 0;
+-    uint32_t *present_cmd=push(C_PRESENT,16);present_cmd[0]=interp_world?1u:0u;present_cmd[1]=g_world_fog?1u:0u;present_cmd[2]=g_world_back;present_cmd[3]=usm_wardrobe_logo_frame_take(); /* exact submitted frame, not TTL */
++    uint32_t *present_cmd=push(C_PRESENT,24);present_cmd[0]=interp_world?1u:0u;present_cmd[1]=g_world_fog?1u:0u;present_cmd[2]=g_world_back;present_cmd[3]=usm_wardrobe_logo_frame_take(); /* exact submitted frame, not TTL */
++    /* Read the original time selection on the recorder/game side, not from
++       the render thread or an inferred fog hue. Preserve ordered frame state. */
++    bool grade_context=g_world_fog&&!nonworld&&!g_cutscene&&ctx==USM_TOUCH_WORLD&&!usm_pad_menu_is_open()&&!usm_direct_menu_active()&&!usm_tutorial_pointer_active();
++    present_cmd[4]=usm_sky_recorded(grade_context,rc_guest?LD32(0x91e000u):USM_SKY_UNKNOWN);present_cmd[5]=0;
+     flush();
+     g_presents++;
+ }
+@@ -3565,6 +3570,7 @@
+     static uint32_t timed;
+     uint64_t t = ++timed & 7 ? 0 : now_us(), t0 = t;
+     if(duo_pending){int tag=duo_pending;duo_pending=0;extern void duo_skin(int,const float*);duo_skin(tag,(const float*)g_main->vsc);}
++    bool crime_draw=atomic_exchange(&crime_pending,false);float crime_vsc[16];if(crime_draw)memcpy(crime_vsc,g_main->vsc,sizeof crime_vsc);
+     patch_state();
+     RT(0);
+     if (log_on()) spike_note(g_main, n);
+@@ -3572,7 +3578,7 @@
+     const int32_t* sc = (const int32_t*)g_main->scissor;
+     if (g_main->rs[28] && g_main->rs[14] && g_main->vs && !usm_stencil_clips(g_main->rs[52],g_main->rs[56]) && main_view(g_main) &&
+         (!g_main->rs[174] || (sc[0] <= 0 && sc[1] <= 0 && sc[2] >= (int32_t)g_main->viewport[2] && sc[3] >= (int32_t)g_main->viewport[3])))
+-        g_world_draws++;
++        {g_world_draws++;if(crime_draw){extern void usm_original_crime_clip(const float*);usm_original_crime_clip(crime_vsc);}}
+     static struct { uint32_t decl, fvf, gen, used; int ne; Elem e[32]; } lay;  /* recording: one thread at a time */
+     const D3DState* m = g_main;
+     if (g_gc_off || lay.decl != m->decl || lay.fvf != m->fvf || lay.gen != g_layout_gen) {
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
-@@ -357,7 +357,7 @@
+@@ -118,6 +118,10 @@
+  return 92.f;
+ }
+ static float g_radar_yoff; /* only within verified original DrawRadar scope */
++static bool crime_radar_scope,crime_radar_view_valid;
++static float crime_radar_view[4];
++static void original_crime_radar_project(Ctx*,uint32_t,uint32_t);
++
+ #include <stdatomic.h>
+ 
+ 
+@@ -158,8 +162,9 @@
+ 
+ /* ---- projected points: NGL returns screen coordinates after the viewport; back to canvas units before the game places its quad ---- */
+ void f_76c6b0(Ctx* c) {  /* ProjectPoint(Vector4* result, Vector4 point), cdecl; five call sites */
+-    uint32_t sp = c->esp, ra = LD32(sp), res = LD32(sp + 4);
++    uint32_t sp = c->esp, ra = LD32(sp), res = LD32(sp + 4), marker=c->esi;
+     fo_76c6b0(c);
++    if(ra==0x62a53cu&&crime_radar_scope&&crime_radar_view_valid)original_crime_radar_project(c,marker,res);
+     if (ra != 0x57c409u && ra != 0x628925u && ra != 0x6295bbu && ra != 0x62a1e4u && ra != 0x62a53cu) return;
+     Hud h;
+     if (!res || !HUD_BB(h)) return;
+@@ -192,6 +197,7 @@
+         STF32(sp + 8, HudY(&h, t + g_radar_yoff));
+         STF32(sp + 12, HudX(&h, r + 1.0f + g_woff) - 1.0f);  /* nglSetViewport takes inclusive right and bottom */
+         STF32(sp + 16, HudY(&h, b + 1.0f + g_radar_yoff) - 1.0f);
++        if(crime_radar_scope){for(unsigned i=0;i<4;i++)crime_radar_view[i]=LDF32(sp+4+4*i);crime_radar_view_valid=true;}
+     }
+     fo_76b6d0(c);
+ }
+@@ -357,7 +363,7 @@
  static _Atomic uint64_t update_title_seen;
  bool usm_update_title_visible(void){uint64_t t=usm_now_ns(),last=atomic_load(&update_title_seen);return last&&t>=last&&t-last<180000000ull;}
  #endif
@@ -463,7 +626,7 @@
   usm_wardrobe_title_sync(usm_title_actor,title&&duo_page()==TITLE_MAIN&&!usm_free_mode_active()&&title_pointer_ready(usm_title_actor),usm_now_ns());
  #ifdef USM_UPDATE_ENABLED
   atomic_store(&update_title_seen,title?usm_now_ns():0);
-@@ -367,7 +367,11 @@
+@@ -367,7 +373,11 @@
      const bool ready=atomic_load(&r8_free_art_ready)&&atomic_load(&r8_free_mode_ready)&&title_recent()&&title_pointer_ready(usm_title_actor)&&usm_mode_can_enter();const uint64_t t=usm_now_ns();
      extern bool duo_choice(unsigned,int,int,bool,uint64_t);
      if(title_recent()&&title_pointer_ready(usm_title_actor)&&atomic_load(&r8_free_art_ready)&&duo_choice(msg,x,y,ready,t)){usm_free_menu_cancel(&r8_free_menu);return;}
@@ -476,6 +639,59 @@
      if(msg==0x0201u)usm_free_menu_down(&r8_free_menu,x,y,t,ready);
      else if(msg==0x0202u&&r8_free_menu.down){if(!usm_free_file_transition_begin()){usm_free_menu_cancel(&r8_free_menu);atomic_store(&r8_free_mode_ready,false);vlog("[FREE] existing save handles; selection canceled\n");return;}
          if(usm_free_menu_up(&r8_free_menu,x,y,t,ready,r8_free_prepare,NULL)){if(usm_mode_enter()){usm_free_profile_arm();vlog("[FREE] sandbox selected; dispatching original New Game\n");}else{usm_free_registry_restore();usm_free_menu_reset(&r8_free_menu);}}usm_free_file_transition_end();}
+@@ -799,7 +809,9 @@
+ static void remote_matrix(uint32_t p,float m[16]){for(unsigned i=0;i<16;i++)m[i]=LDF32(p+4*i);}
+ /* Original f4139a0 direction ignores input w; f414360 point adds translation regardless of homogeneous w. */
+ static void remote_mul(const float*a,const float*b,float*out){for(unsigned r=0;r<4;r++)for(unsigned c=0;c<4;c++){out[4*r+c]=r==3?b[12+c]:0.f;for(unsigned k=0;k<3;k++)out[4*r+c]+=a[4*r+k]*b[4*k+c];}}
++static bool original_crime_skin_match(Ctx*c);
+ void __wrap_f_772810(Ctx*c){
++ bool crime_skin=original_crime_skin_match(c);
+  uint32_t node=0,remap=0,mesh=0,params=0,n=0,ids=0,cap=0,first=0,palette=0,bind=0;bool match=false;uint64_t hash=1469598103934665603ull;unsigned max=0;
+  if(remote_mesh_probe_on()&&title_mem(c->esp,16)){
+   first=LD32(c->esp+4);node=LD32(c->esp+8);remap=LD32(c->esp+12);
+@@ -815,6 +827,7 @@
+  bool peer=title_mem(node,0x98)&&title_mem(params,32)&&LD32(params)==0x44&&LD32(params+4)==66&&peer_palette_known(LD32(params+8))&&n&&n<=20&&title_mem(ids,n*2);
+  uint32_t pp=peer?LD32(params+8):0;
+  __real_f_772810(c);
++ if(crime_skin){extern void usm_original_crime_next(void);usm_original_crime_next();}
+  if(peer||match){extern int remote_tag(uint32_t);extern void duo_next(int);duo_next(peer?remote_tag(pp):1);} if(peer){static _Atomic unsigned total;unsigned t=atomic_fetch_add(&total,1)+1;peer_gpu_generation(pp,c->tls[0],t);if(t<=20||t%100==0)vlog("[PEERGPU] consumed=%u palette=%08x section_bones=%u first=%u\n",t,pp,n,first);}
+  if(match&&title_mem(node+0x80,4)&&title_mem(LD32(node+0x80),64)&&title_mem(0x972b20u,n*48)){
+   float inv[16],root[16],product[16],err=0.f,invErr=0.f;remote_matrix(LD32(node+0x80),inv);remote_matrix(node,root);remote_mul(root,inv,product);
+@@ -906,7 +919,9 @@
+  uint32_t base=atomic_load(&peer_base),n=atomic_load(&peer_slots);
+  return base&&p>=base+128u&&p-base-128u<PEER_SLOT*n&&(p-base-128u)%PEER_SLOT==0;
+ }
++#include "original_crime_overlay.inc"
+ static void peer_diag_submit(Ctx*c){
++ original_crime_observe(c);
+ #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
+  wd_stock_hero_draw(c); /* read-only actual local actor candidate; no online/render mutation */
+ #endif
+@@ -996,6 +1011,15 @@
+  uint32_t args[4]={mesh,slot,slot+64,0};guest_call(0x770360u,4,args);
+  if(i<4||i%30==0)vlog("[PEERDIAG] submit=%u sample=%u root=%.3f %.3f %.3f local=%.3f %.3f %.3f palette=%08x mesh=%08x\n",i,sample,(double)xyz[0],(double)xyz[1],(double)xyz[2],(double)x,(double)y,(double)z,palette,mesh);
+  }
++}
++#endif
++
++#if defined(__APPLE__) && !defined(USM_DUO_EXPERIMENTAL)
++#include "original_crime_alert.h"
++static void original_crime_radar_project(Ctx*c,uint32_t marker,uint32_t res){(void)c;(void)marker;(void)res;}
++void usm_original_crime_clip(const float*c){(void)c;}
++bool usm_original_crime_overlay_snapshot(USMOriginalCrimeAlert*out,float xy[2],bool*marker,float radar[2],bool*radar_marker,char title[32]){
++ (void)out;(void)xy;(void)radar;if(marker)*marker=false;if(radar_marker)*radar_marker=false;if(title)title[0]=0;return false;
+ }
+ #endif
+ 
+@@ -1125,7 +1149,7 @@
+       static unsigned count;if(count++<8)vlog("[R9RADAR] anchor=%.2f %.2f yoff=%.2f\n",(double)cx,(double)cy,(double)g_radar_yoff);
+ #endif
+     }
+-    WITH_OFFSET(fo_641990, off);g_radar_yoff=previous;
++    crime_radar_scope=true;crime_radar_view_valid=false;WITH_OFFSET(fo_641990, off);crime_radar_scope=crime_radar_view_valid=false;g_radar_yoff=previous;
+ }
+ 
+ void f_60cf40(Ctx* c) {  /* fe_distance_race::Draw: the whole animated widget at the right-hand boundary */
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c
 @@ -11,6 +11,7 @@
@@ -592,15 +808,29 @@
 +}
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
-@@ -1015,6 +1015,7 @@
+@@ -1015,6 +1015,21 @@
   flush_verts(0);glBindTexture(GL_TEXTURE_2D,wd_background.tex);add_quad(0,0,1280,720,0,0,1,1,1,1,1,alpha);flush_verts(1);glBindTexture(GL_TEXTURE_2D,s_font_tex);return true;
  }
  #include "wardrobe_native_ui.inc"
 +#include "teammate_guide.h"
++#include "original_crime_alert.h"
++extern bool usm_original_crime_overlay_snapshot(USMOriginalCrimeAlert*,float[2],bool*,float[2],bool*,char[32]);
++static void crime_triangle(float x,float y,float size,float r,float g,float b,float a){
++ if(s_vert_count+3>4096)return;
++ MenuVert*v=&s_verts[s_vert_count];float h=size*.86f;
++ v[0]=(MenuVert){x,y-h*.54f,0,0,r,g,b,a};
++ v[1]=(MenuVert){x+size*.5f,y+h*.46f,0,0,r,g,b,a};
++ v[2]=(MenuVert){x-size*.5f,y+h*.46f,0,0,r,g,b,a};s_vert_count+=3;
++}
++static void crime_icon(float x,float y,float size){
++ crime_triangle(x,y,size+5,.018f,.012f,.02f,1);
++ crime_triangle(x,y,size,.75f,.025f,.045f,1);flush_verts(0);
++ draw_text_box(x-size*.32f,y-size*.17f,size*.64f,size*.53f,size/31.f,"!",1,1,.95f,.84f,1);flush_verts(1);
++}
  void options_menu_render(uint32_t screen_w,uint32_t screen_h){
      const unsigned wd_scope=usm_wardrobe_frame_flags();const uint64_t wd_now=wd_now_ns();
      const bool show_pc_back=wd_scope!=2&&!g_open&&usm_pc_options_visual_active();
-@@ -1024,9 +1025,14 @@
+@@ -1024,9 +1039,17 @@
      if(!show_free){usm_free_title_art_ready(false);usm_wardrobe_renderer_ready(false);usm_wardrobe_presented(false,wd_now);WDState discard;WDLayout geometry;(void)usm_wardrobe_render_state(wd_now,&discard,&geometry);}
      extern int duo_labels(char [3][32],float [3][2]);
      char dn[3][32];float at[3][2];int labels=g_open||show_free||show_pc_back?0:duo_labels(dn,at);
@@ -612,11 +842,32 @@
      extern bool dr_obj_text(char*);extern bool dr_obj_enabled(void);
      extern bool activity_text(char*);char objective[160];bool objectiveVisible=!g_open&&!show_free&&!show_pc_back&&usm_free_mode_active()&&usm_pad_context_mode()==USM_TOUCH_WORLD&&(activity_text(objective)||dr_obj_text(objective));
 -    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible)return;
-+    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible&&!guideWorld)return;
++    USMOriginalCrimeAlert crime;float crime_xy[2]={0},crime_radar[2]={0};bool crime_marker=false,radar_marker=false;char crime_title[32]={0};
++    bool crimeVisible=!g_open&&!show_free&&!show_pc_back&&usm_free_mode_active()&&usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_loading_active()&&usm_original_crime_overlay_snapshot(&crime,crime_xy,&crime_marker,crime_radar,&radar_marker,crime_title);
++    if(crimeVisible)objectiveVisible=false; /* never substitute a custom room task for actual crime */
++    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible&&!guideWorld&&!crimeVisible)return;
  
      init_gui_gl();
      if(!s_prog||!s_font_tex){usm_free_title_art_ready(false);usm_wardrobe_renderer_ready(false);usm_wardrobe_presented(false,wd_now);return;}
-@@ -1130,6 +1136,27 @@
+@@ -1127,9 +1150,45 @@
+         else if(wd_scope!=1)usm_wardrobe_presented(false,wd_now);
+         cleanup_gui_gl_state();return;
+     }usm_free_title_art_ready(false);}
++    if(crimeVisible){
++      char dist[32];snprintf(dist,sizeof dist,"%.0f m",crime.distance_world);
++      draw_rect(365,82,550,72,.025f,.012f,.02f,.96f);draw_rect(371,88,538,60,.60f,.025f,.045f,.98f);draw_rect(371,88,8,60,1.f,.72f,.22f,1);flush_verts(0);
++      draw_text_box(389,88,502,31,s_original_font?1.70f:1.55f,"CRIME REPORTED",1,1,.95f,.84f,1);
++      draw_text_box(389,118,502,28,1.3f,crime_title[0]?crime_title:dist,1,1,.89f,.7f,1);flush_verts(1);
++      if(crime_marker){
++       float x=fmaxf(52.f,fminf(1228.f,crime_xy[0]*1280.f)),y=fmaxf(180.f,fminf(540.f,crime_xy[1]*720.f));
++       crime_icon(x,y,46.f);
++       draw_rect(x-45,y+22,90,25,.025f,.012f,.02f,.92f);flush_verts(0);
++       draw_text_box(x-45,y+22,90,25,1.10f,dist,1,1,.98f,.90f,1);flush_verts(1);
++      }
++      /* Highlight only the exact existing stock radar marker identified
++       * from native projection. Never invent a radar dot. */
++      if(radar_marker)crime_icon(crime_radar[0]*1280.f,crime_radar[1]*720.f,24.f);
++    }
      if(objectiveVisible){
       draw_rect(380,84,520,48,.025f,.02f,.025f,.82f);flush_verts(0);
       draw_text_box(388,86,504,44,s_original_font?1.8f:1.55f,objective,1,1,.91f,.74f,1);flush_verts(1);
@@ -717,6 +968,76 @@
      if(slot!=last_slot){last_slot=slot;vlog("iOS HUD hero slot observation: %d (telemetry only)\n",slot);}
  
      tie_timer_to_frames(LD32(GT_PTR));
+--- a/r11-overrides/pre/ios-runtime-draft/gl.c
++++ b/r11-overrides/pre/ios-runtime-draft/gl.c
+@@ -9,6 +9,7 @@
+ #include "frame_metrics.h"
+ #include "pad.h"
+ #include "world_fog_state.h"
++#include "city_light_night.h"
+ #include "uniform_epoch.h"
+ #include "quality_profile.h"
+ #include "mod_preset.h"
+@@ -337,6 +338,7 @@
+ static int g_world_fog = 1; /* recorder only */
+ static int r_world_fog = 1; /* renderer only; advanced in ordered C_PRESENT */
+ static uint32_t r_world_back;
++static uint32_t r_sky_time=USM_SKY_UNKNOWN; /* ordered C_PRESENT snapshot */
+ static uint32_t g_world_draws;  /* this frame's fogged, depth-writing full-view draws (recording side) */
+ static _Atomic uint32_t g_world_back;   /* times the world view came back (after a mission, the map, a cutscene) */
+ extern volatile int g_cutscene;  /* d3d9_null.c cut_no_fog: the far city draws then too, up to 3x the usual draws */
+@@ -1166,19 +1168,15 @@
+    color grade=1 is unchanged; color grade=2 needs no screen copy/pass. */
+ static float city_grade_strength(uint32_t c) {
+     static int enabled=-1;
+-    static uint32_t last;
++    static uint32_t last,last_sky=USM_SKY_UNKNOWN;
++    static bool valid;
+     static float cached;
+     if(enabled<0){int mode=options_get_color_grade();enabled=mode>=2 && usm_visual_preset_current()!=USM_VISUAL_ORIGINAL?mode:0;}
+-    if(!enabled || !c)return 0.f;
+-    if(last==c)return cached+(enabled==3&&cached!=0.f?12.f:0.f);
+-    last=c;
+-    float r=((c>>16)&255)/255.f,g=((c>>8)&255)/255.f,b=(c&255)/255.f;
+-    float l=.2126f*r+.7152f*g+.0722f*b;
+-    /* Dark blue original sky and warm sunset are independent, smoothly
+-       weighted bands. Neutral grey overcast and bright daylight are untouched. */
+-    float n=fminf(1.f,fmaxf(0.f,(.27f-l)/.12f))*fminf(1.f,fmaxf(0.f,(b-r-.025f)/.075f));
+-    float warm=fminf(1.f,fmaxf(0.f,(r-b-.06f)/.18f))*fminf(1.f,fmaxf(0.f,(.79f-l)/.18f));
+-    cached=n-warm;cached=usm_logic_live_grade(c,(int)lroundf(cached*1000.f),enabled)*.001f;
++    if(!enabled || (!c&&r_sky_time!=1u))return 0.f;
++    if(valid&&last==c&&last_sky==r_sky_time)return cached+(enabled==3&&cached!=0.f?12.f:0.f);
++    last=c;last_sky=r_sky_time;valid=true;
++    cached=usm_city_grade_base(c,r_sky_time);
++    cached=usm_logic_live_grade(c,(int)lroundf(cached*1000.f),enabled)*.001f;
+     return cached+(enabled==3&&cached!=0.f?12.f:0.f);
+ }
+ 
+@@ -2917,9 +2915,9 @@
+             break;
+         case C_FREE: free_(*(Res**)q); break;
+         case C_PRESENT: {
+-            uint32_t payload[4]={0};if(h->size>=16)memcpy(payload,q,16);
++            uint32_t payload[6]={0,0,0,0,USM_SKY_UNKNOWN,0};if(h->size>=16)memcpy(payload,q,16);if(h->size>=24)memcpy(payload,q,24);
+             present_(payload[0]==1);
+-            r_world_fog=payload[1]==1;r_world_back=payload[2];break;
++            r_world_fog=payload[1]==1;r_world_back=payload[2];r_sky_time=payload[4];break;
+         }
+         }
+         if (h->type != C_DRAW && h->type != C_PATCH) gc_reset();  /* those used raw GL */
+@@ -3172,7 +3170,11 @@
+        && !usm_direct_menu_active() && !usm_tutorial_pointer_active()
+        && !usm_pad_escape_target(NULL);
+     g_world_draws = 0;
+-    uint32_t *present_cmd=push(C_PRESENT,16);present_cmd[0]=interp_world?1u:0u;present_cmd[1]=g_world_fog?1u:0u;present_cmd[2]=g_world_back;present_cmd[3]=0;
++    uint32_t *present_cmd=push(C_PRESENT,24);present_cmd[0]=interp_world?1u:0u;present_cmd[1]=g_world_fog?1u:0u;present_cmd[2]=g_world_back;present_cmd[3]=0;
++    /* Read the original time selection on the recorder/game side, not from
++       the render thread or an inferred fog hue. Preserve ordered frame state. */
++    bool grade_context=g_world_fog&&!nonworld&&!g_cutscene&&ctx==USM_TOUCH_WORLD&&!usm_pad_menu_is_open()&&!usm_direct_menu_active()&&!usm_tutorial_pointer_active();
++    present_cmd[4]=usm_sky_recorded(grade_context,rc_guest?LD32(0x91e000u):USM_SKY_UNKNOWN);present_cmd[5]=0;
+     flush();
+     g_presents++;
+ }
 --- a/r11-overrides/pre/port-app/USMApp.m
 +++ b/r11-overrides/pre/port-app/USMApp.m
 @@ -1,6 +1,7 @@
@@ -1362,6 +1683,30 @@
  compile_target() {
   local name="$1" sdkname="$2" target="$3" sdk out f p failed=0 ok=0
   sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
+--- /dev/null
++++ b/simulator-smoke/online-prep/duo-integration/crime_marker_geometry.h
+@@ -0,0 +1,21 @@
++#pragma once
++#include <stdbool.h>
++#include <math.h>
++/* Original radar ProjectPoint gives raw 640x480 HUD viewport coordinates
++ * before the wrapper's logical-canvas conversion. The marker must be on
++ * the actual shifted viewport, never an approximate compass. */
++static inline bool uoc_radar_xy(const float v[4],const float raw[2],float out[2]){
++ if(!v||!raw||!out)return false;for(unsigned i=0;i<4;i++)if(!isfinite(v[i]))return false;
++ if(!isfinite(raw[0])||!isfinite(raw[1])||v[0]<0||v[1]<0||v[2]>640||v[3]>480||v[2]-v[0]<24||v[3]-v[1]<24)return false;
++ float cx=(v[0]+v[2])*.5f,cy=(v[1]+v[3])*.5f,dx=raw[0]-cx,dy=raw[1]-cy;
++ float hx=(v[2]-v[0])*.5f-6,hy=(v[3]-v[1])*.5f-6;
++ float scale=fmaxf(1.f,fmaxf(fabsf(dx)/hx,fabsf(dy)/hy));
++ if(!isfinite(scale))return false;
++ out[0]=(cx+dx/scale)/640.f;out[1]=(cy+dy/scale)/480.f;
++ return true;
++}
++static inline bool uoc_radar_matches(const float world[3],const float expected[3]){
++ if(!world||!expected)return false;float d=0;
++ for(unsigned i=0;i<3;i++){float x=world[i]-expected[i];if(!isfinite(x))return false;d+=x*x;}
++ return isfinite(d)&&d<=16.f; /* same actual native marker, not another nearby mission */
++}
 --- a/simulator-smoke/online-prep/duo-integration/live.c
 +++ b/simulator-smoke/online-prep/duo-integration/live.c
 @@ -12,6 +12,11 @@
@@ -1541,6 +1886,105 @@
 + * catalog classification + authenticated host selection + owner game thread.
 + * This is not authorization to call the original mutation API. */
 +static inline bool usm_original_idle_catalog(USMOriginalRead r,void*c,const USMOriginalKey*k,USMOriginalCatalogMatch*out){USMOriginalStage a,b;if(!out)return false;memset(out,0,sizeof*out);USMOriginalCatalogMatch match;if(!usm_original_stage_observe(r,c,&a)||a.busy||a.active||a.queued||!usm_original_catalog_lookup(r,c,k,&match)||!usm_original_stage_observe(r,c,&b)||b.busy||b.active||b.queued)return false;*out=match;return true;}
+--- /dev/null
++++ b/simulator-smoke/online-prep/duo-integration/original_crime_alert.h
+@@ -0,0 +1,14 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++#include <stddef.h>
++/* Public ABI declaration only. Exact authored catalogue remains in separate
++ * private object. Read callback must be owner game thread, bounded guest span.
++ * Out contains no process-local pointer; never claims rewards or co-op. */
++typedef bool (*USMOriginalCrimeRead)(void*,uint32_t,void*,size_t);
++typedef struct {uint32_t instance,script;float position[3],distance_world;char label[64];} USMOriginalCrimeAlert;
++/* True only for actual active original stock crime identity + exact authored
++ * trigger label + matching actual mission key-position; no guessed alert. */
++bool usm_original_crime_alert_read(USMOriginalCrimeRead,void*,const float hero_pos[3],USMOriginalCrimeAlert*);
++/* Verified semantic class from exact authored script; not a localized title. */
++bool usm_original_crime_alert_title(uint32_t script,char out[32]);
+--- /dev/null
++++ b/simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc
+@@ -0,0 +1,79 @@
++/* Public source-only runtime adapter; private owner catalog linked separately.
++   No synthetic incident, score, spawn or guest data write. */
++#include "original_crime_alert.h"
++#include "teammate_guide.h"
++#include "crime_marker_geometry.h"
++#if defined(__APPLE__)
++extern bool usm_original_crime_alert_read(USMOriginalCrimeRead,void*,const float[3],USMOriginalCrimeAlert*) __attribute__((weak_import));
++extern bool usm_original_crime_alert_title(uint32_t,char[32]) __attribute__((weak_import));
++#else
++extern bool usm_original_crime_alert_read(USMOriginalCrimeRead,void*,const float[3],USMOriginalCrimeAlert*) __attribute__((weak));
++extern bool usm_original_crime_alert_title(uint32_t,char[32]) __attribute__((weak));
++#endif
++static pthread_mutex_t crime_lock=PTHREAD_MUTEX_INITIALIZER;
++static _Atomic uintptr_t crime_owner;
++static _Atomic bool crime_valid;
++static USMOriginalCrimeAlert crime_current;
++static uint64_t crime_at,crime_clip_at,crime_attempt,crime_radar_at;
++static float crime_radar_xy[2];
++static uint32_t crime_mesh,crime_palette;
++static float crime_model[16],crime_pending_model[16],crime_clip_model[16],crime_clip[16];
++static uint32_t crime_pending_instance;static uint64_t crime_pending_at;
++static void crime_clear(void){if(!atomic_exchange(&crime_valid,false))return;pthread_mutex_lock(&crime_lock);crime_at=crime_clip_at=crime_radar_at=0;crime_mesh=crime_palette=0;pthread_mutex_unlock(&crime_lock);}
++/* f_770360 original local hero draw callsite. Do not depend on room setup or
++   the remote peer renderer's active-mission guard. */
++static void original_crime_observe(Ctx*c){
++ if(!usm_original_crime_alert_read||!usm_free_mode_active()){crime_clear();atomic_store(&crime_owner,0);return;}
++ if(usm_pad_context_mode()!=USM_TOUCH_WORLD||usm_loading_active()||tutorial_recent()||pause_recent()||title_recent()||profile_recent()){crime_clear();return;}
++ if(!title_mem(0x96ff99u,2)||LD8(0x96ff99u)||LD8(0x96ff9au)){crime_clear();return;}
++ if(!c||!title_mem(c->esp,20)||LD32(c->esp)!=0x4f9bb8u||!title_mem(0x95c770u,4))return;
++ uint32_t world=LD32(0x95c770u);if(!title_mem(world,0x234))return;
++ uint32_t hero=LD32(world+0x230u),mesh=LD32(c->esp+4),matrix=LD32(c->esp+8),params=LD32(c->esp+12);
++ if(c->esi!=hero||!title_mem(hero,0x90)||LD32(hero)!=0x8846d0u||matrix!=LD32(hero+0x14)||!title_mem(matrix,64)||!title_mem(mesh,0x40)||!title_mem(params,32))return;
++ uint32_t name=LD32(mesh);if(!title_mem(name,32)||LD32(name)-0xeef8a4b7u>2u||LD32(mesh+0x10)!=66||LD32(mesh+8)!=(LD32(name)==0xeef8a4b7u?10u:LD32(name)==0xeef8a4b8u?15u:6u)||LD32(params)!=0x44||LD32(params+4)!=66)return;
++ uint32_t palette=LD32(params+8);if(!title_mem(palette,66*64))return;
++ uintptr_t owner=atomic_load(&crime_owner);if(!owner){uintptr_t empty=0;atomic_compare_exchange_strong(&crime_owner,&empty,(uintptr_t)c);owner=atomic_load(&crime_owner);}if(owner!=(uintptr_t)c)return;
++ uint64_t now=usm_now_ns();float model[16];memcpy(model,H(matrix),sizeof model);for(unsigned i=0;i<16;i++)if(!isfinite(model[i])){crime_clear();return;}
++ /* Update same-frame model/mesh for projection; only probe manager at 10Hz. */
++ pthread_mutex_lock(&crime_lock);bool due=!crime_attempt||now<crime_attempt||now-crime_attempt>=100000000ull;
++ if(due)crime_attempt=now;
++ if(atomic_load(&crime_valid)){crime_mesh=mesh;crime_palette=palette;memcpy(crime_model,model,sizeof model);}
++ pthread_mutex_unlock(&crime_lock);if(!due)return;
++ USMOriginalCrimeAlert next={0};if(!usm_original_crime_alert_read(web_read_guest,NULL,model+12,&next)){crime_clear();return;}
++ pthread_mutex_lock(&crime_lock);if(!atomic_load(&crime_valid)||crime_current.instance!=next.instance)crime_clip_at=crime_radar_at=0;crime_current=next;crime_at=now;crime_mesh=mesh;crime_palette=palette;memcpy(crime_model,model,sizeof model);atomic_store(&crime_valid,true);pthread_mutex_unlock(&crime_lock);
++}
++static bool original_crime_skin_match(Ctx*c){
++ if(!atomic_load(&crime_valid)||!c||!title_mem(c->esp,16))return false;
++ uint32_t node=LD32(c->esp+8),remap=LD32(c->esp+12);if(!title_mem(node,0x98)||!title_mem(remap,16))return false;
++ uint32_t mesh=LD32(node+0x88),params=LD32(node+0x90),n=LD32(remap+8),ids=LD32(remap+0xc);
++ if(!title_mem(mesh,0x40)||!title_mem(params,32)||LD32(params)!=0x44||LD32(params+4)!=66||!n||n>32||!title_mem(ids,n*2))return false;
++ for(unsigned i=0;i<n;i++)if(LD16(ids+2*i)>=66)return false;
++ pthread_mutex_lock(&crime_lock);bool match=atomic_load(&crime_valid)&&tg_fresh(usm_now_ns(),crime_at,350000000ull)&&mesh==crime_mesh&&LD32(params+8)==crime_palette;if(match){memcpy(crime_pending_model,crime_model,sizeof crime_model);crime_pending_instance=crime_current.instance;crime_pending_at=usm_now_ns();}pthread_mutex_unlock(&crime_lock);return match;
++}
++/* Called by the same validated local hero shader draw consumed by Duo labels.
++   Missing clip constants => banner only; never invent screen direction. */
++void usm_original_crime_clip(const float*c){if(!c||!atomic_load(&crime_valid))return;for(unsigned i=0;i<16;i++)if(!isfinite(c[i]))return;pthread_mutex_lock(&crime_lock);if(atomic_load(&crime_valid)&&crime_pending_instance==crime_current.instance&&tg_fresh(usm_now_ns(),crime_at,350000000ull)&&tg_fresh(usm_now_ns(),crime_pending_at,TG_FRESH_NS)){memcpy(crime_clip,c,sizeof crime_clip);memcpy(crime_clip_model,crime_pending_model,sizeof crime_clip_model);crime_clip_at=usm_now_ns();}crime_pending_at=0;pthread_mutex_unlock(&crime_lock);}
++/* Stock DrawRadar (641990) uses original marker object position +14 and
++ * calls ProjectPoint at 62a537. Capture only that exact native matching
++ * marker and its real projected/clamped viewport position. */
++static void original_crime_radar_project(Ctx*c,uint32_t marker,uint32_t res){
++ if(!c||!atomic_load(&crime_valid)||!title_mem(marker,0x28)||!title_mem(res,12)||!LD8(marker+0x24)||!LD8(marker+0x25))return;
++ float world[3]={LDF32(marker+0x14),LDF32(marker+0x18),LDF32(marker+0x1c)};
++ float raw[2]={LDF32(res),LDF32(res+4)},xy[2];if(!uoc_radar_xy(crime_radar_view,raw,xy))return;
++ pthread_mutex_lock(&crime_lock);uint64_t now=usm_now_ns();
++ if(atomic_load(&crime_valid)&&tg_fresh(now,crime_at,350000000ull)&&uoc_radar_matches(world,crime_current.position)){memcpy(crime_radar_xy,xy,sizeof xy);crime_radar_at=now;}
++ pthread_mutex_unlock(&crime_lock);
++}
++bool usm_original_crime_overlay_snapshot(USMOriginalCrimeAlert*out,float xy[2],bool*marker,float radar[2],bool*radar_marker,char title[32]){
++ if(!out||!xy||!marker||!radar||!radar_marker||!title)return false;*marker=*radar_marker=false;title[0]=0;if(!atomic_load(&crime_valid))return false;
++ pthread_mutex_lock(&crime_lock);uint64_t now=usm_now_ns();bool fresh=atomic_load(&crime_valid)&&tg_fresh(now,crime_at,350000000ull);if(fresh){*out=crime_current;
++  if(usm_original_crime_alert_title)(void)usm_original_crime_alert_title(out->script,title);
++  title[31]=0;
++  if(tg_fresh(now,crime_radar_at,TG_FRESH_NS)){memcpy(radar,crime_radar_xy,sizeof crime_radar_xy);*radar_marker=true;}
++  if(tg_fresh(now,crime_clip_at,TG_FRESH_NS)){float clip[4];float point[3]={out->position[0],out->position[1]+1.5f,out->position[2]};if(tg_project(crime_clip_model,crime_clip,point,clip)){
++    if(clip[3]>.15f&&clip[2]>=0&&clip[2]<=clip[3]&&fabsf(clip[0])<.82f*clip[3]&&fabsf(clip[1])<.80f*clip[3]){xy[0]=.5f+.5f*clip[0]/clip[3];xy[1]=.5f-.5f*clip[1]/clip[3];*marker=true;}
++    else{TGMarker off;if(tg_marker(clip,crime_clip_model+12,point,&off)){xy[0]=off.x;xy[1]=off.y;*marker=true;}}
++  }}
++ }
++ pthread_mutex_unlock(&crime_lock);return fresh;
++}
 --- /dev/null
 +++ b/simulator-smoke/online-prep/duo-integration/original_select.h
 @@ -0,0 +1,66 @@
@@ -1887,9 +2331,45 @@
  sim=$(python3 - "$out/devices.json" <<'PY'
  import json,sys
 --- /dev/null
++++ b/simulator-smoke/test_city_light_night.c
+@@ -0,0 +1,14 @@
++#include "city_light_night.h"
++#include <assert.h>
++#include <stdio.h>
++static float before(uint32_t c){if(!c)return 0.f;float r=((c>>16)&255)/255.f,g=((c>>8)&255)/255.f,b=(c&255)/255.f;float l=.2126f*r+.7152f*g+.0722f*b;float n=fminf(1.f,fmaxf(0.f,(.27f-l)/.12f))*fminf(1.f,fmaxf(0.f,(b-r-.025f)/.075f));float w=fminf(1.f,fmaxf(0.f,(r-b-.06f)/.18f))*fminf(1.f,fmaxf(0.f,(.79f-l)/.18f));return n-w;}
++int main(void){
++ assert(usm_sky_recorded(false,1)==USM_SKY_UNKNOWN&&usm_sky_recorded(true,4)==USM_SKY_UNKNOWN);
++ for(uint32_t i=0;i<4;i++)assert(usm_sky_recorded(true,i)==i);
++ assert(before(0)==0&&before(0x101010)==0);
++ assert(usm_city_grade_base(0,1)>.64f&&usm_city_grade_base(0x101010,1)>.64f);
++ assert(usm_city_grade_base(0x101010,0)==0&&usm_city_grade_base(0x101010,2)==0);
++ unsigned checks=0;
++ for(unsigned r=0;r<256;r+=7)for(unsigned g=0;g<256;g+=11)for(unsigned b=0;b<256;b+=13){uint32_t c=r<<16|g<<8|b;float stock=before(c),night=usm_city_grade_base(c,1);assert(night>=stock&&night>=-1.f&&night<=1.f);for(unsigned sky=0;sky<=3;sky++)if(sky!=1)assert(usm_city_grade_base(c,sky)==stock);assert(usm_city_grade_base(c,USM_SKY_UNKNOWN)==stock);checks++;}
++ printf("Original stock night classification: %u sampled colors, existing day/rain/sunset/unknown unchanged, night bounded floor PASS\n",checks);return 0;
++}
+--- /dev/null
++++ b/simulator-smoke/test_crime_marker_geometry.c
+@@ -0,0 +1,12 @@
++#include "crime_marker_geometry.h"
++#include <assert.h>
++#include <stdio.h>
++int main(void){
++ float v[4]={480,30,610,140},p[2]={550,85},o[2];assert(uoc_radar_xy(v,p,o));
++ assert(fabsf(o[0]*640-550)<.001f&&fabsf(o[1]*480-85)<.001f);
++ p[0]=1000;p[1]=85;assert(uoc_radar_xy(v,p,o)&&fabsf(o[0]*640-604)<.001f&&fabsf(o[1]*480-85)<.001f);
++ p[0]=545;p[1]=-999;assert(uoc_radar_xy(v,p,o)&&fabsf(o[1]*480-36)<.001f);
++ p[0]=NAN;assert(!uoc_radar_xy(v,p,o));v[0]=650;assert(!uoc_radar_xy(v,p,o));
++ float a[3]={10,20,30},b[3]={13,20,30};assert(uoc_radar_matches(a,b));b[0]=15;assert(!uoc_radar_matches(a,b));b[0]=NAN;assert(!uoc_radar_matches(a,b));
++ puts("Original radar marker exact native coordinate match, shifted viewport edge clamp and invalid rejection PASS");
++}
+--- /dev/null
 +++ b/simulator-smoke/test_session_paths_r21.c
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,31 @@
++#if defined(__APPLE__)
++#define _DARWIN_C_SOURCE 1
++#else
 +#define _POSIX_C_SOURCE 200809L
++#endif
 +#include "session_paths.h"
 +#include <assert.h>
 +#include <dirent.h>
