@@ -1,0 +1,12 @@
+name: USM Engine dylib
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash usm-host/build-engine-dylib.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Engine-dylib
+          path: Engine.dylib
