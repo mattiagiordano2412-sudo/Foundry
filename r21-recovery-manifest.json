@@ -602,14 +602,14 @@
   {
     "path": "simulator-smoke/shell_fixture.m",
     "before": "b08fd06d8d5e136d90b80a8394d5d93f9150da1923f321b0ea4a42e89c6992f9",
-    "after": "850ad33c54779601409613eb7a6dab7a7e98de2ac7af0c2248b20e174b846089",
-    "bytes": 31251
+    "after": "92604e8713dd5dee0efcc1334f34cb2d243527301598780dcddf86bd61b87db2",
+    "bytes": 34918
   },
   {
     "path": "simulator-smoke/shell_test.sh",
     "before": "dd09639c45f688a5d5531075d9b9a91a56048b633db0e9935a9747fc682d771d",
-    "after": "94a2ff5f1bc00347cdf4273a5d08365c080da2b5aa7772330072be1357c89446",
-    "bytes": 10170
+    "after": "4749172fb59cd423f3a014aa6b0db153d256a5b450da5d2352196715edbff4b7",
+    "bytes": 10258
   },
   {
     "path": "simulator-smoke/test_city_event_heading.c",

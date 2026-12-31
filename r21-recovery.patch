@@ -8333,7 +8333,7 @@
  static UIView *find(UIView *v,Class cls){
   if(!v)return nil;if([v isKindOfClass:cls])return v;
   for(UIView *c in v.subviews){UIView *r=find(c,cls);if(r)return r;}return nil;
-@@ -53,16 +145,46 @@
+@@ -53,16 +145,52 @@
   NSURL *url=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"shell-test.json"];
   [[NSJSONSerialization dataWithJSONObject:r options:NSJSONWritingPrettyPrinted error:nil] writeToURL:url atomically:YES];
  }
@@ -8371,6 +8371,7 @@
 +-(void)copyDiagnostics:(UIGestureRecognizer*)gesture;
 +@end
  @interface TestObserver : NSObject
+++(void)inspectFixtureWithDeadline:(uint64_t)deadline diagnosticAt:(uint64_t)nextDiagnostic first:(NSDictionary*)firstPhases;
  @end
  @implementation TestObserver
  +(void)load{[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(launched:) name:UIApplicationDidFinishLaunchingNotification object:nil];}
@@ -8378,28 +8379,70 @@
   (void)n;
 - dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(),^{
 + dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{
++  uint64_t now=fixtureNow();
++  [self inspectFixtureWithDeadline:now+30*NSEC_PER_SEC diagnosticAt:now first:nil];
++ });
++}
+++(void)inspectFixtureWithDeadline:(uint64_t)deadline diagnosticAt:(uint64_t)nextDiagnostic first:(NSDictionary*)firstPhases {
    id delegate=UIApplication.sharedApplication.delegate;
    UIViewController *vc=[delegate window].rootViewController;
    USMTouchView *overlay=(USMTouchView*)find(vc.view,USMTouchView.class);
-@@ -70,15 +192,12 @@
+@@ -70,15 +198,48 @@
    UILabel *status=(UILabel*)find(vc.view,UILabel.class);
    BOOL controls=overlay&&surface&&status;
    BOOL missing=![[NSFileManager defaultManager]fileExistsAtPath:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"game/USM.exe"]];
 -  if(missing){
 -   BOOL error=controls&&!status.hidden&&[status.text containsString:@"incomplete"]&&!fixtureStarted&&overlay.hidden&&surface.hidden;
 -   writeResult(@{@"controls":@(controls),@"missing_rejected":@(error),@"system_restored":@(protectedSession(vc,NO)),@"scope":@"actual app shell, missing-resource case"});return;
--  }
 +  if(missing){checkMissingShell(fixtureNow()+8*NSEC_PER_SEC);return;}
++  /* The real controller only starts after viewDidAppear, a window, active
++     application state and valid landscape geometry. Cold simulators may
++     deliver UIApplicationDidFinishLaunching long before those conditions.
++     Observe the genuine active session; do not call start/resume or change
++     production state while waiting. A terminal error or deadline fails
++     the startup gate without driving hidden, inactive or nil UIKit views. */
++  BOOL visible=controls&&!overlay.hidden&&!surface.hidden&&status.hidden;
++  BOOL startedPolicy=vc&&protectedSession(vc,YES);
++  BOOL foreground=UIApplication.sharedApplication.applicationState==UIApplicationStateActive;
++  BOOL appeared=[[vc valueForKey:@"appeared"] boolValue],started=[[vc valueForKey:@"started"] boolValue];
++  BOOL playing=[[vc valueForKey:@"playing"] boolValue],endedBeforeTests=[[vc valueForKey:@"ended"] boolValue];
++  BOOL controllerActive=[[[vc valueForKey:@"physicalController"] valueForKey:@"active"] boolValue];
++  BOOL hasWindow=vc.view.window&&overlay.window&&surface.window;
++  BOOL startupReady=controls&&foreground&&appeared&&hasWindow&&started&&playing&&fixtureStarted&&pathsOK&&dimensionsOK&&active&&visible&&startedPolicy&&controllerActive&&!endedBeforeTests;
++  uint64_t now=fixtureNow();
++  NSDictionary *startupPhases=@{@"foreground":@(foreground),@"appeared":@(appeared),@"has_window":@(hasWindow),@"started":@(started),@"playing":@(playing),
++   @"engine_started":@(fixtureStarted),@"paths_ok":@(pathsOK),@"dimensions_ok":@(dimensionsOK),@"engine_active":@(active),@"visible":@(visible),@"protected":@(startedPolicy),
++   @"controller_active":@(controllerActive),@"terminal_error":@(endedBeforeTests),@"status_text":status.text?:@"",@"deadline_reached":@(now>=deadline)};
++  if(!firstPhases)firstPhases=startupPhases;
++  if(!startupReady&&!endedBeforeTests&&now<deadline){
++   if(now>=nextDiagnostic){NSLog(@"USM fixture waiting for actual active session: %@",startupPhases);nextDiagnostic=now+2*NSEC_PER_SEC;}
++   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/5),dispatch_get_main_queue(),^{
++    [self inspectFixtureWithDeadline:deadline diagnosticAt:nextDiagnostic first:firstPhases];
++   });
++   return;
++  }
++  NSLog(@"USM fixture initial active session ready=%d: %@",startupReady,startupPhases);
++  NSUInteger startupWaitMs=(NSUInteger)((now-(deadline-30*NSEC_PER_SEC))/1000000ull);
++  if(!startupReady){
++   /* Do not fabricate downstream failures or interact with an inactive UI.
++      The outer required-key assertions fail closed because these tests did
++      not run, while the actual startup evidence survives in the receipt. */
++   writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"surface":@(visible),@"eagl_present":@(renderOK),
++    @"active_system_policy":@(startedPolicy),@"startup_ready":@NO,@"startup_phases":startupPhases,@"startup_first_phases":firstPhases,
++    @"startup_wait_ms":@(startupWaitMs),@"startup_blocked":@"Actual active session never reached before terminal error or bounded deadline; downstream interactions not executed.",
++    @"scope":@"actual production UIKit shell and pad; synthetic engine, typed coordinate touches, update/network stubs; no original game or physical controller"});
++   return;
+   }
    BOOL preset=usm_visual_preset_current()==USM_VISUAL_RESTORED;
-   BOOL visible=!overlay.hidden&&!surface.hidden&&status.hidden;
+-  BOOL visible=!overlay.hidden&&!surface.hidden&&status.hidden;
    BOOL iconsReady=overlay.loadedComicIconCount==10;
-   BOOL startedPolicy=protectedSession(vc,YES);
+-  BOOL startedPolicy=protectedSession(vc,YES);
 -  [overlay layoutIfNeeded];
 +  [overlay layoutIfNeeded];resetWorld(overlay);
    BOOL contextOK=overlay.visibleActionCount==8;
    direct=YES;usm_pad_context_scene(true,false);contextOK=contextOK&&overlay.visibleActionCount==0;
    direct=NO;usm_pad_context_scene(false,false);usm_pad_context_movie(true);contextOK=contextOK&&overlay.visibleActionCount==1;
-@@ -86,26 +205,153 @@
+@@ -86,27 +247,153 @@
    usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);
    contextOK=contextOK&&overlay.visibleActionCount==8;
    loading=YES;contextOK=contextOK&&overlay.visibleActionCount==0;loading=NO;
@@ -8562,10 +8605,13 @@
 -   writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@(visible),@"eagl_present":@(renderOK),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"context_visibility":@(contextOK),@"active_system_policy":@(startedPolicy),@"scope":@"actual app shell, synthetic engine fixture only"});
 +   BOOL diagnosticsFenced=copying&&[status.text containsString:@"Synthetic session completed"];
 +   BOOL lobbyTimerStopped=lobbyTimer&&!lobbyTimer.valid&&![vc valueForKey:@"duoTimer"];
-+   writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@(visible),@"eagl_present":@(renderOK),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"context_visibility":@(contextOK),@"contextual_controls":@(contextual),@"layout_bounds":@(boundsOK),@"overlay_snapshots":@(snapshots),@"map_accessible_close":@(mapOK),@"stock_affordance":@(stockOK),@"joystick_handoff":@(handoff),@"immediate_pause_touch":@(pauseTouch),@"boost_touch":@(boost),@"boost_slide_reanchor":@(boostLatch),@"boost_slide_phases":boostLatchPhases,@"traversal_camera_ownership":@(traversalCamera),@"traversal_camera_phases":traversalPhases,@"escape_touch":@(escape),@"controller_reset":@(controllerLifecycle),@"controller_generation":@(generationFenced),@"terminal_diagnostic_fence":@(diagnosticsFenced),@"terminal_lobby_timer":@(lobbyTimerStopped),@"updater_stub_initialized":@(updaterInitialized),@"active_system_policy":@(startedPolicy),@"scope":@"actual production UIKit shell and pad; synthetic engine, typed coordinate touches, update/network stubs; no original game or physical controller"});
++   writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@(visible),@"eagl_present":@(renderOK),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"context_visibility":@(contextOK),@"contextual_controls":@(contextual),@"layout_bounds":@(boundsOK),@"overlay_snapshots":@(snapshots),@"map_accessible_close":@(mapOK),@"stock_affordance":@(stockOK),@"joystick_handoff":@(handoff),@"immediate_pause_touch":@(pauseTouch),@"boost_touch":@(boost),@"boost_slide_reanchor":@(boostLatch),@"boost_slide_phases":boostLatchPhases,@"traversal_camera_ownership":@(traversalCamera),@"traversal_camera_phases":traversalPhases,@"escape_touch":@(escape),@"controller_reset":@(controllerLifecycle),@"controller_generation":@(generationFenced),@"terminal_diagnostic_fence":@(diagnosticsFenced),@"terminal_lobby_timer":@(lobbyTimerStopped),@"updater_stub_initialized":@(updaterInitialized),@"active_system_policy":@(startedPolicy),@"startup_ready":@(startupReady),@"startup_phases":startupPhases,@"startup_first_phases":firstPhases,@"startup_wait_ms":@(startupWaitMs),@"scope":@"actual production UIKit shell and pad; synthetic engine, typed coordinate touches, update/network stubs; no original game or physical controller"});
    });
-  });
- }
+- });
+-}
+-@end
++}
++@end
 --- a/simulator-smoke/shell_test.sh
 +++ b/simulator-smoke/shell_test.sh
 @@ -3,61 +3,157 @@
@@ -8727,7 +8773,7 @@
 + cp "$container/Documents/shell-test.json" "$out/$mode.json"
 + if [[ "$mode" == fixture ]];then
 +  for image in touch-controls.png map-overlay.png stock-hub-overlay.png boost-overlay.png escape-overlay.png;do
-+   test -s "$container/Documents/$image"; cp "$container/Documents/$image" "$out/$image"
++   if [[ -s "$container/Documents/$image" ]];then cp "$container/Documents/$image" "$out/$image";else echo "Fixture did not produce expected overlay: $image";fi
 +  done
 + fi
 + xcrun simctl io "$sim" screenshot "$out/$mode.png"
@@ -8750,7 +8796,7 @@
 +p=Path(sys.argv[1]);m=json.loads((p/'missing.json').read_text());f=json.loads((p/'fixture.json').read_text())
 +print(json.dumps({'missing':m,'fixture':f},indent=2))
 +required_missing=('controls','missing_rejected','system_restored')
-+required_fixture=('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility','contextual_controls','layout_bounds','overlay_snapshots','map_accessible_close','stock_affordance','joystick_handoff','immediate_pause_touch','boost_touch','boost_slide_reanchor','traversal_camera_ownership','escape_touch','controller_reset','controller_generation','terminal_diagnostic_fence','terminal_lobby_timer','updater_stub_initialized','active_system_policy')
++required_fixture=('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility','contextual_controls','layout_bounds','overlay_snapshots','map_accessible_close','stock_affordance','joystick_handoff','immediate_pause_touch','boost_touch','boost_slide_reanchor','traversal_camera_ownership','escape_touch','controller_reset','controller_generation','terminal_diagnostic_fence','terminal_lobby_timer','updater_stub_initialized','active_system_policy','startup_ready')
 +failed=[f'missing.{k}' for k in required_missing if m.get(k) is not True]+[f'fixture.{k}' for k in required_fixture if f.get(k) is not True]
 +for image in ('touch-controls.png','map-overlay.png','stock-hub-overlay.png','boost-overlay.png','escape-overlay.png'):
 + if not (p/image).is_file() or (p/image).stat().st_size==0:failed.append(image)
