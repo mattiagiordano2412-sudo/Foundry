@@ -44,8 +44,20 @@
   {
     "path": "port-runtime/integration/adapt.py",
     "before": "8f130d49e003ad62ae26110de60dfccd6a02ea846df1b5339f7857800fd22633",
-    "after": "92e59228e420653acbe2f93f562ae81340c00529bfb5b10e33cf374115b146a2",
-    "bytes": 39800
+    "after": "a43459bddd08f2efc5c76c684963991132a392f22f5b11eb8b35b45c45ff894a",
+    "bytes": 40086
+  },
+  {
+    "path": "port-runtime/integration/cinematic_camera.py",
+    "before": null,
+    "after": "7a55632f43af21ce370a915f2381f44c9999c3d50ec10cc8dbfbb73dc448a637",
+    "bytes": 6912
+  },
+  {
+    "path": "port-runtime/integration/framing_math.h",
+    "before": "dd0c8f2063a95c2b612ef255181b99ef9fdf59752ab1ab680d9a4354392aae8c",
+    "after": "29c1da026c68b4e5fc0630e0d8e2ddf8f0b52c94f6ef28dbb4186bb4b6538bdb",
+    "bytes": 1161
   },
   {
     "path": "port-runtime/integration/r9-update/UpdateCoordinator.h",
@@ -110,7 +122,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "da6fe72f70b03d34eb8bd9f6e3d7bf2669b9b52fca26bb70e0c0543739af187a",
-    "after": "e5b86c76d5a46f3fe0133a46417d658d092818d5b1ed4f7a80fbf3ac6437cdb0",
+    "after": "3ecb6b97ff5814dfd4740c519ff2bef1347e24c77f01f9cd3c8254b4f7edb776",
     "bytes": 10223
   },
   {
@@ -128,8 +140,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "6a059fa7aaaec7b3f88fec3f39f8212c2903a4ec5a6b0a0f3666107419c529f6",
-    "after": "4ec1829952244a995f96dc8dde8f832fb69c319f9049bbb0be1dac5835212935",
-    "bytes": 176826
+    "after": "72a09b02767be9d3caaedcfa3ffe3649a63c382e4400d27b584a4a49635f3e93",
+    "bytes": 178262
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
@@ -200,8 +212,8 @@
   {
     "path": "simulator-smoke/shell_fixture.m",
     "before": "92604e8713dd5dee0efcc1334f34cb2d243527301598780dcddf86bd61b87db2",
-    "after": "4c9da271b11985fa86822fe6c15e418475b2e5697ca03adffee5827fd5655670",
-    "bytes": 47148
+    "after": "4f72039f7da9f46e06764199a25591a173aac05c8abc5c91944bf36cc5302a33",
+    "bytes": 47679
   },
   {
     "path": "simulator-smoke/shell_test.sh",
@@ -212,8 +224,8 @@
   {
     "path": "simulator-smoke/test_r21_integration_contract.py",
     "before": "e04d504b0d86b66bcc258a32c67028da5ff64dc973fa6974f78ecbca3ed3fce2",
-    "after": "d1db0ca8d0cd901431171028babc5aff9f4d39f27a91447b85b689d58cc44f32",
-    "bytes": 6177
+    "after": "cd3961be335b4c45781544c8e800a4325a34fd6e75b1b76c3b6a128285da9e20",
+    "bytes": 6591
   },
   {
     "path": "simulator-smoke/update-native/UpdateCoordinator.h",

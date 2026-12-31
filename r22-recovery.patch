@@ -221,6 +221,101 @@
  print('Native loader draft generated; exact SHA checked before guest PE mapping; no JNI remains.')
  
  from mobile_menu import transform as mobile_menu_transform
+@@ -513,6 +524,9 @@
+ from menu_crisp import gl as r9_crisp_gl, options as r9_crisp_options, controls as r9_crisp_controls, hud as r9_crisp_hud, pause_footer as r9_crisp_pause, user32 as r9_crisp_user32, input_poll as r9_crisp_input
+ for patchname in ('r9-camera.patch','framing.patch'):
+     subprocess.run(['patch','-p1','-d',str(dst),'-i',str(r9dir/patchname)],check=True)
++from cinematic_camera import transform as transform_cinematic_camera
++edit('widescreen.c',transform_cinematic_camera)
++edit('options_menu.c',lambda s:exactly(s,'10% closer view when roaming; stock for scripted cameras.','Cinematic Free Roam camera; original scripted cameras retained.'))
+ edit('hud_fix.c',r9_hud)
+ edit('hud_fix.c',lambda s:exactly(s,'static float g_radar_yoff;', '''#ifdef USM_UPDATE_ENABLED
+ #include "layout_profile.h"
+--- /dev/null
++++ b/port-runtime/integration/cinematic_camera.py
+@@ -0,0 +1,71 @@
++"""Cinematic camera in verified natural Free Roam; preserves native collision."""
++HELPER = r'''
++static bool cinematic_world(uint32_t *hero_out,uint32_t *term_out,unsigned *state_out){
++ extern bool usm_loading_active(void),usm_tutorial_pointer_active(void),usm_direct_menu_active(void);
++ if(options_get_free_framing()<=100||!usm_free_mode_active()||usm_pad_context_mode()!=USM_TOUCH_WORLD||usm_pad_menu_is_open()||usm_loading_active()||usm_tutorial_pointer_active()||usm_direct_menu_active()||LD8(0x96ff99u)||LD8(0x96ff9au)||LD8(0x96f7c0u))return false;
++ uint32_t manager=LD32(0x968518u),world=LD32(0x95c770u);
++ if(!framing_mem(manager,0x44)||LD32(manager+0x3c)||LD32(manager+0x40)||!framing_mem(world,0x234))return false;
++ uint32_t hero=LD32(world+0x230u);if(!framing_mem(hero,0x90)||LD32(hero)!=0x8846d0u)return false;
++ uint32_t info=LD32(hero+0x8cu);if(!framing_mem(info,0x424)||LD32(info)!=0x87ead8u||LD32(info+0x420u)!=1u)return false;
++ unsigned st=LD32(info+0x0cu);if(st!=1u&&st!=3u)return false;
++ uint32_t root=LD32(0x9682e0u);if(!framing_mem(root,0xc4))return false;uint32_t lock=LD32(root+0xc0);if(!framing_mem(lock,0x344)||LD32(lock+0x340))return false;
++ uint32_t cam=LD32(0x959a70u);if(!framing_mem(cam,0x1d0)||LD32(cam)!=0x8820e0u||LD8(cam+0x1bc)||LD8(cam+0x1ce)!=1||LD8(cam+0x1cc))return false;
++ uint32_t node=LD32(cam+0x1a0u);if(!framing_mem(node,0xc)||LD32(node)!=0x881e9cu||!framing_not_fixed(node))return false;
++ bool collision=false;for(unsigned i=0;i<16;++i){if(!framing_mem(node,0xc))return false;uint32_t vt=LD32(node);if(vt==0x881ff8u&&framing_mem(vt,0x14)&&LD32(vt+0x10u)==0x4b6ef0u)collision=true;if(vt==0x882408u){if(!collision||LD32(node+4)!=cam||LD32(node+8))return false;*hero_out=hero;*term_out=node;*state_out=st;return true;}node=LD32(node+8);}
++ return false;
++}
++static struct {uint32_t hero;uint64_t t;float x,z,speed;} cinematic_motion;
++void usm_cinematic_targets(uint32_t node,uint32_t input,unsigned state,float *lo,float *hi){
++ extern bool usm_orbit_hold_live(void);uint32_t hero,terminal;unsigned native_state;
++ if(!cinematic_world(&hero,&terminal,&native_state)||terminal!=node||state!=native_state||!framing_mem(node,0x20)||LD32(node)!=0x882408u||!framing_mem(input,0x58)||LD32(input+0x54u)!=hero){cinematic_motion.hero=0;return;}
++ float ux=LDF32(input+0x30u),uy=LDF32(input+0x34u),uz=LDF32(input+0x38u);
++ float upsq=ux*ux+uy*uy+uz*uz;
++ if(!isfinite(upsq)||uy<.95f||upsq<.98f||upsq>1.02f)return;
++ float oldmin=LDF32(input+0x1cu),oldmax=LDF32(input+0x20u);if(!isfinite(oldmin)||!isfinite(oldmax)||oldmin<=0.f||oldmax<oldmin||oldmax>40.f)return;
++ uint32_t m=LD32(hero+0x14u);float speed=0.f;
++ if(framing_mem(m,0x3c)){float x=LDF32(m+0x30u),z=LDF32(m+0x38u);uint64_t t=usm_now_ns();if(isfinite(x)&&isfinite(z)&&t){if(cinematic_motion.hero!=hero||t<=cinematic_motion.t||t-cinematic_motion.t>800000000ull){cinematic_motion.hero=hero;cinematic_motion.t=t;cinematic_motion.x=x;cinematic_motion.z=z;cinematic_motion.speed=0.f;}else{speed=cinematic_motion.speed;float dt=(float)(t-cinematic_motion.t)*1e-9f;if(dt>=.08f){float v=hypotf(x-cinematic_motion.x,z-cinematic_motion.z)/dt;if(isfinite(v)&&v<45.f)speed=cinematic_motion.speed+(v-cinematic_motion.speed)*(1.f-expf(-dt/.18f));cinematic_motion.t=t;cinematic_motion.x=x;cinematic_motion.z=z;cinematic_motion.speed=speed;}}}}
++ float run=fminf(1.f,fmaxf(0.f,(speed-.35f)/3.f));
++ float mind=2.10f+.70f*run,maxd=3.00f+1.00f*run,low=.02f-.02f*run,high=.17f-.05f*run;
++ if(state==3u){mind=3.8f;maxd=5.2f;low=-.07f;high=.08f;}
++ STF32(input+0x1cu,mind);STF32(input+0x20u,maxd);
++ /* Manual orbit keeps native stock pitch limits; no input changes. */
++ if(!usm_orbit_hold_live()){*lo=low;*hi=high;}
++}
++void usm_cinematic_align(uint32_t node,uint32_t input,uint32_t out,unsigned state){
++ extern bool usm_orbit_hold_live(void);static uint32_t last_hero;static uint64_t last;
++ uint32_t hero,terminal;unsigned native_state;USMPad p=usm_pad_snapshot();
++ if(state!=1u||!cinematic_world(&hero,&terminal,&native_state)||native_state!=1u||terminal!=node||!framing_mem(input,0x58)||LD32(input+0x54u)!=hero||!framing_mem(out,0x24)||usm_orbit_hold_live()||usm_pad_actual_combat()||usm_pad_actual_swing()||p.lx>2000||p.lx< -2000||p.ly>2000||p.ly< -2000||cinematic_motion.hero!=hero||cinematic_motion.speed>.75f){last_hero=0;return;}
++ uint32_t m=LD32(hero+0x14u);if(!framing_mem(m,0x3c))return;
++ uint64_t t=usm_now_ns();if(last_hero!=hero||!last||t<=last||t-last>500000000ull){last_hero=hero;last=t;return;}float dt=(float)(t-last)*1e-9f;if(dt<.001f)return;last=t;dt=fminf(dt,.08f);
++ float tx=LDF32(input),tz=LDF32(input+8),px=LDF32(out)-tx,pz=LDF32(out+8)-tz;
++ float fx=LDF32(m+0x20u),fz=LDF32(m+0x28u);
++ float plen=hypotf(px,pz),flen=hypotf(fx,fz);if(!isfinite(plen)||!isfinite(flen)||plen<1.f||plen>15.f||flen<.75f||flen>1.25f)return;
++ float delta=atan2f(-fz,-fx)-atan2f(pz,px);delta=atan2f(sinf(delta),cosf(delta));float step=fminf(1.3f*dt,fabsf(delta)*(1.f-expf(-dt/.45f)));if(fabsf(delta)<.012f)return;step=copysignf(step,delta);float cs=cosf(step),sn=sinf(step);
++ float ax=LDF32(out+0x0cu),az=LDF32(out+0x14u),ux=LDF32(out+0x18u),uz=LDF32(out+0x20u);if(!isfinite(ax)||!isfinite(az)||!isfinite(ux)||!isfinite(uz))return;
++ STF32(out,tx+cs*px-sn*pz);STF32(out+8u,tz+sn*px+cs*pz);
++ STF32(out+0x0cu,cs*ax-sn*az);STF32(out+0x14u,sn*ax+cs*az);STF32(out+0x18u,cs*ux-sn*uz);STF32(out+0x20u,sn*ux+cs*uz);
++}
++
++'''
++
++def transform(s):
++ def exact(a,b):
++  nonlocal s
++  assert s.count(a)==1,a
++  s=s.replace(a,b)
++ exact('static int framing_gate(',HELPER+'\nstatic int framing_gate(')
++ exact('LD32(info+0x0cu)!=1u||usm_pad_actual_swing()','(LD32(info+0x0cu)!=1u&&LD32(info+0x0cu)!=3u)')
++ exact('if(!framing_not_fixed(sub))return 10;','if(!framing_not_fixed(sub))return 10; uint32_t ch,ct;unsigned cs;if(!cinematic_world(&ch,&ct,&cs)||ch!=hero)return 10;')
++ exact('float replacement=scale>1.f?usm_framing_fov(eff,d,scale):2.f*atanf(tanf(eff*.5f)*d);',"""float pct=options_get_free_framing();
++    float stock_tan=tanf(eff*.5f)*d;
++    float blend=pct>100.f?fminf(1.f,fmaxf(0.f,(scale-1.f)/((pct-100.f)*.01f))):0.f;
++    float desired_tan=tanf(29.f*0.0174532925199433f)*(4.f/3.f)*d;
++    /* Keep native collision and widen optical framing only when the
++       actual solved camera is squeezed close to the verified local hero. */
++    if(blend>0.f){uint32_t h,n;unsigned st;if(cinematic_world(&h,&n,&st)){uint32_t cam=LD32(0x959a70u),cm=LD32(cam+0x14u),hm=LD32(h+0x14u);if(framing_mem(cm,0x3c)&&framing_mem(hm,0x3c)){float dx=LDF32(cm+0x30u)-LDF32(hm+0x30u),dy=LDF32(cm+0x34u)-LDF32(hm+0x34u),dz=LDF32(cm+0x38u)-LDF32(hm+0x38u),radius=sqrtf(dx*dx+dy*dy+dz*dz);if(isfinite(radius)){float s=fminf(1.f,fmaxf(0.f,(radius-1.6f)/1.2f));blend*=s*s*(3.f-2.f*s);}}}}
++    float replacement=2.f*atanf(stock_tan+(desired_tan-stock_tan)*blend);""")
++ return s
++if __name__=='__main__':
++ import sys
++ from pathlib import Path
++ p,o=map(Path,sys.argv[1:3]);o.write_text(transform(p.read_text()))
+--- a/port-runtime/integration/framing_math.h
++++ b/port-runtime/integration/framing_math.h
+@@ -14,7 +14,7 @@
+ static inline float usm_framing_step(USMFramingRamp *s,bool safe,int percent,uint64_t t){
+     percent=usm_framing_param(percent);
+     if(!safe||percent==100||!t){s->since=s->last=0;return 1.f;}
+-    if(!s->since||t<s->last||t-s->last>200000000ull)s->since=t;
++    if(!s->since||t<s->last||t-s->last>2000000000ull)s->since=t;
+     s->last=t;
+     float p=fminf((float)(t-s->since)/300000000.f,1.f);
+     float smooth=p*p*(3.f-2.f*p);
 --- a/port-runtime/integration/r9-update/UpdateCoordinator.h
 +++ b/port-runtime/integration/r9-update/UpdateCoordinator.h
 @@ -1,5 +1,8 @@
@@ -824,8 +919,8 @@
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "6a059fa7aaaec7b3f88fec3f39f8212c2903a4ec5a6b0a0f3666107419c529f6",
 -    "bytes": 166137
-+    "sha256": "4ec1829952244a995f96dc8dde8f832fb69c319f9049bbb0be1dac5835212935",
-+    "bytes": 176826
++    "sha256": "72a09b02767be9d3caaedcfa3ffe3649a63c382e4400d27b584a4a49635f3e93",
++    "bytes": 178262
    },
    {
      "phase": "post",
@@ -1147,20 +1242,29 @@
     loading artwork; reflected repeat tiles never sample the logo/characters. */
 -static bool r8_loading_extend(Ctx*c,const Hud*h,uint32_t q,float l,float r,float t,float b){
 - if(h->sx>=.999f||h->sy<.999f||r-l<630||r-l>650||b-t<470||b-t>490)return false;
-+static bool native_edge_extend(Ctx*c,const Hud*h,uint32_t q,float l,float r,float t,float b){
++static bool native_edge_extend_sides(Ctx*c,const Hud*h,uint32_t q,float l,float r,float t,float b,unsigned sides){
 + if(h->sx>=.999f||h->sy<.999f||r-l<630||r-l>650||b-t<1||b-t>640)return false;
   float ul[4],ur[4];
   for(unsigned i=0;i<4;i++){
     float yy=LDF32(q+20*i+4);bool foundl=false,foundr=false;
-@@ -790,6 +847,7 @@
+@@ -772,6 +829,7 @@
+  if(!tmp||tmp==q)return false;
+  const float strip=(r-l)*.18f;
+  for(unsigned side=0;side<2;side++){
++   if(!(sides&(1u<<side)))continue;
+    float inner=side?r:l,outer=side?UnX(h,640.f):UnX(h,0.f);
+    for(unsigned n=0;n<16;n++){
+      float rem=side?outer-inner:inner-outer;if(rem<=.05f)break;
+@@ -790,6 +848,8 @@
   return true;
  }
  
++static bool native_edge_extend(Ctx*c,const Hud*h,uint32_t q,float l,float r,float t,float b){return native_edge_extend_sides(c,h,q,l,r,t,b,3u);}
 +static bool r8_loading_extend(Ctx*c,const Hud*h,uint32_t q,float l,float r,float t,float b){return b-t>=470&&b-t<=490&&native_edge_extend(c,h,q,l,r,t,b);}
  
  /* Host-verified actual original startup/pre-main art calls, distinct from
     loading_bkg and the later stable title actor. */
-@@ -802,6 +860,21 @@
+@@ -802,6 +862,21 @@
  }
  static bool r8_early_background(uint32_t p,uint32_t caller){
   return (caller==0x622ce7u||caller==0x61329cu)&&hp_name_prefix(p,"mm_bkg_");
@@ -1182,7 +1286,7 @@
  }
  static void title_original_77afe0(Ctx* c) {
      menu_trace_quad(c);
-@@ -851,7 +924,14 @@
+@@ -851,7 +926,26 @@
          uint32_t tex = LD32(q + 0x60), blend = LD32(q + 0x58);
          int solid = !tex || tex == LD32(WHITE_TEXTURE);
          int effect = blend == 3 || blend == 4 || blend == 6 || blend == 7 || blend == 8;  /* additive/subtractive: a flash must not get bars */
@@ -1191,14 +1295,26 @@
 +          ((LD32(sp+16)==0x62dc77u&&(title_panel_name(c->esi,"u_mm_bkg_01")||title_panel_name(c->esi,"u_mm_bkg_02")||title_panel_name(c->esi,"u_mm_bkg_03")||title_panel_name(c->esi,"u_mm_title_box_02")||title_panel_name(c->esi,"u_mm_title_box_03")))||
 +           (LD32(sp+16)==0x614469u&&(title_panel_name(c->esi,"u_char_bkg_01")||title_panel_name(c->esi,"u_char_bkg_02")||title_panel_name(c->esi,"u_char_bkg_03")||title_panel_name(c->esi,"u_char_bkg_detail_01")||title_panel_name(c->esi,"u_char_bkg_detail_02")))||
 +           (LD32(sp+16)==0x614d19u&&(title_panel_name(c->esi,"u_cost_bkg_01")||title_panel_name(c->esi,"u_cost_bkg_02")||title_panel_name(c->esi,"u_cost_bkg_03")||title_panel_name(c->esi,"u_cost_bkg_04")||title_panel_name(c->esi,"u_cost_bkg_05")))||
-+           ((LD32(sp+16)==0x620197u||LD32(sp+16)==0x61ed87u)&&(title_panel_name(c->esi,"pm_all_back_01")||title_panel_name(c->esi,"pm_all_back_02")||title_panel_name(c->esi,"pm_all_back_02a")||title_panel_name(c->esi,"pm_all_back_02b")||title_panel_name(c->esi,"pm_all_back_03")||title_panel_name(c->esi,"pm_all_back_04")||title_panel_name(c->esi,"pm_all_back_05")))||native_extra_unlock_panel(c->esi,false));
-+        if(unlock_segment){
++           ((LD32(sp+16)==0x620197u||LD32(sp+16)==0x61ed87u||LD32(sp+16)==0x61d70au)&&(title_panel_name(c->esi,"pm_all_back_01")||title_panel_name(c->esi,"pm_all_back_02")||title_panel_name(c->esi,"pm_all_back_02a")||title_panel_name(c->esi,"pm_all_back_02b")||title_panel_name(c->esi,"pm_all_back_03")||title_panel_name(c->esi,"pm_all_back_04")||title_panel_name(c->esi,"pm_all_back_05")))||native_extra_unlock_panel(c->esi,false));
++        /* The three original pm_all scrolling banner layers are 641x79
++           native quads. At rest an art layer can cross only one canvas
++           edge, unlike a fixed full-width backdrop. Extend just the edge
++           it actually crosses; don't stretch, fill its opposite interior
++           or pin the moving layer to the screen. */
++        bool moving_banner=ra==0x6160ccu&&title_mem(sp,20)&&rectangle&&right-left>=630.f&&right-left<=650.f&&bottom-top>=75.f&&bottom-top<=85.f&&
++          (LD32(sp+16)==0x620197u||LD32(sp+16)==0x61ed87u||LD32(sp+16)==0x61d70au)&&
++          (title_panel_name(c->esi,"pm_all_back_02")||title_panel_name(c->esi,"pm_all_back_02a")||title_panel_name(c->esi,"pm_all_back_02b"));
++        unsigned crossed_edges=(left<=1.f&&right>0.f?1u:0u)|(right>=639.f&&left<640.f?2u:0u);
++        if(moving_banner&&crossed_edges){
++            if(!native_edge_extend_sides(c,&h,q,left,right,top,bottom,crossed_edges)&&unlock_segment)
++              for(unsigned i=0;i<4;i++)STF32(q+20*i,UnX(&h,LDF32(q+20*i)));
++        }else if(unlock_segment){
 +            if(!native_edge_extend(c,&h,q,left,right,top,bottom))for(unsigned i=0;i<4;i++)STF32(q+20*i,UnX(&h,LDF32(q+20*i)));
 +        }else if (fullscreen && (solid || effect)) {
              for (int i = 0; i < 4; i++) {  /* fades, flashes, loading screens cover the whole back buffer */
                  float x = LDF32(q + 20 * i), y = LDF32(q + 20 * i + 4);
                  STF32(q + 20 * i, UnX(&h, x == left ? fminf(left, 0.0f) : fmaxf(right, 640.0f)));
-@@ -860,9 +940,18 @@
+@@ -860,9 +954,18 @@
          } else if (fullscreen && tex) {
              /* artwork keeps its aspect; the unused screen area is covered. add_quad_orig leaves our esp as it found it */
              float z = LDF32(q + 0x50);
@@ -1219,7 +1335,7 @@
           } else if(health_fit.s>1.f){
              for(int i=0;i<4;i++){float x=LDF32(q+20*i),y=LDF32(q+20*i+4);
                  STF32(q+20*i,health_fit.x+(x-health_fit.x)*health_fit.s+g_woff);
-@@ -1084,6 +1173,7 @@
+@@ -1084,6 +1187,7 @@
  static void peer_diag_submit(Ctx*c){
   original_crime_observe(c);
  #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
@@ -1227,7 +1343,7 @@
   wd_stock_hero_draw(c); /* read-only actual local actor candidate; no online/render mutation */
  #endif
   if(title_mem(c->esp,20)&&LD32(c->esp)==0x4f9bb8u&&title_mem(LD32(0x95c770u),0x234)&&c->esi==LD32(LD32(0x95c770u)+0x230)){
-@@ -1115,9 +1205,30 @@
+@@ -1115,9 +1219,30 @@
    if(!live_start(usm_now_ns()))return;
   }
   USMStockMissionSnapshot stock;
@@ -1261,7 +1377,18 @@
    if(duo)live_presence_only(usm_now_ns());return;
   }
   if(!duo){if(classic){float pos[3]={LDF32(matrix+48),LDF32(matrix+52),LDF32(matrix+56)};dr_obj_solo_pose(pos,usm_now_ns());}return;}
-@@ -2143,20 +2254,28 @@
+@@ -1625,7 +1750,9 @@
+  int x=0,y=0,ww=0,hh=0;
+  switch(ra){
+  case 0x5a702f:x=0;y=0;ww=640;hh=480;break;
+- case 0x5a7078:x=0;y=0;ww=640;hh=113;break;
++ case 0x5a7078: /* Original backdrop banner opening is logical y71..149.
++                    Keep mobile band size, covering it without black seam. */
++    x=0;y=37;ww=640;hh=113;break;
+  case 0x5a70c5:x=32;y=113;ww=576;hh=365;break;
+  case 0x5a7115:x=38;y=119;ww=564;hh=353;break;
+  case 0x5a7162:{float d=isfinite(g_aspect_diff)&&g_aspect_diff>.25f?g_aspect_diff:1.f;
+@@ -2143,20 +2270,28 @@
   if(!title_mem(pause_actor,0x100)||LD32(pause_actor)!=0x893f38u||!(LD8(pause_actor+0x28)&0x80)||LD8(pause_actor+0xf8)||
   (title_mem(0x965c21u,1)&&LD8(0x965c21u))){atomic_store(&usm_pause_resume_seen,0);usm_pad_pause_resume_clear();pause_resume_live=false;}
  }
@@ -1281,8 +1408,8 @@
 - if(inner){pause_resume_live=true;uint64_t t=usm_now_ns();atomic_store(&usm_pause_resume_seen,t);usm_pad_pause_resume_seen(pause_actor,t);}
 + uint32_t common=LD32(sp+12),p=c->esi,ra=LD32(sp+16);
 + if(!title_mem(common,0x28))return false;
-+ bool outer=(ra==0x61c4edu||ra==0x620217u||ra==0x61eebfu)&&p==LD32(common+0x18)&&title_panel_name(p,"pm_nav_bar_01");
-+ bool inner=(ra==0x61c4fbu||ra==0x620225u||ra==0x61eecdu)&&p==LD32(common+0x1c)&&title_panel_name(p,"pm_nav_bar_02");
++ bool outer=(ra==0x61c4edu||ra==0x620217u||ra==0x61eebfu||ra==0x61d842u)&&p==LD32(common+0x18)&&title_panel_name(p,"pm_nav_bar_01");
++ bool inner=(ra==0x61c4fbu||ra==0x620225u||ra==0x61eecdu||ra==0x61d850u)&&p==LD32(common+0x1c)&&title_panel_name(p,"pm_nav_bar_02");
 + bool unlock=(ra==0x62dd02u&&title_panel_name(p,"u_mm_nav_bar_01"))||(ra==0x62dd10u&&title_panel_name(p,"u_mm_nav_bar_02"))||
 +             (ra==0x6144f3u&&title_panel_name(p,"u_char_nav_bar_01"))||(ra==0x614501u&&title_panel_name(p,"u_char_nav_bar_02"))||
 +             (ra==0x614da2u&&title_panel_name(p,"u_cost_nav_bar_01"))||(ra==0x614db0u&&title_panel_name(p,"u_cost_nav_bar_02"));
@@ -1302,7 +1429,7 @@
  }
  static bool pause_quad_reflow(Ctx*c,uint32_t q){uint32_t sp=c->esp;if(!title_mem(sp,20)||LD32(sp)!=0x6160ccu)return false;uint32_t a=LD32(sp+12),ra=LD32(sp+16),p=c->esi;if(!pause_valid(a))return false;
   Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}
-@@ -2181,36 +2300,77 @@
+@@ -2181,36 +2316,77 @@
   if(crest){nl=275+(l-320.5f)*.85f*hx;nr=275+(r-320.5f)*.85f*hx;nt=105+(t-107.5f)*.85f*hy;nb=105+(b-107.5f)*.85f*hy;}
   if(blue){float f=fmaxf((nr-nl)/((r-l)*hx),(nb-nt)/((b-t)*hy));uc=fminf(1,(nr-nl)/((r-l)*hx*f));vc=fminf(1,(nb-nt)/((b-t)*hy*f));}
   pause_actor=a;pause_seen=usm_now_ns();usm_pad_tutorial_forget();r8_loading_direct_clear();usm_touch_mark_native_menu();atomic_store(&usm_direct_menu_seen,usm_now_ns());
@@ -1404,7 +1531,7 @@
  
  
  /* The original small tutorial class has no exposed mode flag. Validate its
-@@ -2340,7 +2500,7 @@
+@@ -2340,7 +2516,7 @@
  #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
   wd_hub_quad(c); /* exact original unlock_menu visible panel; no fabricated menu */
  #endif
@@ -1413,7 +1540,7 @@
   if(pause_transition_panel(c))pause_transition_seen=usm_now_ns();
   r8_qte_visible_quad(c);
   if(title_mem(c->esp,20)&&LD32(c->esp)==0x6160ccu){if(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(c->esp+16))||r8_early_background(c->esi,LD32(c->esp+16)))r8_loading_backdrop_mark();else if(title_panel_name(c->esi,"mm_loading_bar_gauge")&&!usm_press_start_active())r8_loading_mark();}
-@@ -2353,7 +2513,8 @@
+@@ -2353,7 +2529,8 @@
   }
  
   uint32_t q=title_mem(c->esp,8)?LD32(c->esp+4):0,save[16];bool changed=false;
@@ -1423,7 +1550,7 @@
   title_original_77afe0(c);
   if(changed)for(unsigned i=0;i<4;i++){for(unsigned j=0;j<4;j++)ST32(q+20*i+4*j,save[i*4+j]);}
  }
-@@ -2654,7 +2815,11 @@
+@@ -2654,7 +2831,11 @@
     name bytes. Feed verified original OK rectangle as a real native tap. */
  static FreeProfileAuto free_profile;
  #define FREE_PROFILE_OWNER UINT64_C(0x4652454550524f46)
@@ -1436,7 +1563,7 @@
  void usm_free_profile_tick(void){
   if(free_profile.phase==AUTO_IDLE||free_profile.phase==AUTO_DONE)return;
   uint64_t now=usm_now_ns();bool active=usm_free_mode_active(),stable=active&&profile_game_context();
-@@ -2729,11 +2894,12 @@
+@@ -2729,11 +2910,12 @@
   }}return route.consume;
  }
  void f_779c40(Ctx*c){
@@ -2278,7 +2405,7 @@
 -static BOOL fixtureStarted,pathsOK,renderOK,active,dimensionsOK;
 -static BOOL loading,modal,direct,start,mapSeen,profileSeen,profileBack,pauseResume;
 +static BOOL fixtureStarted,pathsOK,renderOK,active,dimensionsOK,inactiveOpenFenced,inactivePresentFenced,inactivePresentTested;
-+static BOOL loading,modal,direct,start,mapSeen,profileSeen,profileBack,pauseResume,crimeObserved;
++static BOOL loading,modal,direct,start,mapSeen,profileSeen,profileBack,pauseResume,nativePauseBack,crimeObserved;
  static unsigned stockState,stockRequest,stockCalls,profileCalls;static BOOL stockPending,updaterInitialized;
  static unsigned updaterSync,lobbyPumps;
 +static _Atomic unsigned updaterPrepareCalls,updaterPrepareReturned,updaterPreparedOffMain,updaterStackReady,fixtureStartCalls;
@@ -2313,7 +2440,7 @@
  USMQTEPolicy usm_logic_qte_policy(int meter){return meter<0||meter>1000?(USMQTEPolicy){-1,20,1200,48}:meter<500?(USMQTEPolicy){2,24,750,48}:(USMQTEPolicy){1,20,650,52};}
  bool usm_logic_qte_accept(USMQTEPolicy p,int d,int ms,bool inside){if(!inside||d<0||d>160||ms<0||ms>3000)return false;if(p.mode==-1||p.mode==0)return true;if(p.mode<0||p.mode>2||p.swipe_points<12||p.swipe_points>45)return false;return p.mode==2||(d>=p.swipe_points&&ms>=40&&ms<=1500);}
  bool usm_native_map_active(void){return mapSeen;}
-+bool usm_native_pause_back_available(void){return false;}
++bool usm_native_pause_back_available(void){return nativePauseBack;}
  unsigned usm_wd_stock_menu_state(void){return stockPending?0:stockState;}
  bool usm_wd_stock_request(unsigned action){bool valid=!stockPending&&((stockState==1&&action==1)||(stockState==2&&(action==1||action==2))||(stockState==3&&(action==3||action==4)));if(valid){stockPending=YES;stockRequest=action;stockCalls++;}return valid;}
  bool usm_profile_back_available(void){return profileBack;}
@@ -2330,7 +2457,7 @@
   }return from;
  }
 -static void resetWorld(USMTouchView*v){loading=modal=direct=start=mapSeen=profileSeen=profileBack=pauseResume=NO;stockState=stockRequest=0;stockPending=NO;usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);[v resetInput];(void)v.visibleActionCount;usm_pad_set_haptics(false);}
-+static void resetWorld(USMTouchView*v){loading=modal=direct=start=mapSeen=profileSeen=profileBack=pauseResume=crimeObserved=NO;stockState=stockRequest=0;stockPending=NO;usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);[v resetInput];(void)v.visibleActionCount;usm_pad_set_haptics(false);}
++static void resetWorld(USMTouchView*v){loading=modal=direct=start=mapSeen=profileSeen=profileBack=pauseResume=nativePauseBack=crimeObserved=NO;stockState=stockRequest=0;stockPending=NO;usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);[v resetInput];(void)v.visibleActionCount;usm_pad_set_haptics(false);}
  static UIView *find(UIView *v,Class cls){
   if(!v)return nil;if([v isKindOfClass:cls])return v;
   for(UIView *c in v.subviews){UIView *r=find(c,cls);if(r)return r;}return nil;
@@ -2488,7 +2615,7 @@
    modal=YES;mapOK=mapOK&&overlay.visibleActionCount==0&&overlay.accessibilityElements.count==0;modal=NO;
    loading=YES;mapOK=mapOK&&overlay.visibleActionCount==0&&overlay.accessibilityElements.count==0;loading=NO;
    mapSeen=NO;usm_pad_context_scene(false,false);mapOK=mapOK&&overlay.visibleActionCount==8;
-@@ -273,18 +391,31 @@
+@@ -273,18 +391,37 @@
    /* Stock affordances use synthetic observed native state only. The actual
     * game-thread wardrobe adapter is tested separately; no unlock is claimed. */
    resetWorld(overlay);usm_pad_context_scene(true,false);direct=YES;stockState=1;
@@ -2526,10 +2653,16 @@
 +  stockOK=stockOK&&overlay.visibleActionCount==0;
 +  backSwipe=beginTouch(overlay,backKey);moveTouch(overlay,backSwipe,CGPointMake(backKey.x+90,backKey.y));endTouch(overlay,backSwipe);
 +  stockOK=stockOK&&guestFrame().buttons==PADBIT(10)&&!guestFrame().buttons;
++  /* Original Characters/Message Log close with the ordinary native Pause
++     edge, not ACTION. Both were observed in the real renderer. */
++  resetWorld(overlay);usm_pad_context_scene(true,false);nativePauseBack=YES;direct=YES;
++  stockOK=stockOK&&overlay.visibleActionCount==0;
++  backSwipe=beginTouch(overlay,backKey);moveTouch(overlay,backSwipe,CGPointMake(backKey.x+90,backKey.y));endTouch(overlay,backSwipe);
++  stockOK=stockOK&&guestFrame().buttons==PADBIT(10)&&!guestFrame().buttons;
  
    /* Actual UIKit movement contacts: no stale axis on handoff or pause. */
    resetWorld(overlay);CGPoint left=CGPointMake(CGRectGetMinX(safe)+60,CGRectGetMinY(safe)+safe.size.height*.70),other=CGPointMake(left.x+80,left.y);
-@@ -393,7 +524,7 @@
+@@ -393,7 +530,7 @@
     BOOL ended=!status.hidden&&overlay.hidden&&surface.hidden&&!active&&protectedSession(vc,NO);
     BOOL diagnosticsFenced=copying&&[status.text containsString:@"Synthetic session completed"];
     BOOL lobbyTimerStopped=lobbyTimer&&!lobbyTimer.valid&&![vc valueForKey:@"duoTimer"];
@@ -2612,17 +2745,20 @@
  require(pre+'port-input/pad.c','usm_pad_boost_available','usm_pad_hud_geometry_publish','physical_gamepad.h')
  require(pre+'port-input/pad.c','usm_pad_native_transition_begin','usm_pad_native_transition_active')
  require('port-runtime/wardrobe/wardrobe_gl.c','weighted_punk_reader.inc','wdr1_read','WD_CLASSIC')
-@@ -38,6 +38,9 @@
+@@ -38,6 +38,12 @@
  require(duo+'live.c','rigEpochSeq','invalidate_remote_pose')
  require(duo+'peer_rig_family.h','peer_rig_inverse_digest','peer_rig_verify_inverse')
  require(post+'hud.c','save_done_observe','usm_save_done_consume','fabsf(x)>5000')
 +require(post+'hud.c','stock.active&&!stock.busy&&stock.trigger_known','after.manager_token==stock.manager_token','after.active_token==stock.active_token','after.trigger_token==stock.trigger_token','stock.busy||(stock.active&&!permit_crime)','[ORIGINAL_CRIME_PEER_RENDER]')
 +require(post+'USMApp.m','preparationComplete','protectedDataAvailable','prepareStartup','attachStartup','setStartupSuspended')
++require('port-runtime/integration/cinematic_camera.py','collision||','0x4b6ef0u','usm_cinematic_targets','usm_cinematic_align','29.f*0.0174532925199433f','radius-1.6f','mind=2.10f','maxd=3.00f')
++require('port-runtime/wardrobe/wardrobe_free_entry.inc','set_hero_costume(str)','exact local actor stock mesh verified','wd_entry_idle','original_mask')
++require('port-runtime/wardrobe/wardrobe_gl.c','CLASSIC_IDLE.WDI')
 +require('port-runtime/integration/adapt.py','Memoria insufficiente per avviare o continuare il gioco.','g_ctx_key_error')
  require(post+'options.c','usm_city_alert_specific_crime','usm_city_alert_headline')
  require(post+'USMApp.m','USMGameController','duo_title_confirm_request','room_stop')
  require(net+'Nearby.inc','usm-roam21','room_start_sky','ul_control_encode_sky','UL_ABORT_CMD')
-@@ -47,6 +50,7 @@
+@@ -47,6 +53,7 @@
  assert 'v->pc[' not in s, 'stale startup bytecode PC persistence reintroduced'
  require('port-runtime/integration/freeroam_session_mode.c','0x55d463u','room_start_sky','stock==2u')
  require('port-runtime/wardrobe/wardrobe_native_ui.inc','SOLO ANTEPRIMA')
@@ -2630,7 +2766,7 @@
  require('port-runtime/wardrobe/wardrobe_stock_native.inc','wd_hub_safe','usm_wd_stock_request')
  require('port-runtime/wardrobe/wardrobe_bridge.c','usm_wardrobe_renderer_ready')
  # Public branch contains only source. No native queue mutation feature enabled.
-@@ -55,7 +59,7 @@
+@@ -55,7 +62,7 @@
  info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
  assert info['CFBundleIdentifier']=='org.usm.personal'
  assert info['UILaunchScreen']=={}
@@ -2639,7 +2775,7 @@
  assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
  over=root/'r11-overrides'
  manifest=json.loads((over/'manifest.json').read_text())
-@@ -67,4 +71,4 @@
+@@ -67,4 +74,4 @@
      assert len(b)==row['bytes'] and hashlib.sha256(b).hexdigest()==row['sha256'],row['path']
  for key in [('pre','port-input/hud_placement.h'),('pre','ios-runtime-draft/title_custom_gesture.h'),('pre','ios-runtime-draft/title_native_scope.h'),('post','simulator-smoke/online-prep/duo-integration/duo_title_lifecycle.h')]:
      assert key in keys,key
