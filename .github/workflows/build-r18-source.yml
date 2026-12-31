@@ -119,6 +119,7 @@ jobs:
           /tmp/usm-original-races-r21
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input port-input/tests/race_map_placement.c -lm -o /tmp/usm-race-map-r21
           /tmp/usm-race-map-r21
+          python3 simulator-smoke/test_r21_integration_contract.py
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK
         run: cd base && bash simulator-smoke/compile_r11_device.sh
