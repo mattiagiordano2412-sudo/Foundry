@@ -1,0 +1,129 @@
+--- a/port-input/USMTouchView.m
++++ b/port-input/USMTouchView.m
+@@ -1,5 +1,6 @@
+ #import "USMTouchView.h"
+ #include "input_ui_contract.h"
++#include "venom_icon_gate.h"
+ #include "native_menu_pointer.h"
+ #include "menu_layout.h"
+ #include "touch_layout.h"
+@@ -45,7 +46,7 @@
+ @end
+ @implementation USMTouchToken
+ @end
+-@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; BOOL alternateBank,toolsOpen; unsigned liveLayout; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox; unsigned gestureCue; USMQTEPolicy qtePolicy; }
++@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback; NSArray *comicIcons; NSArray *venomIcons; BOOL venomArt; BOOL alternateBank,toolsOpen; unsigned liveLayout; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox; unsigned gestureCue; USMQTEPolicy qtePolicy; }
+ @end
+ @implementation USMTouchView
+ - (instancetype)initWithFrame:(CGRect)frame {
+@@ -55,6 +56,7 @@
+   NSMutableArray *loaded=[NSMutableArray arrayWithCapacity:names.count];
+   for(NSString *name in names){NSString *path=[NSBundle.mainBundle pathForResource:name ofType:@"png" inDirectory:@"touch-icons"];UIImage *im=path?[UIImage imageWithContentsOfFile:path]:nil;[loaded addObject:im?:NSNull.null];}
+   comicIcons=[loaded copy];
++  NSMutableArray *venomLoaded=[NSMutableArray arrayWithCapacity:5];for(NSString *name in @[@"venom-action",@"venom-punch",@"venom-kick",@"venom-zip",@"venom-swing"]){NSString *path=[NSBundle.mainBundle pathForResource:name ofType:@"png" inDirectory:@"touch-icons"];UIImage *im=path?[UIImage imageWithContentsOfFile:path]:nil;[venomLoaded addObject:im?:NSNull.null];}venomIcons=[venomLoaded copy];
+   NSMutableArray *qte=[NSMutableArray arrayWithCapacity:6];
+   for(NSString *name in @[@"qte-hand",@"qte-burst",@"qte-pulse",@"qte-arrow",@"qte-trail",@"qte-target"]){NSString *path=[NSBundle.mainBundle pathForResource:name ofType:@"png" inDirectory:@"touch-icons"];UIImage *im=path?[UIImage imageWithContentsOfFile:path]:nil;[qte addObject:im?:NSNull.null];}qteIcons=[qte copy];
+   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onInactive:) name:UIApplicationWillResignActiveNotification object:nil];
+@@ -99,6 +101,8 @@
+   if(!tokens.count){directUI=direct;[self rebuildKeys];}
+  }
+  if(self.isFirstResponder&&!usm_profile_active()){[self resignFirstResponder];usm_profile_clear_keys();}
++ BOOL nextVenomArt=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&usm_pad_hero_slot_get()==4;
++ if(nextVenomArt!=venomArt){venomArt=nextVenomArt;[self setNeedsDisplay];}
+  uint64_t now=touchNow();
+  float level=0;uint64_t epoch=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&[qteIcons[0] isKindOfClass:UIImage.class])?usm_input_ui_v1()->escape_target(&level):0;
+  if(epoch!=meterTag){qtePolicy=usm_logic_qte_policy(isfinite(level)?(int)lroundf(MAX(0,MIN(1,level))*1000.f):0);}
+@@ -114,7 +118,7 @@
+  if(!menuShown&&(p!=promptMask||live!=liveLayout)&&![self buttonIsHeld]){promptMask=p;liveLayout=live;[self rebuildKeys];}
+ }
+ - (CGRect)menuCanvas{CGFloat w=self.bounds.size.width,h=self.bounds.size.height;CGFloat q=MIN(w/USM_MENU_WIDTH,h/USM_MENU_HEIGHT);return CGRectMake((w-USM_MENU_WIDTH*q)/2,(h-USM_MENU_HEIGHT*q)/2,USM_MENU_WIDTH*q,USM_MENU_HEIGHT*q);}
+-- (void)resetTouchGeometry { [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;usm_input_ui_v1()->reset(); }
++- (void)resetTouchGeometry { venomArt=NO; [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;usm_input_ui_v1()->reset(); }
+ - (void)resetInput { if(self.isFirstResponder)[self resignFirstResponder];usm_profile_clear_keys();[self resetTouchGeometry];[self rebuildKeys]; }
+ - (void)layoutSubviews {
+  [super layoutSubviews];CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);if(CGRectIsEmpty(b))return;
+@@ -313,7 +317,8 @@
+   CGRect ink=CGRectMake(CGRectGetMidX(k.box)-d/2,CGRectGetMidY(k.box)-d/2,d,d);
+   if(active)[self circle:CGRectInset(k.box,5,5) active:YES];
+   id custom=comicIcons[a];
+-  if(k.action==USM_ZIP&&(liveLayout&USM_UI_LIVE_SPIDER)&&[qteIcons[5] isKindOfClass:UIImage.class])custom=qteIcons[5];
++  if(usm_venom_attack_art(world,venomArt?4:-1,a)){int art=k.action==USM_UI_WEBZIP?USM_KICK:a;if([venomIcons[art-USM_ACTION] isKindOfClass:UIImage.class])custom=venomIcons[art-USM_ACTION];}
++  if(!venomArt&&k.action==USM_ZIP&&(liveLayout&USM_UI_LIVE_SPIDER)&&[qteIcons[5] isKindOfClass:UIImage.class])custom=qteIcons[5];
+   if([custom isKindOfClass:UIImage.class]){[(UIImage *)custom drawInRect:ink blendMode:kCGBlendModeNormal alpha:opacity];continue;}
+   UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:d*.7 weight:UIImageSymbolWeightSemibold];
+   UIImage *sym=[[UIImage systemImageNamed:icons[a] withConfiguration:cfg] imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+--- a/r11-overrides/pre/port-input/USMTouchView.m
++++ b/r11-overrides/pre/port-input/USMTouchView.m
+@@ -5,6 +5,7 @@
+ #endif
+ #import "USMTouchView.h"
+ #include "input_ui_contract.h"
++#include "venom_icon_gate.h"
+ #include "sonar_radar.h"
+ #import <AudioToolbox/AudioToolbox.h>
+ #include "native_menu_pointer.h"
+@@ -86,7 +87,7 @@
+ @implementation USMMapAccessibilityElement
+ - (BOOL)accessibilityActivate{return self.activateBlock?self.activateBlock():NO;}
+ @end
+-@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; BOOL startupSuspended; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,mapUI,profileBackUI,pauseResumeUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback,*combatFeedback,*escapeFeedback; UISelectionFeedbackGenerator *selectionFeedback; uint64_t keyReveal[USM_UI_WEBZIP+1],pauseBegan; USMMapAccessibilityElement *mapAccessibility; NSArray *comicIcons; BOOL alternateBank,toolsOpen; unsigned liveLayout,stockState; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox,boostBox; unsigned gestureCue; USMQTEPolicy qtePolicy; SystemSoundID sonarPing; BOOL sonarSoundAttempted; }
++@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; BOOL startupSuspended; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,mapUI,profileBackUI,pauseResumeUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback,*combatFeedback,*escapeFeedback; UISelectionFeedbackGenerator *selectionFeedback; uint64_t keyReveal[USM_UI_WEBZIP+1],pauseBegan; USMMapAccessibilityElement *mapAccessibility; NSArray *comicIcons; NSArray *venomIcons; BOOL venomArt; BOOL alternateBank,toolsOpen; unsigned liveLayout,stockState; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox,boostBox; unsigned gestureCue; USMQTEPolicy qtePolicy; SystemSoundID sonarPing; BOOL sonarSoundAttempted; }
+ - (CGRect)escapeBox;
+ - (CGRect)nativeBoostBox;
+ - (BOOL)activateNativeMapClose;
+@@ -99,6 +100,7 @@
+   NSMutableArray *loaded=[NSMutableArray arrayWithCapacity:names.count];
+   for(NSString *name in names){NSString *path=[NSBundle.mainBundle pathForResource:name ofType:@"png" inDirectory:@"touch-icons"];UIImage *im=path?[UIImage imageWithContentsOfFile:path]:nil;[loaded addObject:im?:NSNull.null];}
+   comicIcons=[loaded copy];
++  NSMutableArray *venomLoaded=[NSMutableArray arrayWithCapacity:5];for(NSString *name in @[@"venom-action",@"venom-punch",@"venom-kick",@"venom-zip",@"venom-swing"]){NSString *path=[NSBundle.mainBundle pathForResource:name ofType:@"png" inDirectory:@"touch-icons"];UIImage *im=path?[UIImage imageWithContentsOfFile:path]:nil;[venomLoaded addObject:im?:NSNull.null];}venomIcons=[venomLoaded copy];
+   NSMutableArray *qte=[NSMutableArray arrayWithCapacity:6];
+   for(NSString *name in @[@"qte-hand",@"qte-burst",@"qte-pulse",@"qte-arrow",@"qte-trail",@"qte-target"]){NSString *path=[NSBundle.mainBundle pathForResource:name ofType:@"png" inDirectory:@"touch-icons"];UIImage *im=path?[UIImage imageWithContentsOfFile:path]:nil;[qte addObject:im?:NSNull.null];}qteIcons=[qte copy];
+   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onInactive:) name:UIApplicationWillResignActiveNotification object:nil];
+@@ -219,6 +221,8 @@
+   if(!tokens.count){directUI=direct;[self rebuildKeys];}
+  }
+  if(self.isFirstResponder&&!usm_profile_active()){[self resignFirstResponder];usm_profile_clear_keys();}
++ BOOL nextVenomArt=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&usm_pad_hero_slot_get()==4;
++ if(nextVenomArt!=venomArt){venomArt=nextVenomArt;[self setNeedsDisplay];}
+  uint64_t now=touchNow();
+  BOOL repaint=NO;for(int a=0;a<=USM_UI_WEBZIP;a++)if(keyReveal[a]){repaint=YES;if(usm_touch_reveal(now,keyReveal[a],UIAccessibilityIsReduceMotionEnabled())>=1.f)keyReveal[a]=0;}if(repaint)[self setNeedsDisplay];
+  float level=0;uint64_t epoch=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen)?usm_input_ui_v1()->escape_target(&level):0;
+@@ -283,7 +287,7 @@
+  if(changedDynamic)[self publishHUDGeometry];
+ }
+ - (CGRect)menuCanvas{CGFloat w=self.bounds.size.width,h=self.bounds.size.height;CGFloat q=MIN(w/USM_MENU_WIDTH,h/USM_MENU_HEIGHT);return CGRectMake((w-USM_MENU_WIDTH*q)/2,(h-USM_MENU_HEIGHT*q)/2,USM_MENU_WIDTH*q,USM_MENU_HEIGHT*q);}
+-- (void)resetTouchGeometry { usm_sonar_cancel(); [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;pauseBegan=0;memset(keyReveal,0,sizeof keyReveal);meterTag=lastTap=0;meterBox=boostBox=CGRectZero;needle=0;gestureCue=0;usm_input_ui_v1()->reset(); }
++- (void)resetTouchGeometry { venomArt=NO; usm_sonar_cancel(); [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;pauseBegan=0;memset(keyReveal,0,sizeof keyReveal);meterTag=lastTap=0;meterBox=boostBox=CGRectZero;needle=0;gestureCue=0;usm_input_ui_v1()->reset(); }
+ - (void)resetInput { if(self.isFirstResponder)[self resignFirstResponder];usm_profile_clear_keys();[self resetTouchGeometry];[self rebuildKeys]; }
+ - (void)layoutSubviews {
+  [super layoutSubviews];CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);if(CGRectIsEmpty(b))return;
+@@ -650,7 +654,8 @@
+   CGRect ink=CGRectMake(CGRectGetMidX(k.box)-d/2,CGRectGetMidY(k.box)-d/2,d,d);
+   if(active)[self circle:CGRectInset(k.box,5,5) active:YES];
+   id custom=comicIcons[a];
+-  if(k.action==USM_ZIP&&(liveLayout&USM_UI_LIVE_SPIDER)&&[qteIcons[5] isKindOfClass:UIImage.class])custom=qteIcons[5];
++  if(usm_venom_attack_art(world,venomArt?4:-1,a)){int art=k.action==USM_UI_WEBZIP?USM_KICK:a;if([venomIcons[art-USM_ACTION] isKindOfClass:UIImage.class])custom=venomIcons[art-USM_ACTION];}
++  if(!venomArt&&k.action==USM_ZIP&&(liveLayout&USM_UI_LIVE_SPIDER)&&[qteIcons[5] isKindOfClass:UIImage.class])custom=qteIcons[5];
+   if([custom isKindOfClass:UIImage.class]){[(UIImage *)custom drawInRect:ink blendMode:kCGBlendModeNormal alpha:opacity];continue;}
+   UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:d*.7 weight:UIImageSymbolWeightSemibold];
+   UIImage *sym=[[UIImage systemImageNamed:icons[a] withConfiguration:cfg] imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+--- /dev/null
++++ b/port-input/venom_icon_gate.h
+@@ -0,0 +1,7 @@
++#pragma once
++#include "input_ui_contract.h"
++/* Actual hero slot from native HUD observer; never infer Venom from a
++ * selected preference, non-Spider layout or skin texture. */
++static inline bool usm_venom_attack_art(bool world,int hero,int action){
++ return world&&hero==4&&action>=USM_ACTION&&action<=USM_SWING;
++}
+--- /dev/null
++++ b/port-input/tests/test_venom_icons.c
+@@ -0,0 +1,7 @@
++#include <assert.h>
++#include "venom_icon_gate.h"
++int main(void){
++ for(int world=0;world<2;world++)for(int hero=-3;hero<=9;hero++)for(int a=-2;a<20;a++){
++  assert(usm_venom_attack_art(world,hero,a)==(world&&hero==4&&a>=USM_ACTION&&a<=USM_SWING));
++ }
++}
