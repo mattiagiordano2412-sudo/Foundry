@@ -56,8 +56,8 @@
   {
     "path": "port-runtime/wardrobe/wardrobe_bridge.c",
     "before": "bc0e653095c1d9ca7048fe040f1c90e9cc5360a6ceab73a8b6661ddab6e5b1ba",
-    "after": "05258ffeacd0f31d4942f6aeb06f9f308cd75fc3a48d5ddd48b9f86de22a4220",
-    "bytes": 15126
+    "after": "1f93fb84e7fd5ea49d66fa772a9263ee38bd1831bfdf79c733de7ea0f0b8bb5c",
+    "bytes": 15141
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_bridge.h",
@@ -138,15 +138,15 @@
     "bytes": 49188
   },
   {
-    "path": "simulator-smoke/test_stock_alert_rig.c",
-    "before": "fff9c70107e0ba58c1e8741c9579b9893c72158675efc9636375dac075ef4fe5",
-    "after": "a1075dec09d550fd073c7876c3da817f35d5552f659bdc636b17d09eefc94ad3",
-    "bytes": 11821
-  },
-  {
     "path": "simulator-smoke/test_r21_integration_contract.py",
     "before": "0c135d2353fbdacf3764e428bd4290b980b10d0f38920f0654c79d23efe470af",
     "after": "c4f18d3f17c232d96eeb6ff7465ab49497335b1ffe8c1f052b6d752c8a6616bf",
     "bytes": 7219
+  },
+  {
+    "path": "simulator-smoke/test_stock_alert_rig.c",
+    "before": "fff9c70107e0ba58c1e8741c9579b9893c72158675efc9636375dac075ef4fe5",
+    "after": "a1075dec09d550fd073c7876c3da817f35d5552f659bdc636b17d09eefc94ad3",
+    "bytes": 11821
   }
 ]

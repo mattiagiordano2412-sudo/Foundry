@@ -295,8 +295,8 @@
 -static bool pref_save(const char*p,int row){if(!p[0]||row<0||row>6)return false;int d=pref_open_dir(p);if(d<0)return false;char tmp[64];static unsigned seq;snprintf(tmp,sizeof tmp,".wardrobe-stock-%ld-%u",(long)getpid(),++seq);int f=openat(d,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);if(f<0){close(d);return false;}char b[2]={(char)('0'+row),'\n'};bool ok=write(f,b,2)==2&&fsync(f)==0;if(close(f))ok=false;if(ok)ok=renameat(d,tmp,d,"wardrobe-stock.txt")==0;if(!ok)unlinkat(d,tmp,0);else (void)fsync(d);close(d);return ok;}
 -void usm_wardrobe_free_preferences(const char*campaign){pthread_mutex_lock(&mx);if(!free_pref_bound){free_pref_bound=true;if(pref_dir(campaign,free_pref_dir,sizeof free_pref_dir)){free_pref_stock=pref_load(free_pref_dir);if(free_pref_stock==USM_REBEL_PREF_ROW&&!usm_wardrobe_rebel_available())free_pref_stock=3;st.selected=(WDCostume)stock_preview(free_pref_stock);}else free_pref_dir[0]=0;}pthread_mutex_unlock(&mx);}
 +static int pref_load(const char*p){int d=pref_open_dir(p);if(d<0)return 3;int f=openat(d,"wardrobe-stock.txt",O_RDONLY|O_NOFOLLOW|O_NONBLOCK);close(d);if(f<0)return 3;struct stat st;char b[3];ssize_t n=-1;if(!fstat(f,&st)&&S_ISREG(st.st_mode)&&st.st_size==2)n=read(f,b,sizeof b);close(f);return n==2&&b[0]>='0'&&b[0]<='9'&&b[1]=='\n'?b[0]-'0':3;}
-+static bool pref_save(const char*p,int row){if(!p[0]||row<0||row>USM_CUSTOM_PREF_MAX)return false;int d=pref_open_dir(p);if(d<0)return false;char tmp[64];static unsigned seq;snprintf(tmp,sizeof tmp,".wardrobe-stock-%ld-%u",(long)getpid(),++seq);int f=openat(d,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);if(f<0){close(d);return false;}char b[2]={(char)('0'+row),'\n'};bool ok=write(f,b,2)==2&&fsync(f)==0;if(close(f))ok=false;if(ok)ok=renameat(d,tmp,d,"wardrobe-stock.txt")==0;if(!ok)unlinkat(d,tmp,0);else (void)fsync(d);close(d);return ok;}
-+void usm_wardrobe_free_preferences(const char*campaign){pthread_mutex_lock(&mx);if(!free_pref_bound){free_pref_bound=true;if(pref_dir(campaign,free_pref_dir,sizeof free_pref_dir)){free_pref_stock=pref_load(free_pref_dir);if(free_pref_stock>=USM_REBEL_PREF_ROW&&!usm_wardrobe_custom_available(free_pref_stock))free_pref_stock=3;st.selected=(WDCostume)stock_preview(free_pref_stock);}else free_pref_dir[0]=0;}pthread_mutex_unlock(&mx);}
++static bool pref_save(const char*p,int row){if(!p[0]||row<0||row>(int)USM_CUSTOM_PREF_MAX)return false;int d=pref_open_dir(p);if(d<0)return false;char tmp[64];static unsigned seq;snprintf(tmp,sizeof tmp,".wardrobe-stock-%ld-%u",(long)getpid(),++seq);int f=openat(d,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);if(f<0){close(d);return false;}char b[2]={(char)('0'+row),'\n'};bool ok=write(f,b,2)==2&&fsync(f)==0;if(close(f))ok=false;if(ok)ok=renameat(d,tmp,d,"wardrobe-stock.txt")==0;if(!ok)unlinkat(d,tmp,0);else (void)fsync(d);close(d);return ok;}
++void usm_wardrobe_free_preferences(const char*campaign){pthread_mutex_lock(&mx);if(!free_pref_bound){free_pref_bound=true;if(pref_dir(campaign,free_pref_dir,sizeof free_pref_dir)){free_pref_stock=pref_load(free_pref_dir);if(free_pref_stock>=(int)USM_REBEL_PREF_ROW&&!usm_wardrobe_custom_available(free_pref_stock))free_pref_stock=3;st.selected=(WDCostume)stock_preview(free_pref_stock);}else free_pref_dir[0]=0;}pthread_mutex_unlock(&mx);}
  int usm_wardrobe_free_stock_choice(void){pthread_mutex_lock(&mx);int r=free_pref_stock;pthread_mutex_unlock(&mx);return r;}
  void usm_wardrobe_free_result(unsigned result,uint64_t now){pthread_mutex_lock(&mx);free_feedback=result;free_feedback_at=now;pthread_mutex_unlock(&mx);}
  unsigned usm_wardrobe_free_feedback(uint64_t now){pthread_mutex_lock(&mx);unsigned r=free_feedback_at&&now>=free_feedback_at&&now-free_feedback_at<4500000000ull?free_feedback:0;pthread_mutex_unlock(&mx);return r;}
@@ -323,7 +323,7 @@
  bool usm_wardrobe_input(unsigned msg,int32_t x,int32_t y,uint64_t n){const unsigned DOWN=0x201,UP=0x202,MOVE=0x200;if(msg!=DOWN&&msg!=UP&&msg!=MOVE)return false;pthread_mutex_lock(&mx);if(swallow_up){if(msg==UP){swallow_up=false;pthread_mutex_unlock(&mx);return true;}if(msg==MOVE){pthread_mutex_unlock(&mx);return true;}swallow_up=false;}uint64_t raw=n;n=monotonic(n);wd_tick(&st,n);bool live=eligible&&interactive&&st.visible&&atomic_load(&ready)&&fresh(raw);float u=(float)x/640.f,v=(float)y/480.f;bool page=st.target||st.u>0;bool consume=grabbed||page;
   if(msg==DOWN){bool inside=live&&wd_hit(&st,u,v)>=0;if(inside||page){grabbed=true;consume=true;token++;if(!token)++token;if(inside)wd_down(&st,token,u,v);}}
 - if(msg==UP&&grabbed){consume=true;int hit=live?wd_up(&st,token,u,v):-1;wd_cancel(&st);grabbed=false;if(hit==9)wd_target(&st,true);else if(hit==8){wd_target(&st,false);st.selected=(WDCostume)stock_preview(free_pref_stock);preference_write_failed=false;}else if(hit>=0&&hit<WD_COUNT&&(preview_caps&(1u<<hit))){st.selected=(WDCostume)hit;preference_write_failed=false;if(hit<WD_VENOM||(hit==WD_PUNK&&usm_wardrobe_rebel_available())){int row=hit==WD_PUNK?USM_REBEL_PREF_ROW:wd_stock_id[hit];if(row==free_pref_stock||pref_save(free_pref_dir,row)){free_pref_stock=row;preference_write_failed=false;}else preference_write_failed=true;}}/* Cosmetic choice is a direct card tap, no detached equip button. */}
-+ if(msg==UP&&grabbed){consume=true;int hit=live?wd_up(&st,token,u,v):-1;wd_cancel(&st);grabbed=false;if(hit==WD_HIT_OPEN)wd_target(&st,true);else if(hit==WD_HIT_BACK){wd_target(&st,false);st.selected=(WDCostume)stock_preview(free_pref_stock);preference_write_failed=false;}else if(hit>=0&&hit<WD_COUNT&&(preview_caps&(1u<<hit))){st.selected=(WDCostume)hit;preference_write_failed=false;int row=usm_wardrobe_preference_row((WDCostume)hit);if(row>=0&&(row<USM_REBEL_PREF_ROW||usm_wardrobe_custom_available((unsigned)row))){if(row==free_pref_stock||pref_save(free_pref_dir,row)){free_pref_stock=row;preference_write_failed=false;}else preference_write_failed=true;}}/* Cosmetic choice is a direct card tap, no detached equip button. */}
++ if(msg==UP&&grabbed){consume=true;int hit=live?wd_up(&st,token,u,v):-1;wd_cancel(&st);grabbed=false;if(hit==WD_HIT_OPEN)wd_target(&st,true);else if(hit==WD_HIT_BACK){wd_target(&st,false);st.selected=(WDCostume)stock_preview(free_pref_stock);preference_write_failed=false;}else if(hit>=0&&hit<WD_COUNT&&(preview_caps&(1u<<hit))){st.selected=(WDCostume)hit;preference_write_failed=false;int row=usm_wardrobe_preference_row((WDCostume)hit);if(row>=0&&(row<(int)USM_REBEL_PREF_ROW||usm_wardrobe_custom_available((unsigned)row))){if(row==free_pref_stock||pref_save(free_pref_dir,row)){free_pref_stock=row;preference_write_failed=false;}else preference_write_failed=true;}}/* Cosmetic choice is a direct card tap, no detached equip button. */}
   pthread_mutex_unlock(&mx);return consume;}
  
  bool usm_wardrobe_preference_write_failed(void){pthread_mutex_lock(&mx);bool b=preference_write_failed;pthread_mutex_unlock(&mx);return b;}
@@ -799,6 +799,17 @@
    resetWorld(overlay);usm_pad_observe_swing(0);usm_pad_note_prompt(1u<<USM_PUNCH,fixtureNow());contextual=contextual&&overlay.visibleActionCount==6;
  
    /* Real UIKit input and draw: an observed original crime is enough to
+--- a/simulator-smoke/test_r21_integration_contract.py
++++ b/simulator-smoke/test_r21_integration_contract.py
+@@ -67,7 +67,7 @@
+ info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
+ assert info['CFBundleIdentifier']=='org.usm.personal'
+ assert info['UILaunchScreen']=={}
+-assert info['CFBundleShortVersionString']=='1.26' and info['CFBundleVersion']=='26'
++assert info['CFBundleShortVersionString']=='1.27' and info['CFBundleVersion']=='27'
+ assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
+ over=root/'r11-overrides'
+ manifest=json.loads((over/'manifest.json').read_text())
 --- a/simulator-smoke/test_stock_alert_rig.c
 +++ b/simulator-smoke/test_stock_alert_rig.c
 @@ -22,6 +22,8 @@
@@ -842,14 +853,3 @@
   uint32_t sk,ik;assert(usm_original_crime_active_key(&sk,&ik)&&sk==2&&ik==1);
   modal=true;original_crime_observe(&c);modal=false;fake_now+=110000000ull;original_crime_observe(&c);assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
   // An actual idle sample resets the latch, even for the same authored key.
---- a/simulator-smoke/test_r21_integration_contract.py
-+++ b/simulator-smoke/test_r21_integration_contract.py
-@@ -67,7 +67,7 @@
- info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
- assert info['CFBundleIdentifier']=='org.usm.personal'
- assert info['UILaunchScreen']=={}
--assert info['CFBundleShortVersionString']=='1.26' and info['CFBundleVersion']=='26'
-+assert info['CFBundleShortVersionString']=='1.27' and info['CFBundleVersion']=='27'
- assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
- over=root/'r11-overrides'
- manifest=json.loads((over/'manifest.json').read_text())
