@@ -164,6 +164,7 @@ jobs:
           /tmp/usm-r22-crime-controls
           clang -std=c11 -D_DARWIN_C_SOURCE -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_wardrobe_preservation.c port-runtime/wardrobe/wardrobe_bridge.c -pthread -lm -o /tmp/usm-r22-wardrobe
           /tmp/usm-r22-wardrobe
+          python3 simulator-smoke/test_native_confirm_mapper_r22.py
           python3 simulator-smoke/test_r21_integration_contract.py
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK

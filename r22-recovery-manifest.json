@@ -122,7 +122,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "da6fe72f70b03d34eb8bd9f6e3d7bf2669b9b52fca26bb70e0c0543739af187a",
-    "after": "3ecb6b97ff5814dfd4740c519ff2bef1347e24c77f01f9cd3c8254b4f7edb776",
+    "after": "4ce7492b587ddad5125c97b3a6713bab5baf32523eb8f08b77004040cb173a89",
     "bytes": 10223
   },
   {
@@ -140,8 +140,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "6a059fa7aaaec7b3f88fec3f39f8212c2903a4ec5a6b0a0f3666107419c529f6",
-    "after": "72a09b02767be9d3caaedcfa3ffe3649a63c382e4400d27b584a4a49635f3e93",
-    "bytes": 178262
+    "after": "1368c43a5a3af9569b924035c9b753cc8fb1617d30a92798421d42da9e88d7db",
+    "bytes": 179228
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
@@ -220,6 +220,12 @@
     "before": "4749172fb59cd423f3a014aa6b0db153d256a5b450da5d2352196715edbff4b7",
     "after": "49ea43fb0f3925d9b395fe993b9f2049abd57ebd3f005e46a306f19840742ab4",
     "bytes": 10805
+  },
+  {
+    "path": "simulator-smoke/test_native_confirm_mapper_r22.py",
+    "before": null,
+    "after": "9b7cf88985e5a7922e7579d81b540160bac4a79f1c11d3a20ce2ce58523457b6",
+    "bytes": 3456
   },
   {
     "path": "simulator-smoke/test_r21_integration_contract.py",

@@ -919,8 +919,8 @@
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "6a059fa7aaaec7b3f88fec3f39f8212c2903a4ec5a6b0a0f3666107419c529f6",
 -    "bytes": 166137
-+    "sha256": "72a09b02767be9d3caaedcfa3ffe3649a63c382e4400d27b584a4a49635f3e93",
-+    "bytes": 178262
++    "sha256": "1368c43a5a3af9569b924035c9b753cc8fb1617d30a92798421d42da9e88d7db",
++    "bytes": 179228
    },
    {
      "phase": "post",
@@ -1563,7 +1563,36 @@
  void usm_free_profile_tick(void){
   if(free_profile.phase==AUTO_IDLE||free_profile.phase==AUTO_DONE)return;
   uint64_t now=usm_now_ns();bool active=usm_free_mode_active(),stable=active&&profile_game_context();
-@@ -2729,11 +2910,12 @@
+@@ -2681,9 +2862,26 @@
+ /* Title row Options enters native 5a6d70. This exact manager lives on original
+    guest stack and is published in 965de0; normal exit clears both flag and ptr.
+    SetRect already multiplies fitted logical coords by manager+2c/+30. */
++/* Original PC yes/no dialog at 5a3aa0 publishes its actual stack menu
++   manager at 5a3b6b (global 965de8), and clears it at 5a3fcb. Its two
++   native buttons are real screen-pixel widget rectangles, not the pause
++   canvas rows. Verify exact active manager, 5-widget inventory and both
++   original button classes/IDs before applying the ordinary PC mapping. */
++static uint32_t pc_confirm_manager(void){
++ if(!title_mem(0x965c22u,1)||!LD8(0x965c22u)||!title_mem(0x965de8u,4))return 0;
++ uint32_t m=LD32(0x965de8u);if(!title_mem(m,0x34)||LD32(m)!=0x88ebacu||LD32(m+0x1c)!=5u)return 0;
++ uint32_t list=LD32(m+0x14);if(!title_mem(list,20))return 0;
++ uint32_t yes=LD32(list+12),no=LD32(list+16);
++ if(!title_mem(yes,0x30)||!title_mem(no,0x30)||LD32(yes)!=0x88f180u||LD32(no)!=0x88f180u||
++    LD32(yes+0x1c)!=m||LD32(no+0x1c)!=m||LD32(yes+0x2c)!=1u||LD32(no+0x2c)!=2u||!LD8(yes+0x24)||!LD8(no+0x24))return 0;
++ return m;
++}
+ bool usm_pc_options_map_cursor(int32_t*x,int32_t*y){
+- if(!x||!y||!title_mem(0x965c21u,1)||!LD8(0x965c21u)||!title_mem(0x965de0u,4))return false;
+- uint32_t m=LD32(0x965de0u);if(!title_mem(m,0x34)||LD32(m)!=0x88ebacu)return false;
++ if(!x||!y)return false;
++ uint32_t m=pc_confirm_manager();
++ if(!m){if(!title_mem(0x965c21u,1)||!LD8(0x965c21u)||!title_mem(0x965de0u,4))return false;
++  m=LD32(0x965de0u);if(!title_mem(m,0x34)||LD32(m)!=0x88ebacu)return false;}
++
+  float sx=LDF32(m+0x2c),sy=LDF32(m+0x30);
+  if(!isfinite(sx)||!isfinite(sy)||sx<=0||sy<=0||sx>32||sy>32)return false;
+  float xx=*x*sx,yy=*y*sy;if(xx<-32768||xx>32767||yy<-32768||yy>32767)return false;
+@@ -2729,11 +2927,12 @@
   }}return route.consume;
  }
  void f_779c40(Ctx*c){
@@ -2734,6 +2763,69 @@
      bounds=png_size(p/image)
      assert abs(landscape_aspect(bounds)/landscape_aspect(screen)-1)<.025,(
          f'Legacy/letterboxed UIKit viewport: {image} {bounds}, actual display {screen}')
+--- /dev/null
++++ b/simulator-smoke/test_native_confirm_mapper_r22.py
+@@ -0,0 +1,60 @@
++from pathlib import Path
++import tempfile, subprocess, os
++source=(Path(__file__).resolve().parents[1]/'r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c').read_text()
++a=source.index('static bool title_mem(uint32_t a,size_t n){')
++b=source.index('\n#if',a)
++guard=source[a:b]
++a=source.index('static uint32_t pc_confirm_manager(void){')
++b=source.index('\n/* Native save-success actor',a)
++mapper=source[a:b]
++pre=r'''
++#include <stdint.h>
++#include <stdbool.h>
++#include <stddef.h>
++#include <string.h>
++#include <stdio.h>
++#include <assert.h>
++#include <math.h>
++#include <stdlib.h>
++static uint8_t bytes[0x970000];
++static void* rc_guest=bytes;
++static bool usm_heap_contains(const void *p){return (uintptr_t)p>=(uintptr_t)bytes && (uintptr_t)p-(uintptr_t)bytes<sizeof bytes;}
++static uint32_t LD32(uint32_t a){assert(a<=sizeof bytes-4);uint32_t v;memcpy(&v,bytes+a,4);return v;}
++static uint8_t LD8(uint32_t a){assert(a<sizeof bytes);return bytes[a];}
++static float LDF32(uint32_t a){assert(a<=sizeof bytes-4);float v;memcpy(&v,bytes+a,4);return v;}
++static void ST32(uint32_t a,uint32_t v){assert(a<=sizeof bytes-4);memcpy(bytes+a,&v,4);}
++static void STF(uint32_t a,float v){assert(a<=sizeof bytes-4);memcpy(bytes+a,&v,4);}
++static void vlog(const char* x,...){(void)x;}
++'''
++post=r'''
++static void fixture(void){
++ memset(bytes,0,sizeof bytes);
++ bytes[0x965c22]=1;ST32(0x965de8,0x1000); ST32(0x1000,0x88ebac);
++ ST32(0x101c,5);ST32(0x1014,0x2000);ST32(0x200c,0x3000);ST32(0x2010,0x4000);
++ for(unsigned i=0;i<2;i++){unsigned p=0x3000+i*0x1000;ST32(p,0x88f180);ST32(p+0x1c,0x1000);ST32(p+0x2c,i+1);bytes[p+0x24]=1;}
++ STF(0x102c,1.35f);STF(0x1030,0.8333333f);
++}
++static void reject(void){int32_t x=350,y=270;assert(!usm_pc_options_map_cursor(&x,&y));assert(x==350&&y==270);}
++int main(void){
++ fixture();int32_t x=350,y=270;assert(usm_pc_options_map_cursor(&x,&y));assert(x==473&&y==225);
++ assert(!usm_pc_options_map_cursor(NULL,&y));assert(!usm_pc_options_map_cursor(&x,NULL));
++ fixture();bytes[0x965c22]=0;reject();
++ fixture();ST32(0x965de8,0);reject();fixture();ST32(0x965de8,0xffffffff);reject();
++ fixture();ST32(0x1000,0);reject();fixture();ST32(0x101c,4);reject();
++ fixture();ST32(0x1014,0x96fff9);reject();fixture();ST32(0x200c,0);reject();
++ fixture();ST32(0x4000,0);reject();fixture();ST32(0x301c,0x1004);reject();
++ fixture();ST32(0x402c,1);reject();fixture();bytes[0x4024]=0;reject();
++ fixture();STF(0x102c,NAN);reject();fixture();STF(0x1030,0);reject();
++ fixture();STF(0x102c,33);reject();fixture();x=40000;y=270;assert(!usm_pc_options_map_cursor(&x,&y));assert(x==40000&&y==270);
++ fixture();rc_guest=0;reject();rc_guest=bytes;
++ memset(bytes,0,sizeof bytes);bytes[0x965c21]=1;ST32(0x965de0,0x5000);ST32(0x5000,0x88ebac);STF(0x502c,2);STF(0x5030,1.5);
++ x=350;y=270;assert(usm_pc_options_map_cursor(&x,&y));assert(x==700&&y==405);
++ fixture();bytes[0x965c21]=1;ST32(0x965de0,0x5000);ST32(0x5000,0x88ebac);STF(0x502c,2);STF(0x5030,1.5);
++ x=350;y=270;assert(usm_pc_options_map_cursor(&x,&y));assert(x==473&&y==225);
++ puts("PASS exact V9 mapper: original option compatibility, valid dialog precedence, 16 malformed/unsafe fail-closed paths");
++}
++'''
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d)/'t.c';p.write_text(pre+guard+'\n'+mapper+'\n'+post)
++ subprocess.run([os.environ.get('CC','cc'),'-std=c11','-Wall','-Wextra','-Werror','-fsanitize=undefined','-fno-sanitize-recover=all',str(p),'-lm','-o',d+'/t'],check=True)
++ subprocess.run([d+'/t'],check=True)
 --- a/simulator-smoke/test_r21_integration_contract.py
 +++ b/simulator-smoke/test_r21_integration_contract.py
 @@ -16,7 +16,7 @@
