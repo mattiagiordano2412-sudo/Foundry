@@ -1,0 +1,10 @@
+name: USM Engine dylib
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: usm-host-loader
+      - run: echo ok
