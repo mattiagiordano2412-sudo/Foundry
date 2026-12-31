@@ -1,0 +1,68 @@
+[
+  {
+    "path": "port-app/Info.plist",
+    "before": "2c27ac17852ead308f7a71457df98592af08b9025eb60360ea1897c807f50cbf",
+    "after": "b091aee3dd3beb6d41673141dd6c89bd122d12e3784f5a7cd2a68b4270bcafa5",
+    "bytes": 1384
+  },
+  {
+    "path": "port-input/tests/test_r25_tutorial_text.c",
+    "before": null,
+    "after": "612568d24308eebcd29472cee9863eb0ca9deb35aa8ce86e4c2cd2f63caa4fb6",
+    "bytes": 783
+  },
+  {
+    "path": "port-runtime/integration/mobile_legibility.py",
+    "before": "7d4f8156f80eb8e294914429ee67e6aec73b8cc41db37038e8c0cb0e8f211a1a",
+    "after": "bf4860e7c69100a1dc335982a41f7bce92dce3d1efda74b1c50dbe3a91655256",
+    "bytes": 5797
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "a65fa33a02cd873934ca36cbabf1e80053f68816d020c933f0c8057c78865dfa",
+    "after": "dbf4635481b230a301a4d49d325505cda0e200dcd1ae79701c8409f1a7fc4008",
+    "bytes": 10224
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
+    "before": "28754295f4f175f6142c3510d263b147a5940b0889c523378d2166ae5689dea2",
+    "after": "b6dec84179e73222e3616c3471bdbef693eb178f797b9c87416ac21a467912f9",
+    "bytes": 87339
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/options_menu.c",
+    "before": "fe174a20467ccb58dea171c3a4ec823e1ddf2204c11aed77aa046ea13cb615e7",
+    "after": "0877f28c05379c624c3904a40145339219eb58be25a696409d87fed287cb61bd",
+    "bytes": 53231
+  },
+  {
+    "path": "r11-overrides/pre/port-input/touch_context.h",
+    "before": "144c14e8e3bce195ec0e9011c6316a4ff8632ef080701f3797bb83f1ff7badff",
+    "after": "1d18505db810feb4517cfe3b53e24740956094e23e92c0f2e012e2a013d8c58f",
+    "bytes": 2640
+  },
+  {
+    "path": "r11-overrides/pre/port-input/tutorial_prompts.h",
+    "before": "c4f375e5045fbc2fd03717313b7d4bf67261a2e9a928c8782c4b011c67e0607c",
+    "after": "db53536aa0c1f5c06c2e36546f2c09a59cfb50d29fc702ebab5a377844b2fbcd",
+    "bytes": 5138
+  },
+  {
+    "path": "r11-overrides/pre/port-input/tutorial_semantic.h",
+    "before": "f2ce1b26aae3f9f8f257850604c8713b13e0ec68415aec27c82ec5d1f03e53a9",
+    "after": "718c17e994a53cbce2e9c59d7cdf5a2f5f4e0481bacd49182eae4461a96be0ca",
+    "bytes": 3293
+  },
+  {
+    "path": "r11-overrides/pre/port-input/tutorial_semantic.inc",
+    "before": "62c9898a05b66a2a50b9de7813a70164d3d25e1919222bbc9e09f4f03a7949d9",
+    "after": "46e7b05df1c7d71b0a158cc2cffc7306543810596fbd4448dc6ba0a26899f431",
+    "bytes": 13752
+  },
+  {
+    "path": "simulator-smoke/test_r21_integration_contract.py",
+    "before": "29a5dba4d661cae663f3479e9570b96e9dcca721082ec63954b615a6409c523e",
+    "after": "009be01c8ac7a8043726314cd774a4322eeff38ac38259eb6f64bf10b5bd5a79",
+    "bytes": 7174
+  }
+]

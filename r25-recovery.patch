@@ -1,0 +1,341 @@
+--- a/port-app/Info.plist
++++ b/port-app/Info.plist
+@@ -8,8 +8,8 @@
+ <key>CFBundleName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundleDisplayName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundlePackageType</key><string>APPL</string>
+-<key>CFBundleShortVersionString</key><string>1.24</string>
+-<key>CFBundleVersion</key><string>24</string>
++<key>CFBundleShortVersionString</key><string>1.25</string>
++<key>CFBundleVersion</key><string>25</string>
+ <key>LSRequiresIPhoneOS</key><true/>
+ <key>MinimumOSVersion</key><string>18.0</string>
+ <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+--- /dev/null
++++ b/port-input/tests/test_r25_tutorial_text.c
+@@ -0,0 +1,5 @@
++#include "touch_context.h"
++#include "tutorial_prompts.h"
++#include <assert.h>
++#include <stdio.h>
++int main(void){unsigned zip=0,boost=0;uint64_t prior=0;for(size_t i=0;i<sizeof tp_catalog/sizeof *tp_catalog;i++){const USMTutorialSemantic*q=&tp_catalog[i];assert(q->hash>prior);prior=q->hash;if(q->kind==TP_WEBZIP)zip++;if(q->kind==TP_BOOST)boost++;}assert(zip>=10&&boost>=15);for(unsigned i=0;i<5;i++){assert(strstr(tp_zip_line(i),"\"WEBZIP\"")&&!strstr(tp_zip_line(i),"\"SWING\""));assert(strstr(tp_boost_line(i),"\"BOOST\"")&&strstr(tp_boost_line(i),"\"KICK\"")&&!strstr(tp_boost_line(i),"\"PUNCH\""));}assert(!tp_lookup("UNRELATED TEXT\nDO NOT CHANGE"));assert(usm_touch_tutorial_quoted_mask("\"WEBZIP\"")==USM_PROMPT_PAIRED);puts("Tutorial labels and exact-hash catalogue PASS");}
+--- a/port-runtime/integration/mobile_legibility.py
++++ b/port-runtime/integration/mobile_legibility.py
+@@ -46,7 +46,7 @@
+  for a,b in [('Max (Far City) (Default)','Max (Default)'),('High (Ultra Smooth)','Ultra Smooth'),('FSR 1.0 (EASU+RCAS)','FSR 1.0'),('High Quality (Untested)','High (Untested)'),('Safe (Vita profile)','Safe'),('Swap game confirm / cancel','Swap confirm / cancel'),('Camera Invert X','Invert camera X'),('Camera Invert Y','Invert camera Y')]:
+   s=s.replace('"'+a+'"','"'+b+'"')
+  s=s.replace('60 FPS (Interpolated)','60 FPS (Interp.)').replace('On (+10 FPS Boost to 40)','On (+10 FPS)').replace('On (Double-buffered)','On (Double buffer)')
+- s=s.replace('"Quick web zip forward"','"Tap to web or feed; hold ZIP and SWING together to zip"')
++ s=s.replace('"Quick web zip forward"','"Tap Web Zip; slide to Boost while swinging."')
+  return s
+ 
+ def prompts(s):
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -8,8 +8,8 @@
+   {
+     "phase": "pre",
+     "path": "port-input/tutorial_semantic.h",
+-    "sha256": "f2ce1b26aae3f9f8f257850604c8713b13e0ec68415aec27c82ec5d1f03e53a9",
+-    "bytes": 1973
++    "sha256": "718c17e994a53cbce2e9c59d7cdf5a2f5f4e0481bacd49182eae4461a96be0ca",
++    "bytes": 3293
+   },
+   {
+     "phase": "pre",
+@@ -20,14 +20,14 @@
+   {
+     "phase": "pre",
+     "path": "port-input/tutorial_semantic.inc",
+-    "sha256": "62c9898a05b66a2a50b9de7813a70164d3d25e1919222bbc9e09f4f03a7949d9",
+-    "bytes": 13054
++    "sha256": "46e7b05df1c7d71b0a158cc2cffc7306543810596fbd4448dc6ba0a26899f431",
++    "bytes": 13752
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/touch_context.h",
+-    "sha256": "144c14e8e3bce195ec0e9011c6316a4ff8632ef080701f3797bb83f1ff7badff",
+-    "bytes": 2519
++    "sha256": "1d18505db810feb4517cfe3b53e24740956094e23e92c0f2e012e2a013d8c58f",
++    "bytes": 2640
+   },
+   {
+     "phase": "pre",
+@@ -74,8 +74,8 @@
+   {
+     "phase": "pre",
+     "path": "port-input/tutorial_prompts.h",
+-    "sha256": "c4f375e5045fbc2fd03717313b7d4bf67261a2e9a928c8782c4b011c67e0607c",
+-    "bytes": 5077
++    "sha256": "db53536aa0c1f5c06c2e36546f2c09a59cfb50d29fc702ebab5a377844b2fbcd",
++    "bytes": 5138
+   },
+   {
+     "phase": "pre",
+@@ -92,8 +92,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/options_menu.c",
+-    "sha256": "fe174a20467ccb58dea171c3a4ec823e1ddf2204c11aed77aa046ea13cb615e7",
+-    "bytes": 53225
++    "sha256": "0877f28c05379c624c3904a40145339219eb58be25a696409d87fed287cb61bd",
++    "bytes": 53231
+   },
+   {
+     "phase": "pre",
+@@ -254,8 +254,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/options.c",
+-    "sha256": "28754295f4f175f6142c3510d263b147a5940b0889c523378d2166ae5689dea2",
+-    "bytes": 87333
++    "sha256": "b6dec84179e73222e3616c3471bdbef693eb178f797b9c87416ac21a467912f9",
++    "bytes": 87339
+   },
+   {
+     "phase": "post",
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
+@@ -128,7 +128,7 @@
+     {"Action",0,1,{"Hand tap"},"Interact, wall crawl, cancel"},
+     {"Punch",0,1,{"Hand icon"},"Light attack combos"},
+     {"Kick",0,1,{"Kick icon"},"Heavy attack combos"},
+-    {"Web Zip",0,1,{"Lightning"},"Web or feed. Hold ZIP + SWING to zip."},
++    {"Web Zip",0,1,{"Lightning"},"Tap Web Zip; slide to Boost while swinging."},
+     {"Web Swing",0,1,{"Web line"},"Swing or shoot web"},
+     {"Pause",0,1,{"Pause icon"},"Original game pause menu"},
+     {"Map",0,1,{"Map icon"},"In-game city map"},
+--- a/r11-overrides/pre/ios-runtime-draft/options_menu.c
++++ b/r11-overrides/pre/ios-runtime-draft/options_menu.c
+@@ -124,7 +124,7 @@
+     {"Action",0,1,{"Hand tap"},"Interact, wall crawl, cancel"},
+     {"Punch",0,1,{"Hand icon"},"Light attack combos"},
+     {"Kick",0,1,{"Kick icon"},"Heavy attack combos"},
+-    {"Web Zip",0,1,{"Lightning"},"Web or feed. Hold ZIP + SWING to zip."},
++    {"Web Zip",0,1,{"Lightning"},"Tap Web Zip; slide to Boost while swinging."},
+     {"Web Swing",0,1,{"Web line"},"Swing or shoot web"},
+     {"Pause",0,1,{"Pause icon"},"Original game pause menu"},
+     {"Map",0,1,{"Map icon"},"In-game city map"},
+--- a/r11-overrides/pre/port-input/touch_context.h
++++ b/r11-overrides/pre/port-input/touch_context.h
+@@ -16,6 +16,7 @@
+  uint32_t mask=0;for(size_t i=0;i<n;i++){if(s[i]!='~')continue;for(size_t j=0;j<sizeof(tags)/sizeof(tags[0]);j++)if(strlen(tags[j].name)<=n-i&&usm_touch_token(s+i,tags[j].name)){mask|=tags[j].mask;break;}}
+  const USMTutorialSemantic*q=tp_lookup(s);
+  if(q){if(q->kind==TP_WEBZIP)return USM_PROMPT_PAIRED;
++  if(q->kind==TP_BOOST)return 1u<<USM_KICK; /* Separate visible BOOST is dynamic; never reveal PUNCH for this lesson. */
+   if(q->kind==TP_SWING&&hold)mask=(mask&~(1u<<USM_SWING))|(1u<<USM_JUMP);
+   if(q->kind==TP_HANG)mask=(mask&~(1u<<USM_SWING))|(1u<<USM_ZIP)|(1u<<USM_JUMP);
+  }
+--- a/r11-overrides/pre/port-input/tutorial_prompts.h
++++ b/r11-overrides/pre/port-input/tutorial_prompts.h
+@@ -53,7 +53,7 @@
+  if(!in||!out||cap<2)return false;const USMTutorialSemantic*q=tp_lookup(in);
+  if(!q)return usm_touch_prompt_rewrite_raw(in,out,cap);
+  char temp[1024];size_t n=0;unsigned steps=0;
+- if(q->kind==TP_WEBZIP){const char*p=tp_zip_line(q->lang);size_t z=strlen(p);if(z>=cap){out[0]=0;return false;}memcpy(out,p,z+1);return true;}
++ if(q->kind==TP_WEBZIP||q->kind==TP_BOOST){const char*p=q->kind==TP_WEBZIP?tp_zip_line(q->lang):tp_boost_line(q->lang);size_t z=strlen(p);if(z>=cap){out[0]=0;return false;}memcpy(out,p,z+1);return true;}
+  while(*in&&steps++<1024){const char*r=NULL;size_t len=1;
+   if(usm_prompt_match(in,"~crossTO")){r="\"JUMP\" TO";len=8;}
+   else if(usm_prompt_match(in,"~cross")){r="\"JUMP\"";len=6;}
+--- a/r11-overrides/pre/port-input/tutorial_semantic.h
++++ b/r11-overrides/pre/port-input/tutorial_semantic.h
+@@ -5,19 +5,39 @@
+ #include <string.h>
+ /* Exact per-language original gameplay prompt lookup, never infer from a word
+  * such as SWING or ZIP in arbitrary prose. All strings remain in owner's pack. */
+-enum {TP_BASIC=1,TP_SWING,TP_WEBZIP,TP_WEB,TP_HANG,TP_FEED,TP_LEAP,TP_VENOM_PAIR,TP_ALTERNATE};
++enum {TP_BASIC=1,TP_SWING,TP_WEBZIP,TP_WEB,TP_HANG,TP_FEED,TP_LEAP,TP_VENOM_PAIR,TP_ALTERNATE,TP_BOOST};
+ typedef struct{uint64_t hash;uint16_t size;uint8_t kind,lang;} USMTutorialSemantic;
+ static const USMTutorialSemantic tp_catalog[]={
+ #include "tutorial_semantic.inc"
+ };
+-static inline const USMTutorialSemantic*tp_lookup(const char*s){
++static inline const USMTutorialSemantic*tp_lookup_exact(const char*s){
+  if(!s)return NULL;uint64_t h=UINT64_C(14695981039346656037);size_t n=0;
+  while(n<512&&s[n])h=(h^(unsigned char)s[n++])*UINT64_C(1099511628211);if(!n||n==512)return NULL;
+  size_t lo=0,hi=sizeof tp_catalog/sizeof *tp_catalog;while(lo<hi){size_t m=lo+(hi-lo)/2;if(tp_catalog[m].hash<h)lo=m+1;else hi=m;}
+  if(lo<sizeof tp_catalog/sizeof *tp_catalog&&tp_catalog[lo].hash==h&&tp_catalog[lo].size==n)return &tp_catalog[lo];return NULL;
+ }
++/* The native text renderer can materialize escaped newlines before display.
++ * Normalize only line endings, then use the same exact owner-record catalogue. */
++static inline const USMTutorialSemantic*tp_lookup(const char*s){
++ const USMTutorialSemantic*q=tp_lookup_exact(s);if(q||!s)return q;
++ char canonical[512];size_t n=0;bool changed=false;
++ for(size_t i=0;s[i];i++){
++  if(n>=sizeof canonical-1||i>=511)return NULL;
++  if(s[i]=='\r'||s[i]=='\n'){
++   if(s[i]=='\r'&&s[i+1]=='\n')i++;
++   if(n>=sizeof canonical-2)return NULL;canonical[n++]='\\';canonical[n++]='n';changed=true;
++  }else canonical[n++]=s[i];
++ }
++ canonical[n]=0;return changed?tp_lookup_exact(canonical):NULL;
++}
++static inline const char*tp_boost_line(unsigned lang){static const char*const text[]={
++ "WHILE SWINGING, TAP OR SLIDE TO \"BOOST\"!\\nTAP \"KICK\" TO CLIMB THE WEB!",
++ "MENTRE OSCILLI, TOCCA O SCORRI IL DITO SU \"BOOST\"!\\nTOCCA \"KICK\" PER RISALIRE LA RAGNATELA!",
++ "EN TE BALANCANT, TOUCHE \"BOOST\" OU GLISSE TON DOIGT VERS BOOST !\\nTOUCHE \"KICK\" POUR GRIMPER AU FIL !",
++ "BEIM SCHWINGEN \"BOOST\" ANTIPPEN ODER DORTHIN WISCHEN!\\nTIPPE \"KICK\" ZUM KLETTERN AM NETZ!",
++ "AL BALANCEARTE, TOCA \"BOOST\" O DESLIZA EL DEDO HACIA BOOST!\\nTOCA \"KICK\" PARA TREPAR POR LA TELARANA!"};return lang<5?text[lang]:text[0];}
+ static inline const char*tp_zip_line(unsigned lang){static const char*const text[]={
+- "TAP \"WEBZIP\" TO WEB ZIP!","TOCCA \"WEBZIP\" PER LA RAGNATELA VELOCE!","TOUCHE \"WEBZIP\" POUR LANCER LA TOILE !","TIPPE \"WEBZIP\" F\xDC" "R DEN NETZSCHUSS!","TOCA \"WEBZIP\" PARA LANZAR LA TELARA\xD1" "A!"};return lang<5?text[lang]:text[0];}
++ "TAP \"WEBZIP\" TO WEB ZIP!","TOCCA SOLO \"WEBZIP\" PER LA RAGNATELA VELOCE!","TOUCHE \"WEBZIP\" POUR LANCER LA TOILE !","TIPPE \"WEBZIP\" F\xDC" "R DEN NETZSCHUSS!","TOCA \"WEBZIP\" PARA LANZAR LA TELARA\xD1" "A!"};return lang<5?text[lang]:text[0];}
+ /* Label semantics map the original trigger to the actual visible control. A
+  * modified hold policy may restore the separate SWING control on next launch. */
+ static inline const char*tp_trigger_label(unsigned kind,bool hold,bool left){
+--- a/r11-overrides/pre/port-input/tutorial_semantic.inc
++++ b/r11-overrides/pre/port-input/tutorial_semantic.inc
+@@ -22,7 +22,7 @@
+ {UINT64_C(0x118dba7d8405daa1),46,TP_BASIC,0},
+ {UINT64_C(0x11a8cb9238f26d26),41,TP_BASIC,2},
+ {UINT64_C(0x1446719e6b29a482),262,TP_BASIC,1},
+-{UINT64_C(0x148eccb319d6d9a8),103,TP_BASIC,3},
++{UINT64_C(0x148eccb319d6d9a8),103,TP_BOOST,3},
+ {UINT64_C(0x15683baecf6a5fc6),190,TP_FEED,4},
+ {UINT64_C(0x15eb690fb879309d),31,TP_BASIC,4},
+ {UINT64_C(0x163e051a4ea802c2),35,TP_BASIC,4},
+@@ -70,10 +70,11 @@
+ {UINT64_C(0x39deffff5e60e09f),163,TP_BASIC,2},
+ {UINT64_C(0x3af57bde8e26f31b),77,TP_BASIC,4},
+ {UINT64_C(0x3b3b25da674f48b9),106,TP_LEAP,1},
++{UINT64_C(0x3b44af1c0c49e561),68,TP_BOOST,0},
+ {UINT64_C(0x3bee9c0fa8b0e6d0),39,TP_BASIC,1},
+ {UINT64_C(0x3c2121063432ed6e),83,TP_VENOM_PAIR,0},
+ {UINT64_C(0x3c381883753bcc5d),51,TP_WEB,1},
+-{UINT64_C(0x3db056fb2ea08cbd),102,TP_BASIC,1},
++{UINT64_C(0x3db056fb2ea08cbd),102,TP_BOOST,1},
+ {UINT64_C(0x3e20b22ff44ad854),170,TP_FEED,1},
+ {UINT64_C(0x3e3896ad76116452),138,TP_BASIC,2},
+ {UINT64_C(0x3e908c55f89ce3c1),52,TP_ALTERNATE,4},
+@@ -84,14 +85,17 @@
+ {UINT64_C(0x47e0251d39d45d15),39,TP_BASIC,3},
+ {UINT64_C(0x4892c84dba77887f),100,TP_BASIC,2},
+ {UINT64_C(0x48b05ae60df59993),133,TP_FEED,0},
++{UINT64_C(0x4af4e5ed77391d9c),106,TP_BOOST,2},
+ {UINT64_C(0x4bc14ebad9b9449c),197,TP_BASIC,3},
+ {UINT64_C(0x4e2adc69acd68cfd),77,TP_BASIC,4},
+ {UINT64_C(0x50d87f416f0046c9),49,TP_FEED,4},
+ {UINT64_C(0x5251bdfcaa046d08),36,TP_BASIC,4},
++{UINT64_C(0x529562d65c6e2a74),99,TP_BOOST,1},
+ {UINT64_C(0x5341aef958b48785),92,TP_BASIC,1},
+ {UINT64_C(0x54330aa81b426634),75,TP_VENOM_PAIR,1},
+ {UINT64_C(0x54389f7b6fcd0c20),61,TP_BASIC,1},
+ {UINT64_C(0x5489d3aa6b1d44b6),36,TP_BASIC,4},
++{UINT64_C(0x551dc670d9c30fc6),62,TP_WEBZIP,1},
+ {UINT64_C(0x558a02fd109f5255),75,TP_BASIC,1},
+ {UINT64_C(0x55e85a040851d78c),121,TP_BASIC,0},
+ {UINT64_C(0x58272f49f72c7904),70,TP_BASIC,2},
+@@ -157,6 +161,7 @@
+ {UINT64_C(0x95066e16992ee37f),73,TP_ALTERNATE,3},
+ {UINT64_C(0x964c91914a961176),72,TP_BASIC,0},
+ {UINT64_C(0x97ea7dbb53900421),24,TP_BASIC,0},
++{UINT64_C(0x980f0d5ff4520ce3),75,TP_WEBZIP,2},
+ {UINT64_C(0x984a098b7432c78f),65,TP_BASIC,3},
+ {UINT64_C(0x99d819c59d7b30c1),71,TP_BASIC,2},
+ {UINT64_C(0x9e9f41929affbe74),105,TP_BASIC,0},
+@@ -169,16 +174,19 @@
+ {UINT64_C(0xa401308a9fc483c9),43,TP_BASIC,3},
+ {UINT64_C(0xa40b93a1901f954f),72,TP_HANG,0},
+ {UINT64_C(0xa49446c306242ebd),89,TP_BASIC,1},
++{UINT64_C(0xa7056024ff9d6dfd),59,TP_WEBZIP,3},
+ {UINT64_C(0xa76596a4c61ad34f),87,TP_ALTERNATE,3},
+ {UINT64_C(0xa79343c94590f139),51,TP_BASIC,4},
+ {UINT64_C(0xa8959781e13e1209),37,TP_BASIC,1},
+ {UINT64_C(0xa9a129a68a71a70a),46,TP_BASIC,2},
++{UINT64_C(0xa9a60f2214e121a4),102,TP_BOOST,2},
+ {UINT64_C(0xaa3d4cd8e8db617e),63,TP_FEED,2},
+ {UINT64_C(0xaa8f12c0a8ebfbbf),129,TP_SWING,3},
+ {UINT64_C(0xaad6e95eec823ec7),55,TP_WEBZIP,4},
+ {UINT64_C(0xabf310087991d1ba),70,TP_BASIC,4},
+ {UINT64_C(0xac1a79a3ec13dc06),68,TP_BASIC,3},
+ {UINT64_C(0xaef98b5a93967036),39,TP_BASIC,1},
++{UINT64_C(0xaf80dc87918b55e5),93,TP_BOOST,4},
+ {UINT64_C(0xb019cc2f0a20aa51),75,TP_BASIC,1},
+ {UINT64_C(0xb0a849b52dcfc95d),39,TP_BASIC,0},
+ {UINT64_C(0xb16550f1d9f8c3ba),57,TP_BASIC,4},
+@@ -194,7 +202,7 @@
+ {UINT64_C(0xbbb47a469b99059b),50,TP_BASIC,0},
+ {UINT64_C(0xbce64684bc6c4017),51,TP_BASIC,4},
+ {UINT64_C(0xbcef57a7152db7f4),80,TP_HANG,4},
+-{UINT64_C(0xbd3018c4a053426c),75,TP_BASIC,0},
++{UINT64_C(0xbd3018c4a053426c),75,TP_BOOST,0},
+ {UINT64_C(0xbe253f1181946852),73,TP_WEBZIP,2},
+ {UINT64_C(0xbed037f808445c9a),69,TP_BASIC,3},
+ {UINT64_C(0xbf0ebae5aa461c37),79,TP_ALTERNATE,4},
+@@ -204,10 +212,11 @@
+ {UINT64_C(0xc09c6f4e16bbf6f9),49,TP_BASIC,1},
+ {UINT64_C(0xc0b2799ca0af1d7b),99,TP_BASIC,2},
+ {UINT64_C(0xc1466db1ad9e3f97),112,TP_SWING,1},
++{UINT64_C(0xc1ca97fcdb0edc2e),57,TP_WEBZIP,4},
+ {UINT64_C(0xc3673aee2e7c66dd),63,TP_BASIC,3},
+ {UINT64_C(0xc59c71475935dd35),174,TP_FEED,2},
+ {UINT64_C(0xc59fe6e5c7c44cd3),89,TP_BASIC,2},
+-{UINT64_C(0xc72aea9fe0fb9a09),109,TP_BASIC,2},
++{UINT64_C(0xc72aea9fe0fb9a09),109,TP_BOOST,2},
+ {UINT64_C(0xc72bc81cee4be273),124,TP_BASIC,2},
+ {UINT64_C(0xc7b7d30c5f8e18fe),221,TP_BASIC,1},
+ {UINT64_C(0xc879e60472d9bb1f),120,TP_BASIC,1},
+@@ -220,6 +229,7 @@
+ {UINT64_C(0xccc83d4252f44ff6),74,TP_ALTERNATE,0},
+ {UINT64_C(0xccc8484252f462a7),74,TP_ALTERNATE,0},
+ {UINT64_C(0xced2682899bf2945),83,TP_BASIC,3},
++{UINT64_C(0xd1081ac083ecaf33),96,TP_BOOST,3},
+ {UINT64_C(0xd1e40ef500d9b0b8),149,TP_BASIC,0},
+ {UINT64_C(0xd203f5371af9fa90),42,TP_BASIC,2},
+ {UINT64_C(0xd2e7202528c3b895),95,TP_BASIC,2},
+@@ -230,6 +240,7 @@
+ {UINT64_C(0xd50b1641069bd04c),59,TP_BASIC,0},
+ {UINT64_C(0xd61e1dedf95e3cbc),175,TP_BASIC,4},
+ {UINT64_C(0xd65c81cc2bd7d4b5),127,TP_FEED,0},
++{UINT64_C(0xd6e88be7eee94b81),68,TP_BOOST,0},
+ {UINT64_C(0xd8a427466a0d4e8b),64,TP_BASIC,0},
+ {UINT64_C(0xd8c3d01f3e098023),143,TP_SWING,2},
+ {UINT64_C(0xda17fbddfb7128dc),154,TP_FEED,4},
+@@ -237,6 +248,7 @@
+ {UINT64_C(0xddc730989c136788),32,TP_BASIC,0},
+ {UINT64_C(0xdebc417894ec5005),65,TP_BASIC,4},
+ {UINT64_C(0xdf1b3a028e09ce6d),31,TP_BASIC,0},
++{UINT64_C(0xe03d4c1da67f82d8),95,TP_BOOST,1},
+ {UINT64_C(0xe1eb502f395f20b2),40,TP_BASIC,3},
+ {UINT64_C(0xe20b196c0cbd4e83),78,TP_SWING,3},
+ {UINT64_C(0xe24660e86e176b23),54,TP_WEB,2},
+@@ -246,6 +258,7 @@
+ {UINT64_C(0xe5492c2fc2cb3cd4),141,TP_FEED,3},
+ {UINT64_C(0xe5569e6bdbfd31f9),144,TP_BASIC,4},
+ {UINT64_C(0xe7944dd81a734919),79,TP_ALTERNATE,1},
++{UINT64_C(0xe7d4aed3eba0063e),48,TP_WEBZIP,0},
+ {UINT64_C(0xe81bb4679b038223),81,TP_BASIC,3},
+ {UINT64_C(0xe8431343d29e5f92),70,TP_BASIC,2},
+ {UINT64_C(0xe873fc256e46c268),76,TP_BASIC,0},
+@@ -260,17 +273,19 @@
+ {UINT64_C(0xeee28bab18fc54dd),68,TP_ALTERNATE,1},
+ {UINT64_C(0xefdf54d23f284e8a),41,TP_ALTERNATE,0},
+ {UINT64_C(0xf23cb5adb1a8e869),33,TP_BASIC,3},
++{UINT64_C(0xf289ce24ad4fb93d),95,TP_BOOST,4},
+ {UINT64_C(0xf397c318c9aad8fe),128,TP_BASIC,3},
+ {UINT64_C(0xf46f88f7945ab6b4),82,TP_BASIC,3},
+ {UINT64_C(0xf4ac608193c13753),50,TP_BASIC,4},
+ {UINT64_C(0xf4e334fa1248b6b3),73,TP_BASIC,1},
++{UINT64_C(0xf68ca5833b16221b),100,TP_BOOST,3},
+ {UINT64_C(0xf6af5f9fe8b4c110),75,TP_BASIC,4},
+ {UINT64_C(0xf732d8773f95156d),104,TP_BASIC,1},
+ {UINT64_C(0xf8b0854a34c21037),54,TP_BASIC,1},
+ {UINT64_C(0xf93fa7882a38f582),91,TP_BASIC,3},
+ {UINT64_C(0xfa3786fe59e03c72),89,TP_HANG,3},
+ {UINT64_C(0xfac0c4c3ee6f667b),75,TP_BASIC,4},
+-{UINT64_C(0xfbd27171c3173652),100,TP_BASIC,4},
++{UINT64_C(0xfbd27171c3173652),100,TP_BOOST,4},
+ {UINT64_C(0xfce461494baca949),202,TP_BASIC,2},
+ {UINT64_C(0xfcf81bd24c786b82),46,TP_ALTERNATE,1},
+ {UINT64_C(0xfd19eb6565000d44),134,TP_FEED,2},
+--- a/simulator-smoke/test_r21_integration_contract.py
++++ b/simulator-smoke/test_r21_integration_contract.py
+@@ -67,7 +67,7 @@
+ info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
+ assert info['CFBundleIdentifier']=='org.usm.personal'
+ assert info['UILaunchScreen']=={}
+-assert info['CFBundleShortVersionString']=='1.24' and info['CFBundleVersion']=='24'
++assert info['CFBundleShortVersionString']=='1.25' and info['CFBundleVersion']=='25'
+ assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
+ over=root/'r11-overrides'
+ manifest=json.loads((over/'manifest.json').read_text())
