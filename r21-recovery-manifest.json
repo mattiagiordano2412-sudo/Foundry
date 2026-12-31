@@ -66,6 +66,12 @@
     "bytes": 2867
   },
   {
+    "path": "port-input/tests/race_map_placement.c",
+    "before": null,
+    "after": "6c8971812f271365b74328e6c7fee73ac2a3f2d096b6b0e41f0034ec43cfbc2c",
+    "bytes": 1475
+  },
+  {
     "path": "port-input/tests/swing_input_assist.c",
     "before": "ce23cbf2133916539c7ece2d418973dfda568e9ea8693fda0f859e6fda289daa",
     "after": "80017215f26e75d6969f9693a1261a55c7e309a450fb0a754c6112bd60e9b726",
@@ -194,14 +200,14 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "881836850a93709ee72599ebc9f9fa7dbe40bda2a861a9addf7096cde2bc1774",
-    "after": "07a87601567be0b72b468492866c030bef9a6ad853508d9acaeef0c1f26dc6e6",
+    "after": "52c5d7e8d941cfceea3723d7b858cae86630276f1ba16ffad3093c6ac43a1341",
     "bytes": 10039
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m",
     "before": "fb272cb39824a3e8f8683f2956e3d6726e2263073a93eefa476902776f9c64be",
-    "after": "d42bbae0f634b04726958047a8b9a1724b070e233135cca237522451c9057614",
-    "bytes": 14517
+    "after": "1108c8fffffa9f9d8fa4604131c9524659b890de418996b0a05b63714dec8dff",
+    "bytes": 14971
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
@@ -218,8 +224,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
-    "after": "3319b29ae1240b187c7fd8e56055ff3a63d66fed55f20f8390ba526e6a6c4748",
-    "bytes": 158727
+    "after": "5456db8adba2a44fe94135c12ea830c3254bbe10137a936ff812746acb68ae96",
+    "bytes": 159898
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c",
@@ -230,8 +236,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
     "before": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
-    "after": "a28d6f76c47a9ad7ad502099c665c574c6bbb00bff682cf244f8f6ccf62cd62d",
-    "bytes": 77132
+    "after": "f085efff59a6a4fe68a183f496b39a5269c58d3fe93c9f03ef4acd60cb1aa579",
+    "bytes": 79055
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/teammate_guide.h",
@@ -272,14 +278,14 @@
   {
     "path": "r11-overrides/pre/port-app/USMApp.m",
     "before": "86769a3720d118151ac20ba33d15c41e185ec67ba5ec54f8add99a0c9277bdf1",
-    "after": "9b04cec34ddd8d13cbca60c3935ee203bb7e2cf1e9eeafeae101bea15cd968da",
-    "bytes": 13571
+    "after": "1e94800110b11143104686666bbf0b18db52702bcdefb132bf3124cee85a0414",
+    "bytes": 13978
   },
   {
     "path": "r11-overrides/pre/port-input/USMGameController.inc",
     "before": null,
-    "after": "74cf85fcac0f4974d4e3bef10890187b4f8ee42bc8633fd58f7784973473b2dd",
-    "bytes": 3370
+    "after": "ab204ef58d4d7eee30a3cea3abbaa54023d9bee6f6ed2c131d59f8ac0194b733",
+    "bytes": 3763
   },
   {
     "path": "r11-overrides/pre/port-input/USMTouchView.m",
@@ -290,8 +296,8 @@
   {
     "path": "r11-overrides/pre/port-input/hud_placement.h",
     "before": null,
-    "after": "f132bbe46443bc536ef1c728f13ac534d32b754a7c46e30467f5cf532add8644",
-    "bytes": 2292
+    "after": "42afc97df4c1eb2076911c73d4b6a24768b91f584e0bb7927e1ed8d7ddf99563",
+    "bytes": 2828
   },
   {
     "path": "r11-overrides/pre/port-input/pad.c",
@@ -320,8 +326,8 @@
   {
     "path": "simulator-smoke/compile_r11_device.sh",
     "before": "acae309f394d29d6a2fbae0904fab8ea7e18375eaae8918ec93a4e0d10d8cb03",
-    "after": "5247befb6f1f290d754def9ee8755f093f85ccae87361b4ffd01070a7061e0cc",
-    "bytes": 14708
+    "after": "cbf83380c2255a9f7c0ff47bf8cc14948e2b0a9391e5f4af075b01ba3f86ba0f",
+    "bytes": 14785
   },
   {
     "path": "simulator-smoke/online-prep/duo-integration/crime_marker_geometry.h",
@@ -332,8 +338,8 @@
   {
     "path": "simulator-smoke/online-prep/duo-integration/live.c",
     "before": "d668706f830c2d24e117e477737f9634d09c9643bba8ea2594a9d624244fbeb9",
-    "after": "9917899c9fbca079d55dd4f945f79964bc9a78e9a91066cffb58c92a5261201a",
-    "bytes": 22097
+    "after": "5155e0c9a6a76aa0993c867e4d93b2f0265c9b296e8014e87e63dec194a8b5be",
+    "bytes": 24912
   },
   {
     "path": "simulator-smoke/online-prep/duo-integration/original_catalog.h",
@@ -372,6 +378,12 @@
     "bytes": 2190
   },
   {
+    "path": "simulator-smoke/online-prep/duo-integration/original_race_progress.h",
+    "before": null,
+    "after": "89bdf27ecd81142b275a9e0c3a20d16a98477d1fc24dae63f411c44a06481860",
+    "bytes": 4615
+  },
+  {
     "path": "simulator-smoke/online-prep/duo-integration/original_select.h",
     "before": null,
     "after": "48365c9ef03f6aeb69a822bfc7055c8f3fb4f6b47fc1bed5fcceb93122be51b5",
@@ -398,8 +410,8 @@
   {
     "path": "simulator-smoke/online-prep/duo-integration/peer_rig_family.h",
     "before": null,
-    "after": "d8884689ff54b4efd7c382cbb026c769dad68a680a950c035f672ee42c32422b",
-    "bytes": 9408
+    "after": "4d7ac9f3ede7ee2ee421487d5ad3e88686fdb62c9700c233d21b67b33fc8a545",
+    "bytes": 9896
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/Nearby.inc",
@@ -428,32 +440,32 @@
   {
     "path": "simulator-smoke/online-prep/native-wire/test_room_launch.c",
     "before": null,
-    "after": "c0d4947d51fa2273073d189520458cc7a5f9e684d1b7ef9e1ceedbe523b56c32",
-    "bytes": 2420
+    "after": "60c51febc6572fa36c5b35bb753cd30a21f83cbe7f08e2ae386ba6ec38fee6b8",
+    "bytes": 2434
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/test_room_launch_exit.c",
     "before": null,
-    "after": "e56f218d4ff0d47e256df89e84540eac6be50e6515f7c6c3abdfa82aeef032c6",
-    "bytes": 3167
+    "after": "06040108265bf2cdb15fd4cca2534c998ce3c83042521ec97bdf020f6540190d",
+    "bytes": 3181
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/test_shared_sky_offer.c",
     "before": null,
-    "after": "c78c120ab4ad98b2b11ecdf12eebe79e34b76ef65d35709d418018d877192011",
-    "bytes": 2523
+    "after": "62a767b7517f55d9e986706c487d01754d5857c152e08a607088332c3772accd",
+    "bytes": 2529
   },
   {
     "path": "simulator-smoke/shell_fixture.m",
     "before": "b08fd06d8d5e136d90b80a8394d5d93f9150da1923f321b0ea4a42e89c6992f9",
-    "after": "1d68fb8a79dddee628685e81c78f57ace50a9559380173b2d5c2135d7eef156f",
-    "bytes": 18822
+    "after": "bd19ad1756e0520319452ac69e3a9f612682132a7336e4f165136dbc222c5fc1",
+    "bytes": 19969
   },
   {
     "path": "simulator-smoke/shell_test.sh",
     "before": "dd09639c45f688a5d5531075d9b9a91a56048b633db0e9935a9747fc682d771d",
-    "after": "43707783c397a916504621e16c8546260e6360bbe9bfe5783823b06a2373a118",
-    "bytes": 6493
+    "after": "70126550f67f777390f8de5992915925fd355b2dbb5fc77ed3590c1c441ffe5e",
+    "bytes": 6568
   },
   {
     "path": "simulator-smoke/test_city_light_night.c",
@@ -510,10 +522,16 @@
     "bytes": 1602
   },
   {
+    "path": "simulator-smoke/test_original_race_progress.c",
+    "before": null,
+    "after": "01e8f62e2ea20ae16fa2a7ba6630536de52a260e7cdddf7a205fe1aa74262104",
+    "bytes": 3721
+  },
+  {
     "path": "simulator-smoke/test_owner_title_restore.c",
     "before": null,
-    "after": "b5f4e18f9304452da7d78129710b58ab2da480f485f9756582288a60df024fec",
-    "bytes": 3252
+    "after": "68034293c226f0ef57d6a1cecf65e3dc2a0214b5182e2bbd4ffbec6ef9762900",
+    "bytes": 3364
   },
   {
     "path": "simulator-smoke/test_session_paths_r21.c",
@@ -530,8 +548,8 @@
   {
     "path": "simulator-smoke/test_startup_sky.c",
     "before": null,
-    "after": "a09ea7c45e67fd007084ca874af15ebdd0c6ffb9bb12205ccfa38eb857ff4d28",
-    "bytes": 1756
+    "after": "1dfef6b541604eee3f0516c778e263e409abd899639a5edefd7732de2acd231b",
+    "bytes": 1868
   },
   {
     "path": "simulator-smoke/test_stock_alert_rig.c",
