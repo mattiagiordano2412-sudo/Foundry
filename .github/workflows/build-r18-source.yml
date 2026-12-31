@@ -89,6 +89,10 @@ jobs:
           /tmp/usm-title-custom-r21
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input -Iport-runtime/wardrobe port-runtime/wardrobe/test_wardrobe_stock_live.c -pthread -lm -o /tmp/usm-stock-live-r21
           /tmp/usm-stock-live-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_original_progress.c -o /tmp/usm-progress-r21
+          /tmp/usm-progress-r21
+          clang -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_room_launch.c -o /tmp/usm-room-launch-r21
+          /tmp/usm-room-launch-r21
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK
         run: cd base && bash simulator-smoke/compile_r11_device.sh

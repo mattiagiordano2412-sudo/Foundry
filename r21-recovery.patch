@@ -1,3 +1,15 @@
+--- a/port-app/Info.plist
++++ b/port-app/Info.plist
+@@ -1,7 +1,8 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+ <plist version="1.0"><dict>
+-<key>NSLocalNetworkUsageDescription</key><string>Connect to the second player on your local network when you host or join a private Free Roam session.</string>
++<key>NSLocalNetworkUsageDescription</key><string>Connect with up to two friends on your local network in a private Free Roam session.</string>
++<key>NSBonjourServices</key><array><string>_usm-roam21._tcp</string><string>_usm-roam21._udp</string></array>
+ <key>CFBundleExecutable</key><string>USM</string>
+ <key>CFBundleIdentifier</key><string>org.usm.personal</string>
+ <key>CFBundleName</key><string>Ultimate Spider-Man</string>
 --- a/port-input/escape_meter.inc
 +++ b/port-input/escape_meter.inc
 @@ -9,4 +9,9 @@
@@ -444,7 +456,7 @@
  const char*usm_free_prepared_path(void){return roots_used?roots[roots_used-1]:NULL;}
 --- /dev/null
 +++ b/port-runtime/wardrobe/test_wardrobe_stock_live.c
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,107 @@
 +#define _POSIX_C_SOURCE 200809L
 +#include <assert.h>
 +#include <stdio.h>
@@ -460,14 +472,14 @@
 + * AOT observation callbacks replayed in their verified original order. */
 +#define MEM_SIZE 0xb00000u
 +static unsigned char *mem;
-+typedef struct{uint32_t ecx,esp,esi;} Ctx;
++typedef struct{uint32_t ecx,esp,esi,ebp;} Ctx;
 +static bool title_mem(uint32_t a,size_t n){return a&&n&&a<MEM_SIZE&&n<=MEM_SIZE-a;}
 +#define H(a) (mem+(a))
 +static uint32_t ld32(uint32_t a){assert(title_mem(a,4));uint32_t v;memcpy(&v,H(a),4);return v;}
 +static void st32(uint32_t a,uint32_t v){assert(title_mem(a,4));memcpy(H(a),&v,4);}
 +#define LD32(a) ld32(a)
 +#define LD8(a) (mem[(a)])
-+static uint64_t stamp=1000000000;static unsigned gen=5;static bool active=true,loading=false,modal=false,map=false;static int role=0;static unsigned native_getters,native_confirms,native_backs,marked;
++static uint64_t stamp=1000000000;static unsigned gen=5;static bool active=true,loading=false,modal=false,map=false;static int role=0;static unsigned native_getters,native_confirms,native_backs,marked,hub_steps,hub_confirms,hub_backs;
 +static uint64_t usm_now_ns(void){return stamp;}
 +static unsigned wd_stock_profile_hint(void);
 +const char*usm_free_prepared_path(void){return "private-sandbox";}
@@ -482,13 +494,16 @@
 +void usm_pad_tutorial_forget(void){}
 +static void usm_touch_mark_direct_menu(void){marked++;}
 +static void vlog(const char*fmt,...){(void)fmt;}
++static bool title_panel_name(uint32_t p,const char*n){return p==0x24000u&&!strcmp(n,"u_mm_bkg_01");}
 +static uint32_t guest_call(uint32_t f,unsigned n,uint32_t*args);
 +#include "wardrobe_stock_native.inc"
 +static unsigned wd_stock_profile_hint(void){return gen;}
-+enum{ WORLD=0x10000,HERO=0x11000,PREVIEW=0x12000,MENU=0x13000,MANAGER=0x14000,LIST=0x15000,TABLE=0x16000,ROWS=0x17000,DATA=0x18000,NAME=0x19000,VMARG=0x1a000,MESH=0x1b000,MATRIX=0x1c000,PARAMS=0x1d000,BIND=0x1e000,SKIN=0x20000,SCREEN=0x22000,SP=0x23000 };
++enum{ WORLD=0x10000,HERO=0x11000,PREVIEW=0x12000,MENU=0x13000,MANAGER=0x14000,LIST=0x15000,TABLE=0x16000,ROWS=0x17000,DATA=0x18000,NAME=0x19000,VMARG=0x1a000,MESH=0x1b000,MATRIX=0x1c000,PARAMS=0x1d000,BIND=0x1e000,SKIN=0x20000,SCREEN=0x22000,SP=0x23000,HUB=0x25000,HUB_PANEL=0x24000 };
 +static Ctx ctx;
 +static uint32_t guest_call(uint32_t f,unsigned n,uint32_t*args){
-+ assert(n==1&&ctx.ecx==MENU);
++ assert(n==1);
++ if(ctx.ecx==HUB){assert(*args==0);if(f==0x62da40u){hub_steps++;st32(HUB+0xf4,LD32(HUB+0xf4)+1);return 0;}if(f==0x62d960u){hub_steps++;st32(HUB+0xf4,LD32(HUB+0xf4)-1);return 0;}if(f==0x62db20u){assert(LD32(HUB+0xf4)==3);hub_confirms++;st32(MANAGER+0xc,11);return 0;}assert(f==0x6253c0u);hub_backs++;st32(MANAGER+0xc,2);return 0;}
++ assert(ctx.ecx==MENU);
 + if(f==0x614ac0u){native_getters++;assert(*args<6);return LD32(DATA+4**args)==0x3f800000u;}
 + if(f==0x640ac0u){native_backs++;assert(*args==0);return 0;}
 + assert(f==0x625fb0u&&*args==0);native_confirms++;
@@ -498,13 +513,18 @@
 + return 0;
 +}
 +static void setup(void){
-+ memset(mem,0,MEM_SIZE);memset(&wd_stock,0,sizeof wd_stock);memset(&wd_stock_ui,0,sizeof wd_stock_ui);memset(&wd_stock_pending,0,sizeof wd_stock_pending);stamp+=1000000000;gen=5;active=true;role=0;loading=modal=map=false;native_getters=native_confirms=native_backs=marked=0;ctx=(Ctx){0,SP,HERO};
++ memset(mem,0,MEM_SIZE);memset(&wd_stock,0,sizeof wd_stock);memset(&wd_stock_ui,0,sizeof wd_stock_ui);memset(&wd_stock_pending,0,sizeof wd_stock_pending);memset(&wd_hub_ui,0,sizeof wd_hub_ui);stamp+=1000000000;gen=5;active=true;role=0;loading=modal=map=false;native_getters=native_confirms=native_backs=marked=hub_steps=hub_confirms=hub_backs=0;ctx=(Ctx){0,SP,HERO,0};
 + st32(0x95c770u,WORLD);st32(WORLD+0x230,HERO);st32(HERO,0x8846d0u);st32(HERO+0x14,MATRIX);st32(MENU,0x894b40u);st32(MENU+0x2c,MANAGER);st32(MENU+0x150,PREVIEW);st32(MENU+0x114,3);
 + st32(0x894b40u+0xc,0x646790u);st32(0x894b40u+0x18,0x614d00u);st32(0x894b40u+0x4c,0x625fb0u);st32(0x894b40u+0x50,0x640ac0u);st32(MANAGER,0x893e00u);st32(0x893e00u+0xc,0x60b610u);st32(MANAGER+4,LIST);st32(MANAGER+0xc,11);st32(MANAGER+0x10,17);st32(MANAGER+0x14,17);st32(LIST+11*4,MENU);
 + st32(0x965eecu,TABLE);st32(0x965ef0u,TABLE);st32(TABLE+0xc,ROWS);st32(TABLE+0x10,3);st32(ROWS,NAME+128);strcpy((char*)H(NAME+128),"a");st32(ROWS+8,NAME);st32(ROWS+12,DATA);strcpy((char*)H(NAME),"gv_unlockable_costumes");st32(ROWS+16,NAME+256);strcpy((char*)H(NAME+256),"z");
 + st32(DATA+3*4,0x3f800000u);mem[MENU+0xcc+3*12]=1;st32(DATA+4*4,0x3f800000u);mem[MENU+0xcc+4*12]=1;
 + static const uint32_t original[6]={0x893910u,0x8938f8u,0x8938e0u,0x890634u,0x8938c8u,0x8938b0u};static const char*names[]={"arachno_man_costume","peter_parker_costume","peter_hooded_costume","ultimate_spiderman","usm_blacksuit_costume","usm_wrestling_costume"};for(unsigned i=0;i<6;i++){st32(0x9377b0u+4*i,original[i]);strcpy((char*)H(original[i]),names[i]);}
 + st32(0x96191cu,SCREEN);st32(SCREEN+0x118,1280);st32(SCREEN+0x11c,720);
++}
++static void hub_setup(unsigned row){
++ st32(HUB,0x894908u);st32(HUB+0x2c,MANAGER);st32(HUB+0x38,HUB_PANEL);st32(HUB+0xf4,row);st32(MANAGER+0xc,8);st32(LIST+8*4,HUB);
++ st32(0x894908u+0xc,0x645c20u);st32(0x894908u+0x18,0x62dc60u);st32(0x894908u+0x3c,0x62d960u);st32(0x894908u+0x40,0x62da40u);st32(0x894908u+0x4c,0x62db20u);st32(0x894908u+0x50,0x6253c0u);
++ ctx.ebp=HUB;ctx.esi=HUB_PANEL;ctx.esp=SP;st32(SP,0x6160ccu);st32(SP+16,0x62dc77u);
 +}
 +static void draw(void){usm_wd_stock_draw(&ctx,MENU);}
 +static void hero_draw(uint32_t id,unsigned bones,unsigned sections){ctx.esi=HERO;ctx.esp=SP;st32(SP,0x4f9bb8u);st32(SP+4,MESH);st32(SP+8,MATRIX);st32(SP+12,PARAMS);st32(MESH,NAME+512);st32(NAME+512,id);st32(MESH+8,sections);st32(MESH+0x10,bones);st32(MESH+0x14,BIND);st32(PARAMS,0x44);st32(PARAMS+4,bones);st32(PARAMS+8,SKIN);wd_stock_hero_draw(&ctx);}
@@ -528,8 +548,38 @@
 + setup();draw();assert(usm_wd_stock_request(2)&&usm_wd_stock_tick(&ctx));hero_draw(0x9ce9e726u,66,10);assert(!wd_stock.applied_verified);gen++;hero_draw(0xeef8a4b7u,66,10);assert(!wd_stock.applied_verified);
 + setup();st32(DATA+8,0x7fc00000);assert(!wd_stock_unlocks(&u));
 + setup();st32(ROWS,NAME);assert(!wd_stock_unlocks(&u)); /* duplicate */
++ /* Original unlock hub path is a separate verified actor, not a bypass. */
++ setup();hub_setup(0);wd_hub_quad(&ctx);assert(usm_wd_stock_menu_state()==3&&marked);int32_t hx=320,hy=240;assert(usm_wd_stock_map_cursor(&hx,&hy)&&hx==640&&hy==360);assert(!usm_wd_stock_request(2));assert(usm_wd_stock_request(3)&&usm_wd_stock_tick(&ctx));assert(hub_steps==3&&hub_confirms==1&&!native_getters&&!native_confirms&&LD32(MANAGER+0xc)==11);
++ setup();hub_setup(5);wd_hub_quad(&ctx);assert(usm_wd_stock_request(3)&&usm_wd_stock_tick(&ctx));assert(hub_steps==2&&hub_confirms==1&&!native_confirms);
++ setup();hub_setup(3);wd_hub_quad(&ctx);assert(usm_wd_stock_request(3)&&usm_wd_stock_tick(&ctx));assert(!hub_steps&&hub_confirms==1&&!native_confirms);
++ setup();hub_setup(2);wd_hub_quad(&ctx);assert(usm_wd_stock_request(4)&&usm_wd_stock_tick(&ctx));assert(hub_backs==1&&!hub_confirms&&!native_confirms);
++ setup();hub_setup(3);st32(SP+16,0x62dc78u);wd_hub_quad(&ctx);assert(!usm_wd_stock_menu_state()&&!usm_wd_stock_request(3));
++ setup();hub_setup(3);ctx.esi=PREVIEW;wd_hub_quad(&ctx);assert(!usm_wd_stock_menu_state());
++ setup();hub_setup(3);wd_hub_quad(&ctx);assert(usm_wd_stock_request(3));st32(MANAGER+0xc,2);assert(!usm_wd_stock_tick(&ctx)&&!hub_confirms);
++ setup();hub_setup(3);wd_hub_quad(&ctx);assert(usm_wd_stock_request(3));gen++;assert(!usm_wd_stock_tick(&ctx)&&!hub_confirms);
++ setup();hub_setup(3);wd_hub_quad(&ctx);assert(usm_wd_stock_request(3));stamp+=WD_STOCK_MENU_TTL_NS;assert(!usm_wd_stock_tick(&ctx)&&!hub_confirms);
++ setup();role=1;hub_setup(3);wd_hub_quad(&ctx);assert(!usm_wd_stock_menu_state());
++ setup();loading=true;hub_setup(3);wd_hub_quad(&ctx);assert(!usm_wd_stock_menu_state());
++ setup();draw();assert(usm_wd_stock_menu_state()==2);hub_setup(3);wd_hub_quad(&ctx);assert(usm_wd_stock_menu_state()==3&&!usm_wd_stock_request(2));
++ puts("PASS original unlock hub row3 route via exact original prev/next/confirm, active stock menu, return/back, stale/cross-profile/other-mode/wrong-panel rejection (synthetic guest fixture)");
 + free(mem);puts("PASS exact stock native adapter: six mesh families/LODs, original six getter/confirm call order, actual actor proof, current active manager, unlock/profile/world/expiry/modal gates, Back and stock cursor transform; synthetic guest fixture, not device execution");
 +}
+--- a/port-runtime/wardrobe/wardrobe_native_ui.inc
++++ b/port-runtime/wardrobe/wardrobe_native_ui.inc
+@@ -34,7 +34,12 @@
+  flush_verts(0);
+  for(unsigned i=0;i<WD_COUNT;i++){float a=l->card_alpha[i];if(a<=0)continue;WDRect r=l->card[i];GLuint portrait=usm_wardrobe_portrait_texture(i);if(!portrait){wd_native_label(r,1.15f,"N/D",.90f,.90f,.90f,a);flush_verts(1);continue;}wd_native_card_tex(portrait,r,i==(unsigned)s->selected?10:6,12,a);}
+  float a=l->wardrobe_alpha;bool enable=usm_wardrobe_can_queue(s->selected);int q=usm_wardrobe_queued();wd_slanted(l->equip,0,10,.015f,.012f,.02f,a);wd_slanted(l->equip,6,8,enable?.65f:.32f,enable?.035f:.06f,enable?.055f:.08f,a);wd_slanted(l->back,0,7,.055f,.045f,.055f,a);flush_verts(0);
+- wd_native_label((WDRect){.35f,.025f,.60f,.093f},3.8f,"COSTUMI",1,.53f,.055f,a);wd_native_label(l->back,2.1f,"INDIETRO",1,.76f,.27f,a);wd_native_label((WDRect){.35f,.75f,.60f,.095f},3.1f,names[s->selected],1,.53f,.055f,a);wd_native_label(l->equip,2.55f,enable?(q==(int)s->selected?"IN CODA":"RICHIEDI"):"ANTEPRIMA",1,.71f,.20f,a);flush_verts(1);
++ wd_native_label((WDRect){.35f,.025f,.60f,.093f},3.8f,"COSTUMI",1,.53f,.055f,a);wd_native_label(l->back,2.1f,"INDIETRO",1,.76f,.27f,a);wd_native_label((WDRect){.35f,.75f,.60f,.095f},3.1f,names[s->selected],1,.53f,.055f,a);if(enable)wd_native_label(l->equip,2.55f,q==(int)s->selected?"IN CODA":"RICHIEDI",1,.71f,.20f,a);
++ else if((unsigned)s->selected<WD_VENOM){
++  WDRect label=l->equip;label.y+=.006f;label.h*=.47f;wd_native_label(label,2.05f,"ANTEPRIMA",1,.71f,.20f,a);
++  label=l->equip;label.y+=l->equip.h*.47f;label.h*=.47f;label.x+=.014f;label.w-=.028f;
++  wd_native_label(label,1.35f,"FREE ROAM: PAUSA > SBLOCCABILI > COSTUMI",1,.88f,.58f,a);
++ }else wd_native_label(l->equip,2.2f,"SOLO ANTEPRIMA",1,.71f,.20f,a);flush_verts(1);
+  }
+  usm_wardrobe_presented(true,now);return true;
+ }
 --- /dev/null
 +++ b/port-runtime/wardrobe/wardrobe_stock_live.h
 @@ -0,0 +1,31 @@
@@ -566,7 +616,7 @@
 +static inline bool wd_stock_read_unlocks(const WDStockMem*m,uint32_t primary,uint32_t secondary,WDStockUnlocks*out){if(!m||!m->span||!m->read||!m->compare||!out)return false;*out=(WDStockUnlocks){0};int r=wd_stock_lookup_table(m,primary,out);if(r==1)return true;if(r<0)return false;return wd_stock_lookup_table(m,secondary,out)==1;}
 --- a/port-runtime/wardrobe/wardrobe_stock_native.inc
 +++ b/port-runtime/wardrobe/wardrobe_stock_native.inc
-@@ -1,24 +1,102 @@
+@@ -1,24 +1,141 @@
  /* Include in private R17 guest HUD TU after title_mem. Read-only diagnostics
   * called by exact naturally occurring private AOT instruction anchors. */
  #include "wardrobe_stock_observer.h"
@@ -580,6 +630,8 @@
 +/* UI thread receives only the published live snapshot, not guest pointers or raw writes. */
 +static struct{WDStockScope scope;uint32_t menu;uint8_t selected,mask;uint64_t seen;bool valid;} wd_stock_ui;
 +static struct{uint32_t menu;uint8_t selected,action;uint64_t seen,at;} wd_stock_pending;
++static struct{WDStockScope scope;uint32_t menu;uint64_t seen;bool valid;} wd_hub_ui;
++static bool title_panel_name(uint32_t,const char*);
 +static bool wd_stock_mem_span(void*x,uint32_t a,size_t n){(void)x;return title_mem(a,n);}
 +static uint32_t wd_stock_mem_read(void*x,uint32_t a){(void)x;return LD32(a);}
 +static int wd_stock_mem_compare(void*x,uint32_t a,const char*expected,size_t n){(void)x;for(size_t i=0;i<n;i++){if(a>UINT32_MAX-i||!title_mem(a+(uint32_t)i,1))return -2;unsigned char c=LD8(a+(uint32_t)i),e=(unsigned char)expected[i];if(c!=e)return c<e?-1:1;if(!c)return 0;}return -2;}
@@ -590,14 +642,19 @@
 - if(!title_mem(a,0x168)||LD32(a)!=0x894b40u||!title_mem(0x894b40u,0x50))return false;
 + if(!title_mem(a,0x168)||LD32(a)!=0x894b40u||!title_mem(0x894b40u,0x54))return false;
   return LD32(0x894b40u+0x0c)==0x646790u&&LD32(0x894b40u+0x18)==0x614d00u&&LD32(0x894b40u+0x4c)==0x625fb0u;
-+}
+ }
 +/* Stock costume is slot 11 of the actual 17-actor pause/unlock manager:
 + * constructor 647e50 stores f_625d70 result at 648367. Manager +c is the
 + * selected child, +4 its vector, +14 populated count, verified 618760. */
-+static bool wd_stock_manager_active(uint32_t a){
-+ if(!wd_stock_class(a))return false;uint32_t m=LD32(a+0x2c);if(!title_mem(m,0x38)||LD32(m)!=0x893e00u||!title_mem(0x893e00u,0x24)||LD32(0x893e00u+0xc)!=0x60b610u||LD32(m+0xc)!=11u||LD32(m+0x10)!=17u||LD32(m+0x14)!=17u)return false;
-+ uint32_t v=LD32(m+4);return title_mem(v,17*4u)&&LD32(v+11*4u)==a;
- }
++static bool wd_manager_slot(uint32_t a,unsigned slot){
++ if(slot>=17||!title_mem(a,0x30))return false;uint32_t m=LD32(a+0x2c);if(!title_mem(m,0x38)||LD32(m)!=0x893e00u||!title_mem(0x893e00u,0x24)||LD32(0x893e00u+0xc)!=0x60b610u||LD32(m+0xc)!=slot||LD32(m+0x10)!=17u||LD32(m+0x14)!=17u)return false;
++ uint32_t v=LD32(m+4);return title_mem(v,17*4u)&&LD32(v+slot*4u)==a;
++}
++static bool wd_stock_manager_active(uint32_t a){return wd_stock_class(a)&&wd_manager_slot(a,11);}
++/* Original pause row6 passes child8 through its native transition. The
++ * original unlock_menu ctor 614020 is slot8, selected row at +f4. Its row3
++ * confirmation dispatches manager slot11 via 62db20/62dbdc. */
++static bool wd_hub_active(uint32_t a){return title_mem(a,0xfc)&&LD32(a)==0x894908u&&title_mem(0x894908u,0x54)&&LD32(0x894908u+0xc)==0x645c20u&&LD32(0x894908u+0x18)==0x62dc60u&&LD32(0x894908u+0x3c)==0x62d960u&&LD32(0x894908u+0x40)==0x62da40u&&LD32(0x894908u+0x4c)==0x62db20u&&LD32(0x894908u+0x50)==0x6253c0u&&LD32(a+0xf4)<7u&&wd_manager_slot(a,8);}
  static WDStockScope wd_stock_scope(Ctx*c){
   WDStockScope s={.owner=(uintptr_t)c};if(title_mem(0x95c770u,4)){uint32_t w=LD32(0x95c770u);if(title_mem(w,0x23c)){s.world=w;uint32_t h=LD32(w+0x230u);if(title_mem(h,0x90)&&LD32(h)==0x8846d0u)s.hero=h;}}
 - if(usm_free_mode_active()){s.mode=duo_role()?2:1;const char*path=usm_free_prepared_path();if(path){uint64_t hash=1469598103934665603ull;for(unsigned i=0;i<512;i++){unsigned char ch=(unsigned char)path[i];if(!ch){s.domain=hash^(uint64_t)wd_stock_profile_hint();break;}hash^=ch;hash*=1099511628211ull;}}}
@@ -610,6 +667,18 @@
  static bool wd_stock_cached(uint32_t a,unsigned*mask,unsigned*selected){if(!wd_stock_class(a)||!mask||!selected)return false;unsigned row=LD32(a+0x114),m=0;if(row>=WD_STOCK_ROWS)return false;for(unsigned i=0;i<WD_STOCK_ROWS;i++){unsigned b=LD8(a+0xcc+12u*i);if(b>1)return false;m|=b<<i;}*mask=m;*selected=row;return true;}
 -void usm_wd_stock_draw(Ctx*c,uint32_t menu){unsigned mask,row;if(!c||!wd_stock_cached(menu,&mask,&row)||pthread_mutex_trylock(&wd_stock_lock))return;bool prior=wd_stock.draw_verified;WDStockScope s=wd_stock_scope(c);if(wd_stock_draw(&wd_stock,&s,menu,mask,row,usm_now_ns(),true)&&!prior)vlog("[WARDROBE] original six unlock getter results match original menu cache (mode=%u mask=%02x)\n",s.mode,mask);pthread_mutex_unlock(&wd_stock_lock);}
 +/* Current stock menu only; no custom title wardrobe access to a nonloaded profile. */
++static bool wd_hub_safe(const WDStockScope*s,uint32_t menu){return wd_stock_live_scope(s)&&wd_hub_active(menu)&&!usm_loading_active()&&!usm_press_start_active()&&!usm_tutorial_pointer_active()&&!usm_native_map_active()&&!usm_pad_menu_is_open()&&title_mem(s->world,0x23c)&&LD32(s->world+0x230u)==s->hero&&LD32(s->world+0x238u)==0u;}
++/* f_62dc60 preserves its owner in EBP and calls panel +58 at 62dc74.
++ * f_616090 keeps EBP unchanged, calls actual f_77afe0 with panel in ESI.
++ * Exact saved return address and first initialized named visible panel ensure
++ * only a genuinely drawn original unlockables hub can publish a shortcut. */
++static void wd_hub_quad(Ctx*c){
++ if(!c||!title_mem(c->esp,20)||LD32(c->esp)!=0x6160ccu||LD32(c->esp+16)!=0x62dc77u)return;
++ uint32_t menu=c->ebp,p=c->esi;if(!wd_hub_active(menu)||p!=LD32(menu+0x38u)||!title_panel_name(p,"u_mm_bkg_01"))return;
++ WDStockScope s=wd_stock_scope(c);bool live=wd_hub_safe(&s,menu);if(pthread_mutex_trylock(&wd_stock_lock))return;
++ wd_hub_ui.valid=live;if(live)wd_stock_ui.valid=false;wd_hub_ui.scope=s;wd_hub_ui.menu=menu;wd_hub_ui.seen=usm_now_ns();pthread_mutex_unlock(&wd_stock_lock);
++ if(live){usm_pad_tutorial_forget();usm_touch_mark_direct_menu();}
++}
 +static bool wd_stock_safe(const WDStockScope*s,uint32_t menu,unsigned mask,bool apply){
 + if(!wd_stock_live_scope(s)||!wd_stock_manager_active(menu)||usm_loading_active()||usm_press_start_active()||usm_tutorial_pointer_active()||usm_native_map_active()||usm_pad_menu_is_open())return false;
 + if(!title_mem(s->world,0x23c)||LD32(s->world+0x230u)!=s->hero||LD32(s->world+0x238u)!=0u)return false;
@@ -620,7 +689,7 @@
 + unsigned mask,row;if(!c||!wd_stock_cached(menu,&mask,&row)||pthread_mutex_trylock(&wd_stock_lock))return;uint64_t now=usm_now_ns();bool prior=wd_stock.draw_verified;WDStockScope s=wd_stock_scope(c);
 + if(wd_stock_draw(&wd_stock,&s,menu,mask,row,now,true)&&!prior)vlog("[WARDROBE] original six unlock getter results match original menu cache (mode=%u mask=%02x)\n",s.mode,mask);
 + bool live=wd_stock_safe(&s,menu,mask,false),apply=live&&wd_stock_safe(&s,menu,mask,true);
-+ wd_stock_ui.valid=live;wd_stock_ui.scope=s;wd_stock_ui.menu=menu;wd_stock_ui.selected=(uint8_t)row;wd_stock_ui.mask=apply?(uint8_t)mask:0;wd_stock_ui.seen=now;
++ wd_stock_ui.valid=live;if(live)wd_hub_ui.valid=false;wd_stock_ui.scope=s;wd_stock_ui.menu=menu;wd_stock_ui.selected=(uint8_t)row;wd_stock_ui.mask=apply?(uint8_t)mask:0;wd_stock_ui.seen=now;
 + pthread_mutex_unlock(&wd_stock_lock);
 + if(live){usm_pad_tutorial_forget();usm_touch_mark_direct_menu();}
 +}
@@ -628,22 +697,26 @@
 + * original costume eligible for the native confirmation route. */
 +unsigned usm_wd_stock_menu_state(void){
 + unsigned r=0;uint64_t now=usm_now_ns();pthread_mutex_lock(&wd_stock_lock);
-+ if(wd_stock_ui.valid&&!wd_stock_pending.action&&wd_stock_fresh(now,wd_stock_ui.seen,WD_STOCK_MENU_TTL_NS))r=(wd_stock_ui.mask&(1u<<wd_stock_ui.selected))?2:1;
++ if(!wd_stock_pending.action){
++  if(wd_stock_ui.valid&&wd_stock_fresh(now,wd_stock_ui.seen,WD_STOCK_MENU_TTL_NS))r=(wd_stock_ui.mask&(1u<<wd_stock_ui.selected))?2:1;
++  else if(wd_hub_ui.valid&&wd_stock_fresh(now,wd_hub_ui.seen,WD_STOCK_MENU_TTL_NS))r=3;
++ }
 + pthread_mutex_unlock(&wd_stock_lock);return r;
 +}
 +/* Original 581c60 converts actual client pixels back to logical 640x480
 + * before 5a0330 tests the stock native rectangles. Invert that same transform,
 + * preserving native selection/navigation and bypassing stale pause cursor maps. */
 +bool usm_wd_stock_map_cursor(int32_t*x,int32_t*y){
-+ if(!x||!y)return false;uint64_t now=usm_now_ns();pthread_mutex_lock(&wd_stock_lock);uint32_t menu=wd_stock_ui.menu;bool live=wd_stock_ui.valid&&wd_stock_fresh(now,wd_stock_ui.seen,WD_STOCK_MENU_TTL_NS);pthread_mutex_unlock(&wd_stock_lock);
-+ if(!live||!wd_stock_manager_active(menu)||usm_pad_context_mode()!=USM_TOUCH_NATIVE_MENU||!title_mem(0x96191cu,4))return false;
++ if(!x||!y)return false;uint64_t now=usm_now_ns();pthread_mutex_lock(&wd_stock_lock);uint32_t menu=wd_stock_ui.menu;bool live=wd_stock_ui.valid&&wd_stock_fresh(now,wd_stock_ui.seen,WD_STOCK_MENU_TTL_NS),hub=false;if(!live){menu=wd_hub_ui.menu;hub=wd_hub_ui.valid&&wd_stock_fresh(now,wd_hub_ui.seen,WD_STOCK_MENU_TTL_NS);}pthread_mutex_unlock(&wd_stock_lock);
++ if((!live&&!hub)||(live?!wd_stock_manager_active(menu):!wd_hub_active(menu))||usm_pad_context_mode()!=USM_TOUCH_NATIVE_MENU||!title_mem(0x96191cu,4))return false;
 + uint32_t g=LD32(0x96191cu);if(!title_mem(g,0x120))return false;uint32_t w=LD32(g+0x118),h=LD32(g+0x11c);if(w<160||w>8192||h<120||h>8192)return false;
 + if(*x<0||*y<0||*x>=640||*y>=480){*x=-32;*y=-32;return true;}*x=(int32_t)lroundf((float)*x*w/640.f);*y=(int32_t)lroundf((float)*y*h/480.f);return true;
 +}
 +bool usm_wd_stock_request(unsigned action){
-+ if(action!=1&&action!=2)return false;uint64_t now=usm_now_ns();pthread_mutex_lock(&wd_stock_lock);
-+ bool ok=wd_stock_ui.valid&&!wd_stock_pending.action&&wd_stock_fresh(now,wd_stock_ui.seen,WD_STOCK_MENU_TTL_NS)&&(action==1||(wd_stock_ui.mask&(1u<<wd_stock_ui.selected)));
-+ if(ok){wd_stock_pending.menu=wd_stock_ui.menu;wd_stock_pending.selected=wd_stock_ui.selected;wd_stock_pending.action=(uint8_t)action;wd_stock_pending.seen=wd_stock_ui.seen;wd_stock_pending.at=now;}
++ if(action<1||action>4)return false;uint64_t now=usm_now_ns();pthread_mutex_lock(&wd_stock_lock);
++ bool hub=action>=3;
++ bool ok=hub?wd_hub_ui.valid&&!wd_stock_pending.action&&wd_stock_fresh(now,wd_hub_ui.seen,WD_STOCK_MENU_TTL_NS):wd_stock_ui.valid&&!wd_stock_pending.action&&wd_stock_fresh(now,wd_stock_ui.seen,WD_STOCK_MENU_TTL_NS)&&(action==1||(wd_stock_ui.mask&(1u<<wd_stock_ui.selected)));
++ if(ok){wd_stock_pending.menu=hub?wd_hub_ui.menu:wd_stock_ui.menu;wd_stock_pending.selected=hub?0:wd_stock_ui.selected;wd_stock_pending.action=(uint8_t)action;wd_stock_pending.seen=hub?wd_hub_ui.seen:wd_stock_ui.seen;wd_stock_pending.at=now;}
 + pthread_mutex_unlock(&wd_stock_lock);return ok;
 +}
 +/* Semantic tap consumed only in the actual guest message loop. Recheck the
@@ -657,10 +730,26 @@
 + pthread_mutex_lock(&wd_stock_lock);if(!wd_stock_pending.action){pthread_mutex_unlock(&wd_stock_lock);return false;}WDStockScope s=wd_stock_scope(c);
 + if(wd_stock_pending.action){action=wd_stock_pending.action;menu=wd_stock_pending.menu;row=wd_stock_pending.selected;uint64_t at=wd_stock_pending.at,seen=wd_stock_pending.seen;wd_stock_pending.action=0;
 +  unsigned actual=0;
-+  if(!wd_stock_ui.valid||wd_stock_ui.menu!=menu||wd_stock_ui.selected!=row||!wd_stock_fresh(now,at,WD_STOCK_MENU_TTL_NS)||!wd_stock_fresh(now,seen,WD_STOCK_MENU_TTL_NS)||!wd_stock_scope_match(&wd_stock_ui.scope,&s)||wd_stock_ui.scope.hero!=s.hero||!wd_stock_cached(menu,&mask,&actual)||actual!=row||!wd_stock_safe(&s,menu,mask,action==2)||(action==2&&!(mask&(1u<<row)))||usm_pad_context_mode()!=USM_TOUCH_NATIVE_MENU)action=0;
++  if(action>=3){if(!wd_hub_ui.valid||wd_hub_ui.menu!=menu||!wd_stock_fresh(now,at,WD_STOCK_MENU_TTL_NS)||!wd_stock_fresh(now,seen,WD_STOCK_MENU_TTL_NS)||!wd_stock_scope_match(&wd_hub_ui.scope,&s)||wd_hub_ui.scope.hero!=s.hero||!wd_hub_safe(&s,menu)||usm_pad_context_mode()!=USM_TOUCH_NATIVE_MENU)action=0;}
++  else if(!wd_stock_ui.valid||wd_stock_ui.menu!=menu||wd_stock_ui.selected!=row||!wd_stock_fresh(now,at,WD_STOCK_MENU_TTL_NS)||!wd_stock_fresh(now,seen,WD_STOCK_MENU_TTL_NS)||!wd_stock_scope_match(&wd_stock_ui.scope,&s)||wd_stock_ui.scope.hero!=s.hero||!wd_stock_cached(menu,&mask,&actual)||actual!=row||!wd_stock_safe(&s,menu,mask,action==2)||(action==2&&!(mask&(1u<<row)))||usm_pad_context_mode()!=USM_TOUCH_NATIVE_MENU)action=0;
 + }
 + pthread_mutex_unlock(&wd_stock_lock);if(!action)return false;
 + uint32_t old_ecx=c->ecx,old_esp=c->esp,arg=0;
++ if(action>=3){
++  /* Original hub cursor selection performs repeated previous/next calls
++   * (614200). Navigate actual row3 using those same methods, no row writes,
++   * then confirm original current row. Do not call manager directly. */
++  if(action==3){for(unsigned n=0;n<6&&LD32(menu+0xf4u)!=3u;n++){
++    WDStockScope current=wd_stock_scope(c);if(!wd_stock_scope_match(&s,&current)||s.hero!=current.hero||!wd_hub_safe(&current,menu))return false;
++    unsigned before=LD32(menu+0xf4u);uint32_t f=before<3u?0x62da40u:0x62d960u;c->ecx=menu;guest_call(f,1,&arg);c->ecx=old_ecx;c->esp=old_esp;
++    if(!wd_hub_active(menu)||LD32(menu+0xf4u)!=(before<3u?before+1u:before-1u))return false;
++  }
++  WDStockScope current=wd_stock_scope(c);if(!wd_stock_scope_match(&s,&current)||s.hero!=current.hero||!wd_hub_safe(&current,menu)||LD32(menu+0xf4u)!=3u)return false;
++  c->ecx=menu;guest_call(0x62db20u,1,&arg);c->ecx=old_ecx;c->esp=old_esp;
++  vlog("[WARDROBE] original unlockables row3 confirm dispatched; await actual stock menu draw\n");
++  }else{c->ecx=menu;guest_call(0x6253c0u,1,&arg);c->ecx=old_ecx;c->esp=old_esp;}
++  pthread_mutex_lock(&wd_stock_lock);wd_hub_ui.valid=false;pthread_mutex_unlock(&wd_stock_lock);return true;
++ }
 + if(action==1){if(LD32(0x894b40u+0x50u)!=0x640ac0u)return false;c->ecx=menu;guest_call(0x640ac0u,1,&arg);c->ecx=old_ecx;c->esp=old_esp;return true;}
 + uint8_t getter[6];for(unsigned i=0;i<6;i++){arg=i;c->ecx=menu;uint32_t v=guest_call(0x614ac0u,1,&arg);c->ecx=old_ecx;c->esp=old_esp;if(v>1u||v!=((mask>>i)&1u))return false;getter[i]=(uint8_t)v;}
 + WDStockScope current=wd_stock_scope(c);unsigned actual=0,fresh_mask=0;now=usm_now_ns();
@@ -673,7 +762,7 @@
  void usm_wd_stock_confirm(Ctx*c,uint32_t menu){unsigned mask,row;if(!c||!wd_stock_cached(menu,&mask,&row)||pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(mask==wd_stock.getter_unlocked&&wd_stock_confirm(&wd_stock,&s,menu,row,usm_now_ns(),true))vlog("[WARDROBE] original unlocked menu confirmation entered row=%u\n",row);pthread_mutex_unlock(&wd_stock_lock);}
  void usm_wd_stock_script_arg(Ctx*c,uint32_t arg){if(!c||!title_mem(0x9377b0u,24)||pthread_mutex_trylock(&wd_stock_lock))return;static const uint32_t original[6]={0x893910u,0x8938f8u,0x8938e0u,0x890634u,0x8938c8u,0x8938b0u};for(unsigned i=0;i<6;i++)if(LD32(0x9377b0u+4*i)==original[i]&&arg==original[i]&&title_mem(arg,1)){(void)wd_stock_argument(&wd_stock,(uintptr_t)c,i,usm_now_ns());break;}pthread_mutex_unlock(&wd_stock_lock);}
  void usm_wd_stock_script_call(Ctx*c,bool returned){if(!c||pthread_mutex_trylock(&wd_stock_lock))return;if(wd_stock_script(&wd_stock,(uintptr_t)c,returned,usm_now_ns())&&returned)vlog("[WARDROBE] original costume script call returned; actor change not yet verified\n");pthread_mutex_unlock(&wd_stock_lock);}
-@@ -32,9 +110,10 @@
+@@ -32,9 +149,10 @@
   if(row>=6||pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(s.world&&s.world==world&&wd_stock_swap(&wd_stock,&s,row,usm_now_ns()))vlog("[WARDROBE] original world swap called with exact matching resource; no success or save claim\n");pthread_mutex_unlock(&wd_stock_lock);
  }
  void usm_wd_stock_world_swap_return(Ctx*c){if(!c||pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(wd_stock_swap_return(&wd_stock,&s,usm_now_ns()))vlog("[WARDROBE] original world swap returned; actor change not yet verified\n");pthread_mutex_unlock(&wd_stock_lock);}
@@ -687,7 +776,7 @@
  static void wd_stock_hero_draw(Ctx*c){
   if(!c||pthread_mutex_trylock(&wd_stock_lock))return;
   if(!wd_stock.swap_return_seen||!wd_stock.script_return_seen||!wd_stock_fresh(usm_now_ns(),wd_stock.attempted_at,WD_STOCK_APPLY_TTL_NS)){pthread_mutex_unlock(&wd_stock_lock);return;}
-@@ -42,10 +121,10 @@
+@@ -42,10 +160,10 @@
   if(!s.hero||c->esi!=s.hero||!title_mem(sp,20)||LD32(sp)!=0x4f9bb8u){pthread_mutex_unlock(&wd_stock_lock);return;}
   uint32_t mesh=LD32(sp+4),matrix=LD32(sp+8),params=LD32(sp+12);if(!title_mem(mesh,0x40)||!title_mem(params,32)||matrix!=LD32(s.hero+0x14)||!title_mem(matrix,64)||LD32(params)!=0x44){pthread_mutex_unlock(&wd_stock_lock);return;}
   uint32_t name=LD32(mesh);if(!title_mem(name,32)){pthread_mutex_unlock(&wd_stock_lock);return;}uint32_t id=LD32(name),bones=LD32(mesh+0x10),sections=LD32(mesh+8);
@@ -780,8 +869,8 @@
      "path": "port-input/USMTouchView.m",
 -    "sha256": "42c1ddcb1b2b46e9c6b173fd79fa1d05df991da456e22275a9ea3d55a701525a",
 -    "bytes": 33562
-+    "sha256": "cb012033f10c3a50f9714e738621ce2e48cd8628e7944d1fa8173b8232b52f62",
-+    "bytes": 41467
++    "sha256": "02e2f156333e98beeb7369e8c888434b19d59f74d2bd10c7df91c5eb3378fac7",
++    "bytes": 41805
    },
    {
      "phase": "pre",
@@ -793,6 +882,17 @@
 -    "bytes": 8755
 +    "sha256": "5c5f7c1fc07ecf77eb202287a28b4c73494faf411bc0cf1cba5c79be5e454525",
 +    "bytes": 9934
+   },
+   {
+     "phase": "pre",
+@@ -110,8 +110,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/hud_fix.c",
+-    "sha256": "c6b805ee43f61d675240eb673a0bbce656fb72ed23d261e891712648fb048624",
+-    "bytes": 119869
++    "sha256": "7d8e6f76b428dbe39642a951044a68363b1d75ec104f28fb4f09e3da05bdaaef",
++    "bytes": 120987
    },
    {
      "phase": "pre",
@@ -821,8 +921,8 @@
      "path": "simulator-smoke/online-prep/duo-integration/options.c",
 -    "sha256": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
 -    "bytes": 66514
-+    "sha256": "af7f9e6e2c9f91783ffc3994738944b2cbceb88299581d4479d4920ba3b941da",
-+    "bytes": 70673
++    "sha256": "0eb73eb0db5fed18322d6ea8f50fed5137f30f417e8da82aa60f7a85e050ae4d",
++    "bytes": 73345
    },
    {
      "phase": "post",
@@ -837,8 +937,8 @@
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
 -    "bytes": 144445
-+    "sha256": "7012a92f60326827e2c616fbbffa28fc2b7d235122cb9bcae33cf8311be3af30",
-+    "bytes": 150207
++    "sha256": "49642c54d8c386d256f5794ac4ad38ad4de8b88f66d9c76c0ba70c5cf58efce5",
++    "bytes": 152602
    },
    {
      "phase": "post",
@@ -1168,7 +1268,35 @@
   if(i<0){*x=-32;*y=-32;return true;}
   uint32_t p=LD32(usm_title_actor+0xec+4*(unsigned)i),g=0;
   if(!title_mem(0x96191cu,4))return false;g=LD32(0x96191cu);
-@@ -799,7 +881,9 @@
+@@ -595,13 +677,26 @@
+  return (ra==0x61c416u&&p==LD32(a+0x70)&&title_panel_name(p,"pm_splash_back_04"))||
+         (ra==0x61c40cu&&p==LD32(a+0x74)&&title_panel_name(p,"pm_splash_back_venom"));
+ }
++/* Current stock menu actor, not a row-layout or wall-clock inference.
++   The original cursor callers select this actor using manager ESI+4/+0c;
++   manager+0x10 is its allocated entry count (native 0x618760).
++   This is strictly visual: never enables pause input or resume. */
++static bool pause_native_visual_active(Ctx*c,uint32_t ra){
++ if(!c||(ra!=0x60c107u&&ra!=0x6191f3u)||
++    !title_mem(0x96191cu,4)||!c->ecx||c->ecx!=LD32(0x96191cu)||
++    !title_mem(c->esi,0x14))return false;
++ uint32_t m=c->esi,v=LD32(m+4),i=LD32(m+0xc),n=LD32(m+0x10);
++ if(!n||n>64u||i>=n||!title_mem(v,n*4u))return false;
++ uint32_t a=LD32(v+i*4u);
++ return title_mem(a,4)&&LD32(a)==0x893f38u;
++}
+ void f_594df0(Ctx* c) {
+     menu_trace_frontend(c);
+   /* the menu system's draw; FusionFix's pillarbox masks run just before the calls at 6191ee and 60c102 */
+     uint32_t ra = LD32(c->esp);
+     if(ra==0x6191f3u||ra==0x60c107u)usm_touch_mark_native_menu();
+     Hud h;
+-    if ((ra == 0x6191f3u || ra == 0x60c107u) && !title_recent() && !profile_recent() && !pause_recent() && !pause_transition_recent() && !load_recent() && !pcopt_live() && !tutorial_recent() && !usm_loading_active() && !usm_press_start_active() && HUD_BB(h)) {
++    if ((ra == 0x6191f3u || ra == 0x60c107u) && !title_recent() && !profile_recent() && !pause_recent() && !pause_transition_recent() && !pause_native_visual_active(c,ra) && !load_recent() && !pcopt_live() && !tutorial_recent() && !usm_loading_active() && !usm_press_start_active() && HUD_BB(h)) {
+         /* animated menu panels extend outside the canvas: mask that above the menu, below the cursor (depth 0) */
+         uint32_t sp = c->esp;
+         side_bars(c, &h, 0.5f);
+@@ -799,7 +894,9 @@
  static void remote_matrix(uint32_t p,float m[16]){for(unsigned i=0;i<16;i++)m[i]=LDF32(p+4*i);}
  /* Original f4139a0 direction ignores input w; f414360 point adds translation regardless of homogeneous w. */
  static void remote_mul(const float*a,const float*b,float*out){for(unsigned r=0;r<4;r++)for(unsigned c=0;c<4;c++){out[4*r+c]=r==3?b[12+c]:0.f;for(unsigned k=0;k<3;k++)out[4*r+c]+=a[4*r+k]*b[4*k+c];}}
@@ -1178,7 +1306,7 @@
   uint32_t node=0,remap=0,mesh=0,params=0,n=0,ids=0,cap=0,first=0,palette=0,bind=0;bool match=false;uint64_t hash=1469598103934665603ull;unsigned max=0;
   if(remote_mesh_probe_on()&&title_mem(c->esp,16)){
    first=LD32(c->esp+4);node=LD32(c->esp+8);remap=LD32(c->esp+12);
-@@ -815,6 +899,7 @@
+@@ -815,6 +912,7 @@
   bool peer=title_mem(node,0x98)&&title_mem(params,32)&&LD32(params)==0x44&&LD32(params+4)==66&&peer_palette_known(LD32(params+8))&&n&&n<=20&&title_mem(ids,n*2);
   uint32_t pp=peer?LD32(params+8):0;
   __real_f_772810(c);
@@ -1186,7 +1314,7 @@
   if(peer||match){extern int remote_tag(uint32_t);extern void duo_next(int);duo_next(peer?remote_tag(pp):1);} if(peer){static _Atomic unsigned total;unsigned t=atomic_fetch_add(&total,1)+1;peer_gpu_generation(pp,c->tls[0],t);if(t<=20||t%100==0)vlog("[PEERGPU] consumed=%u palette=%08x section_bones=%u first=%u\n",t,pp,n,first);}
   if(match&&title_mem(node+0x80,4)&&title_mem(LD32(node+0x80),64)&&title_mem(0x972b20u,n*48)){
    float inv[16],root[16],product[16],err=0.f,invErr=0.f;remote_matrix(LD32(node+0x80),inv);remote_matrix(node,root);remote_mul(root,inv,product);
-@@ -906,7 +991,9 @@
+@@ -906,7 +1004,9 @@
   uint32_t base=atomic_load(&peer_base),n=atomic_load(&peer_slots);
   return base&&p>=base+128u&&p-base-128u<PEER_SLOT*n&&(p-base-128u)%PEER_SLOT==0;
  }
@@ -1196,7 +1324,7 @@
  #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
   wd_stock_hero_draw(c); /* read-only actual local actor candidate; no online/render mutation */
  #endif
-@@ -996,6 +1083,15 @@
+@@ -996,6 +1096,15 @@
   uint32_t args[4]={mesh,slot,slot+64,0};guest_call(0x770360u,4,args);
   if(i<4||i%30==0)vlog("[PEERDIAG] submit=%u sample=%u root=%.3f %.3f %.3f local=%.3f %.3f %.3f palette=%08x mesh=%08x\n",i,sample,(double)xyz[0],(double)xyz[1],(double)xyz[2],(double)x,(double)y,(double)z,palette,mesh);
   }
@@ -1212,7 +1340,7 @@
  }
  #endif
  
-@@ -1125,7 +1221,7 @@
+@@ -1125,7 +1234,7 @@
        static unsigned count;if(count++<8)vlog("[R9RADAR] anchor=%.2f %.2f yoff=%.2f\n",(double)cx,(double)cy,(double)g_radar_yoff);
  #endif
      }
@@ -1221,6 +1349,94 @@
  }
  
  void f_60cf40(Ctx* c) {  /* fe_distance_race::Draw: the whole animated widget at the right-hand boundary */
+@@ -1172,6 +1281,26 @@
+    is active. The nested +5cc object draws its PanelFile at return 632373.
+    Confirm constructor-owned interface frames and active owner, never fog,
+    a generic 3D draw or the unrelated corner minimap. */
++#include "original_progress.h"
++static pthread_mutex_t progress_map_lock=PTHREAD_MUTEX_INITIALIZER;
++static USMOriginalProgress progress_map;
++static uint64_t progress_map_at;
++static void original_progress_map_observe(uint64_t now){
++ USMOriginalProgress next={0};
++ /* Actual native map owner already verified; keep observation local to current
++    isolated Free Roam profile, never read guest memory on renderer thread. */
++ bool ok=usm_free_mode_active()&&!usm_loading_active()&&usm_original_progress_read(web_read_guest,NULL,&next);
++ pthread_mutex_lock(&progress_map_lock);
++ if(ok){progress_map=next;progress_map_at=now;}else progress_map_at=0;
++ pthread_mutex_unlock(&progress_map_lock);
++}
++bool usm_original_progress_map_snapshot(USMOriginalProgress*out){
++ if(!out||!usm_free_mode_active()||usm_loading_active())return false;
++ uint64_t now=usm_now_ns();pthread_mutex_lock(&progress_map_lock);
++ bool ok=progress_map_at&&now>=progress_map_at&&now-progress_map_at<350000000ull;
++ if(ok)*out=progress_map;
++ pthread_mutex_unlock(&progress_map_lock);return ok;
++}
+ static _Atomic uint64_t r11_map_seen;
+ bool usm_native_map_active(void){
+  uint64_t n=usm_now_ns(),t=atomic_load(&r11_map_seen);
+@@ -1187,7 +1316,7 @@
+  if(!title_panel_name(first,"zm_interface_frame")||!title_panel_name(second,"zm_interface_frame2"))return false;
+  unsigned matches=0;for(unsigned i=0;i<n;i++){uint32_t q=LD32(list+4*i);if(q==first)matches|=1;if(q==second)matches|=2;}
+  if(matches!=3)return false;
+- atomic_store(&r11_map_seen,usm_now_ns());
++ uint64_t map_now=usm_now_ns();atomic_store(&r11_map_seen,map_now);original_progress_map_observe(map_now);
+  usm_pad_tutorial_forget();usm_touch_mark_direct_menu();
+ #ifdef USM_HOST
+  static unsigned traced;if(traced++<8)vlog("[R11MAP] native verified owner=%08x panel=%08x context=%d\n",a-0x5ccu,p,usm_pad_context_mode());
+@@ -2073,6 +2202,9 @@
+ }
+ bool usm_panel_recent_punchkick(void){uint64_t t=panel_punchkick_seen,n=usm_now_ns();return t&&n>=t&&n-t<=650000000ull;}
+ void f_77afe0(Ctx*c){
++#if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
++ wd_hub_quad(c); /* exact original unlock_menu visible panel; no fabricated menu */
++#endif
+  pause_resume_invalidate();panel_mini_quad(c);
+  if(pause_transition_panel(c))pause_transition_seen=usm_now_ns();
+  r8_qte_visible_quad(c);
+@@ -2137,8 +2269,13 @@
+  return usm_profile_active()&&profile_stable(profile_actor)&&(!title_recent()||usm_title_seen<=seen);
+ }
+ bool usm_profile_key_enqueue(uint32_t ascii){
+- if(!usm_profile_active()||!usm_profile_key_valid(ascii))return false;
+- pthread_mutex_lock(&profile_key_lock);bool r=usm_profile_keys_push(&profile_keys,ascii);pthread_mutex_unlock(&profile_key_lock);return r;
++ uint32_t gen=atomic_load(&profile_generation);
++ if(!gen||!usm_profile_active()||!usm_profile_key_valid(ascii))return false;
++ pthread_mutex_lock(&profile_key_lock);
++ /* The UI may wait behind a game-thread profile transition. Do not send
++    a delayed key from the previous profile to a freshly opened actor. */
++ bool r=gen==atomic_load(&profile_generation)&&usm_profile_active()&&!profile_back_busy&&usm_profile_keys_push(&profile_keys,ascii);
++ pthread_mutex_unlock(&profile_key_lock);return r;
+ }
+ void usm_profile_clear_keys(void){pthread_mutex_lock(&profile_key_lock);profile_clear_locked();pthread_mutex_unlock(&profile_key_lock);}
+ /* Original manager has seven actors. Slot 3 is title (6138f0),
+@@ -2170,10 +2307,10 @@
+  return usm_profile_active()&&t&&n>=t&&n-t<180000000ull;
+ }
+ bool usm_profile_back_request(void){
+- if(!usm_profile_back_available())return false;
++ uint32_t gen=atomic_load(&profile_generation);
++ if(!gen||!usm_profile_back_available())return false;
+  pthread_mutex_lock(&profile_key_lock);
+- uint32_t gen=atomic_load(&profile_generation);
+- bool ok=gen&&usm_profile_back_available()&&!profile_back_pending&&!profile_back_busy;
++ bool ok=gen==atomic_load(&profile_generation)&&usm_profile_back_available()&&!profile_back_pending&&!profile_back_busy;
+  if(ok){usm_profile_keys_clear(&profile_keys);profile_back_pending=gen;profile_back_requested=usm_now_ns();profile_back_busy=true;}
+  pthread_mutex_unlock(&profile_key_lock);return ok;
+ }
+@@ -2237,7 +2374,10 @@
+ static void profile_mark(uint32_t a){
+  uint64_t prior_seen=atomic_load(&profile_seen),mark_now=usm_now_ns();
+  if(profile_actor!=a||!prior_seen||mark_now<prior_seen||mark_now-prior_seen>2000000000ull){
+-  atomic_store(&profile_ready,false);atomic_store(&profile_back_seen,0);usm_profile_clear_keys();uint32_t gen=atomic_load(&profile_generation);atomic_store(&profile_generation,gen==UINT32_MAX?1:gen+1);
++  atomic_store(&profile_ready,false);atomic_store(&profile_back_seen,0);
++  pthread_mutex_lock(&profile_key_lock);
++  profile_clear_locked();uint32_t gen=atomic_load(&profile_generation);atomic_store(&profile_generation,gen==UINT32_MAX?1:gen+1);
++  pthread_mutex_unlock(&profile_key_lock);
+  }
+  profile_actor=a;
+  atomic_store(&profile_text_l,88);atomic_store(&profile_text_r,552);
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c
 @@ -11,6 +11,7 @@
@@ -1345,13 +1561,26 @@
 +}
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
-@@ -1015,6 +1015,21 @@
+@@ -1015,6 +1015,34 @@
   flush_verts(0);glBindTexture(GL_TEXTURE_2D,wd_background.tex);add_quad(0,0,1280,720,0,0,1,1,1,1,1,alpha);flush_verts(1);glBindTexture(GL_TEXTURE_2D,s_font_tex);return true;
  }
  #include "wardrobe_native_ui.inc"
 +#include "teammate_guide.h"
 +#include "original_crime_alert.h"
++#include "original_progress.h"
++extern bool usm_original_progress_map_snapshot(USMOriginalProgress*);
++extern bool usm_native_map_active(void);
 +extern bool usm_original_crime_overlay_snapshot(USMOriginalCrimeAlert*,float[2],bool*,float[2],bool*,char[32]);
++static unsigned city_overlay_locale(void){
++ switch(g_lang_letter){case 'I':case 'i':return 1;case 'F':case 'f':return 2;case 'G':case 'g':case 'D':case 'd':return 3;case 'S':case 's':return 4;default:return 0;}
++}
++static const char*city_crime_title(const char*stock,unsigned locale){
++ static const char* robbery[]={"ROBBERY","RAPINA","BRAQUAGE","RAUB","ATRACO"};
++ static const char* breakin[]={"BREAK-IN","EFFRAZIONE","EFFRACTION","EINBRUCH","ALLANAMIENTO"};
++ if(!strcmp(stock,"ROBBERY"))return robbery[locale];
++ if(!strcmp(stock,"BREAK-IN"))return breakin[locale];
++ return stock;
++}
 +static void crime_triangle(float x,float y,float size,float r,float g,float b,float a){
 + if(s_vert_count+3>4096)return;
 + MenuVert*v=&s_verts[s_vert_count];float h=size*.86f;
@@ -1367,7 +1596,7 @@
  void options_menu_render(uint32_t screen_w,uint32_t screen_h){
      const unsigned wd_scope=usm_wardrobe_frame_flags();const uint64_t wd_now=wd_now_ns();
      const bool show_pc_back=wd_scope!=2&&!g_open&&usm_pc_options_visual_active();
-@@ -1024,9 +1039,17 @@
+@@ -1024,9 +1052,19 @@
      if(!show_free){usm_free_title_art_ready(false);usm_wardrobe_renderer_ready(false);usm_wardrobe_presented(false,wd_now);WDState discard;WDLayout geometry;(void)usm_wardrobe_render_state(wd_now,&discard,&geometry);}
      extern int duo_labels(char [3][32],float [3][2]);
      char dn[3][32];float at[3][2];int labels=g_open||show_free||show_pc_back?0:duo_labels(dn,at);
@@ -1381,20 +1610,48 @@
 -    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible)return;
 +    USMOriginalCrimeAlert crime;float crime_xy[2]={0},crime_radar[2]={0};bool crime_marker=false,radar_marker=false;char crime_title[32]={0};
 +    bool crimeVisible=!g_open&&!show_free&&!show_pc_back&&usm_free_mode_active()&&usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_loading_active()&&usm_original_crime_overlay_snapshot(&crime,crime_xy,&crime_marker,crime_radar,&radar_marker,crime_title);
++    USMOriginalProgress city_progress={0};
++    const bool progressVisible=!g_open&&!show_free&&!show_pc_back&&usm_native_map_active()&&usm_original_progress_map_snapshot(&city_progress);
 +    if(crimeVisible)objectiveVisible=false; /* never substitute a custom room task for actual crime */
-+    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible&&!guideWorld&&!crimeVisible)return;
++    if(!g_open&&!options_show_fps()&&!show_free&&!show_pc_back&&!labels&&!objectiveVisible&&!guideWorld&&!crimeVisible&&!progressVisible)return;
  
      init_gui_gl();
      if(!s_prog||!s_font_tex){usm_free_title_art_ready(false);usm_wardrobe_renderer_ready(false);usm_wardrobe_presented(false,wd_now);return;}
-@@ -1127,9 +1150,45 @@
+@@ -1127,9 +1165,71 @@
          else if(wd_scope!=1)usm_wardrobe_presented(false,wd_now);
          cleanup_gui_gl_state();return;
      }usm_free_title_art_ready(false);}
++    if(progressVisible){
++      /* Compact comic-style native totals on the genuine zoom map only.
++         No synthetic objectives or percentages; the denominator is the
++         original game variable, omitted when the stock max is unavailable. */
++      static const char*names[5][USM_PROGRESS_ROWS+1]={
++       {"CITY EVENTS","COMBAT TOURS","RACE POINTS","TOKENS","CITY TOTALS"},
++       {"EVENTI CITTA","SFIDE COMBAT.","PUNTI GARA","GETTONI","PROGRESSI CITTA"},
++       {"EVENEMENTS","COMBATS","POINTS COURSE","JETONS","PROGRES VILLE"},
++       {"STADT-EVENTS","KAMPFTOUREN","RENNPUNKTE","MARKEN","STADTFORTSCHRITT"},
++       {"EVENTOS","COMBATES","PUNTOS CARRERA","FICHAS","PROGRESO CIUDAD"}
++      };
++      unsigned locale=city_overlay_locale();
++      draw_rect(24,22,400,110,.017f,.012f,.02f,.91f);draw_rect(24,22,400,4,.86f,.13f,.12f,1);flush_verts(0);
++      draw_text_box(36,28,376,25,1.30f,names[locale][USM_PROGRESS_ROWS],0,1,.85f,.63f,1);
++      for(unsigned i=0;i<USM_PROGRESS_ROWS;i++){
++       char value[32];if(city_progress.maximum[i])snprintf(value,sizeof value,"%u/%u",city_progress.count[i],city_progress.maximum[i]);
++       else snprintf(value,sizeof value,"%u",city_progress.count[i]);
++       float x=36.f+194.f*(i%2),y=55.f+35.f*(i/2);
++       bool done=city_progress.maximum[i]&&city_progress.count[i]>=city_progress.maximum[i];
++       draw_text_box(x,y,190,17,.83f,names[locale][i],0,.87f,.80f,.74f,1);
++       draw_text_box(x,y+15,190,21,1.20f,value,0,done?.56f:1,done?1:.95f,done?.58f:.84f,1);
++      }
++      flush_verts(1);
++    }
 +    if(crimeVisible){
++      static const char*alerts[]={"CRIME REPORTED","CRIMINE SEGNALATO","CRIME SIGNALE","VERBRECHEN GEMELDET","DELITO ALERTADO"};
++      unsigned locale=city_overlay_locale();
 +      char dist[32];snprintf(dist,sizeof dist,"%.0f m",crime.distance_world);
 +      draw_rect(365,82,550,72,.025f,.012f,.02f,.96f);draw_rect(371,88,538,60,.60f,.025f,.045f,.98f);draw_rect(371,88,8,60,1.f,.72f,.22f,1);flush_verts(0);
-+      draw_text_box(389,88,502,31,s_original_font?1.70f:1.55f,"CRIME REPORTED",1,1,.95f,.84f,1);
-+      draw_text_box(389,118,502,28,1.3f,crime_title[0]?crime_title:dist,1,1,.89f,.7f,1);flush_verts(1);
++      draw_text_box(389,88,502,31,s_original_font?1.70f:1.55f,alerts[locale],1,1,.95f,.84f,1);
++      draw_text_box(389,118,502,28,1.3f,crime_title[0]?city_crime_title(crime_title,locale):dist,1,1,.89f,.7f,1);flush_verts(1);
 +      if(crime_marker){
 +       float x=fmaxf(52.f,fminf(1228.f,crime_xy[0]*1280.f)),y=fmaxf(180.f,fminf(540.f,crime_xy[1]*720.f));
 +       crime_icon(x,y,46.f);
@@ -1575,6 +1832,78 @@
      flush();
      g_presents++;
  }
+--- a/r11-overrides/pre/ios-runtime-draft/hud_fix.c
++++ b/r11-overrides/pre/ios-runtime-draft/hud_fix.c
+@@ -520,13 +520,26 @@
+  return (ra==0x61c416u&&p==LD32(a+0x70)&&title_panel_name(p,"pm_splash_back_04"))||
+         (ra==0x61c40cu&&p==LD32(a+0x74)&&title_panel_name(p,"pm_splash_back_venom"));
+ }
++/* Current stock menu actor, not a row-layout or wall-clock inference.
++   The original cursor callers select this actor using manager ESI+4/+0c;
++   manager+0x10 is its allocated entry count (native 0x618760).
++   This is strictly visual: never enables pause input or resume. */
++static bool pause_native_visual_active(Ctx*c,uint32_t ra){
++ if(!c||(ra!=0x60c107u&&ra!=0x6191f3u)||
++    !title_mem(0x96191cu,4)||!c->ecx||c->ecx!=LD32(0x96191cu)||
++    !title_mem(c->esi,0x14))return false;
++ uint32_t m=c->esi,v=LD32(m+4),i=LD32(m+0xc),n=LD32(m+0x10);
++ if(!n||n>64u||i>=n||!title_mem(v,n*4u))return false;
++ uint32_t a=LD32(v+i*4u);
++ return title_mem(a,4)&&LD32(a)==0x893f38u;
++}
+ void f_594df0(Ctx* c) {
+     menu_trace_frontend(c);
+   /* the menu system's draw; FusionFix's pillarbox masks run just before the calls at 6191ee and 60c102 */
+     uint32_t ra = LD32(c->esp);
+     if(ra==0x6191f3u||ra==0x60c107u)usm_touch_mark_native_menu();
+     Hud h;
+-    if ((ra == 0x6191f3u || ra == 0x60c107u) && !title_recent() && !profile_recent() && !pause_recent() && !pause_transition_recent() && !load_recent() && !pcopt_live() && !tutorial_recent() && !usm_loading_active() && !usm_press_start_active() && HUD_BB(h)) {
++    if ((ra == 0x6191f3u || ra == 0x60c107u) && !title_recent() && !profile_recent() && !pause_recent() && !pause_transition_recent() && !pause_native_visual_active(c,ra) && !load_recent() && !pcopt_live() && !tutorial_recent() && !usm_loading_active() && !usm_press_start_active() && HUD_BB(h)) {
+         /* animated menu panels extend outside the canvas: mask that above the menu, below the cursor (depth 0) */
+         uint32_t sp = c->esp;
+         side_bars(c, &h, 0.5f);
+@@ -1797,8 +1810,13 @@
+  return usm_profile_active()&&profile_stable(profile_actor)&&(!title_recent()||usm_title_seen<=seen);
+ }
+ bool usm_profile_key_enqueue(uint32_t ascii){
+- if(!usm_profile_active()||!usm_profile_key_valid(ascii))return false;
+- pthread_mutex_lock(&profile_key_lock);bool r=usm_profile_keys_push(&profile_keys,ascii);pthread_mutex_unlock(&profile_key_lock);return r;
++ uint32_t gen=atomic_load(&profile_generation);
++ if(!gen||!usm_profile_active()||!usm_profile_key_valid(ascii))return false;
++ pthread_mutex_lock(&profile_key_lock);
++ /* The UI may wait behind a game-thread profile transition. Do not send
++    a delayed key from the previous profile to a freshly opened actor. */
++ bool r=gen==atomic_load(&profile_generation)&&usm_profile_active()&&!profile_back_busy&&usm_profile_keys_push(&profile_keys,ascii);
++ pthread_mutex_unlock(&profile_key_lock);return r;
+ }
+ void usm_profile_clear_keys(void){pthread_mutex_lock(&profile_key_lock);profile_clear_locked();pthread_mutex_unlock(&profile_key_lock);}
+ /* Original manager has seven actors. Slot 3 is title (6138f0),
+@@ -1830,10 +1848,10 @@
+  return usm_profile_active()&&t&&n>=t&&n-t<180000000ull;
+ }
+ bool usm_profile_back_request(void){
+- if(!usm_profile_back_available())return false;
++ uint32_t gen=atomic_load(&profile_generation);
++ if(!gen||!usm_profile_back_available())return false;
+  pthread_mutex_lock(&profile_key_lock);
+- uint32_t gen=atomic_load(&profile_generation);
+- bool ok=gen&&usm_profile_back_available()&&!profile_back_pending&&!profile_back_busy;
++ bool ok=gen==atomic_load(&profile_generation)&&usm_profile_back_available()&&!profile_back_pending&&!profile_back_busy;
+  if(ok){usm_profile_keys_clear(&profile_keys);profile_back_pending=gen;profile_back_requested=usm_now_ns();profile_back_busy=true;}
+  pthread_mutex_unlock(&profile_key_lock);return ok;
+ }
+@@ -1897,7 +1915,10 @@
+ static void profile_mark(uint32_t a){
+  uint64_t prior_seen=atomic_load(&profile_seen),mark_now=usm_now_ns();
+  if(profile_actor!=a||!prior_seen||mark_now<prior_seen||mark_now-prior_seen>2000000000ull){
+-  atomic_store(&profile_ready,false);atomic_store(&profile_back_seen,0);usm_profile_clear_keys();uint32_t gen=atomic_load(&profile_generation);atomic_store(&profile_generation,gen==UINT32_MAX?1:gen+1);
++  atomic_store(&profile_ready,false);atomic_store(&profile_back_seen,0);
++  pthread_mutex_lock(&profile_key_lock);
++  profile_clear_locked();uint32_t gen=atomic_load(&profile_generation);atomic_store(&profile_generation,gen==UINT32_MAX?1:gen+1);
++  pthread_mutex_unlock(&profile_key_lock);
+  }
+  profile_actor=a;
+  atomic_store(&profile_text_l,88);atomic_store(&profile_text_r,552);
 --- a/r11-overrides/pre/ios-runtime-draft/shims_user32.c
 +++ b/r11-overrides/pre/ios-runtime-draft/shims_user32.c
 @@ -47,7 +47,10 @@
@@ -1799,7 +2128,7 @@
  static UIImage *usmSkipCaption(char lang){static UIImage *cached;static char last;static BOOL attempted;if(!attempted||last!=lang){attempted=YES;last=lang;cached=usmOriginalCaption(usm_skip_caption(lang));}return cached;}
  static UIImage *usmBackCaption(void){static UIImage *cached;static BOOL tried;if(!tried){tried=YES;cached=usmOriginalCaption("BACK");}return cached;}
 -enum{USM_UI_PROFILE_BACK=100,USM_UI_PAUSE_RESUME=101};
-+enum{USM_UI_PROFILE_BACK=100,USM_UI_PAUSE_RESUME=101,USM_UI_STOCK_BACK=102,USM_UI_STOCK_APPLY=103};
++enum{USM_UI_PROFILE_BACK=100,USM_UI_PAUSE_RESUME=101,USM_UI_STOCK_BACK=102,USM_UI_STOCK_APPLY=103,USM_UI_STOCK_OPEN=104};
 +#if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
 +extern unsigned usm_wd_stock_menu_state(void);
 +extern bool usm_wd_stock_request(unsigned action);
@@ -1878,7 +2207,7 @@
 + if(!mapUI)[self refreshMapAccessibility];
 + if(stockState&&!CGRectIsEmpty(b)){
 +  keys[keyCount++]=(Key){USM_UI_STOCK_BACK,CGRectMake(CGRectGetMinX(b)+10,CGRectGetMinY(b)+8,100,48)};
-+  if(stockState==2)keys[keyCount++]=(Key){USM_UI_STOCK_APPLY,CGRectMake(CGRectGetMaxX(b)-122,CGRectGetMinY(b)+8,112,48)};
++  if(stockState==2||stockState==3)keys[keyCount++]=(Key){stockState==3?USM_UI_STOCK_OPEN:USM_UI_STOCK_APPLY,CGRectMake(CGRectGetMaxX(b)-122,CGRectGetMinY(b)+8,112,48)};
 +  [self markContextualReveals:previous];[self setNeedsDisplay];return;
 + }
   if(profileBackUI&&!CGRectIsEmpty(b)){keys[keyCount++]=(Key){USM_UI_PROFILE_BACK,CGRectMake(CGRectGetMinX(b)+10,CGRectGetMinY(b)+8,100,48)};[self setNeedsDisplay];return;}
@@ -2063,7 +2392,7 @@
    }
    if(v.role==RoleStart&&commit&&startUI){CGPoint p=[touch locationInView:self];if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)<30)usm_press_start_request();}
    if(v.role==RoleCamera||(v.role==RoleButton&&(v.action==USM_SWING||v.action==USM_JUMP)&&cameraOwner==v.ident)){
-@@ -261,10 +347,13 @@
+@@ -261,10 +347,14 @@
     CGPoint p=[touch locationInView:self];BOOL inside=NO;
     for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==v.action&&CGRectContainsPoint(keys[i].box,p)){inside=YES;break;}
     if(inside){
@@ -2072,12 +2401,13 @@
      else if(v.action==USM_UI_TOOLS)toolsOpen=!toolsOpen;
      else if(v.action==USM_UI_PROFILE_BACK&&profileBackUI&&usm_profile_back_request()){[self resignFirstResponder];}
      else if(v.action==USM_UI_PAUSE_RESUME&&pauseResumeUI)usm_pad_pause_resume_request(v.ident);
-+    else if(v.action==USM_UI_STOCK_BACK&&stockState)usm_wd_stock_request(1);
++    else if(v.action==USM_UI_STOCK_BACK&&stockState)usm_wd_stock_request(stockState==3?4:1);
 +    else if(v.action==USM_UI_STOCK_APPLY&&stockState==2)usm_wd_stock_request(2);
++    else if(v.action==USM_UI_STOCK_OPEN&&stockState==3)usm_wd_stock_request(3);
      rebuild=YES;
     }
    }
-@@ -274,7 +363,7 @@
+@@ -274,7 +364,7 @@
    if(v.ident==cameraOwner){cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
    [tokens removeObjectForKey:touch];
   }
@@ -2086,22 +2416,22 @@
  }
  - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev{(void)ev;[self finish:touches commit:YES];}
  - (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev{(void)ev;[self finish:touches commit:NO];}
-@@ -322,7 +411,13 @@
+@@ -322,7 +412,13 @@
   [self drawQTEArt:sprite inRect:CGRectMake(p.x-20+shift,p.y-20,40,40) alpha:opacity];
  }
  - (void)drawRect:(CGRect)rect {
 - (void)rect;if(menuShown||(!mapUI&&!profileBackUI&&!pauseResumeUI&&usm_ui_suppress(loadingUI,modalUI,startUI,contextMode==USM_TOUCH_NATIVE_MENU,directUI,toolsOpen))){meterBox=CGRectZero;return;}
 + (void)rect;if(menuShown||(!stockState&&!mapUI&&!profileBackUI&&!pauseResumeUI&&usm_ui_suppress(loadingUI,modalUI,startUI,contextMode==USM_TOUCH_NATIVE_MENU,directUI,toolsOpen))){meterBox=CGRectZero;return;}
 + if(stockState){meterBox=CGRectZero;for(NSUInteger i=0;i<keyCount;i++){
-+  Key k=keys[i];CGRect b=k.box;BOOL apply=k.action==USM_UI_STOCK_APPLY;
-+  NSString*label=apply?(g_lang_letter=='i'?@"APPLICA":g_lang_letter=='f'?@"APPLIQUER":g_lang_letter=='g'?@"ANLEGEN":g_lang_letter=='s'?@"APLICAR":@"APPLY"):(g_lang_letter=='i'?@"INDIETRO":g_lang_letter=='f'?@"RETOUR":g_lang_letter=='g'?@"ZURÜCK":g_lang_letter=='s'?@"ATRÁS":@"BACK");
++  Key k=keys[i];CGRect b=k.box;BOOL apply=k.action==USM_UI_STOCK_APPLY,open=k.action==USM_UI_STOCK_OPEN;
++  NSString*label=open?(g_lang_letter=='i'?@"COSTUMI":g_lang_letter=='f'?@"COSTUMES":g_lang_letter=='g'?@"KOSTÜME":g_lang_letter=='s'?@"TRAJES":@"COSTUMES"):apply?(g_lang_letter=='i'?@"APPLICA":g_lang_letter=='f'?@"APPLIQUER":g_lang_letter=='g'?@"ANLEGEN":g_lang_letter=='s'?@"APLICAR":@"APPLY"):(g_lang_letter=='i'?@"INDIETRO":g_lang_letter=='f'?@"RETOUR":g_lang_letter=='g'?@"ZURÜCK":g_lang_letter=='s'?@"ATRÁS":@"BACK");
 +  UIBezierPath*panel=[UIBezierPath bezierPathWithRect:CGRectInset(b,3,3)];[[UIColor colorWithRed:.35 green:.05 blue:.05 alpha:.94]setFill];[panel fill];[[UIColor blackColor]setStroke];panel.lineWidth=2;[panel stroke];
 +  NSDictionary*attr=@{NSFontAttributeName:[UIFont systemFontOfSize:15 weight:UIFontWeightBold],NSForegroundColorAttributeName:[UIColor colorWithRed:1 green:.79 blue:.26 alpha:1]};CGSize z=[label sizeWithAttributes:attr];[label drawAtPoint:CGPointMake(CGRectGetMidX(b)-z.width/2,CGRectGetMidY(b)-z.height/2) withAttributes:attr];
 + }return;}
   if(profileBackUI||pauseResumeUI){meterBox=CGRectZero;if(!keyCount)return;CGRect b=keys[0].box;
    if(pauseResumeUI){id art=comicIcons[USM_PAUSE];if([art isKindOfClass:UIImage.class])[(UIImage*)art drawInRect:CGRectInset(b,7,7) blendMode:kCGBlendModeNormal alpha:.95];return;}
    UIImage *caption=usmBackCaption();if(caption){UIBezierPath*panel=[UIBezierPath bezierPathWithRect:CGRectInset(b,3,3)];[[UIColor colorWithRed:.35 green:.05 blue:.05 alpha:.94]setFill];[panel fill];[[UIColor blackColor]setStroke];panel.lineWidth=2;[panel stroke];CGSize z=caption.size;CGFloat f=MIN((b.size.width-22)/z.width,24/z.height);z.width*=f;z.height*=f;[caption drawInRect:CGRectMake(CGRectGetMidX(b)-z.width/2,CGRectGetMidY(b)-z.height/2,z.width,z.height)];}return;
-@@ -370,7 +465,10 @@
+@@ -370,7 +466,10 @@
    uint32_t visiblePrompt=usm_ui_prompt_for_key(k.action,liveLayout,world?promptMask:0,mc_active().hold_swing);
    CGFloat opacity=usm_ui_opacity(a,active,visiblePrompt,world&&meterTag,world&&swinging);
    if(!active){if(usm_patch_value(USM_PATCH_TOUCH_POLICY,0)==1)opacity=MAX(opacity,.75);opacity=MAX(.35,opacity*usm_patch_value(USM_PATCH_TOUCH_OPACITY,100)/100.0);}
@@ -2113,7 +2443,7 @@
    CGRect ink=CGRectMake(CGRectGetMidX(k.box)-d/2,CGRectGetMidY(k.box)-d/2,d,d);
    if(active)[self circle:CGRectInset(k.box,5,5) active:YES];
    id custom=comicIcons[a];
-@@ -384,10 +482,10 @@
+@@ -384,10 +483,10 @@
   [self drawGestureCue];
   if(mapUI||!usm_pad_stick_allowed(contextMode,0)||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
   if(moveOwner){
@@ -2675,6 +3005,43 @@
 + pthread_mutex_unlock(&crime_lock);return fresh;
 +}
 --- /dev/null
++++ b/simulator-smoke/online-prep/duo-integration/original_progress.h
+@@ -0,0 +1,34 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++#include <stddef.h>
++#include <string.h>
++/* Original get_game_var wrapper f_663c00 -> f_575930:
++ * ECX=[ [0x9682e0]+0xc0 ]; original signed integer reads at 5771c9,
++ * 57720a, 57724b, 57728c, 5772cd, 57730e, 57734f, 577390.
++ * These are original TOT_COUNT and TOT_MAX stats, not fabricated completion. */
++typedef bool (*USMProgressRead)(void*,uint32_t,void*,size_t);
++enum { USM_PROGRESS_CITY, USM_PROGRESS_TOURS, USM_PROGRESS_RACE_POINTS, USM_PROGRESS_TOKENS, USM_PROGRESS_ROWS };
++typedef struct {uint32_t count[USM_PROGRESS_ROWS],maximum[USM_PROGRESS_ROWS];} USMOriginalProgress;
++static inline bool uop_read_span(USMProgressRead rd,void*ctx,uint32_t a,void*out,size_t n){
++ return rd&&a&&n&&a<0x80000000u&&n<=0x80000000u-a&&rd(ctx,a,out,n);
++}
++static inline bool uop_read32(USMProgressRead rd,void*ctx,uint32_t a,uint32_t*out){
++ uint8_t b[4];if((a&3u)||!uop_read_span(rd,ctx,a,b,4))return false;
++ *out=(uint32_t)b[0]|(uint32_t)b[1]<<8|(uint32_t)b[2]<<16|(uint32_t)b[3]<<24;return true;
++}
++static inline bool uop_once(USMProgressRead rd,void*ctx,uint32_t*root,uint32_t*profile,USMOriginalProgress*out){
++ if(!uop_read32(rd,ctx,0x9682e0u,root)||!*root||*root>0x7fffff3bu||
++    !uop_read32(rd,ctx,*root+0xc0u,profile)||!*profile||*profile>0x7ffffbabu)return false;
++ /* Exact consecutive ints in the original profile/game-var data. */
++ uint8_t b[32];if(!uop_read_span(rd,ctx,*profile+0x434u,b,sizeof b))return false;
++ uint32_t v[8];for(unsigned i=0;i<8;i++){const uint8_t*p=b+4*i;v[i]=(uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;if(v[i]>1000000u)return false;}
++ bool known=false;for(unsigned i=0;i<4;i++){out->count[i]=v[3-i];out->maximum[i]=v[7-i];known|=v[i]!=0||v[4+i]!=0;}
++ /* A still-uninitialized all-zero profile is not evidence that every goal is zero. */
++ return known;
++}
++static inline bool usm_original_progress_read(USMProgressRead rd,void*ctx,USMOriginalProgress*out){
++ if(!out)return false;memset(out,0,sizeof *out);USMOriginalProgress a={0},b={0};uint32_t r,p,r2,p2;
++ if(!uop_once(rd,ctx,&r,&p,&a)||!uop_once(rd,ctx,&r2,&p2,&b)||r!=r2||p!=p2||memcmp(&a,&b,sizeof a))return false;
++ *out=a;return true;
++}
+--- /dev/null
 +++ b/simulator-smoke/online-prep/duo-integration/original_select.h
 @@ -0,0 +1,66 @@
 +#pragma once
@@ -2882,25 +3249,60 @@
 +}
 --- a/simulator-smoke/online-prep/native-wire/Nearby.inc
 +++ b/simulator-smoke/online-prep/native-wire/Nearby.inc
-@@ -12,6 +12,9 @@
+@@ -1,31 +1,38 @@
+ #import <MultipeerConnectivity/MultipeerConnectivity.h>
+ #include "room.h"
+-#ifdef USM_R18_ORIGINAL_OBSERVATION
+-static NSString *const service=@"usm-roam18";
+-#else
+-static NSString *const service=@"usm-roam17";
+-#endif
++#include "room_launch.h"
++// New launch barrier protocol; older R17/R18 clients cannot silently mix.
++static NSString *const service=@"usm-roam21";
+ @interface RoamRoom : NSObject<MCSessionDelegate,MCNearbyServiceAdvertiserDelegate,MCNearbyServiceBrowserDelegate>
+ @property(nonatomic,strong) MCPeerID *identity,*owner;
+ @property(nonatomic,strong) MCNearbyServiceAdvertiser *ad;
+ @property(nonatomic,strong) MCNearbyServiceBrowser *browser;
  @property(nonatomic,strong) NSMutableArray<MCSession*> *links;
  @property(nonatomic,strong) NSMutableArray<NSData*> *queue;
- @property(nonatomic,strong) NSMutableSet<MCSession*> *accepted,*acks;
-+@property(nonatomic,strong) NSMutableDictionary<NSValue*,MCPeerID*> *approvedPeers;
+-@property(nonatomic,strong) NSMutableSet<MCSession*> *accepted,*acks;
++@property(nonatomic,strong) NSMutableSet<MCSession*> *accepted;
++@property(nonatomic,strong) NSMutableDictionary<NSValue*,MCPeerID*> *approvedPeers,*invitedPeers;
++@property(nonatomic) ULHost launchHost;
++@property(nonatomic) ULClient launchClient;
++@property(nonatomic) uint64_t launchSent;
++@property(nonatomic) ULStage launchSentStage;
 +@property(nonatomic) NSUInteger retryGeneration;
 +@property(nonatomic) BOOL reconnecting;
  @property(nonatomic,copy) NSString *code,*ticket,*error;
  @property(nonatomic,weak) UIViewController *ui;
  @property(nonatomic) NSInteger seat,capacity,density,activity;
-@@ -27,6 +30,7 @@
-  MCSession*s=[[MCSession alloc]initWithPeer:r.identity securityIdentity:nil encryptionPreference:MCEncryptionRequired];
-  s.delegate=r;[r.links addObject:s];return s;
- }
+ @property(nonatomic) BOOL host,started,offered,closed;
+ @property(nonatomic) uint64_t token;
++- (void)launchTick:(uint64_t)now;
+ @end
+ static RoamRoom *activeRoomUI;
+ #include <stdatomic.h>
+ static _Atomic int sharedDensity=-1;
+ int room_density(void){return atomic_load(&sharedDensity);}
+ extern int local_density_index(void);
+-static MCSession *newSession(RoamRoom*r){
 +static NSValue *sessionKey(MCSession*s){return [NSValue valueWithNonretainedObject:s];}
++static MCSession *newSession(RoamRoom*r,MCPeerID*p){
+  MCSession*s=[[MCSession alloc]initWithPeer:r.identity securityIdentity:nil encryptionPreference:MCEncryptionRequired];
+- s.delegate=r;[r.links addObject:s];return s;
++ s.delegate=r;[r.links addObject:s];if(!r.invitedPeers)r.invitedPeers=[NSMutableDictionary dictionary];r.invitedPeers[sessionKey(s)]=p;return s;
+ }
  static BOOL transmit(MCSession*s,NSData*d,BOOL reliable){
   NSArray *peers=s.connectedPeers;
-  return peers.count==1&&[s sendData:d toPeers:peers withMode:reliable?MCSessionSendDataReliable:MCSessionSendDataUnreliable error:nil];
-@@ -46,7 +50,9 @@
+@@ -41,12 +48,14 @@
+ unsigned room_event(void){RoamRoom*r=currentRoom();return (unsigned)(r.activity*10+r.capacity);}
+ int room_take(const DuoConfig*c){
+  RoamRoom*r=currentRoom();if(!r)return -1;
+- @synchronized(r){DuoInvite v={0};if(!r.started||r.token!=c->token||!r.ticket||!duo_invite_decode(r.ticket.UTF8String,&v)||memcmp(v.room,c->invite.room,16)||memcmp(v.key,c->invite.key,32))return -1;return (int)r.seat;}
++ @synchronized(r){DuoInvite v={0};if(!r.started||r.closed||r.token!=c->token||c->role!=(r.host?0u:1u)||r.seat<0||r.seat>=r.capacity||(r.host?r.seat!=0:r.seat==0)||!r.ticket||!duo_invite_decode(r.ticket.UTF8String,&v)||memcmp(v.room,c->invite.room,16)||memcmp(v.key,c->invite.key,32))return -1;return (int)r.seat;}
+ }
  // One reliable, self-contained update per second. Old packets still pass through replay and age checks.
  static BOOL recoveryFrame(const void*p,size_t n){
   if(n!=1188)return NO;uint32_t h[4];memcpy(h,p,sizeof h);
@@ -2911,7 +3313,7 @@
  }
  void room_forward(int sender,const void*p,size_t n){
   RoamRoom*r=currentRoom();if(!r||!r.host||!room_frame(0,sender,p,n))return;
-@@ -68,16 +74,50 @@
+@@ -68,78 +77,184 @@
  - (void)advertiser:(MCNearbyServiceAdvertiser*)a didNotStartAdvertisingPeer:(NSError*)e{dispatch_async(dispatch_get_main_queue(),^{self.error=@"Allow local network access in Settings.";});}
  - (void)browser:(MCNearbyServiceBrowser*)b didNotStartBrowsingForPeers:(NSError*)e{dispatch_async(dispatch_get_main_queue(),^{self.error=@"Local discovery unavailable.";});}
  - (void)browser:(MCNearbyServiceBrowser*)b lostPeer:(MCPeerID*)p{}
@@ -2920,13 +3322,13 @@
 + * not reset game packet sequence numbers or negotiate a replacement peer. */
 +- (BOOL)allLinksConnected{
 + for(MCSession*s in self.links)if(s.connectedPeers.count!=1)return NO;
-+ return self.links.count==(NSUInteger)(self.host?self.capacity-1:1);
++ return self.links.count>0;
 +}
 +- (void)retryDiscovery:(NSUInteger)generation{
-+ if(self.closed||!self.started||!self.reconnecting||generation!=self.retryGeneration)return;
++ if(self.closed||!self.reconnecting||generation!=self.retryGeneration)return;
 + if([self allLinksConnected]){
 +  self.reconnecting=NO;
-+  if(self.host)[self.ad stopAdvertisingPeer];else [self.browser stopBrowsingForPeers];
++  if(self.host){if(self.offered)[self.ad stopAdvertisingPeer];}else if(self.offered)[self.browser stopBrowsingForPeers];
 +  return;
 + }
 + if(self.host){
@@ -2940,7 +3342,7 @@
   dispatch_async(dispatch_get_main_queue(),^{
 - if(self.closed||![self.code isEqual:info[@"room"]]||self.offered)return;
 + if(self.closed||![self.code isEqual:info[@"room"]])return;
-+ if(self.started){
++ if(self.reconnecting||self.started){
 +  if(self.host||!self.reconnecting||![p isEqual:self.owner]||self.links.count!=1)return;
 +  MCSession*s=self.links.firstObject;
 +  if(s.connectedPeers.count||![p isEqual:self.approvedPeers[sessionKey(s)]])return;
@@ -2949,39 +3351,112 @@
 + }
 + if(self.offered)return;
   if(self.owner){if(![self.owner isEqual:p])self.error=@"Duplicate code. Create a fresh room.";return;}
-  self.owner=p;[b invitePeer:p toSession:newSession(self) withContext:[self.code dataUsingEncoding:NSASCIIStringEncoding] timeout:40];
+- self.owner=p;[b invitePeer:p toSession:newSession(self) withContext:[self.code dataUsingEncoding:NSASCIIStringEncoding] timeout:40];
++ self.owner=p;[b invitePeer:p toSession:newSession(self,p) withContext:[self.code dataUsingEncoding:NSASCIIStringEncoding] timeout:40];
   });
  }
  - (void)advertiser:(MCNearbyServiceAdvertiser*)a didReceiveInvitationFromPeer:(MCPeerID*)p withContext:(NSData*)d invitationHandler:(void(^)(BOOL,MCSession*))reply{
   dispatch_async(dispatch_get_main_queue(),^{
 - if(self.closed||self.offered||self.links.count>=self.capacity-1||![d isEqual:[self.code dataUsingEncoding:NSASCIIStringEncoding]]){reply(NO,nil);return;}
+- for(MCSession*s in self.links)if([s.connectedPeers containsObject:p]){reply(NO,nil);return;}
+- reply(YES,newSession(self));
 + if(self.closed||![d isEqual:[self.code dataUsingEncoding:NSASCIIStringEncoding]]){reply(NO,nil);return;}
-+ if(self.started){
++ if(self.offered||self.reconnecting||self.started){
 +  for(MCSession*s in self.links)if(!s.connectedPeers.count&&[p isEqual:self.approvedPeers[sessionKey(s)]]){reply(YES,s);return;}
 +  reply(NO,nil);return;
 + }
 + if(self.offered||self.links.count>=self.capacity-1){reply(NO,nil);return;}
-  for(MCSession*s in self.links)if([s.connectedPeers containsObject:p]){reply(NO,nil);return;}
-  reply(YES,newSession(self));
++ for(MCSession*s in self.links)if([s.connectedPeers containsObject:p]||[p isEqual:self.invitedPeers[sessionKey(s)]]){reply(NO,nil);return;}
++ reply(YES,newSession(self,p));
   });
-@@ -85,6 +125,8 @@
- - (void)accept:(MCSession*)s {
-  if(self.closed||self.offered||s.connectedPeers.count!=1)return;
-  [self.accepted addObject:s];
-+ if(!self.approvedPeers)self.approvedPeers=[NSMutableDictionary dictionary];
-+ self.approvedPeers[sessionKey(s)]=s.connectedPeers.firstObject;
-  if(!self.host){transmit(s,[@"YES" dataUsingEncoding:NSASCIIStringEncoding],YES);return;}
-  [self offer];
  }
-@@ -107,8 +149,18 @@
+-- (void)accept:(MCSession*)s {
+- if(self.closed||self.offered||s.connectedPeers.count!=1)return;
++- (BOOL)sendControl:(ULKind)kind seat:(unsigned)seat session:(MCSession*)s{
++ DuoInvite v={0};uint8_t control[UL_CTRL_BYTES];BOOL ok=self.ticket&&duo_invite_decode(self.ticket.UTF8String,&v)&&ul_control_encode(kind,seat,v.room,v.key,control);
++ volatile uint8_t*w=(volatile uint8_t*)&v;for(size_t i=0;i<sizeof v;i++)w[i]=0;
++ return ok&&transmit(s,[NSData dataWithBytes:control length:sizeof control],YES);
++}
++- (ULKind)readControl:(NSData*)d seat:(unsigned)seat{
++ DuoInvite v={0};ULKind kind=0;
++ if(self.ticket&&duo_invite_decode(self.ticket.UTF8String,&v))kind=ul_control_decode(d.bytes,d.length,seat,v.room,v.key);
++ volatile uint8_t*w=(volatile uint8_t*)&v;for(size_t i=0;i<sizeof v;i++)w[i]=0;
++ return kind;
++}
++- (void)accept:(MCSession*)s peer:(MCPeerID*)peer{
++ if(self.closed||self.offered||s.connectedPeers.count!=1||![s.connectedPeers containsObject:peer]||![peer isEqual:self.invitedPeers[sessionKey(s)]])return;
++ if([self.accepted containsObject:s])return;
+  [self.accepted addObject:s];
+- if(!self.host){transmit(s,[@"YES" dataUsingEncoding:NSASCIIStringEncoding],YES);return;}
+- [self offer];
+-}
+-- (void)offer{
+- if(self.offered||self.accepted.count!=self.capacity-1||self.acks.count!=self.capacity-1)return;
+- self.density=local_density_index();self.offered=YES;[self.ad stopAdvertisingPeer];[self.acks removeAllObjects];
+- for(NSUInteger i=0;i<self.links.count;i++){
+- NSString*msg=[NSString stringWithFormat:@"%lu%ld%ld%ld%@",(unsigned long)i+1,(long)self.density,(long)self.activity,(long)self.capacity,self.ticket];
+- if(!transmit(self.links[i],[msg dataUsingEncoding:NSASCIIStringEncoding],YES))self.error=@"Connection failed.";
++ if(!self.approvedPeers)self.approvedPeers=[NSMutableDictionary dictionary];
++ self.approvedPeers[sessionKey(s)]=peer;
++ if(self.host){
++  NSUInteger i=[self.links indexOfObjectIdenticalTo:s];ULHost h=self.launchHost;
++  if(i==NSNotFound||!ul_approve(&h,(unsigned)i+1)){self.error=@"Room approval failed.";return;}self.launchHost=h;
++ }else transmit(s, [@"YES" dataUsingEncoding:NSASCIIStringEncoding], YES);
++ self.launchSent=0;
++}
++- (void)markStarted{
++ @synchronized(self){if(!self.closed){atomic_store(&sharedDensity,(int)self.density);self.started=YES;}}
++}
++- (void)launchTick:(uint64_t)now{
++ if(self.closed||self.error||self.started)return;
++ if(self.host){
++  ULHost h=self.launchHost;
++  if(h.stage==UL_STARTED){[self markStarted];return;}
++  if(h.stage==UL_WAIT)return;
++  if(!self.offered){
++   self.density=local_density_index();if(self.density<0||self.density>4){self.error=@"Invalid shared city density.";return;}
++   self.offered=YES;[self.ad stopAdvertisingPeer];
++  }
++  if(self.launchSentStage==h.stage&&self.launchSent&&now-self.launchSent<250)return;
++  self.launchSent=now;self.launchSentStage=h.stage;
++  uint8_t missing=ul_missing(&h);
++  for(NSUInteger i=0;i<self.links.count;i++)if(missing&(1u<<(i+1))){
++   MCSession*link=self.links[i];
++   if(h.stage==UL_OFFER){
++    NSString*msg=[NSString stringWithFormat:@"%lu%ld%ld%ld%@",(unsigned long)i+1,(long)self.density,(long)self.activity,(long)self.capacity,self.ticket];
++    (void)transmit(link,[msg dataUsingEncoding:NSASCIIStringEncoding],YES);
++   }else if(h.stage==UL_GO)(void)[self sendControl:UL_GO_CMD seat:(unsigned)i+1 session:link];
++   else if(h.stage==UL_RUN)(void)[self sendControl:UL_RUN_CMD seat:(unsigned)i+1 session:link];
++  }
++ }else{
++  MCSession*s=self.links.firstObject;if(!s||![self.accepted containsObject:s])return;
++  ULClient c=self.launchClient;
++  if(self.launchSentStage==c.stage&&self.launchSent&&now-self.launchSent<250)return;
++  self.launchSent=now;self.launchSentStage=c.stage;
++  if(c.stage<UL_OFFER)(void)transmit(s,[@"YES" dataUsingEncoding:NSASCIIStringEncoding],YES);
++  else if(c.stage==UL_OFFER)(void)[self sendControl:UL_ACK seat:c.seat session:s];
++  else if(c.stage==UL_GO)(void)[self sendControl:UL_GO_ACK seat:c.seat session:s];
+  }
+ }
+ - (void)approve:(MCSession*)s peer:(MCPeerID*)peer {
+- if(self.closed||self.offered||!self.ui||self.error)return;
++ if(self.closed||self.offered||!self.ui||self.error||[self.accepted containsObject:s]||![peer isEqual:self.invitedPeers[sessionKey(s)]]||![s.connectedPeers containsObject:peer])return;
+  if(self.ui.presentedViewController){dispatch_after(dispatch_time(DISPATCH_TIME_NOW,300*NSEC_PER_MSEC),dispatch_get_main_queue(),^{[self approve:s peer:peer];});return;}
+  UIAlertController*alert=[UIAlertController alertControllerWithTitle:peer.displayName message:@"Compare this name and number on your friend's screen. Accept only if both match." preferredStyle:UIAlertControllerStyleAlert];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Decline" style:UIAlertActionStyleCancel handler:^(UIAlertAction*x){self.error=@"Entry declined. Start again.";}]];
+- [alert addAction:[UIAlertAction actionWithTitle:@"Accept" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){[self accept:s];}]];
++ [alert addAction:[UIAlertAction actionWithTitle:@"Accept" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){[self accept:s peer:peer];}]];
+  [self.ui presentViewController:alert animated:YES completion:nil];
+ }
  - (void)session:(MCSession*)s peer:(MCPeerID*)p didChangeState:(MCSessionState)state{
   dispatch_async(dispatch_get_main_queue(),^{
   if(self.closed)return;
-+ if(self.started){
-+  if(![p isEqual:self.approvedPeers[sessionKey(s)]]){[s disconnect];return;}
++ MCPeerID* approved=self.approvedPeers[sessionKey(s)];
++ if(approved){
++  if(![p isEqual:approved]){[s disconnect];return;}
 +  if(state==MCSessionStateConnected&&[self allLinksConnected]){
-+   self.reconnecting=NO;self.retryGeneration++;
-+   if(self.host)[self.ad stopAdvertisingPeer];else [self.browser stopBrowsingForPeers];
++   self.reconnecting=NO;self.retryGeneration++;self.launchSent=0;
++   if(self.host){if(self.offered)[self.ad stopAdvertisingPeer];}else if(self.offered)[self.browser stopBrowsingForPeers];
 +  }else if(state==MCSessionStateNotConnected&&!self.reconnecting){
 +   self.reconnecting=YES;[self retryDiscovery:++self.retryGeneration];
 +  }
@@ -2989,11 +3464,63 @@
 + }
   if(state==MCSessionStateConnected)[self approve:s peer:p];
 - if(state==MCSessionStateNotConnected&&!self.started)self.error=@"Player disconnected. Retry.";
-+ if(state==MCSessionStateNotConnected)self.error=@"Player disconnected. Retry.";
++ if(state==MCSessionStateNotConnected)self.error=@"Connection ended before approval. Retry.";
   });
  }
  - (void)session:(MCSession*)s didReceiveData:(NSData*)d fromPeer:(MCPeerID*)p{
-@@ -136,10 +188,11 @@
+  if(d.length!=1188){
+  if(d.length>82)return;
+  dispatch_async(dispatch_get_main_queue(),^{
+- if(self.closed||self.started||![s.connectedPeers containsObject:p])return;
+- NSString*m=[[NSString alloc]initWithData:d encoding:NSASCIIStringEncoding];
+- if(self.host){
+- if(!self.offered&&[m isEqual:@"YES"]){[self.acks addObject:s];[self offer];}
+- else if(self.offered&&[m isEqual:@"ACK"]){
+- [self.acks addObject:s];if(self.acks.count==self.capacity-1){
+- for(MCSession*link in self.links)if(!transmit(link,[@"GO" dataUsingEncoding:NSASCIIStringEncoding],YES)){self.error=@"Could not start.";return;}
+- @synchronized(self){if(!self.closed){atomic_store(&sharedDensity,(int)self.density);self.started=YES;}}
+- }}
+- }else if([self.accepted containsObject:s]&&[p isEqual:self.owner]){
+- if(self.ticket&&[m isEqual:@"GO"]){@synchronized(self){if(!self.closed){atomic_store(&sharedDensity,(int)self.density);self.started=YES;}}return;}
+- if(!self.offered&&m.length==82&&([m hasPrefix:@"1"]||[m hasPrefix:@"2"])){
+- DuoInvite v={0};NSInteger density=[m characterAtIndex:1]-48;if(density<0||density>4)return;self.density=density;NSInteger mode=[m characterAtIndex:2]-48,num=[m characterAtIndex:3]-48;if(mode<0||mode>2||num<2||num>3||[m characterAtIndex:0]-48>=num)return;self.activity=mode;self.capacity=num;NSString*t=[m substringFromIndex:4];if(!duo_invite_decode(t.UTF8String,&v))return;
+- self.ticket=t;self.seat=[m characterAtIndex:0]-'0';self.offered=YES;[self.browser stopBrowsingForPeers];transmit(s,[@"ACK" dataUsingEncoding:NSASCIIStringEncoding],YES);
+- }}
++ if(self.closed||![s.connectedPeers containsObject:p]||![p isEqual:self.invitedPeers[sessionKey(s)]])return;
++ NSUInteger index=[self.links indexOfObjectIdenticalTo:s];if(index==NSNotFound)return;
++ if(self.host){
++  ULHost h=self.launchHost;unsigned seat=(unsigned)index+1;
++  if(d.length==3&&[d isEqual:[@"YES" dataUsingEncoding:NSASCIIStringEncoding]]){
++   (void)ul_yes(&h,seat);self.launchHost=h;return;
++  }
++  if(![p isEqual:self.approvedPeers[sessionKey(s)]])return;
++  ULKind kind=[self readControl:d seat:seat];if(!ul_host_ack(&h,seat,kind))return;self.launchHost=h;
++  if(h.stage==UL_STARTED)[self markStarted];
++ }else if([self.accepted containsObject:s]&&[p isEqual:self.owner]&&[p isEqual:self.approvedPeers[sessionKey(s)]]){
++  ULClient c=self.launchClient;
++  if(d.length==82){
++   NSString*m=[[NSString alloc]initWithData:d encoding:NSASCIIStringEncoding];if(m.length!=82)return;
++   NSInteger seat=[m characterAtIndex:0]-'0',density=[m characterAtIndex:1]-'0',activity=[m characterAtIndex:2]-'0',capacity=[m characterAtIndex:3]-'0';
++   if(seat<1||density<0||density>4||activity<0||activity>2||capacity<2||capacity>3||seat>=capacity)return;
++   NSString*t=[m substringFromIndex:4];DuoInvite v={0};BOOL valid=duo_invite_decode(t.UTF8String,&v);
++   volatile uint8_t*w=(volatile uint8_t*)&v;for(size_t i=0;i<sizeof v;i++)w[i]=0;if(!valid)return;
++   if(self.offered){
++    if(![t isEqual:self.ticket]||seat!=self.seat||density!=self.density||activity!=self.activity||capacity!=self.capacity)return;
++    (void)[self sendControl:UL_ACK seat:c.seat session:s];return;
++   }
++   if(!ul_client_offer(&c,(unsigned)seat,(unsigned)capacity))return;
++   self.launchClient=c;self.ticket=t;self.seat=seat;self.density=density;self.activity=activity;self.capacity=capacity;self.offered=YES;
++   [self.browser stopBrowsingForPeers];(void)[self sendControl:UL_ACK seat:c.seat session:s];self.launchSent=0;
++   return;
++  }
++  ULKind kind=[self readControl:d seat:c.seat],reply=ul_client_command(&c,kind);
++  if(!reply)return;self.launchClient=c;
++  (void)[self sendControl:reply seat:c.seat session:s];self.launchSent=0;
++  if(c.stage==UL_STARTED)[self markStarted];
++ }
+  });return;
+  }
+  @synchronized(self){
   if(!self.started||self.closed||![s.connectedPeers containsObject:p])return;
   NSUInteger i=[self.links indexOfObjectIdenticalTo:s];if(i==NSNotFound||!room_frame((int)self.seat,self.host?(int)i+1:0,d.bytes,d.length))return;
   // Bound each player's backlog independently. A burst cannot evict the other player.
@@ -3008,6 +3535,182 @@
   }
   [self.queue addObject:d];
  
+--- a/simulator-smoke/online-prep/native-wire/USMDuoLobby.m
++++ b/simulator-smoke/online-prep/native-wire/USMDuoLobby.m
+@@ -29,6 +29,14 @@
+  arc4random_buf(invite.room,sizeof invite.room);arc4random_buf(invite.key,sizeof invite.key);
+  BOOL ok=duo_invite_encode(&invite,code);
+  volatile uint8_t*p=(volatile uint8_t*)&invite;for(size_t i=0;i<sizeof invite;i++)p[i]=0;return ok;
++}
++/* MCSession carries room traffic, not the legacy ticket IP/UDP endpoint.
++ * Keep the validated ticket format for config handoff but use loopback
++ * placeholder; actual transport is selected by room_take, never a fake LAN. */
++static BOOL freshNearbyTicket(char code[DUO_INVITE_TEXT]){
++ DuoInvite invite={{127,0,0,1},24000,{0},{0}};
++ arc4random_buf(invite.room,sizeof invite.room);arc4random_buf(invite.key,sizeof invite.key);
++ BOOL ok=duo_invite_encode(&invite,code);volatile uint8_t*p=(volatile uint8_t*)&invite;for(size_t i=0;i<sizeof invite;i++)p[i]=0;return ok;
+ }
+ #include "Nearby.inc"
+ extern bool dr_obj_enabled(void);
+@@ -82,7 +90,7 @@
+   if(!self.classic){
+    self.invite=shortRoom();
+    self.seats=[[UISegmentedControl alloc]initWithItems:@[@"2 PLAYERS",@"3 PLAYERS"]];
+-   self.seats.selectedSegmentIndex=1;[self.seats.heightAnchor constraintGreaterThanOrEqualToConstant:44].active=YES;[stack addArrangedSubview:self.seats];
++   self.seats.selectedSegmentIndex=0;[self.seats.heightAnchor constraintGreaterThanOrEqualToConstant:44].active=YES;[stack addArrangedSubview:self.seats];
+    self.activity=[[UISegmentedControl alloc]initWithItems:@[@"FREE ROAM",@"CUSTOM RACE",@"ZONE RECOVERY"]];
+    self.activity.selectedSegmentIndex=0;[self.activity.heightAnchor constraintGreaterThanOrEqualToConstant:44].active=YES;[stack addArrangedSubview:self.activity];
+    [stack addArrangedSubview:[self label:@"Room-created activities, separate from original city events. Custom race or zone recovery: place four points, regroup and retrace the route." size:14 weight:UIFontWeightMedium color:paper()]];
+@@ -123,10 +131,11 @@
+   code=code.uppercaseString;
+   if(code.length!=6||!room_code(code.UTF8String)){self.feedback.text=@"Use six letters or digits without I, O, 0 or 1.";return;}
+   RoamRoom*r=[RoamRoom new];r.ui=self;r.token=self.token;r.host=self.role==0;r.capacity=self.seats.selectedSegmentIndex+2;r.activity=self.role?0:self.activity.selectedSegmentIndex;r.code=code;
+-  r.links=[NSMutableArray array];r.acks=[NSMutableSet set];r.accepted=[NSMutableSet set];r.queue=[NSMutableArray array];
++  r.links=[NSMutableArray array];r.accepted=[NSMutableSet set];r.queue=[NSMutableArray array];
++  if(r.host){ULHost h;if(!ul_host_init(&h,(unsigned)r.capacity)){self.feedback.text=@"Choose 2 or 3 players.";return;}r.launchHost=h;}
+   r.identity=[[MCPeerID alloc]initWithDisplayName:[NSString stringWithFormat:@"%@ #%04u",name,(unsigned)arc4random_uniform(10000)]];
+   if(r.host){
+-   char ticket[DUO_INVITE_TEXT];if(!freshInvite(ticket)){self.feedback.text=@"Connect to Wi-Fi first.";return;}
++   char ticket[DUO_INVITE_TEXT];if(!freshNearbyTicket(ticket)){self.feedback.text=@"Could not create secure room ticket.";return;}
+    r.ticket=[NSString stringWithUTF8String:ticket];memset(ticket,0,sizeof ticket);
+    r.ad=[[MCNearbyServiceAdvertiser alloc]initWithPeer:r.identity discoveryInfo:@{@"room":code} serviceType:service];r.ad.delegate=r;
+   }else{r.browser=[[MCNearbyServiceBrowser alloc]initWithPeer:r.identity serviceType:service];r.browser.delegate=r;}
+@@ -152,9 +161,13 @@
+ - (void)checkPeer {
+  uint64_t now=lobbyTime();RoamRoom*r=currentRoom();
+  if(!self.classic){
++  if(!r||r.error||now-self.waitStart>120000){if(!self.presentedViewController)[self finishWaiting:r.error?:@"Room expired. Try again."];return;}
++  [r launchTick:now];
+   if(self.presentedViewController)return;
+-  if(!r||r.error||now-self.waitStart>120000){[self finishWaiting:r.error?:@"Room expired. Try again."];return;}
+-  if(!r.started){self.feedback.text=[NSString stringWithFormat:@"%@ · %@ · %@",r.identity.displayName,r.code,r.host?[NSString stringWithFormat:@"%lu/%ld network approvals",(unsigned long)r.accepted.count+1,(long)r.capacity]:@"Waiting for host"];return;}
++  if(!r.started){
++   NSString*state=r.reconnecting?@"Reconnecting approved player":r.host?(r.launchHost.stage==UL_WAIT?[NSString stringWithFormat:@"%lu/%ld approvals",(unsigned long)r.accepted.count+1,(long)r.capacity]:r.launchHost.stage==UL_OFFER?@"Confirming seats":r.launchHost.stage==UL_GO?@"All seats ready · preparing":@"Confirming launch"):(r.launchClient.stage<UL_OFFER?@"Waiting for approved host":r.launchClient.stage<UL_GO?@"Seat confirmed":@"Waiting for all players to start");
++   self.feedback.text=[NSString stringWithFormat:@"%@ · %@ · %@",r.identity.displayName,r.code,state];return;
++  }
+  }else{
+  int status=lobby_tick(self.token,now);
+  if(status<0){[self finishWaiting:@"No connection. Check both phones are on the same Wi-Fi and retry."];return;}
+--- /dev/null
++++ b/simulator-smoke/online-prep/native-wire/room_launch.h
+@@ -0,0 +1,71 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++#include <string.h>
++#ifdef __APPLE__
++#include <CommonCrypto/CommonHMAC.h>
++#else
++#include <openssl/hmac.h>
++#endif
++/* Versioned room startup. MCSession is encrypted and seats must be pinned
++ * to user-approved peers. After OFFER distributes the room key, each
++ * subsequent control is authenticated to exact room and target seat. */
++typedef enum{UL_NONE,UL_WAIT,UL_OFFER,UL_GO,UL_RUN,UL_STARTED} ULStage;
++typedef enum{UL_ACK=1,UL_GO_CMD,UL_GO_ACK,UL_RUN_CMD,UL_RUN_ACK} ULKind;
++typedef struct{uint8_t capacity,approved,yes,ack,go_ack,run_ack;ULStage stage;} ULHost;
++typedef struct{uint8_t seat,capacity;ULStage stage;} ULClient;
++static inline uint8_t ul_all(const ULHost*h){return (uint8_t)(((1u<<h->capacity)-1u)&~1u);}
++static inline bool ul_host_init(ULHost*h,unsigned cap){if(!h||cap<2||cap>3)return false;*h=(ULHost){.capacity=(uint8_t)cap,.stage=UL_WAIT};return true;}
++static inline bool ul_seat(const ULHost*h,unsigned seat){return h&&seat>0&&seat<h->capacity;}
++static inline void ul_advance(ULHost*h){
++ uint8_t all=ul_all(h);
++ if(h->stage==UL_WAIT&&h->approved==all&&h->yes==all)h->stage=UL_OFFER;
++ if(h->stage==UL_OFFER&&h->ack==all)h->stage=UL_GO;
++ if(h->stage==UL_GO&&h->go_ack==all)h->stage=UL_RUN;
++ if(h->stage==UL_RUN&&h->run_ack==all)h->stage=UL_STARTED;
++}
++static inline bool ul_approve(ULHost*h,unsigned seat){
++ if(!ul_seat(h,seat)||h->stage!=UL_WAIT)return false;h->approved|=(uint8_t)(1u<<seat);ul_advance(h);return true;
++}
++static inline bool ul_yes(ULHost*h,unsigned seat){
++ if(!ul_seat(h,seat)||h->stage!=UL_WAIT)return false;h->yes|=(uint8_t)(1u<<seat);ul_advance(h);return true;
++}
++static inline bool ul_host_ack(ULHost*h,unsigned seat,ULKind kind){
++ if(!ul_seat(h,seat)||!(h->approved&(1u<<seat)))return false;uint8_t bit=(uint8_t)(1u<<seat);
++ if(kind==UL_ACK&&h->stage>=UL_OFFER)h->ack|=bit;
++ else if(kind==UL_GO_ACK&&h->stage>=UL_GO)h->go_ack|=bit;
++ else if(kind==UL_RUN_ACK&&h->stage>=UL_RUN)h->run_ack|=bit;
++ else return false;
++ ul_advance(h);return true;
++}
++static inline uint8_t ul_missing(const ULHost*h){
++ if(!h)return 0;uint8_t all=ul_all(h);
++ return h->stage==UL_OFFER?(uint8_t)(all&~h->ack):h->stage==UL_GO?(uint8_t)(all&~h->go_ack):h->stage==UL_RUN?(uint8_t)(all&~h->run_ack):0;
++}
++static inline bool ul_client_offer(ULClient*c,unsigned seat,unsigned cap){
++ if(!c||seat<1||cap<2||cap>3||seat>=cap)return false;
++ if(c->stage>=UL_OFFER)return c->seat==seat&&c->capacity==cap;
++ *c=(ULClient){.seat=(uint8_t)seat,.capacity=(uint8_t)cap,.stage=UL_OFFER};return true;
++}
++static inline ULKind ul_client_command(ULClient*c,ULKind cmd){
++ if(!c)return 0;
++ if(cmd==UL_GO_CMD&&c->stage>=UL_OFFER){if(c->stage<UL_GO)c->stage=UL_GO;return UL_GO_ACK;}
++ if(cmd==UL_RUN_CMD&&c->stage>=UL_GO){c->stage=UL_STARTED;return UL_RUN_ACK;}
++ return 0;
++}
++#define UL_CTRL_BYTES 56u
++static inline bool ul_mac(const uint8_t key[32],const uint8_t p[24],uint8_t out[32]){
++#ifdef __APPLE__
++ CCHmac(kCCHmacAlgSHA256,key,32,p,24,out);return true;
++#else
++ unsigned n=0;return HMAC(EVP_sha256(),key,32,p,24,out,&n)!=NULL&&n==32;
++#endif
++}
++static inline bool ul_control_encode(ULKind kind,unsigned seat,const uint8_t room[16],const uint8_t key[32],uint8_t out[UL_CTRL_BYTES]){
++ if(kind<UL_ACK||kind>UL_RUN_ACK||seat<1||seat>2||!room||!key||!out)return false;
++ memset(out,0,UL_CTRL_BYTES);memcpy(out,"USML",4);out[4]=1;out[5]=(uint8_t)kind;out[6]=(uint8_t)seat;memcpy(out+8,room,16);return ul_mac(key,out,out+24);
++}
++static inline ULKind ul_control_decode(const uint8_t*p,size_t n,unsigned seat,const uint8_t room[16],const uint8_t key[32]){
++ if(!p||n!=UL_CTRL_BYTES||seat<1||seat>2||memcmp(p,"USML",4)||p[4]!=1||p[5]<UL_ACK||p[5]>UL_RUN_ACK||p[6]!=seat||p[7]||memcmp(p+8,room,16))return 0;
++ uint8_t mac[32];if(!ul_mac(key,p,mac))return 0;unsigned diff=0;for(unsigned i=0;i<32;i++)diff|=mac[i]^p[24+i];return diff?0:(ULKind)p[5];
++}
+--- /dev/null
++++ b/simulator-smoke/online-prep/native-wire/test_room_launch.c
+@@ -0,0 +1,43 @@
++#include "room_launch.h"
++#include <assert.h>
++#include <stdio.h>
++static void run(unsigned cap){
++ ULHost h;ULClient c[2]={{0}};assert(ul_host_init(&h,cap));
++ assert(!ul_host_ack(&h,1,UL_RUN_ACK));assert(!ul_approve(&h,0));assert(!ul_yes(&h,cap));
++ for(unsigned i=1;i<cap;i++){assert(ul_yes(&h,i));assert(h.stage==UL_WAIT);}
++ for(unsigned i=1;i<cap;i++){assert(ul_approve(&h,i));if(i<cap-1)assert(h.stage==UL_WAIT);}
++ assert(h.stage==UL_OFFER&&ul_missing(&h)==ul_all(&h));
++ for(unsigned i=1;i<cap;i++){
++  assert(ul_client_offer(c+i-1,i,cap));assert(!ul_client_command(c+i-1,UL_RUN_CMD));
++  assert(ul_host_ack(&h,i,UL_ACK));if(i<cap-1)assert(h.stage==UL_OFFER);
++ }
++ assert(h.stage==UL_GO);assert(!ul_host_ack(&h,1,UL_RUN_ACK));
++ for(unsigned i=1;i<cap;i++){
++  assert(ul_client_command(c+i-1,UL_GO_CMD)==UL_GO_ACK);
++  assert(ul_client_command(c+i-1,UL_GO_CMD)==UL_GO_ACK);
++  assert(c[i-1].stage==UL_GO);
++  assert(ul_host_ack(&h,i,UL_GO_ACK));if(i<cap-1)assert(h.stage==UL_GO);
++ }
++ assert(h.stage==UL_RUN);
++ // Drop last seat's initial RUN to test host stays waiting, then retransmit.
++ for(unsigned i=1;i<cap-1;i++){assert(ul_client_command(c+i-1,UL_RUN_CMD)==UL_RUN_ACK);assert(ul_host_ack(&h,i,UL_RUN_ACK));}
++ assert(h.stage==UL_RUN&&ul_missing(&h)==(1u<<(cap-1)));
++ assert(ul_client_command(c+cap-2,UL_RUN_CMD)==UL_RUN_ACK);
++ // Lost RUNACK: retry after client started and maintain exact seat.
++ assert(c[cap-2].stage==UL_STARTED&&h.stage==UL_RUN);
++ assert(ul_client_command(c+cap-2,UL_RUN_CMD)==UL_RUN_ACK);
++ assert(ul_host_ack(&h,cap-1,UL_RUN_ACK));assert(h.stage==UL_STARTED&&!ul_missing(&h));
++ assert(!ul_client_offer(c,2,cap));assert(ul_client_offer(c,1,cap));
++ assert(ul_host_ack(&h,1,UL_RUN_ACK)&&h.stage==UL_STARTED);
++}
++int main(void){
++ run(2);run(3);
++ uint8_t room[16]={1},key[32]={2},wrong[32]={3},p[UL_CTRL_BYTES];
++ for(unsigned kind=UL_ACK;kind<=UL_RUN_ACK;kind++){
++  assert(ul_control_encode(kind,2,room,key,p));assert(ul_control_decode(p,sizeof p,2,room,key)==kind);
++  for(unsigned i=0;i<sizeof p;i++){p[i]^=1;assert(!ul_control_decode(p,sizeof p,2,room,key));p[i]^=1;}
++  assert(!ul_control_decode(p,sizeof p,1,room,key));assert(!ul_control_decode(p,sizeof p,2,room,wrong));
++  room[1]=7;assert(!ul_control_decode(p,sizeof p,2,room,key));room[1]=0;
++ }
++ puts("2/3-player secure launch: approval and all-seat barrier, out-of-order reject, lost GO/RUNACK retry, stable seats, per-byte HMAC tamper reject PASS");
++}
 --- a/simulator-smoke/shell_test.sh
 +++ b/simulator-smoke/shell_test.sh
 @@ -14,7 +14,7 @@
@@ -3050,6 +3753,37 @@
 + p[0]=NAN;assert(!uoc_radar_xy(v,p,o));v[0]=650;assert(!uoc_radar_xy(v,p,o));
 + float a[3]={10,20,30},b[3]={13,20,30};assert(uoc_radar_matches(a,b));b[0]=15;assert(!uoc_radar_matches(a,b));b[0]=NAN;assert(!uoc_radar_matches(a,b));
 + puts("Original radar marker exact native coordinate match, shifted viewport edge clamp and invalid rejection PASS");
++}
+--- /dev/null
++++ b/simulator-smoke/test_original_progress.c
+@@ -0,0 +1,28 @@
++#include "original_progress.h"
++#include <assert.h>
++#include <stdio.h>
++static uint32_t root=0x1000,profile=0x2000,cycles,flip_at;
++static uint32_t vars[8]={4,15,2,7,30,40,9,20};
++static bool read_fixture(void*c,uint32_t addr,void*out,size_t n){
++ (void)c;uint32_t v=0;
++ if(addr==0x9682e0u&&n==4){cycles++;v=root;if(flip_at&&cycles>=flip_at)v+=4;}
++ else if(addr==root+0xc0&&n==4)v=profile;
++ else if(addr==profile+0x434&&n==32){memcpy(out,vars,32);return true;}
++ else return false;
++ memcpy(out,&v,n);return true;
++}
++int main(void){
++ USMOriginalProgress p;
++ assert(usm_original_progress_read(read_fixture,0,&p));
++ assert(p.count[USM_PROGRESS_CITY]==7&&p.maximum[USM_PROGRESS_CITY]==20);
++ assert(p.count[USM_PROGRESS_TOURS]==2&&p.maximum[USM_PROGRESS_TOURS]==9);
++ assert(p.count[USM_PROGRESS_RACE_POINTS]==15&&p.maximum[USM_PROGRESS_RACE_POINTS]==40);
++ assert(p.count[USM_PROGRESS_TOKENS]==4&&p.maximum[USM_PROGRESS_TOKENS]==30);
++ vars[4]=0;assert(usm_original_progress_read(read_fixture,0,&p)&&!p.maximum[USM_PROGRESS_TOKENS]);
++ vars[0]=UINT32_MAX;assert(!usm_original_progress_read(read_fixture,0,&p)&&!p.count[0]);vars[0]=4;
++ cycles=0;flip_at=2;assert(!usm_original_progress_read(read_fixture,0,&p));flip_at=0;
++ profile=0;assert(!usm_original_progress_read(read_fixture,0,&p));profile=0x2000;
++ root=0x7fffffffu;assert(!usm_original_progress_read(read_fixture,0,&p));root=0x1000;
++ memset(vars,0,sizeof vars);assert(!usm_original_progress_read(read_fixture,0,&p));
++ puts("Original city progression: exact four native totals, absent maximum, invalid/negative, torn owner, zero-uninitialized rejection PASS");
 +}
 --- /dev/null
 +++ b/simulator-smoke/test_session_paths_r21.c
