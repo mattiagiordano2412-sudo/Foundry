@@ -6,10 +6,34 @@
     "bytes": 1384
   },
   {
+    "path": "port-input/scan_controller.h",
+    "before": "84ccd6d6d7efa97899e283c7250bd2fd8f6a64376e74d844a4c6a69e60d23da4",
+    "after": "f5903fa1bb031af07f3224ec31cd8543473fc2c6894e92b115f88919dceb4a72",
+    "bytes": 1966
+  },
+  {
+    "path": "port-input/scan_map_types.h",
+    "before": "02e53f7e91e55ca0db917011b21ba4e61d393e89f843ed69f47937034ae98db1",
+    "after": "a6953c189435b0e15fe62aefee80d733378b75b9c2180a02f2a3e5698733177e",
+    "bytes": 1468
+  },
+  {
+    "path": "port-input/sonar_service.c",
+    "before": "c79750131618dd61409d51868251afaf8c98d5a42444f7243c637624c2168d10",
+    "after": "7608b882773b7643fc87d29fcd8ecbeb0d5abdaeab4b7cef55cd792680d85f99",
+    "bytes": 1711
+  },
+  {
     "path": "port-input/tests/camera_owner_stall.c",
     "before": "0017e16e4f551eb3fa671eadc26127347278802d81394796a876a023026eb619",
     "after": "56ccd5b3006151ccff38863fcc9ff5a354693fb94903d9f61c00eec481e3268c",
     "bytes": 2845
+  },
+  {
+    "path": "port-input/tests/sonar_service.c",
+    "before": "761f36ab7f8e128419dd3ccc69d24e2b0ba5f9168ba08e458a07e985222ae00c",
+    "after": "bef397c7da2c2ca0bcc2a91775642146790b7cb29445bd518a408bddb126648d",
+    "bytes": 2038
   },
   {
     "path": "port-runtime/integration/r9-update/resource_overlay.c",
@@ -50,8 +74,8 @@
   {
     "path": "port-runtime/wardrobe/wardrobe_art_pose.c",
     "before": "de586b049c555524d9c2b4f9c5aa4df1eaa37d6ae5f02b32aa7d9176bdaff586",
-    "after": "b8719353e08408d8ba71d5f4213f95880dcf879bcce21a65ef232f99b8d68d4d",
-    "bytes": 4927
+    "after": "2f0fd85ff027bdfe15b0ff867b3eefc7c6d596642b3a2b668f37d80e71385458",
+    "bytes": 5081
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_bridge.c",
@@ -98,7 +122,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "afc14b3a34f996179cbe6c603d7c067e0c96dc64d4a336696ee96f03ecfa3509",
-    "after": "9756432bb7862b67aeabfd9b5490f7df48fe1733139939b5bb201122f88532db",
+    "after": "461f84bd9c4b5652b70c6860b9c2819bdd109dbaf72de766982dd80cef51b565",
     "bytes": 10224
   },
   {
@@ -110,8 +134,14 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "18dcf2ae7ff7bf6c47c14164c771f05ab52934c16fd1dfd9648760aeffc4f837",
-    "after": "4314a78693ccd9ec39e09da7430b19c825c64c92cd1607f223bbc8fb16bd3ba6",
-    "bytes": 185069
+    "after": "818dbcefe4c09babd47af4d0f982b72416f8cefddf79b97842b509c3a041dc0b",
+    "bytes": 185161
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
+    "before": "faaabf89bbc43688c9ce0fe182740c8fcca5abaf7497b7f14c530668a39dbcfc",
+    "after": "a5a06781f04db5c1cb8f197127b7f4265532fa275d2bf5da3d5b89a46abf860e",
+    "bytes": 90416
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/gl.c",
@@ -134,6 +164,12 @@
   {
     "path": "simulator-smoke/compile_r11_device.sh",
     "before": "e9e5cdfb1b1201d9c90ab6815cf4e49d5e792ec0bfdd5c0bbfadf7a9593ef7d1",
+    "after": "322933adfeb386c77f0fc540013bae41304883bc905a4192ba6c92a388c0504f",
+    "bytes": 18166
+  },
+  {
+    "path": "simulator-smoke/compile_r11_device.sh.orig",
+    "before": null,
     "after": "5da90b709c10487843e022b6417cb38bb64cb1d8ae4c2d0522f6bca4b14ce43f",
     "bytes": 17779
   },
@@ -146,6 +182,12 @@
   {
     "path": "simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc",
     "before": "5a6a72f28662333f88c041e88c40f35e0176fa8a332264c9d4a636c8b50e1cb9",
+    "after": "9c2b44de75e42998bfe60f90867480cfdb47ee6373b794562c0d93e080f382ed",
+    "bytes": 16634
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc.orig",
+    "before": null,
     "after": "571112791546f8d5c334d0cda91dd5183b5802a2a3d37c0726fa095417b21b41",
     "bytes": 13901
   },
@@ -166,6 +208,18 @@
     "before": null,
     "after": "9056e1323b837f78ee20ef1245cfbf3d8c51f03b0a1d3a3b11ce952034b151a7",
     "bytes": 4718
+  },
+  {
+    "path": "simulator-smoke/test_sonar_draw.py",
+    "before": "628ce7aa9ff80ba0f7f8b915780c5932e16d672ffd6d4afadd2ebf4736c6f8f6",
+    "after": "4d8664a0656600a55bb09b2d37546eaf077f626553e0816107d07eeb49846a68",
+    "bytes": 3561
+  },
+  {
+    "path": "simulator-smoke/test_sonar_native_adapter.c",
+    "before": null,
+    "after": "13bee2092daba08808a9068f38a97e229db3475b7a381771ee4cc44ca9bbc957",
+    "bytes": 5515
   },
   {
     "path": "simulator-smoke/test_stock_alert_rig.c",
