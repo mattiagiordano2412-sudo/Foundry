@@ -19,17 +19,17 @@
 +#include <assert.h>
 +#include <stdio.h>
 +int main(void){unsigned zip=0,boost=0;uint64_t prior=0;for(size_t i=0;i<sizeof tp_catalog/sizeof *tp_catalog;i++){const USMTutorialSemantic*q=&tp_catalog[i];assert(q->hash>prior);prior=q->hash;if(q->kind==TP_WEBZIP)zip++;if(q->kind==TP_BOOST)boost++;}assert(zip>=10&&boost>=15);for(unsigned i=0;i<5;i++){assert(strstr(tp_zip_line(i),"\"WEBZIP\"")&&!strstr(tp_zip_line(i),"\"SWING\""));assert(strstr(tp_boost_line(i),"\"BOOST\"")&&strstr(tp_boost_line(i),"\"KICK\"")&&!strstr(tp_boost_line(i),"\"PUNCH\""));}assert(!tp_lookup("UNRELATED TEXT\nDO NOT CHANGE"));assert(usm_touch_tutorial_quoted_mask("\"WEBZIP\"")==USM_PROMPT_PAIRED);puts("Tutorial labels and exact-hash catalogue PASS");}
---- a/port-runtime/integration/mobile_legibility.py
-+++ b/port-runtime/integration/mobile_legibility.py
-@@ -46,7 +46,7 @@
-  for a,b in [('Max (Far City) (Default)','Max (Default)'),('High (Ultra Smooth)','Ultra Smooth'),('FSR 1.0 (EASU+RCAS)','FSR 1.0'),('High Quality (Untested)','High (Untested)'),('Safe (Vita profile)','Safe'),('Swap game confirm / cancel','Swap confirm / cancel'),('Camera Invert X','Invert camera X'),('Camera Invert Y','Invert camera Y')]:
-   s=s.replace('"'+a+'"','"'+b+'"')
-  s=s.replace('60 FPS (Interpolated)','60 FPS (Interp.)').replace('On (+10 FPS Boost to 40)','On (+10 FPS)').replace('On (Double-buffered)','On (Double buffer)')
-- s=s.replace('"Quick web zip forward"','"Tap to web or feed; hold ZIP and SWING together to zip"')
-+ s=s.replace('"Quick web zip forward"','"Tap Web Zip; slide to Boost while swinging."')
-  return s
- 
- def prompts(s):
+--- a/port-runtime/integration/native_settings_polish.py
++++ b/port-runtime/integration/native_settings_polish.py
+@@ -21,7 +21,7 @@
+     'Characters farther than this from Spider-Man animate every other tick: much less CPU in crowds. Writes anim_half.txt':'Far characters animate every other tick.',
+     'Large smoke and fire emitters draw every 2nd, 3rd or 4th particle: less CPU and GPU in a burning street. Writes smoke.txt':'Lowers smoke and fire detail to reduce load.',
+     'Skips the four startup logo movies (more names can go in skip_movies.txt)':'Skip the four startup logo movies.',
+-    'Tap to web or feed; hold ZIP and SWING together to zip':'Web or feed. Hold ZIP + SWING to zip.',
++    'Tap to web or feed; hold ZIP and SWING together to zip':'Tap Web Zip; slide to Boost while swinging.',
+     'Drag the left side to move; drag the right side to look':'Drag left to move, right to look.'}
+     for a,b in h.items():s=once(s,'"'+a+'"','"'+b+'"')
+     # Confirmation cannot remain armed once prompt expires; applies to external controllers too.
 --- a/r11-overrides/manifest.json
 +++ b/r11-overrides/manifest.json
 @@ -8,8 +8,8 @@

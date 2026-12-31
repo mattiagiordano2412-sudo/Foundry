@@ -12,10 +12,10 @@
     "bytes": 783
   },
   {
-    "path": "port-runtime/integration/mobile_legibility.py",
-    "before": "7d4f8156f80eb8e294914429ee67e6aec73b8cc41db37038e8c0cb0e8f211a1a",
-    "after": "bf4860e7c69100a1dc335982a41f7bce92dce3d1efda74b1c50dbe3a91655256",
-    "bytes": 5797
+    "path": "port-runtime/integration/native_settings_polish.py",
+    "before": "66fa54ef719a4b6325dc6d934a1960231e0601bf29c820f78d6ca87b967d06f7",
+    "after": "3e1a5a4addb76f70e5cb80cec3bfbc154efb5ade4750c413e4b7b05b8f6e0d00",
+    "bytes": 15672
   },
   {
     "path": "r11-overrides/manifest.json",
