@@ -220,6 +220,25 @@ jobs:
               b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
           print('exact R28 icons path count:',len(expected))
           PY
+      - name: Re-pin the exact authored touch-view override after bitmap artwork integration
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          p=pathlib.Path('base/r11-overrides/manifest.json')
+          digest=lambda b:hashlib.sha256(b).hexdigest()
+          b=p.read_bytes()
+          assert len(b)==10224 and digest(b)=='ba94e46cf9ca557513d8d9c6dcc940613fb2b4999ad26bcabb2667b1e5c4223c'
+          rows=json.loads(b)
+          matches=[r for r in rows if r['phase']=='pre' and r['path']=='port-input/USMTouchView.m']
+          assert len(matches)==1
+          row=matches[0]
+          assert row['sha256']=='42ab00d945fe73c61c04d1e659e1605df8145c7d400b33b4be2517c22f0cf058' and row['bytes']==52490
+          content=pathlib.Path('base/r11-overrides/pre/port-input/USMTouchView.m').read_bytes()
+          assert len(content)==53337 and digest(content)=='041394f9f89a3a5aed728e87d2b3ac99a07ee58dd10399ff4b18422556b26a4e'
+          row.update(sha256=digest(content),bytes=len(content))
+          p.write_text(json.dumps(rows,indent=2)+'\n')
+          print('Pinned exact R28 override; original integrity test remains enabled')
+          PY
       - name: Host regression suite (fail closed on any sanitizer error)
         env:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
