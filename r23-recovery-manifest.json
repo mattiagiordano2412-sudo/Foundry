@@ -48,40 +48,64 @@
     "bytes": 3998
   },
   {
+    "path": "port-runtime/wardrobe/test_title_handoff.c",
+    "before": null,
+    "after": "d062c2decadf44f47439f017bd8c4ffddee30998a3e3f8ef007414f1686fde09",
+    "bytes": 1294
+  },
+  {
+    "path": "port-runtime/wardrobe/test_wardrobe_preservation.c",
+    "before": "c6fc3e853e233c1dc4919b5858ed14b9bb407e287b1e3bc13e3179290f572dc4",
+    "after": "80e231ed75dee5dba449449751492b570044c673195437bc847d9ac03fa9396f",
+    "bytes": 7691
+  },
+  {
     "path": "port-runtime/wardrobe/wardrobe_bridge.c",
     "before": "99b19bd4ceb28c79d06e1273de17bff6c67f85aea98c7bd90ef530b0111ccdf4",
-    "after": "257a4aef695bbc17c9c64ec242b64fea47338b4c5c97b5fdf0069f5d22073cff",
-    "bytes": 11339
+    "after": "bc0e653095c1d9ca7048fe040f1c90e9cc5360a6ceab73a8b6661ddab6e5b1ba",
+    "bytes": 14204
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_bridge.h",
     "before": "c01134a9815cf5cd30fc519c55fa3574d86e841351fd59df76c2121c50179a51",
-    "after": "420180c39d0f58e3688b3f7c900c518c4d2d299f97bc29023ff2e32a2072e8d7",
-    "bytes": 2671
+    "after": "1aaa471bd247e45163958e21d3e0ca513afe79b259307aa8039855c5bafd7bb1",
+    "bytes": 3080
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_free_entry.inc",
+    "before": "24d27d8cf13f0bf1bae5ce70863bc44fe4d192612dd05e3123ef7349b23c0cf2",
+    "after": "9d95e5ba42d08f50f99299aa75f65d03e98abd56d448fd14e87853cee19df099",
+    "bytes": 11995
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_native_ui.inc",
     "before": "db458811d7eebbec7f50109c82b5ebc8d20e1cc6c569ffb892ac234de124a382",
-    "after": "3bf1945a21d9f96a9be6fa897e5a7569e0ac02562c5baf6a20eebedff8781063",
-    "bytes": 5724
+    "after": "42b1fd957051691c063858899c1797046a12fcc04e7fc7fe3b59f56a1799d668",
+    "bytes": 5836
   },
   {
     "path": "r11-overrides/manifest.json",
     "before": "aa6714c8166996a27804ba0f99dacf20d7e6147c1953909983512957d52beaaf",
-    "after": "8b5633b63b6c23c5956af2877a76fc4796025f28e52bb9909628779b46e79ac0",
+    "after": "259fc72bece0eb25218ca4ab250243ccbf2e3c10fe9d724ce82f50a18ea33ace",
     "bytes": 10223
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
+    "before": "1f4a61d064256d44172b4c931b8fd241198db42218e23d9529eeaafcf7e121e1",
+    "after": "597168724c353505012b4e805003716f60d6dec4351bcfcd11bccb7e7ee8ddf8",
+    "bytes": 204572
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "ed2ffc04941e44b53fe2c19c077e7ae3711f1bd0f9ad36a189b7ed37e323302b",
-    "after": "1af623f79d8f785a94726ff3dca4a7b51de14397fbabddce4fed29f314733e7a",
-    "bytes": 182604
+    "after": "e658cdcc7ec8fe49b02adf0cf1563d370a0e3e41de15f2ed4f4022e4e1108187",
+    "bytes": 183923
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
     "before": "3aabf306c369b0698f68cf369f7f8ceb29713f17a1972d0e504ff1e668b8a141",
-    "after": "561fa923b363ef3265c9282b176f3ee80899f2142b00a690736005adb8e52722",
-    "bytes": 85414
+    "after": "28754295f4f175f6142c3510d263b147a5940b0889c523378d2166ae5689dea2",
+    "bytes": 87333
   },
   {
     "path": "r11-overrides/pre/port-input/pad.c",

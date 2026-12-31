@@ -180,6 +180,8 @@ jobs:
           /tmp/usm-r22-crime-controls
           clang -std=c11 -D_DARWIN_C_SOURCE -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_wardrobe_preservation.c port-runtime/wardrobe/wardrobe_bridge.c -pthread -lm -o /tmp/usm-r22-wardrobe
           /tmp/usm-r22-wardrobe
+          clang -std=c11 -D_DARWIN_C_SOURCE -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_title_handoff.c port-runtime/wardrobe/wardrobe_bridge.c -pthread -lm -o /tmp/usm-r23-title-handoff
+          /tmp/usm-r23-title-handoff
           python3 simulator-smoke/test_native_confirm_mapper_r22.py
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_original_select_resolver.c -lm -o /tmp/usm-r22-native-selector
           /tmp/usm-r22-native-selector
