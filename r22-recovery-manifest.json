@@ -1,0 +1,134 @@
+[
+  {
+    "path": "port-app/Info.plist",
+    "before": "c854b1cf70992371ba205ff095108cdb9a8f4e2623f21a459cb57a86a40ebe9b",
+    "after": "f9592fb354246614317e813e421eeb887a1cf94e04cf67a78aa48112549211d0",
+    "bytes": 1384
+  },
+  {
+    "path": "port-input/USMTouchView.h",
+    "before": "35538f4778b633812dc2f7170fe9e864cb50c191b8dbfd8e9dc0455e2b738300",
+    "after": "87c252a142fdc2f9afec36ed0ac87a521c77fff89acbe91c5b131ef77a5d5ca2",
+    "bytes": 351
+  },
+  {
+    "path": "port-runtime/integration/adapt.py",
+    "before": "8f130d49e003ad62ae26110de60dfccd6a02ea846df1b5339f7857800fd22633",
+    "after": "92e59228e420653acbe2f93f562ae81340c00529bfb5b10e33cf374115b146a2",
+    "bytes": 39800
+  },
+  {
+    "path": "port-runtime/integration/r9-update/UpdateCoordinator.h",
+    "before": "76495da69022e43cfd7d4f0458933815c0c926e53cdb4c379575f1214f972278",
+    "after": "26b77419f089323f4dea8796fac2d80f4cadb9a9d61f143c844ca3c5623b5914",
+    "bytes": 316
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_art_pose.c",
+    "before": "11c8492781f39f594fbce11cababe6fabea6fe90825a297872ee7e8064284b05",
+    "after": "de586b049c555524d9c2b4f9c5aa4df1eaa37d6ae5f02b32aa7d9176bdaff586",
+    "bytes": 4875
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_art_pose.h",
+    "before": "36eba0ba6088594815411feff6aaa7f060b80b4129a38df3753605d7d5840be8",
+    "after": "7ff94fef195c7eb1c59e0405bfec399f810788f55d973a559f68e3fc23c29586",
+    "bytes": 304
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_gl.c",
+    "before": "f8539afbd1ed64c297798246038ccee3786719a445ffe0c2bde987dacfe0bd26",
+    "after": "d508fb39e2a681662c9e0ffd55035ffbd03dd9ab925da463634da66cc90de8a6",
+    "bytes": 17575
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "da6fe72f70b03d34eb8bd9f6e3d7bf2669b9b52fca26bb70e0c0543739af187a",
+    "after": "cdaecb6cf151824eb17323597ac7c87e46e0d17d8f6a6012538ceb6412f5e4bc",
+    "bytes": 10223
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m",
+    "before": "1108c8fffffa9f9d8fa4604131c9524659b890de418996b0a05b63714dec8dff",
+    "after": "85be226d6468cb3071cfa74f902775e9ab87f5c034b921257f1780900d5c8ad9",
+    "bytes": 17868
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
+    "before": "1cc99eac5d6a797d9301d3f5b669a34e8700910f642c560abf0e555df6ee7557",
+    "after": "1f4a61d064256d44172b4c931b8fd241198db42218e23d9529eeaafcf7e121e1",
+    "bytes": 204486
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
+    "before": "6a059fa7aaaec7b3f88fec3f39f8212c2903a4ec5a6b0a0f3666107419c529f6",
+    "after": "e9f6f5a6a849e5b3a49d476eef4bf1c00097dd667389edf032337fdd4f23ec79",
+    "bytes": 167617
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/gl.c",
+    "before": "7a3094eb167a7d7ce05e1a9f80e4127b4ffb793792f5605c997332f4994e7209",
+    "after": "a6d6c6b9f2bab01835122bff9749b521f0d80f09ebf50e1b1b93695f471be522",
+    "bytes": 203747
+  },
+  {
+    "path": "r11-overrides/pre/port-app/USMApp.m",
+    "before": "1e94800110b11143104686666bbf0b18db52702bcdefb132bf3124cee85a0414",
+    "after": "cdbd58d505ba5501940a9d4e497c312908c29dfe3c2bba4b6242c2991c7547ec",
+    "bytes": 16875
+  },
+  {
+    "path": "r11-overrides/pre/port-input/USMTouchView.m",
+    "before": "1718450f21e73adccc09cc2adc8d02f95638c123e5350179d7e1dfed0ef09689",
+    "after": "dd3c95b8b382bbfec5f8df2bf81e466c4ccb067af501b985a778c1f89428866f",
+    "bytes": 51042
+  },
+  {
+    "path": "r11-overrides/pre/port-input/touch_layout.h",
+    "before": "1681389a53285247b95e83f670d180b06eaa34709829e67c132b968216624f57",
+    "after": "0b07371b11113205188c27aeca412d4f44cd8f9bc41b2be1b28a5ca91109585a",
+    "bytes": 9725
+  },
+  {
+    "path": "r11-overrides/pre/port-runtime/integration/r9-update/UpdateCoordinator.m",
+    "before": "4a6433130ffd049650c8aad0ca6f0d61cb8582cbe8488c22ec51932187e4a1ee",
+    "after": "ca143ad2da4eca821fc788d3d78619fbb1eb0f8e2bdcb7c297f19c92e3623e66",
+    "bytes": 28692
+  },
+  {
+    "path": "r11-overrides/pre/port-runtime/ios/USMGLSurface.m",
+    "before": "b2791f3d53e0bf089238dabbe4e6bcf945f904cac12af2367508f601e8c7e0de",
+    "after": "43646a56215ef70604b2f1c3beb6485ed4f223d6714fd31ae2799f9a4e3f5a93",
+    "bytes": 7432
+  },
+  {
+    "path": "r11-overrides/pre/port-runtime/update-native/UpdateCoordinator.m",
+    "before": "4a6433130ffd049650c8aad0ca6f0d61cb8582cbe8488c22ec51932187e4a1ee",
+    "after": "ca143ad2da4eca821fc788d3d78619fbb1eb0f8e2bdcb7c297f19c92e3623e66",
+    "bytes": 28692
+  },
+  {
+    "path": "simulator-smoke/shell_fixture.m",
+    "before": "92604e8713dd5dee0efcc1334f34cb2d243527301598780dcddf86bd61b87db2",
+    "after": "cf9d12b2af037334e15e048cf4c76521aaba87292b585af556dc76debdf17862",
+    "bytes": 45286
+  },
+  {
+    "path": "simulator-smoke/shell_test.sh",
+    "before": "4749172fb59cd423f3a014aa6b0db153d256a5b450da5d2352196715edbff4b7",
+    "after": "49ea43fb0f3925d9b395fe993b9f2049abd57ebd3f005e46a306f19840742ab4",
+    "bytes": 10805
+  },
+  {
+    "path": "simulator-smoke/test_r21_integration_contract.py",
+    "before": "e04d504b0d86b66bcc258a32c67028da5ff64dc973fa6974f78ecbca3ed3fce2",
+    "after": "dcb0c0ba0c0a57486ba5245244715e3eaf3ca15c0fca7bd109427bf285225de3",
+    "bytes": 6125
+  },
+  {
+    "path": "simulator-smoke/update-native/UpdateCoordinator.h",
+    "before": "76495da69022e43cfd7d4f0458933815c0c926e53cdb4c379575f1214f972278",
+    "after": "f31b2835afe2482b37fa039009dab66519bdfbd13f9b3b85bff9a137fd2758d1",
+    "bytes": 235
+  }
+]

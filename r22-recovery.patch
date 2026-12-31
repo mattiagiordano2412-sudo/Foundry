@@ -1,0 +1,1437 @@
+--- a/port-app/Info.plist
++++ b/port-app/Info.plist
+@@ -8,8 +8,8 @@
+ <key>CFBundleName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundleDisplayName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundlePackageType</key><string>APPL</string>
+-<key>CFBundleShortVersionString</key><string>1.21</string>
+-<key>CFBundleVersion</key><string>21</string>
++<key>CFBundleShortVersionString</key><string>1.22</string>
++<key>CFBundleVersion</key><string>22</string>
+ <key>LSRequiresIPhoneOS</key><true/>
+ <key>MinimumOSVersion</key><string>18.0</string>
+ <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+--- a/port-input/USMTouchView.h
++++ b/port-input/USMTouchView.h
+@@ -2,6 +2,7 @@
+ // Transparent UIKit game overlay. Input backend pad.c owns the coherent native pad snapshot.
+ @interface USMTouchView : UIView
+ - (void)resetInput;
++- (void)setStartupSuspended:(BOOL)suspended;
+ - (NSUInteger)loadedComicIconCount;
+ - (NSUInteger)visibleActionCount;
+ - (void)setGuestCanvasWidth:(int)width height:(int)height;
+--- a/port-runtime/integration/adapt.py
++++ b/port-runtime/integration/adapt.py
+@@ -207,6 +207,17 @@
+ '''
+  return s
+ edit('android_platform.c',platform)
++# Allocation failure may arise before the first guest frame, especially when
++# other iOS apps consume memory. Do not retry a partially initialized guest or
++# abort the whole UIKit process; use the existing terminal worker path.
++edit('rt_android.c',lambda s:exactly(s,'        vcrash("out of memory (%u bytes)\\n", n);\n        abort();','        vcrash("out of memory (%u bytes)\\n", n);\n        fatal("Memoria insufficiente per avviare o continuare il gioco.");\n        __builtin_unreachable();'))
++def startup_ctx(s):
++ s=exactly(s,'static void ctx_key(void) { pthread_key_create(&g_ctx_key, NULL); }','static int g_ctx_key_error;\nstatic void ctx_key(void) { g_ctx_key_error=pthread_key_create(&g_ctx_key, NULL); }')
++ s=exactly(s,'    pthread_once(&g_ctx_once, ctx_key);','    if(pthread_once(&g_ctx_once, ctx_key)||g_ctx_key_error){fatal("Impossibile inizializzare il contesto del gioco.");__builtin_unreachable();}',2)
++ return exactly(s,'    pthread_setspecific(g_ctx_key, c);','    if(pthread_setspecific(g_ctx_key,c)){fatal("Impossibile associare il contesto del gioco.");__builtin_unreachable();}')
++edit('rt_android.c',startup_ctx)
++
++
+ print('Native loader draft generated; exact SHA checked before guest PE mapping; no JNI remains.')
+ 
+ from mobile_menu import transform as mobile_menu_transform
+--- a/port-runtime/integration/r9-update/UpdateCoordinator.h
++++ b/port-runtime/integration/r9-update/UpdateCoordinator.h
+@@ -1,5 +1,8 @@
+ #import <UIKit/UIKit.h>
+ @interface USMUpdateCoordinator : NSObject
+ -(instancetype)initWithController:(UIViewController*)controller support:(NSURL*)base;
++/* Exclusive pre-start worker followed by a one-time main-thread publication. */
++-(void)prepareStartup;
++-(void)attachStartup;
+ -(void)syncTitle:(BOOL)visible;
+ @end
+--- a/port-runtime/wardrobe/wardrobe_art_pose.c
++++ b/port-runtime/wardrobe/wardrobe_art_pose.c
+@@ -1,37 +1,83 @@
+ #include "wardrobe_art_pose.h"
+ #include <math.h>
+ #include <string.h>
+-typedef struct {unsigned bones,lcl,lup,lf,rcl,rup,rf,rend;float sx,sy,ex,ey,z;} AP;
++/* Every pivot is read from the exact parsed stock mesh bind palette, not
++   approximated in screen space. Row-vector deltas follow anatomical chains. */
++typedef struct {unsigned bones,lcl,rcl,leg;} AP;
+ static const AP p[WD_COUNT]={
+-{66,7,8,9,31,32,33,54,.185f,.45f,.438f,.403f,-.020f},
+-{66,7,8,9,31,32,33,54,.185f,.45f,.438f,.403f,-.020f},
+-{66,7,8,9,31,32,33,54,.185f,.45f,.438f,.403f,-.020f},
+-{66,7,8,9,31,32,33,54,.185f,.45f,.438f,.403f,-.020f},
+-{67,8,9,10,32,33,34,55,.190f,.45f,.465f,.385f,-.020f},
+-{67,8,9,10,32,33,34,55,.190f,.45f,.465f,.385f,-.020f},
+-{60,8,9,10,30,31,32,51,.575f,1.05f,1.08f,.90f,-.040f}};
++ {66,7,31,58},{66,7,31,58},{66,7,31,58},{66,7,31,58},
++ {67,8,32,59},{67,8,32,59},{60,8,30,52},{66,7,31,58}};
+ static void ident(float*m){memset(m,0,64);m[0]=m[5]=m[10]=m[15]=1;}
+ static void mul(const float*a,const float*b,float*out){float q[16];for(unsigned r=0;r<4;r++)for(unsigned c=0;c<4;c++){q[4*r+c]=0;for(unsigned i=0;i<4;i++)q[4*r+c]+=a[4*r+i]*b[4*i+c];}memcpy(out,q,64);}
+ static void at(float*m,const float*p){for(int c=0;c<3;c++)m[12+c]=p[c]-(p[0]*m[c]+p[1]*m[4+c]+p[2]*m[8+c]);}
+-static void rz(float*m,float a,const float*p){ident(m);float c=cosf(a),s=sinf(a);m[0]=m[5]=c;m[1]=s;m[4]=-s;at(m,p);}
+-static void ry(float*m,float a,const float*p){ident(m);float c=cosf(a),s=sinf(a);m[0]=m[10]=c;m[2]=-s;m[8]=s;at(m,p);}
+-static float radians(float a){return a*.017453292519943295f;}
+-bool wd_art_pose(unsigned rig,uint64_t ns,float (*out)[16],unsigned n,void*unused){
+- (void)unused;if(!out||rig>=WD_COUNT||!n||n!=p[rig==WD_PUNK?WD_CLASSIC:rig].bones)return false;const AP*q=p+(rig==WD_PUNK?WD_CLASSIC:rig);WDShowcaseProfile profile=wd_showcase_profile(rig);float show=wd_showcase_blend(ns);
+- for(unsigned i=0;i<n;i++)ident(out[i]);
+- float time=(float)fmod((double)ns/1e9,12.0),breath=sinf(time*6.283185307f/4.f);
++static float rad(float a){return a*.017453292519943295f;}
++static void rotate(float*m,unsigned axis,float deg,const float*p){ident(m);float c=cosf(rad(deg)),s=sinf(rad(deg));
++ if(axis==0){m[5]=m[10]=c;m[6]=s;m[9]=-s;}
++ else if(axis==1){m[0]=m[10]=c;m[2]=-s;m[8]=s;}
++ else {m[0]=m[5]=c;m[1]=s;m[4]=-s;}
++ at(m,p);
++}
++static void joint(float(*out)[16],const float(*bind)[16],unsigned i,unsigned axis,float angle,const float*parent){
++ float x[16];rotate(x,axis,angle,bind[i]+12);mul(x,parent,out[i]);
++}
++static void extra(float*m,unsigned axis,float angle,const float*p){float x[16];rotate(x,axis,angle,p);mul(x,m,m);}
++bool wd_art_pose(unsigned rig,uint64_t ns,float (*out)[16],unsigned n,void*bind_context){
++ if(!out||!bind_context||rig>=WD_COUNT||n!=p[rig].bones)return false;
++ const float(*bind)[16]=bind_context;const AP*q=p+rig;
++ for(unsigned i=0;i<n;i++){for(unsigned j=0;j<3;j++)if(!isfinite(bind[i][12+j])||fabsf(bind[i][12+j])>5.f)return false;ident(out[i]);}
++ const bool venom=rig==WD_VENOM;
++ float time=(float)fmod((double)ns/1e9,12.0),breath=sinf(time*6.283185307f/4.f),show=wd_showcase_blend(ns);
++ WDShowcaseProfile profile=wd_showcase_profile(rig);
++ const bool casual=rig==WD_PETER||rig==WD_HOODED;
++ float stance=casual?1.f:1.7f;
++ /* Relaxed weight shift, shallow breathing and a small occasional twist. */
++ joint(out,bind,1,2,-stance*.45f,out[0]);
++ if(!venom)extra(out[1],0,casual?-1.f:-1.6f,bind[1]+12);
++ joint(out,bind,2,2,-stance*.35f,out[1]);
++ if(!venom)extra(out[2],0,casual?-1.5f:-2.3f,bind[2]+12);
++ joint(out,bind,3,1,1.4f+show*4.2f+.45f*breath,out[2]);
++ if(!venom)extra(out[3],0,casual?-1.7f:-3.2f,bind[3]+12);
++ for(unsigned i=4;i<q->lcl;i++)memcpy(out[i],out[3],64);
++ unsigned neck=4;extra(out[neck],1,-1.7f-show*2.7f,bind[neck]+12);
++ extra(out[neck],2,1.2f+show*.6f,bind[neck]+12);
++ if(!venom)extra(out[neck],0,casual?-4.f:-6.5f,bind[neck]+12);
++ for(unsigned i=neck+1;i<q->lcl;i++)memcpy(out[i],out[neck],64);
+  for(int sign=-1;sign<=1;sign+=2){
+-  unsigned cl=sign<0?q->lcl:q->rcl,up=sign<0?q->lup:q->rup,fo=sign<0?q->lf:q->rf,end=sign<0?q->rcl-1:q->rend;
+-  float pivot[3]={sign*q->sx,q->sy,q->z},elbow[3]={sign*q->ex,q->ey,q->z};
+-  float clav[16],upper[16],fore[16],bend[16],cp[3]={sign*q->sx*.40f,q->sy,q->z};
+-  float angle=rig==WD_VENOM?50.f:65.f;angle+=(sign<0?2.f:-1.f)+1.2f*breath+show*(sign<0?profile.left:profile.right);
+-  rz(clav,-sign*radians(5.f),cp);
+-  rz(upper,-sign*radians(angle),pivot);
+-  /* elbow bends slightly toward chest depth; actual original weighted vertex groups retained. */
+-  ry(bend,-sign*radians((rig==WD_VENOM?16.f:13.f)+1.2f*breath+show*profile.bend),elbow);
+-  mul(bend,upper,fore);
+-  memcpy(out[cl],clav,64);memcpy(out[up],upper,64);
+-  for(unsigned i=fo;i<=end;i++)memcpy(out[i],fore,64);
++  unsigned cl=sign<0?q->lcl:q->rcl,up=cl+1,el=cl+2,wr=cl+3;
++  unsigned base=wr+1,end=sign<0?q->rcl:q->leg;
++  /* Sternum->clavicle->upper arm->forearm->hand. Never rotate shoulder
++     about a dummy position or assign a forearm transform to the clavicle. */
++  joint(out,bind,cl,2,-sign*(venom?2.f:3.f),out[3]);
++  float angle=venom?53.f:77.f;
++  angle+=(sign<0?2.3f:-1.6f)+.6f*breath+show*(sign<0?profile.left:profile.right)*.23f;
++  joint(out,bind,up,2,-sign*angle,out[cl]);
++  extra(out[up],1,-sign*(venom?5.f:4.f),bind[up]+12);
++  joint(out,bind,el,1,-sign*((venom?19.f:10.f)+show*(venom?5.f:profile.bend*.35f)),out[up]);
++  extra(out[el],2,sign*(venom?4.f:2.5f),bind[el]+12);
++  joint(out,bind,wr,1,sign*3.0f,out[el]);
++  /* Five real finger chains. Gentle curl instead of the mannequin's
++     spread, rigid hands; each distal joint inherits its own parent. */
++  for(unsigned finger=0;finger<5;finger++){
++   unsigned a=base+3*finger;float c=(venom?15.f:12.f)+finger*1.1f+show*2.5f;
++   if(finger==0){joint(out,bind,a,1,sign*5.f,out[wr]);joint(out,bind,a+1,2,-sign*9.f,out[a]);joint(out,bind,a+2,2,-sign*9.f,out[a+1]);}
++   else{joint(out,bind,a,2,-sign*c,out[wr]);joint(out,bind,a+1,2,-sign*(c+5.f),out[a]);joint(out,bind,a+2,2,-sign*(c*.65f),out[a+1]);}
++  }
++  /* Hand helper first, then arm twist helpers and remaining torso markers.
++     Actual layout varies by the three known stock skeleton families. */
++  unsigned helper=base+15;
++  if(helper<end)memcpy(out[helper++],out[wr],64);
++  if(!venom&&helper<end)memcpy(out[helper++],out[up],64);
++  if(helper<end)memcpy(out[helper++],out[el],64);
++  if(helper<end)memcpy(out[helper++],out[el],64);
++  if(!venom&&helper<end)memcpy(out[helper++],out[up],64);
++  for(unsigned i=helper;i<end;i++)memcpy(out[i],out[3],64);
++  unsigned hip=q->leg+(sign>0?4:0),knee=hip+1,ankle=hip+2,toe=hip+3;
++  float a=sign<0?-2.6f:3.1f,b=sign<0?5.0f:3.5f;
++  if(venom){a*=.75f;b*=.75f;}
++  joint(out,bind,hip,0,a,out[0]);extra(out[hip],2,sign*(sign<0?1.8f:1.2f),bind[hip]+12);
++  joint(out,bind,knee,0,b,out[hip]);
++  joint(out,bind,ankle,0,-a-b,out[knee]);
++  memcpy(out[toe],out[ankle],64);
+  }
+  return true;
+ }
+--- a/port-runtime/wardrobe/wardrobe_art_pose.h
++++ b/port-runtime/wardrobe/wardrobe_art_pose.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ #include "wardrobe_state.h"
+ #include <stdbool.h>
+-/* Authored menu-only showcase stance, never used for gameplay. No native-animation claim. */
+-bool wd_art_pose(unsigned rig,uint64_t time_ns,float (*out)[16],unsigned bones,void *unused);
++/* Authored menu-only stance using the actual parsed bind matrix palette (context).
++   Never used for gameplay, no native-animation claim. */
++bool wd_art_pose(unsigned rig,uint64_t time_ns,float (*out)[16],unsigned bones,void *bind_palette);
+--- a/port-runtime/wardrobe/wardrobe_gl.c
++++ b/port-runtime/wardrobe/wardrobe_gl.c
+@@ -82,7 +82,7 @@
+  if(!rest&&(id!=WD_PUNK||m->mesh.bone_count==66)){
+   /* WDR1 custom preview uses the same original Classic skeleton and bounded
+      authored wardrobe-only animation; no guest animation or equip calls. */
+-  if(id==WD_PUNK){if(!wd_art_pose(id,now,mats,m->mesh.bone_count,NULL))goto end;}
++  if(id==WD_PUNK||pose_source==wd_art_pose){if(!wd_art_pose(id,now,mats,m->mesh.bone_count,m->mesh.bind))goto end;}
+   else if(!pose_source||!pose_source(id,now,mats,m->mesh.bone_count,pose_ctx))goto end;
+   skin=mats;
+  }
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -2,8 +2,8 @@
+   {
+     "phase": "pre",
+     "path": "port-app/USMApp.m",
+-    "sha256": "1e94800110b11143104686666bbf0b18db52702bcdefb132bf3124cee85a0414",
+-    "bytes": 13978
++    "sha256": "cdbd58d505ba5501940a9d4e497c312908c29dfe3c2bba4b6242c2991c7547ec",
++    "bytes": 16875
+   },
+   {
+     "phase": "pre",
+@@ -50,14 +50,14 @@
+   {
+     "phase": "pre",
+     "path": "port-input/USMTouchView.m",
+-    "sha256": "1718450f21e73adccc09cc2adc8d02f95638c123e5350179d7e1dfed0ef09689",
+-    "bytes": 48787
++    "sha256": "dd3c95b8b382bbfec5f8df2bf81e466c4ccb067af501b985a778c1f89428866f",
++    "bytes": 51042
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/touch_layout.h",
+-    "sha256": "1681389a53285247b95e83f670d180b06eaa34709829e67c132b968216624f57",
+-    "bytes": 8546
++    "sha256": "0b07371b11113205188c27aeca412d4f44cd8f9bc41b2be1b28a5ca91109585a",
++    "bytes": 9725
+   },
+   {
+     "phase": "pre",
+@@ -122,8 +122,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/gl.c",
+-    "sha256": "7a3094eb167a7d7ce05e1a9f80e4127b4ffb793792f5605c997332f4994e7209",
+-    "bytes": 203348
++    "sha256": "a6d6c6b9f2bab01835122bff9749b521f0d80f09ebf50e1b1b93695f471be522",
++    "bytes": 203747
+   },
+   {
+     "phase": "pre",
+@@ -146,8 +146,8 @@
+   {
+     "phase": "pre",
+     "path": "port-runtime/ios/USMGLSurface.m",
+-    "sha256": "b2791f3d53e0bf089238dabbe4e6bcf945f904cac12af2367508f601e8c7e0de",
+-    "bytes": 7017
++    "sha256": "43646a56215ef70604b2f1c3beb6485ed4f223d6714fd31ae2799f9a4e3f5a93",
++    "bytes": 7432
+   },
+   {
+     "phase": "pre",
+@@ -200,8 +200,8 @@
+   {
+     "phase": "pre",
+     "path": "port-runtime/update-native/UpdateCoordinator.m",
+-    "sha256": "4a6433130ffd049650c8aad0ca6f0d61cb8582cbe8488c22ec51932187e4a1ee",
+-    "bytes": 28027
++    "sha256": "ca143ad2da4eca821fc788d3d78619fbb1eb0f8e2bdcb7c297f19c92e3623e66",
++    "bytes": 28692
+   },
+   {
+     "phase": "pre",
+@@ -242,14 +242,14 @@
+   {
+     "phase": "pre",
+     "path": "port-runtime/integration/r9-update/UpdateCoordinator.m",
+-    "sha256": "4a6433130ffd049650c8aad0ca6f0d61cb8582cbe8488c22ec51932187e4a1ee",
+-    "bytes": 28027
++    "sha256": "ca143ad2da4eca821fc788d3d78619fbb1eb0f8e2bdcb7c297f19c92e3623e66",
++    "bytes": 28692
+   },
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/USMApp.m",
+-    "sha256": "1108c8fffffa9f9d8fa4604131c9524659b890de418996b0a05b63714dec8dff",
+-    "bytes": 14971
++    "sha256": "85be226d6468cb3071cfa74f902775e9ab87f5c034b921257f1780900d5c8ad9",
++    "bytes": 17868
+   },
+   {
+     "phase": "post",
+@@ -266,14 +266,14 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/hud.c",
+-    "sha256": "6a059fa7aaaec7b3f88fec3f39f8212c2903a4ec5a6b0a0f3666107419c529f6",
+-    "bytes": 166137
++    "sha256": "e9f6f5a6a849e5b3a49d476eef4bf1c00097dd667389edf032337fdd4f23ec79",
++    "bytes": 167617
+   },
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/draw.c",
+-    "sha256": "1cc99eac5d6a797d9301d3f5b669a34e8700910f642c560abf0e555df6ee7557",
+-    "bytes": 204087
++    "sha256": "1f4a61d064256d44172b4c931b8fd241198db42218e23d9529eeaafcf7e121e1",
++    "bytes": 204486
+   },
+   {
+     "phase": "pre",
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
+@@ -10,10 +10,29 @@
+ #include "mod_preset.h"
+ #include "quality_profile.h"
+ #include <math.h>
++#include <pthread.h>
+ #include "pad.h"
+ #import "USMDuoLobby.h"
+ #include "duo_config.h"
+ #include <time.h>
++
++/* The signed store contains large typed views on the stack. A default GCD
++ * worker can have a small stack; use a checked, detached 2 MiB worker. */
++typedef void (^USMStartupWork)(void);
++static void *USMStartupThread(void *opaque){
++ @autoreleasepool {USMStartupWork work=(__bridge_transfer USMStartupWork)opaque;work();}
++ return NULL;
++}
++static BOOL USMDispatchStartup(USMStartupWork work){
++ if(!work)return NO;
++ pthread_attr_t attr;if(pthread_attr_init(&attr))return NO;
++ if(pthread_attr_setstacksize(&attr,2u*1024u*1024u)||pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_DETACHED)){
++  pthread_attr_destroy(&attr);return NO;
++ }
++ pthread_t thread;void*context=(__bridge_retained void*)[work copy];
++ int err=pthread_create(&thread,&attr,USMStartupThread,context);pthread_attr_destroy(&attr);
++ if(err){id release=(__bridge_transfer id)context;(void)release;return NO;}return YES;
++}
+ 
+ /* Read the same atomically saved mobile settings before guest memory initialization.
+    Unknown/malformed values retain the validated default; no settings file is mutated here. */
+@@ -61,6 +80,8 @@
+ @property(nonatomic) BOOL appeared;
+ @property(nonatomic) BOOL started;
+ @property(nonatomic) BOOL starting;
++@property(nonatomic) BOOL preparationComplete;
++@property(nonatomic) BOOL foregroundAllowed;
+ @property(nonatomic) BOOL geometryPending;
+ @property(nonatomic) NSUInteger geometryRetries;
+ @property(nonatomic) BOOL ended;
+@@ -108,6 +129,7 @@
+  self.surface.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+  [self.view addSubview:self.surface];self.surface.hidden=YES;
+  self.touch=[[USMTouchView alloc]initWithFrame:self.view.bounds];
++ [self.touch setStartupSuspended:YES];
+  self.physicalController=[USMGameController new];
+  self.touch.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+  [self.view addSubview:self.touch];self.touch.hidden=YES;
+@@ -132,7 +154,12 @@
+ }
+ -(void)showError:(NSString *)reason {
+  self.diagnosticGeneration++;
+- self.ended=YES;self.starting=NO;self.playing=NO;[self.physicalController stop];[self.touch resetInput];usm_ios_gl_set_active(false);usm_ios_game_set_active(false,0);
++ self.ended=YES;self.starting=NO;self.playing=NO;
++#ifdef USM_UPDATE_ENABLED
++ if(self.updateTimer)[self.updates syncTitle:NO]; /* Preserve durable runtime-fault rollback. */
++ [self.updateTimer invalidate];self.updateTimer=nil;
++#endif
++ [self.touch setStartupSuspended:YES];[self.physicalController stop];[self.touch resetInput];usm_ios_gl_set_active(false);usm_ios_game_set_active(false,0);
+  [self.duoTimer invalidate];self.duoTimer=nil;
+  self.touch.hidden=YES;self.surface.hidden=YES;self.status.hidden=NO;
+  self.status.text=[NSString stringWithFormat:@"%@\nTocca per copiare il log. Chiudi e riapri l'app per una nuova sessione.",reason?:@"Sessione terminata."];
+@@ -167,7 +194,8 @@
+  [s writeToURL:[self.saveURL URLByAppendingPathComponent:@"launch-state.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+ }
+ -(void)startIfReady {
+- if(!self.appeared||!self.view.window||self.started||self.starting||self.ended||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return;
++ if(!self.appeared||!self.view.window||self.started||self.starting||self.ended||!self.foregroundAllowed||
++    UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||!UIApplication.sharedApplication.protectedDataAvailable)return;
+  [self.view layoutIfNeeded];
+  CGSize b=self.surface.bounds.size;
+  if(!isfinite(b.width)||!isfinite(b.height)||b.width<b.height||b.height<90){
+@@ -178,13 +206,16 @@
+   }
+   return;
+  }
++ self.geometryRetries=0;
+  self.starting=YES;
+  NSFileManager *fm=NSFileManager.defaultManager;
+  NSURL *game=[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"game" isDirectory:YES];
+  NSURL *exe=[game URLByAppendingPathComponent:@"USM.exe"];
+  BOOL directory=NO;NSURL *data=[game URLByAppendingPathComponent:@"Data" isDirectory:YES];
+  if(![fm fileExistsAtPath:exe.path]||![fm fileExistsAtPath:data.path isDirectory:&directory]||!directory){[self showError:@"Risorse del gioco incomplete."];return;}
+- NSError *error=nil;NSURL *base=[fm URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:&error];
++ NSError *error=nil;
++ if(!self.preparationComplete){
++ NSURL *base=[fm URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:&error];
+  NSURL *save=[base URLByAppendingPathComponent:@"USM" isDirectory:YES];
+  if(!base||![fm createDirectoryAtURL:save withIntermediateDirectories:YES attributes:nil error:&error]){[self showError:@"Impossibile creare i salvataggi."];return;}
+  self.saveURL=save;
+@@ -193,10 +224,41 @@
+  if([fm fileExistsAtPath:launch.path]){[fm removeItemAtURL:previous error:nil];[fm moveItemAtURL:launch toURL:previous error:nil];}
+  [self launchPhase:@"prestart"];
+ #ifdef USM_UPDATE_ENABLED
++ /* The signed runtime preflight can hash, stage and fsync on cold storage.
++    Keep it off-main and run it only once before publishing the selected
++    view or any native worker. UIKit remains responsive while it runs. */
++ self.status.text=@"Preparazione del gioco…";self.status.hidden=NO;
+  self.updates=[[USMUpdateCoordinator alloc]initWithController:self support:base];
+- [self launchPhase:@"updater-ready"];
+- __weak USMController *weakSelf=self;
+- self.updateTimer=[NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES block:^(NSTimer*t){USMController*c=weakSelf;if(!c){[t invalidate];return;}[c.updates syncTitle:c.playing&&!c.ended&&usm_update_title_visible()];}];
++ USMUpdateCoordinator*coordinator=self.updates;
++ __weak USMController *weakController=self;
++ if(!USMDispatchStartup(^{
++  @autoreleasepool {
++   [coordinator prepareStartup];
++   dispatch_async(dispatch_get_main_queue(), ^{
++    USMController*c=weakController;
++    if(!c||c.ended)return; /* terminal callback cannot resurrect a session */
++    c.preparationComplete=YES;c.starting=NO;
++    [c launchPhase:@"updater-prepared"];
++    [c startIfReady]; /* no launch if suspended/background/locked */
++   });
++  }
++ })){[self showError:@"Impossibile inizializzare il thread di avvio."];return;}
++ return;
++#else
++ self.preparationComplete=YES;
++#endif
++ } /* once-only preparation */
++ NSURL *save=self.saveURL;
++ if(!save){[self showError:@"Impossibile creare i salvataggi."];return;}
++#ifdef USM_UPDATE_ENABLED
++ /* Ownership transfer: serial preflight completed; selected immutable
++    data is published by the main thread now, before the runtime seals. */
++ if(!self.updateTimer){
++  [self.updates attachStartup];
++  [self launchPhase:@"updater-ready"];
++  __weak USMController *weakSelf=self;
++  self.updateTimer=[NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES block:^(NSTimer*t){USMController*c=weakSelf;if(!c){[t invalidate];return;}[c.updates syncTitle:c.playing&&!c.ended&&usm_update_title_visible()];}];
++ }
+ #endif
+  NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+  NSInteger prior=[defaults objectForKey:@"USMVisualPreset"]?[defaults integerForKey:@"USMVisualPreset"]:USM_VISUAL_RESTORED;
+@@ -205,7 +267,7 @@
+  if(!usm_visual_preset_select((USMVisualPreset)p)){[self showError:@"Impossibile selezionare lo stile grafico."];return;}
+  [defaults setInteger:p forKey:@"USMVisualPreset"];
+  [self launchPhase:@"visual-ready"];
+- self.status.hidden=YES;self.surface.hidden=NO;self.touch.hidden=NO;[self.view layoutIfNeeded];
++ self.status.hidden=YES;self.surface.hidden=NO;[self.view layoutIfNeeded];
+  int rw=0,rh=0;if(!USMRenderConfig(self.surface,save,&rw,&rh,&error)){[self showError:@"Impossibile configurare la risoluzione mobile."];return;}
+  [self.touch setGuestCanvasWidth:rw height:rh];
+  [self launchPhase:@"drawable-request"];
+@@ -213,10 +275,10 @@
+  usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
+  BOOL ok=usm_ios_game_start(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
+  if(!ok){[self showError:@"Avvio non riuscito."];return;}
+- self.started=YES;self.starting=NO;self.playing=YES;[self.physicalController start];[self launchPhase:@"native-thread-created"];
+-}
+--(void)pause {self.playing=NO;[self.physicalController stop];if(!self.started||self.ended)return;[self.touch resetInput];usm_ios_game_set_active(false,0);usm_ios_gl_set_active(false);}
+--(void)resume {if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;[self.physicalController start];}
++ self.started=YES;self.starting=NO;[self.touch setStartupSuspended:NO];self.touch.hidden=NO;self.playing=YES;[self.physicalController start];[self launchPhase:@"native-thread-created"];
++}
++-(void)pause {self.foregroundAllowed=NO;self.playing=NO;[self.physicalController stop];if(!self.started||self.ended)return;[self.touch resetInput];usm_ios_game_set_active(false,0);usm_ios_gl_set_active(false);}
++-(void)resume {self.foregroundAllowed=YES;if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;[self.physicalController start];}
+ -(void)endSession:(NSString*)reason { [self showError:reason]; }
+ @end
+ void usm_ios_session_end(const char*reason){
+@@ -235,6 +297,7 @@
+ }
+ -(void)applicationWillResignActive:(UIApplication*)app {(void)app;[self.controller pause];}
+ -(void)applicationDidBecomeActive:(UIApplication*)app {(void)app;[self.controller resume];}
++-(void)applicationProtectedDataDidBecomeAvailable:(UIApplication*)app {(void)app;[self.controller startIfReady];}
+ @end
+ int main(int argc,char**argv){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(USMAppDelegate.class));}}
+ 
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
+@@ -3076,15 +3076,19 @@
+     /* checked on a buffer's first command only: a syscall on every one cost the worker per draw */
+     if (!g_ar[g_cur].n && (uint64_t)(uintptr_t)pthread_self() != g_recorder && !warned++)
+         vlog("gl: command %u recorded from thread %p, not %p\n", type, (void*)pthread_self(), (void*)(uintptr_t)g_recorder);
+-    size = (size + 7) & ~7u;
++    uint64_t aligned=((uint64_t)size+7u)&~UINT64_C(7);
++    if(aligned>UINT32_MAX-sizeof(CmdHead)){fatal("Comando grafico troppo grande.");__builtin_unreachable();}
++    size=(uint32_t)aligned;
+     Arena* a = &g_ar[g_cur];
+-    if (a->n && a->n + size > FLUSH_AT) flush(), a = &g_ar[g_cur];
+-    uint32_t need = a->n + (uint32_t)sizeof(CmdHead) + size;
++    if (a->n && (uint64_t)a->n + size > FLUSH_AT) flush(), a = &g_ar[g_cur];
++    uint64_t wanted=(uint64_t)a->n+sizeof(CmdHead)+size;
++    if(wanted>UINT32_MAX){fatal("Comando grafico troppo grande.");__builtin_unreachable();}
++    uint32_t need=(uint32_t)wanted;
+     if (need > a->cap) {
+         uint32_t cap = a->cap ? a->cap : 1u << 20;
+-        while (cap < need) cap *= 2;
++        while (cap < need){if(cap>UINT32_MAX/2u){cap=need;break;}cap*=2u;}
+         uint8_t* p = realloc(a->p, cap);
+-        if (!p) { void vcrash(const char*, ...); vcrash("gl: out of memory for commands (%u bytes)\n", cap); abort(); }
++        if (!p) { void vcrash(const char*, ...); vcrash("gl: out of memory for commands (%u bytes)\n", cap); fatal("Memoria insufficiente per il renderer.");__builtin_unreachable(); }
+         g_cmd_bytes += cap - a->cap, a->p = p, a->cap = cap;
+     }
+     CmdHead* h = (CmdHead*)(a->p + a->n);
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
+@@ -1115,9 +1115,30 @@
+   if(!live_start(usm_now_ns()))return;
+  }
+  USMStockMissionSnapshot stock;
+- /* Original active/busy or unstable stock state still prohibits remote
+-    actor rendering. Only authenticated presence may continue. */
+- if(!usm_stock_mission_snapshot(web_read_guest,NULL,&stock)||!title_mem(stock.manager_token,0x44)||stock.busy||stock.active){
++ bool stock_ok=usm_stock_mission_snapshot(web_read_guest,NULL,&stock)&&title_mem(stock.manager_token,0x44);
++ bool permit_crime=false;
++ /* Keep authenticated peer presentation during verified stock city events.
++    Keep every existing game-owner, hero, modal, rig and GPU fence. The
++    active stock manager must remain unchanged around the positive owner
++    crime provider read. Active is not evidence of shared damage/reward. */
++ static uint32_t previous_script,previous_instance;
++ if(duo&&stock_ok&&stock.active&&!stock.busy&&stock.trigger_known&&stock.trigger_token&&usm_original_crime_alert_read){
++  float pos[3]={LDF32(matrix+48),LDF32(matrix+52),LDF32(matrix+56)};
++  USMOriginalCrimeAlert alert={0};
++  USMStockMissionSnapshot after={0};
++  permit_crime=usm_original_crime_alert_read(web_read_guest,NULL,pos,&alert)&&alert.script&&alert.instance&&
++      usm_stock_mission_snapshot(web_read_guest,NULL,&after)&&after.active&&!after.busy&&after.trigger_known&&
++      after.manager_token==stock.manager_token&&after.active_token==stock.active_token&&after.trigger_token==stock.trigger_token;
++  if(permit_crime&&(previous_script!=alert.script||previous_instance!=alert.instance)){
++   vlog("[ORIGINAL_CRIME_PEER_RENDER] script=%08x instance=%08x\n",alert.script,alert.instance);
++   previous_script=alert.script;previous_instance=alert.instance;
++  }
++ }
++ if(!permit_crime&&previous_script){vlog("[ORIGINAL_CRIME_PEER_RENDER] leave\n");previous_script=previous_instance=0;}
++ /* Busy and unstable state still prohibit remote rendering. All non-city
++    missions remain blocked. This preserves only remote avatar rendering;
++    it does not synchronize original NPCs, damage, or rewards. */
++ if(!stock_ok||stock.busy||(stock.active&&!permit_crime)){
+   if(duo)live_presence_only(usm_now_ns());return;
+  }
+  if(!duo){if(classic){float pos[3]={LDF32(matrix+48),LDF32(matrix+52),LDF32(matrix+56)};dr_obj_solo_pose(pos,usm_now_ns());}return;}
+--- a/r11-overrides/pre/ios-runtime-draft/gl.c
++++ b/r11-overrides/pre/ios-runtime-draft/gl.c
+@@ -3069,15 +3069,19 @@
+     /* checked on a buffer's first command only: a syscall on every one cost the worker per draw */
+     if (!g_ar[g_cur].n && (uint64_t)(uintptr_t)pthread_self() != g_recorder && !warned++)
+         vlog("gl: command %u recorded from thread %p, not %p\n", type, (void*)pthread_self(), (void*)(uintptr_t)g_recorder);
+-    size = (size + 7) & ~7u;
++    uint64_t aligned=((uint64_t)size+7u)&~UINT64_C(7);
++    if(aligned>UINT32_MAX-sizeof(CmdHead)){fatal("Comando grafico troppo grande.");__builtin_unreachable();}
++    size=(uint32_t)aligned;
+     Arena* a = &g_ar[g_cur];
+-    if (a->n && a->n + size > FLUSH_AT) flush(), a = &g_ar[g_cur];
+-    uint32_t need = a->n + (uint32_t)sizeof(CmdHead) + size;
++    if (a->n && (uint64_t)a->n + size > FLUSH_AT) flush(), a = &g_ar[g_cur];
++    uint64_t wanted=(uint64_t)a->n+sizeof(CmdHead)+size;
++    if(wanted>UINT32_MAX){fatal("Comando grafico troppo grande.");__builtin_unreachable();}
++    uint32_t need=(uint32_t)wanted;
+     if (need > a->cap) {
+         uint32_t cap = a->cap ? a->cap : 1u << 20;
+-        while (cap < need) cap *= 2;
++        while (cap < need){if(cap>UINT32_MAX/2u){cap=need;break;}cap*=2u;}
+         uint8_t* p = realloc(a->p, cap);
+-        if (!p) { void vcrash(const char*, ...); vcrash("gl: out of memory for commands (%u bytes)\n", cap); abort(); }
++        if (!p) { void vcrash(const char*, ...); vcrash("gl: out of memory for commands (%u bytes)\n", cap); fatal("Memoria insufficiente per il renderer.");__builtin_unreachable(); }
+         g_cmd_bytes += cap - a->cap, a->p = p, a->cap = cap;
+     }
+     CmdHead* h = (CmdHead*)(a->p + a->n);
+--- a/r11-overrides/pre/port-app/USMApp.m
++++ b/r11-overrides/pre/port-app/USMApp.m
+@@ -10,6 +10,25 @@
+ #include "mod_preset.h"
+ #include "quality_profile.h"
+ #include <math.h>
++#include <pthread.h>
++
++/* The signed store contains large typed views on the stack. A default GCD
++ * worker can have a small stack; use a checked, detached 2 MiB worker. */
++typedef void (^USMStartupWork)(void);
++static void *USMStartupThread(void *opaque){
++ @autoreleasepool {USMStartupWork work=(__bridge_transfer USMStartupWork)opaque;work();}
++ return NULL;
++}
++static BOOL USMDispatchStartup(USMStartupWork work){
++ if(!work)return NO;
++ pthread_attr_t attr;if(pthread_attr_init(&attr))return NO;
++ if(pthread_attr_setstacksize(&attr,2u*1024u*1024u)||pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_DETACHED)){
++  pthread_attr_destroy(&attr);return NO;
++ }
++ pthread_t thread;void*context=(__bridge_retained void*)[work copy];
++ int err=pthread_create(&thread,&attr,USMStartupThread,context);pthread_attr_destroy(&attr);
++ if(err){id release=(__bridge_transfer id)context;(void)release;return NO;}return YES;
++}
+ 
+ /* Read the same atomically saved mobile settings before guest memory initialization.
+    Unknown/malformed values retain the validated default; no settings file is mutated here. */
+@@ -56,6 +75,8 @@
+ @property(nonatomic) BOOL appeared;
+ @property(nonatomic) BOOL started;
+ @property(nonatomic) BOOL starting;
++@property(nonatomic) BOOL preparationComplete;
++@property(nonatomic) BOOL foregroundAllowed;
+ @property(nonatomic) BOOL geometryPending;
+ @property(nonatomic) NSUInteger geometryRetries;
+ @property(nonatomic) BOOL ended;
+@@ -89,6 +110,7 @@
+  self.surface.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+  [self.view addSubview:self.surface];self.surface.hidden=YES;
+  self.touch=[[USMTouchView alloc]initWithFrame:self.view.bounds];
++ [self.touch setStartupSuspended:YES];
+  self.physicalController=[USMGameController new];
+  self.touch.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+  [self.view addSubview:self.touch];self.touch.hidden=YES;
+@@ -113,7 +135,12 @@
+ }
+ -(void)showError:(NSString *)reason {
+  self.diagnosticGeneration++;
+- self.ended=YES;self.starting=NO;self.playing=NO;[self.physicalController stop];[self.touch resetInput];usm_ios_gl_set_active(false);usm_ios_game_set_active(false,0);
++ self.ended=YES;self.starting=NO;self.playing=NO;
++#ifdef USM_UPDATE_ENABLED
++ if(self.updateTimer)[self.updates syncTitle:NO]; /* Preserve durable runtime-fault rollback. */
++ [self.updateTimer invalidate];self.updateTimer=nil;
++#endif
++ [self.touch setStartupSuspended:YES];[self.physicalController stop];[self.touch resetInput];usm_ios_gl_set_active(false);usm_ios_game_set_active(false,0);
+  self.touch.hidden=YES;self.surface.hidden=YES;self.status.hidden=NO;
+  self.status.text=[NSString stringWithFormat:@"%@\nTocca per copiare il log. Chiudi e riapri l'app per una nuova sessione.",reason?:@"Sessione terminata."];
+ }
+@@ -147,7 +174,8 @@
+  [s writeToURL:[self.saveURL URLByAppendingPathComponent:@"launch-state.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+ }
+ -(void)startIfReady {
+- if(!self.appeared||!self.view.window||self.started||self.starting||self.ended||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return;
++ if(!self.appeared||!self.view.window||self.started||self.starting||self.ended||!self.foregroundAllowed||
++    UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||!UIApplication.sharedApplication.protectedDataAvailable)return;
+  [self.view layoutIfNeeded];
+  CGSize b=self.surface.bounds.size;
+  if(!isfinite(b.width)||!isfinite(b.height)||b.width<b.height||b.height<90){
+@@ -158,13 +186,16 @@
+   }
+   return;
+  }
++ self.geometryRetries=0;
+  self.starting=YES;
+  NSFileManager *fm=NSFileManager.defaultManager;
+  NSURL *game=[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"game" isDirectory:YES];
+  NSURL *exe=[game URLByAppendingPathComponent:@"USM.exe"];
+  BOOL directory=NO;NSURL *data=[game URLByAppendingPathComponent:@"Data" isDirectory:YES];
+  if(![fm fileExistsAtPath:exe.path]||![fm fileExistsAtPath:data.path isDirectory:&directory]||!directory){[self showError:@"Risorse del gioco incomplete."];return;}
+- NSError *error=nil;NSURL *base=[fm URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:&error];
++ NSError *error=nil;
++ if(!self.preparationComplete){
++ NSURL *base=[fm URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:&error];
+  NSURL *save=[base URLByAppendingPathComponent:@"USM" isDirectory:YES];
+  if(!base||![fm createDirectoryAtURL:save withIntermediateDirectories:YES attributes:nil error:&error]){[self showError:@"Impossibile creare i salvataggi."];return;}
+  self.saveURL=save;
+@@ -173,10 +204,41 @@
+  if([fm fileExistsAtPath:launch.path]){[fm removeItemAtURL:previous error:nil];[fm moveItemAtURL:launch toURL:previous error:nil];}
+  [self launchPhase:@"prestart"];
+ #ifdef USM_UPDATE_ENABLED
++ /* The signed runtime preflight can hash, stage and fsync on cold storage.
++    Keep it off-main and run it only once before publishing the selected
++    view or any native worker. UIKit remains responsive while it runs. */
++ self.status.text=@"Preparazione del gioco…";self.status.hidden=NO;
+  self.updates=[[USMUpdateCoordinator alloc]initWithController:self support:base];
+- [self launchPhase:@"updater-ready"];
+- __weak USMController *weakSelf=self;
+- self.updateTimer=[NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES block:^(NSTimer*t){USMController*c=weakSelf;if(!c){[t invalidate];return;}[c.updates syncTitle:c.playing&&!c.ended&&usm_update_title_visible()];}];
++ USMUpdateCoordinator*coordinator=self.updates;
++ __weak USMController *weakController=self;
++ if(!USMDispatchStartup(^{
++  @autoreleasepool {
++   [coordinator prepareStartup];
++   dispatch_async(dispatch_get_main_queue(), ^{
++    USMController*c=weakController;
++    if(!c||c.ended)return; /* terminal callback cannot resurrect a session */
++    c.preparationComplete=YES;c.starting=NO;
++    [c launchPhase:@"updater-prepared"];
++    [c startIfReady]; /* no launch if suspended/background/locked */
++   });
++  }
++ })){[self showError:@"Impossibile inizializzare il thread di avvio."];return;}
++ return;
++#else
++ self.preparationComplete=YES;
++#endif
++ } /* once-only preparation */
++ NSURL *save=self.saveURL;
++ if(!save){[self showError:@"Impossibile creare i salvataggi."];return;}
++#ifdef USM_UPDATE_ENABLED
++ /* Ownership transfer: serial preflight completed; selected immutable
++    data is published by the main thread now, before the runtime seals. */
++ if(!self.updateTimer){
++  [self.updates attachStartup];
++  [self launchPhase:@"updater-ready"];
++  __weak USMController *weakSelf=self;
++  self.updateTimer=[NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES block:^(NSTimer*t){USMController*c=weakSelf;if(!c){[t invalidate];return;}[c.updates syncTitle:c.playing&&!c.ended&&usm_update_title_visible()];}];
++ }
+ #endif
+  NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+  NSInteger prior=[defaults objectForKey:@"USMVisualPreset"]?[defaults integerForKey:@"USMVisualPreset"]:USM_VISUAL_RESTORED;
+@@ -185,7 +247,7 @@
+  if(!usm_visual_preset_select((USMVisualPreset)p)){[self showError:@"Impossibile selezionare lo stile grafico."];return;}
+  [defaults setInteger:p forKey:@"USMVisualPreset"];
+  [self launchPhase:@"visual-ready"];
+- self.status.hidden=YES;self.surface.hidden=NO;self.touch.hidden=NO;[self.view layoutIfNeeded];
++ self.status.hidden=YES;self.surface.hidden=NO;[self.view layoutIfNeeded];
+  int rw=0,rh=0;if(!USMRenderConfig(self.surface,save,&rw,&rh,&error)){[self showError:@"Impossibile configurare la risoluzione mobile."];return;}
+  [self.touch setGuestCanvasWidth:rw height:rh];
+  [self launchPhase:@"drawable-request"];
+@@ -193,10 +255,10 @@
+  usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
+  BOOL ok=usm_ios_game_start(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
+  if(!ok){[self showError:@"Avvio non riuscito."];return;}
+- self.started=YES;self.starting=NO;self.playing=YES;[self.physicalController start];[self launchPhase:@"native-thread-created"];
+-}
+--(void)pause {self.playing=NO;[self.physicalController stop];if(!self.started||self.ended)return;[self.touch resetInput];usm_ios_game_set_active(false,0);usm_ios_gl_set_active(false);}
+--(void)resume {if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;[self.physicalController start];}
++ self.started=YES;self.starting=NO;[self.touch setStartupSuspended:NO];self.touch.hidden=NO;self.playing=YES;[self.physicalController start];[self launchPhase:@"native-thread-created"];
++}
++-(void)pause {self.foregroundAllowed=NO;self.playing=NO;[self.physicalController stop];if(!self.started||self.ended)return;[self.touch resetInput];usm_ios_game_set_active(false,0);usm_ios_gl_set_active(false);}
++-(void)resume {self.foregroundAllowed=YES;if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);usm_ios_game_set_active(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;[self.physicalController start];}
+ -(void)endSession:(NSString*)reason { [self showError:reason]; }
+ @end
+ void usm_ios_session_end(const char*reason){
+@@ -215,6 +277,7 @@
+ }
+ -(void)applicationWillResignActive:(UIApplication*)app {(void)app;[self.controller pause];}
+ -(void)applicationDidBecomeActive:(UIApplication*)app {(void)app;[self.controller resume];}
++-(void)applicationProtectedDataDidBecomeAvailable:(UIApplication*)app {(void)app;[self.controller startIfReady];}
+ @end
+ int main(int argc,char**argv){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(USMAppDelegate.class));}}
+ 
+--- a/r11-overrides/pre/port-input/USMTouchView.m
++++ b/r11-overrides/pre/port-input/USMTouchView.m
+@@ -43,6 +43,17 @@
+ extern bool usm_direct_menu_active(void);
+ extern bool usm_tutorial_pointer_active(void);
+ extern bool usm_loading_active(void);
++/* Actual synchronized read-only original-crime snapshot, not guest access
++   from UIKit. Solo/legacy fixture builds without the provider stay unchanged. */
++#if defined(__APPLE__)
++extern bool usm_original_crime_active_key(uint32_t*,uint32_t*) __attribute__((weak_import));
++#else
++extern bool usm_original_crime_active_key(uint32_t*,uint32_t*) __attribute__((weak));
++#endif
++static bool USMObservedOriginalCrime(void){
++ uint32_t script=0,key=0;
++ return usm_original_crime_active_key&&usm_original_crime_active_key(&script,&key)&&script&&key;
++}
+ extern bool usm_press_start_active(void);
+ extern bool usm_press_start_request(void);
+ extern bool usm_mini_hint_active(void);
+@@ -70,7 +81,7 @@
+ @implementation USMMapAccessibilityElement
+ - (BOOL)accessibilityActivate{return self.activateBlock?self.activateBlock():NO;}
+ @end
+-@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,mapUI,profileBackUI,pauseResumeUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback,*combatFeedback,*escapeFeedback; UISelectionFeedbackGenerator *selectionFeedback; uint64_t keyReveal[USM_UI_WEBZIP+1],pauseBegan; USMMapAccessibilityElement *mapAccessibility; NSArray *comicIcons; BOOL alternateBank,toolsOpen; unsigned liveLayout,stockState; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox,boostBox; unsigned gestureCue; USMQTEPolicy qtePolicy; }
++@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; BOOL startupSuspended; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,mapUI,profileBackUI,pauseResumeUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback,*combatFeedback,*escapeFeedback; UISelectionFeedbackGenerator *selectionFeedback; uint64_t keyReveal[USM_UI_WEBZIP+1],pauseBegan; USMMapAccessibilityElement *mapAccessibility; NSArray *comicIcons; BOOL alternateBank,toolsOpen; unsigned liveLayout,stockState; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox,boostBox; unsigned gestureCue; USMQTEPolicy qtePolicy; }
+ - (CGRect)escapeBox;
+ - (CGRect)nativeBoostBox;
+ - (BOOL)activateNativeMapClose;
+@@ -90,7 +101,11 @@
+  return self;
+ }
+ - (NSUInteger)loadedComicIconCount{NSUInteger n=0;for(id im in comicIcons)if([im isKindOfClass:UIImage.class])n++;return n;}
+-- (NSUInteger)visibleActionCount{[self syncMenuMode];return menuShown?0:keyCount;}
++- (NSUInteger)visibleActionCount{if(startupSuspended)return 0;[self syncMenuMode];return menuShown?0:keyCount;}
++- (void)setStartupSuspended:(BOOL)suspended {
++ if(startupSuspended==suspended)return;startupSuspended=suspended;
++ [self resetInput];if(!suspended)[self syncMenuMode];[self setNeedsDisplay];
++}
+ - (void)dealloc{[modeTimer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];usm_pad_reset();}
+ - (void)onInactive:(NSNotification*)note{(void)note;[self resetInput];}
+ - (void)didMoveToWindow{[super didMoveToWindow];[modeTimer invalidate];modeTimer=nil;if(!self.window){[self resetInput];return;}__weak USMTouchView *weakSelf=self;modeTimer=[NSTimer scheduledTimerWithTimeInterval:0.033 repeats:YES block:^(NSTimer*t){USMTouchView *v=weakSelf;if(!v){[t invalidate];return;}[v syncMenuMode];}];}
+@@ -98,6 +113,15 @@
+ - (void)setGuestCanvasWidth:(int)width height:(int)height {if(width>0&&height>0){guestWidth=width;guestHeight=height;}}
+ - (BOOL)nativePointerPoint:(CGPoint)p clamp:(BOOL)clamp x:(float*)x y:(float*)y {CGRect b=self.bounds;return usm_native_map_point(b.origin.x,b.origin.y,b.size.width,b.size.height,guestWidth,guestHeight,p.x,p.y,clamp,x,y);}
+ - (BOOL)buttonIsHeld{for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleButton)return YES;return NO;}
++- (BOOL)canRevealDuringHold:(unsigned)live prompt:(uint32_t)prompt{
++ if(contextMode!=USM_TOUCH_WORLD||menuShown||loadingUI||modalUI||startUI||mapUI||meterTag||toolsOpen||!(live&USM_UI_LIVE_COMBAT))return NO;
++ CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
++ USMUIKey prior[USM_UI_MAX_KEYS],next[USM_UI_MAX_KEYS];
++ if(CGRectIsEmpty(b)||keyCount>USM_UI_MAX_KEYS)return NO;
++ for(NSUInteger i=0;i<keyCount;i++){CGRect box=keys[i].box;prior[i]=(USMUIKey){keys[i].action,box.origin.x,box.origin.y,box.size.width,box.size.height};}
++ size_t n=usm_ui_layout_context(next,b.origin.x,b.origin.y,b.size.width,b.size.height,contextMode,alternateBank,toolsOpen,prompt,live);
++ return usm_ui_layout_additive(prior,keyCount,next,n);
++}
+ - (void)emitHaptic:(USMTouchHaptic)kind {
+  if(!usm_pad_haptics_enabled()||kind==USM_HAPTIC_NONE)return;
+  if(kind==USM_HAPTIC_INTERFACE){[selectionFeedback selectionChanged];[selectionFeedback prepare];return;}
+@@ -144,6 +168,7 @@
+  usm_pad_hud_geometry_publish(&g);
+ }
+ - (void)rebuildKeys {
++ if(startupSuspended){keyCount=0;[self setNeedsDisplay];return;}
+  BOOL previous[USM_UI_WEBZIP+1]={0};for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action>=0&&keys[i].action<=USM_UI_WEBZIP)previous[keys[i].action]=YES;
+  CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);keyCount=0;
+  if(!mapUI)[self refreshMapAccessibility];
+@@ -166,6 +191,7 @@
+  [self markContextualReveals:previous];[self publishHUDGeometry];[self setNeedsDisplay];
+ }
+ - (void)syncMenuMode{
++ if(startupSuspended)return;
+  BOOL m=usm_pad_menu_is_open();USMTouchMode c=usm_pad_context_mode();
+  BOOL loading=usm_loading_active(),modal=usm_tutorial_pointer_active(),start=usm_press_start_active();
+  BOOL map=usm_touch_map_visible(m,loading,modal,start,c,usm_native_map_active());
+@@ -215,9 +241,16 @@
+   [self setNeedsDisplay];
+  }
+  uint32_t p=usm_pad_prompt_at(now);
+- // Never move a hit target beneath a held finger; promote requested actions after releases.
+- unsigned live=(actual?USM_UI_LIVE_SWING:0)|(meterTag?USM_UI_LIVE_ESCAPE:0)|(usm_pad_actual_combat()?USM_UI_LIVE_COMBAT:0)|(usm_pad_spider_known()?USM_UI_LIVE_SPIDER:0);
+- if(!menuShown&&(p!=promptMask||live!=liveLayout)&&![self buttonIsHeld]){promptMask=p;liveLayout=live;[self rebuildKeys];}
++ // The old attacker-near pulse is not proof of an active city crime:
++ // this would hide Punch/Kick until the first enemy hit. The actual
++ // original-event snapshot affects only UIKit visibility, not swing physics,
++ // player capability, peer gameplay, or simulated combat.
++ BOOL world=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!meterTag;
++ BOOL visibleCombat=world&&(usm_pad_actual_combat()||USMObservedOriginalCrime());
++ unsigned live=(actual?USM_UI_LIVE_SWING:0)|(meterTag?USM_UI_LIVE_ESCAPE:0)|(visibleCombat?USM_UI_LIVE_COMBAT:0)|(usm_pad_spider_known()?USM_UI_LIVE_SPIDER:0);
++ // Additive-only reveal while holding a button: never move/remove the
++ // old target or submit a new action for an existing contact.
++ if(!menuShown&&(p!=promptMask||live!=liveLayout)&&(![self buttonIsHeld]||[self canRevealDuringHold:live prompt:p])){promptMask=p;liveLayout=live;[self rebuildKeys];}
+  CGRect nextMeter=meterTag?[self escapeBox]:CGRectZero; // keep hit geometry current before the next paint
+  CGRect nextBoost=[self nativeBoostBox];
+  BOOL changedDynamic=!CGRectEqualToRect(nextMeter,meterBox)||!CGRectEqualToRect(nextBoost,boostBox);
+@@ -290,6 +323,7 @@
+  if(candidate){candidate.role=RoleMove;moveOwner=candidate.ident;moveAnchor=candidate.anchor;moveKnob=CGPointZero;usm_pad_stick(candidate.ident,0,0,0);}
+ }
+ - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
++ if(startupSuspended)return;
+  (void)ev;[self syncMenuMode];if(loadingUI||(modalUI&&contextMode!=USM_TOUCH_NATIVE_MENU))return;for(UITouch *touch in touches){if(contextMode==USM_TOUCH_WORLD&&usm_touch_pause_block(touchNow(),pauseBegan))continue;CGPoint p=[touch locationInView:self];USMTouchToken *v=[USMTouchToken new];v.ident=nextID++;v.lastPoint=p;BOOL hit=NO;
+   if(startUI){v.role=RoleStart;v.anchor=p;[tokens setObject:v forKey:touch];continue;}
+   if(menuShown){if(CGRectContainsPoint([self menuCanvas],p)){v.role=RoleMenu;v.anchor=p;v.menuScrollY=p.y;[tokens setObject:v forKey:touch];}continue;}
+@@ -334,6 +368,7 @@
+  }[self setNeedsDisplay];
+ }
+ - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
++ if(startupSuspended)return;
+  (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleBoost)continue;CGPoint p=[touch locationInView:self];v.lastPoint=p;
+   /* Tap-only UI actions must not rearm after a drag leaves their target.
+      Native pointer, hold/slide traversal and QTE have independent gestures. */
+@@ -412,6 +447,7 @@
+  }[self setNeedsDisplay];
+ }
+ - (void)finish:(NSSet<UITouch*>*)touches commit:(BOOL)commit {
++ if(startupSuspended)return;
+  [self syncMenuMode];BOOL rebuild=NO;
+  for(UITouch *touch in touches){
+   USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;
+@@ -461,7 +497,7 @@
+ - (void)circle:(CGRect)frame active:(BOOL)active {UIBezierPath *path=[UIBezierPath bezierPathWithOvalInRect:frame];[[UIColor colorWithWhite:active?.65:.10 alpha:active?.65:.35] setFill];[path fill];[[UIColor colorWithWhite:1 alpha:active?.85:.45] setStroke];path.lineWidth=1.5;[path stroke];}
+ // The original profile receives real native WM_KEYUP messages. The UIKit keyboard
+ // never owns a replacement profile or private name string.
+-- (BOOL)canBecomeFirstResponder{return usm_profile_active();}
++- (BOOL)canBecomeFirstResponder{return !startupSuspended&&usm_profile_active();}
+ - (BOOL)hasText{return YES;}
+ - (UIKeyboardType)keyboardType{return UIKeyboardTypeASCIICapable;}
+ - (UIReturnKeyType)returnKeyType{return UIReturnKeyDone;}
+@@ -502,6 +538,7 @@
+  [self drawQTEArt:sprite inRect:CGRectMake(p.x-20+shift,p.y-20,40,40) alpha:opacity];
+ }
+ - (void)drawRect:(CGRect)rect {
++ if(startupSuspended)return;
+  (void)rect;if(menuShown||(!stockState&&!mapUI&&!profileBackUI&&!pauseResumeUI&&usm_ui_suppress(loadingUI,modalUI,startUI,contextMode==USM_TOUCH_NATIVE_MENU,directUI,toolsOpen))){meterBox=CGRectZero;return;}
+  if(stockState){meterBox=CGRectZero;for(NSUInteger i=0;i<keyCount;i++){
+   Key k=keys[i];CGRect b=k.box;BOOL apply=k.action==USM_UI_STOCK_APPLY,open=k.action==USM_UI_STOCK_OPEN;
+--- a/r11-overrides/pre/port-input/touch_layout.h
++++ b/r11-overrides/pre/port-input/touch_layout.h
+@@ -12,6 +12,18 @@
+    x/y/w/h are the safe landscape viewport in points, not drawable pixels. */
+ enum {USM_UI_BANK=USM_ACTION_COUNT,USM_UI_TOOLS,USM_UI_WEBZIP,USM_UI_MAX_KEYS=12};
+ typedef struct {int action;float x,y,w,h;} USMUIKey;
++/* Held contacts keep the original action and rectangle. A new contextual
++ * key may appear during a hold only if every prior hit target is unchanged
++ * and the candidate really adds a key. No touch is fabricated here. */
++static inline bool usm_ui_layout_additive(const USMUIKey*prior,size_t oldCount,const USMUIKey*next,size_t newCount){
++ if(!prior||!next||oldCount>USM_UI_MAX_KEYS||newCount>USM_UI_MAX_KEYS||newCount<=oldCount)return false;
++ for(size_t i=0;i<oldCount;i++){
++  unsigned matches=0;for(size_t j=0;j<newCount;j++)if(prior[i].action==next[j].action&&prior[i].x==next[j].x&&prior[i].y==next[j].y&&prior[i].w==next[j].w&&prior[i].h==next[j].h)matches++;
++  if(matches!=1)return false;
++ }
++ for(size_t i=0;i<newCount;i++)for(size_t j=i+1;j<newCount;j++)if(next[i].action==next[j].action)return false;
++ return true;
++}
+ static inline float usm_ui_clamp(float x,float a,float b){return x<a?a:x>b?b:x;}
+ static inline void usm_ui_add(USMUIKey *keys,size_t *n,int a,float cx,float cy,float d){
+  if(*n<USM_UI_MAX_KEYS)keys[(*n)++]=(USMUIKey){a,cx-d*.5f,cy-d*.5f,d,d};
+@@ -121,6 +133,10 @@
+     if(cp.hold_swing&&slot==USM_SWING)visible=false;
+    }
+    if((live&USM_UI_LIVE_SPIDER)&&!(live&USM_UI_LIVE_ESCAPE)&&slot==USM_ZIP)visible=true;
++   /* Verified combat always has the real attack/interaction inputs. A
++    * signed layout/logic policy may reveal other controls, never remove these.
++    * QTE and modal/cinematic rules retain their independent precedence. */
++   if((live&USM_UI_LIVE_COMBAT)&&!(live&USM_UI_LIVE_ESCAPE)&&(slot==USM_ACTION||slot==USM_PUNCH||slot==USM_KICK))visible=true;
+    if(!visible)continue;
+    int a=slot;if(a==USM_ZIP&&(live&USM_UI_LIVE_SPIDER))a=USM_UI_WEBZIP;
+    if(profile)usm_ui_add_layout_slot(keys,&n,a,(unsigned)slot,rx,by,step,s,profile);
+--- a/r11-overrides/pre/port-runtime/integration/r9-update/UpdateCoordinator.m
++++ b/r11-overrides/pre/port-runtime/integration/r9-update/UpdateCoordinator.m
+@@ -24,6 +24,8 @@
+ }
+ @property(nonatomic,weak) UIViewController*controller;
+ @property(nonatomic,strong) USMUpdateButton*button;
++@property(nonatomic,strong) NSURL*startupRoot;
++@property(nonatomic) BOOL startupPrepared, startupControlsReady, startupAttached;
+ @property(nonatomic,strong) NSString*defaultEndpoint;
+ @property(nonatomic,strong) NSString*bundleEndpoint;
+ @property(nonatomic,strong) NSString*privateEndpoint;
+@@ -80,16 +82,24 @@
+ @implementation USMUpdateCoordinator
+ -(instancetype)initWithController:(UIViewController*)c support:(NSURL*)base {
+  if(!(self=[super init]))return nil;
+- self.controller=c;
++ self.controller=c;self.startupRoot=[base copy];
++ return self;
++}
++/* Exactly one pre-start worker; no UIKit access or published selected view
++   until attachStartup on main. The GCD completion is the ownership handoff. */
++-(void)prepareStartup {
++ if(self.startupPrepared)return;self.startupPrepared=YES;
++ NSURL *base=self.startupRoot;
++ if(!base)return;
+  NSURL *stageRoot=[base URLByAppendingPathComponent:@"ResourceStage" isDirectory:YES];
+  (void)usm_content_cleanup(stageRoot.fileSystemRepresentation);
+  // Release provisioning must put the pinned DER RSA public key in the signed app bundle.
+  NSURL *url=[NSBundle.mainBundle URLForResource:@"usm-update-release-key" withExtension:@"der"];
+  NSData *der=url?[NSData dataWithContentsOfURL:url]:nil;
+- if(!der.length)return self;
++ if(!der.length)return;
+  NSDictionary *attrs=@{(__bridge id)kSecAttrKeyType:(__bridge id)kSecAttrKeyTypeRSA,(__bridge id)kSecAttrKeyClass:(__bridge id)kSecAttrKeyClassPublic,(__bridge id)kSecAttrKeySizeInBits:@2048};
+  key=SecKeyCreateWithData((__bridge CFDataRef)der,(__bridge CFDictionaryRef)attrs,NULL);
+- if(!key||SecKeyGetBlockSize(key)!=256)return self;
++ if(!key||SecKeyGetBlockSize(key)!=256)return;
+  NSURL *root=[base URLByAppendingPathComponent:@"USMPatches" isDirectory:YES];
+  NSURL *identityURL=[[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"game" isDirectory:YES] URLByAppendingPathComponent:@"USM.exe"];
+  NSData *identity=[NSData dataWithContentsOfURL:identityURL options:NSDataReadingMappedIfSafe error:nil];
+@@ -99,7 +109,7 @@
+  if(catalog.length)(void)usm_catalog_install(catalog.bytes,catalog.length);
+  NSURL *externalRoot=[base URLByAppendingPathComponent:@"ExternalShards" isDirectory:YES];
+  self.externalRoot=externalRoot;
+- if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return self;
++ if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return;
+  // Optional app-bundled signed release, applied through the same monotonic store.
+  // Never restage a rejected/high-water version, override newer data, or swap live readers.
+  NSURL *game=[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"game" isDirectory:YES];
+@@ -110,11 +120,11 @@
+   usm_update_store_set_preflight(&store,USMBundledPreflight,&context);
+   int result=data.length&&data.length<=USM_UPDATE_MAX_BYTES?usm_update_store_check_stage(&store,data.bytes,data.length):0;
+   usm_update_store_set_preflight(&store,NULL,NULL);
+-  if(result==1){usm_update_store_close(&store);if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return self;}
++  if(result==1){usm_update_store_close(&store);if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return;}
+  }
+  // The original native game has not started: no renderer or resource reader is active here.
+  self.gameRoot=game;
+- usm_update_bind(&store.selected);
++
+  for(unsigned attempt=0;attempt<2;attempt++){
+     BOOL contentOK=usm_content_prepare_scripts(&store.selected.content,game.fileSystemRepresentation,stageRoot.fileSystemRepresentation,&store.selected.scripts);
+     BOOL externalOK=contentOK&&usm_external_prestart_scripts(&store.selected.shards,game.fileSystemRepresentation,externalRoot.fileSystemRepresentation,&store.selected.scripts);
+@@ -125,17 +135,26 @@
+     if(!store.candidate||!usm_update_store_reject_candidate(&store))break;
+  }
+  // A damaged old active pack or I/O failure: stock remains available; never commit the bad candidate.
+- if(prestartReady)runtimeCoreOwner=self;
+- if(!prestartReady){(void)core_abort_prestart();usm_update_bind(NULL);if(store.selected.version>USM_UPDATE_ABI)rollbackSaved=usm_update_store_mark_rollback(&store);}
++ if(!prestartReady){(void)core_abort_prestart();if(store.selected.version>USM_UPDATE_ABI)rollbackSaved=usm_update_store_mark_rollback(&store);}
+ 
+- self.button=[[USMUpdateButton alloc]initWithFrame:CGRectZero];self.button.hidden=YES;
+- [self.button addTarget:self action:@selector(checkDefault:) forControlEvents:UIControlEventTouchUpInside];
+  NSURL *endpointURL=[NSBundle.mainBundle URLForResource:@"usm-update-endpoint" withExtension:@"txt"];
+  NSString *endpoint=endpointURL?[NSString stringWithContentsOfURL:endpointURL encoding:NSUTF8StringEncoding error:nil]:nil;
+  self.bundleEndpoint=USMCanonicalManifest(endpoint);
+  self.privateEndpointFile=[base URLByAppendingPathComponent:@"PrivateUpdateEndpoint.txt" isDirectory:NO];
+  self.privateEndpoint=USMReadPrivateEndpoint(self.privateEndpointFile);
+  self.defaultEndpoint=self.privateEndpoint?:self.bundleEndpoint;
++ self.startupControlsReady=YES;
++}
++-(void)attachStartup {
++ if(self.startupAttached||!self.startupPrepared)return;
++ self.startupAttached=YES;
++ UIViewController*c=self.controller;
++ if(prestartReady){runtimeCoreOwner=self;usm_update_bind(&store.selected);}
++ else usm_update_bind(NULL);
++ if(!self.startupControlsReady||!c)return;
++ self.button=[[USMUpdateButton alloc]initWithFrame:CGRectZero];self.button.hidden=YES;
++ [self.button addTarget:self action:@selector(checkDefault:) forControlEvents:UIControlEventTouchUpInside];
++
+  UILongPressGestureRecognizer *optionsHold=[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(openUpdateOptions:)];
+  optionsHold.minimumPressDuration=.65;optionsHold.cancelsTouchesInView=YES;
+  [self.button addGestureRecognizer:optionsHold];
+@@ -147,7 +166,7 @@
+  [c.view addSubview:self.patchStatus];[NSLayoutConstraint activateConstraints:@[[self.patchStatus.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],[self.patchStatus.bottomAnchor constraintEqualToAnchor:self.button.topAnchor constant:-5],[self.patchStatus.widthAnchor constraintEqualToConstant:220],[self.patchStatus.heightAnchor constraintGreaterThanOrEqualToConstant:36]]];
+  // This offline build knows only the locally staged version, not remote availability.
+  badge.state=prestartReady?USM_UPDATE_IDLE:USM_UPDATE_FAILED;[self.button refreshFromBadge:badge];self.button.enabled=YES;self.button.accessibilityValue=self.defaultEndpoint.length?@"Check for signed game data updates":@"Import signed update";
+- return self;
++ return;
+ }
+ -(void)dealloc{if(!core_running()){(void)core_abort_prestart();usm_external_close();usm_content_close();usm_update_store_close(&store);}if(key)CFRelease(key);}
+ -(void)syncTitle:(BOOL)visible {
+--- a/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
++++ b/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
+@@ -31,6 +31,9 @@
+  pthread_mutex_lock(&stateLock);activeLayer=layer;generation++;pthread_mutex_unlock(&stateLock);
+ }
+ void usm_ios_gl_set_active(bool active){pthread_mutex_lock(&stateLock);if(isActive!=active){isActive=active;generation++;}pthread_mutex_unlock(&stateLock);}
++/* Fail before touching EAGL or GL when the app is not active. The
++    renderer's window-generation fence also rejects a mid-allocation pause. */
++static bool drawable_is_active(void){pthread_mutex_lock(&stateLock);bool active=isActive&&activeLayer!=nil;pthread_mutex_unlock(&stateLock);return active;}
+ static void free_drawable(void){if(drawableFBO)glDeleteFramebuffers(1,&drawableFBO);if(drawableColor)glDeleteRenderbuffers(1,&drawableColor);drawableFBO=drawableColor=0;drawableW=drawableH=0;}
+ static void free_scene(void){if(sceneFBO)glDeleteFramebuffers(1,&sceneFBO);if(sceneColor)glDeleteRenderbuffers(1,&sceneColor);if(sceneDepth)glDeleteRenderbuffers(1,&sceneDepth);sceneFBO=sceneColor=sceneDepth=0;}
+ static bool sync_drawable(void){
+@@ -45,9 +48,9 @@
+  if(!stillReady){free_drawable();return false;}drawableGen=gen;return true;
+ }
+ bool usm_ios_gl_open(int w,int h){@autoreleasepool{
+- if(w<1||h<1||w>4096||h>4096)return false;
++ if(w<1||h<1||w>4096||h>4096||!drawable_is_active())return false;
+  if(!ctx)ctx=[[EAGLContext alloc]initWithAPI:kEAGLRenderingAPIOpenGLES3];if(!ctx||![EAGLContext setCurrentContext:ctx])return false;
+- if(!sync_drawable())return false;
++ if(!sync_drawable()||!drawable_is_active())return false;
+  if(sceneFBO&&sceneW==w&&sceneH==h){glBindFramebuffer(GL_FRAMEBUFFER,sceneFBO);return true;}
+  free_scene();sceneW=w;sceneH=h;
+  glGenFramebuffers(1,&sceneFBO);glBindFramebuffer(GL_FRAMEBUFFER,sceneFBO);
+@@ -57,13 +60,13 @@
+ }}
+ unsigned usm_ios_gl_backbuffer(void){return sceneFBO;}
+ bool usm_ios_gl_present(void){@autoreleasepool{
+- if(!ctx||!sceneFBO||![EAGLContext setCurrentContext:ctx])return false;
++ if(!drawable_is_active()||!ctx||!sceneFBO||![EAGLContext setCurrentContext:ctx])return false;
+  // Preserve renderer GL bindings before sync_drawable can reallocate the display target.
+- GLint draw=0,read=0,rb=0;glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);glGetIntegerv(GL_RENDERBUFFER_BINDING,&rb);GLuint oldFBO=drawableFBO,oldRB=drawableColor;bool ready=sync_drawable();if(oldFBO&&oldFBO!=drawableFBO){if((GLuint)draw==oldFBO)draw=(GLint)sceneFBO;if((GLuint)read==oldFBO)read=(GLint)sceneFBO;}if(oldRB&&oldRB!=drawableColor&&(GLuint)rb==oldRB)rb=0;if(!ready){glBindFramebuffer(GL_DRAW_FRAMEBUFFER,(GLuint)draw);glBindFramebuffer(GL_READ_FRAMEBUFFER,(GLuint)read);glBindRenderbuffer(GL_RENDERBUFFER,(GLuint)rb);return false;}GLboolean scissor=glIsEnabled(GL_SCISSOR_TEST);GLboolean color[4];GLfloat clear[4];glGetBooleanv(GL_COLOR_WRITEMASK,color);glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
++ GLint draw=0,read=0,rb=0;glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);glGetIntegerv(GL_RENDERBUFFER_BINDING,&rb);GLuint oldFBO=drawableFBO,oldRB=drawableColor;bool ready=sync_drawable()&&drawable_is_active();if(oldFBO&&oldFBO!=drawableFBO){if((GLuint)draw==oldFBO)draw=(GLint)sceneFBO;if((GLuint)read==oldFBO)read=(GLint)sceneFBO;}if(oldRB&&oldRB!=drawableColor&&(GLuint)rb==oldRB)rb=0;if(!ready){glBindFramebuffer(GL_DRAW_FRAMEBUFFER,(GLuint)draw);glBindFramebuffer(GL_READ_FRAMEBUFFER,(GLuint)read);glBindRenderbuffer(GL_RENDERBUFFER,(GLuint)rb);return false;}GLboolean scissor=glIsEnabled(GL_SCISSOR_TEST);GLboolean color[4];GLfloat clear[4];glGetBooleanv(GL_COLOR_WRITEMASK,color);glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
+  glDisable(GL_SCISSOR_TEST);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,drawableFBO);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER,sceneFBO);double scale=fmin((double)drawableW/sceneW,(double)drawableH/sceneH);GLint w=(GLint)lround(sceneW*scale),h=(GLint)lround(sceneH*scale),x=(drawableW-w)/2,y=(drawableH-h)/2;
+  glBlitFramebuffer(0,0,sceneW,sceneH,x,y,x+w,y+h,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+- glBindRenderbuffer(GL_RENDERBUFFER,drawableColor);bool ok=[ctx presentRenderbuffer:GL_RENDERBUFFER];
++ glBindRenderbuffer(GL_RENDERBUFFER,drawableColor);bool ok=drawable_is_active()&&[ctx presentRenderbuffer:GL_RENDERBUFFER];
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER,(GLuint)draw);glBindFramebuffer(GL_READ_FRAMEBUFFER,(GLuint)read);glBindRenderbuffer(GL_RENDERBUFFER,(GLuint)rb);glClearColor(clear[0],clear[1],clear[2],clear[3]);glColorMask(color[0],color[1],color[2],color[3]);if(scissor)glEnable(GL_SCISSOR_TEST);
+  return ok;
+ }}
+--- a/r11-overrides/pre/port-runtime/update-native/UpdateCoordinator.m
++++ b/r11-overrides/pre/port-runtime/update-native/UpdateCoordinator.m
+@@ -24,6 +24,8 @@
+ }
+ @property(nonatomic,weak) UIViewController*controller;
+ @property(nonatomic,strong) USMUpdateButton*button;
++@property(nonatomic,strong) NSURL*startupRoot;
++@property(nonatomic) BOOL startupPrepared, startupControlsReady, startupAttached;
+ @property(nonatomic,strong) NSString*defaultEndpoint;
+ @property(nonatomic,strong) NSString*bundleEndpoint;
+ @property(nonatomic,strong) NSString*privateEndpoint;
+@@ -80,16 +82,24 @@
+ @implementation USMUpdateCoordinator
+ -(instancetype)initWithController:(UIViewController*)c support:(NSURL*)base {
+  if(!(self=[super init]))return nil;
+- self.controller=c;
++ self.controller=c;self.startupRoot=[base copy];
++ return self;
++}
++/* Exactly one pre-start worker; no UIKit access or published selected view
++   until attachStartup on main. The GCD completion is the ownership handoff. */
++-(void)prepareStartup {
++ if(self.startupPrepared)return;self.startupPrepared=YES;
++ NSURL *base=self.startupRoot;
++ if(!base)return;
+  NSURL *stageRoot=[base URLByAppendingPathComponent:@"ResourceStage" isDirectory:YES];
+  (void)usm_content_cleanup(stageRoot.fileSystemRepresentation);
+  // Release provisioning must put the pinned DER RSA public key in the signed app bundle.
+  NSURL *url=[NSBundle.mainBundle URLForResource:@"usm-update-release-key" withExtension:@"der"];
+  NSData *der=url?[NSData dataWithContentsOfURL:url]:nil;
+- if(!der.length)return self;
++ if(!der.length)return;
+  NSDictionary *attrs=@{(__bridge id)kSecAttrKeyType:(__bridge id)kSecAttrKeyTypeRSA,(__bridge id)kSecAttrKeyClass:(__bridge id)kSecAttrKeyClassPublic,(__bridge id)kSecAttrKeySizeInBits:@2048};
+  key=SecKeyCreateWithData((__bridge CFDataRef)der,(__bridge CFDictionaryRef)attrs,NULL);
+- if(!key||SecKeyGetBlockSize(key)!=256)return self;
++ if(!key||SecKeyGetBlockSize(key)!=256)return;
+  NSURL *root=[base URLByAppendingPathComponent:@"USMPatches" isDirectory:YES];
+  NSURL *identityURL=[[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"game" isDirectory:YES] URLByAppendingPathComponent:@"USM.exe"];
+  NSData *identity=[NSData dataWithContentsOfURL:identityURL options:NSDataReadingMappedIfSafe error:nil];
+@@ -99,7 +109,7 @@
+  if(catalog.length)(void)usm_catalog_install(catalog.bytes,catalog.length);
+  NSURL *externalRoot=[base URLByAppendingPathComponent:@"ExternalShards" isDirectory:YES];
+  self.externalRoot=externalRoot;
+- if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return self;
++ if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return;
+  // Optional app-bundled signed release, applied through the same monotonic store.
+  // Never restage a rejected/high-water version, override newer data, or swap live readers.
+  NSURL *game=[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"game" isDirectory:YES];
+@@ -110,11 +120,11 @@
+   usm_update_store_set_preflight(&store,USMBundledPreflight,&context);
+   int result=data.length&&data.length<=USM_UPDATE_MAX_BYTES?usm_update_store_check_stage(&store,data.bytes,data.length):0;
+   usm_update_store_set_preflight(&store,NULL,NULL);
+-  if(result==1){usm_update_store_close(&store);if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return self;}
++  if(result==1){usm_update_store_close(&store);if(!usm_update_store_open(&store,root.fileSystemRepresentation,USM_UPDATE_ABI,USMVerifySignedPackApple,(void*)key))return;}
+  }
+  // The original native game has not started: no renderer or resource reader is active here.
+  self.gameRoot=game;
+- usm_update_bind(&store.selected);
++
+  for(unsigned attempt=0;attempt<2;attempt++){
+     BOOL contentOK=usm_content_prepare_scripts(&store.selected.content,game.fileSystemRepresentation,stageRoot.fileSystemRepresentation,&store.selected.scripts);
+     BOOL externalOK=contentOK&&usm_external_prestart_scripts(&store.selected.shards,game.fileSystemRepresentation,externalRoot.fileSystemRepresentation,&store.selected.scripts);
+@@ -125,17 +135,26 @@
+     if(!store.candidate||!usm_update_store_reject_candidate(&store))break;
+  }
+  // A damaged old active pack or I/O failure: stock remains available; never commit the bad candidate.
+- if(prestartReady)runtimeCoreOwner=self;
+- if(!prestartReady){(void)core_abort_prestart();usm_update_bind(NULL);if(store.selected.version>USM_UPDATE_ABI)rollbackSaved=usm_update_store_mark_rollback(&store);}
++ if(!prestartReady){(void)core_abort_prestart();if(store.selected.version>USM_UPDATE_ABI)rollbackSaved=usm_update_store_mark_rollback(&store);}
+ 
+- self.button=[[USMUpdateButton alloc]initWithFrame:CGRectZero];self.button.hidden=YES;
+- [self.button addTarget:self action:@selector(checkDefault:) forControlEvents:UIControlEventTouchUpInside];
+  NSURL *endpointURL=[NSBundle.mainBundle URLForResource:@"usm-update-endpoint" withExtension:@"txt"];
+  NSString *endpoint=endpointURL?[NSString stringWithContentsOfURL:endpointURL encoding:NSUTF8StringEncoding error:nil]:nil;
+  self.bundleEndpoint=USMCanonicalManifest(endpoint);
+  self.privateEndpointFile=[base URLByAppendingPathComponent:@"PrivateUpdateEndpoint.txt" isDirectory:NO];
+  self.privateEndpoint=USMReadPrivateEndpoint(self.privateEndpointFile);
+  self.defaultEndpoint=self.privateEndpoint?:self.bundleEndpoint;
++ self.startupControlsReady=YES;
++}
++-(void)attachStartup {
++ if(self.startupAttached||!self.startupPrepared)return;
++ self.startupAttached=YES;
++ UIViewController*c=self.controller;
++ if(prestartReady){runtimeCoreOwner=self;usm_update_bind(&store.selected);}
++ else usm_update_bind(NULL);
++ if(!self.startupControlsReady||!c)return;
++ self.button=[[USMUpdateButton alloc]initWithFrame:CGRectZero];self.button.hidden=YES;
++ [self.button addTarget:self action:@selector(checkDefault:) forControlEvents:UIControlEventTouchUpInside];
++
+  UILongPressGestureRecognizer *optionsHold=[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(openUpdateOptions:)];
+  optionsHold.minimumPressDuration=.65;optionsHold.cancelsTouchesInView=YES;
+  [self.button addGestureRecognizer:optionsHold];
+@@ -147,7 +166,7 @@
+  [c.view addSubview:self.patchStatus];[NSLayoutConstraint activateConstraints:@[[self.patchStatus.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],[self.patchStatus.bottomAnchor constraintEqualToAnchor:self.button.topAnchor constant:-5],[self.patchStatus.widthAnchor constraintEqualToConstant:220],[self.patchStatus.heightAnchor constraintGreaterThanOrEqualToConstant:36]]];
+  // This offline build knows only the locally staged version, not remote availability.
+  badge.state=prestartReady?USM_UPDATE_IDLE:USM_UPDATE_FAILED;[self.button refreshFromBadge:badge];self.button.enabled=YES;self.button.accessibilityValue=self.defaultEndpoint.length?@"Check for signed game data updates":@"Import signed update";
+- return self;
++ return;
+ }
+ -(void)dealloc{if(!core_running()){(void)core_abort_prestart();usm_external_close();usm_content_close();usm_update_store_close(&store);}if(key)CFRelease(key);}
+ -(void)syncTitle:(BOOL)visible {
+--- a/simulator-smoke/shell_fixture.m
++++ b/simulator-smoke/shell_fixture.m
+@@ -1,6 +1,7 @@
+ #import <UIKit/UIKit.h>
+ #import <QuartzCore/QuartzCore.h>
+ #import <OpenGLES/ES3/gl.h>
++#import <OpenGLES/EAGL.h>
+ #import "USMGLSurface.h"
+ #import "USMTouchView.h"
+ #include "ios_platform_api.h"
+@@ -21,13 +22,20 @@
+ #import "USMDuoLobby.h"
+ #include "duo_config.h"
+ #include <time.h>
++#include <stdatomic.h>
++#include <pthread.h>
+ 
+ /* Synthetic engine stub, actual production UIKit shell and input/view classes.
+  * Deliberately never invokes guest code or requires original assets. */
+-static BOOL fixtureStarted,pathsOK,renderOK,active,dimensionsOK;
+-static BOOL loading,modal,direct,start,mapSeen,profileSeen,profileBack,pauseResume;
++static BOOL fixtureStarted,pathsOK,renderOK,active,dimensionsOK,inactiveOpenFenced,inactivePresentFenced,inactivePresentTested;
++static BOOL loading,modal,direct,start,mapSeen,profileSeen,profileBack,pauseResume,crimeObserved;
+ static unsigned stockState,stockRequest,stockCalls,profileCalls;static BOOL stockPending,updaterInitialized;
+ static unsigned updaterSync,lobbyPumps;
++static _Atomic unsigned updaterPrepareCalls,updaterPrepareReturned,updaterPreparedOffMain,updaterStackReady,fixtureStartCalls;
++static unsigned updaterAttachCalls;
++static BOOL updaterAttachMain,responsiveWhilePending,pauseWhilePending,resumeWhilePending,completionStayedPaused;
++static BOOL terminalPrestartMode(void){return [NSProcessInfo.processInfo.environment[@"USM_FIXTURE_TERMINAL_PRESTART"] isEqualToString:@"1"];}
++static void exercisePendingPrep(NSObject*delegate,UIViewController*vc,dispatch_semaphore_t releaseWorker);
+ static USMControlPolicy fixtureControl;static BOOL fixtureControlSelected;
+ /* The shell's real view/controller code is compiled unchanged. Only the
+  * unavailable translated game, signed update and network providers are stubs.
+@@ -35,6 +43,19 @@
+ #ifdef USM_UPDATE_ENABLED
+ @implementation USMUpdateCoordinator
+ -(instancetype)initWithController:(UIViewController*)controller support:(NSURL*)base{(void)controller;(void)base;if((self=[super init]))updaterInitialized=YES;return self;}
++-(void)prepareStartup{
++ atomic_fetch_add(&updaterPrepareCalls,1);
++ atomic_store(&updaterPreparedOffMain,!NSThread.isMainThread);
++ atomic_store(&updaterStackReady,pthread_get_stacksize_np(pthread_self())>=2u*1024u*1024u);
++ dispatch_semaphore_t releaseWorker=dispatch_semaphore_create(0);
++ dispatch_async(dispatch_get_main_queue(), ^{
++  exercisePendingPrep(UIApplication.sharedApplication.delegate,[UIApplication.sharedApplication.delegate window].rootViewController,releaseWorker);
++ });
++ // Deliberate test-only delayed preflight, not a production delay/retry.
++ (void)dispatch_semaphore_wait(releaseWorker,dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC));
++ atomic_fetch_add(&updaterPrepareReturned,1);
++}
++-(void)attachStartup{updaterAttachCalls++;updaterAttachMain=NSThread.isMainThread&&atomic_load(&updaterPrepareReturned)==1;}
+ -(void)syncTitle:(BOOL)visible{(void)visible;updaterSync++;}
+ @end
+ bool usm_update_title_visible(void){return false;}
+@@ -63,6 +84,7 @@
+ bool usm_direct_menu_active(void){return direct;}
+ bool usm_tutorial_pointer_active(void){return modal;}
+ bool usm_loading_active(void){return loading;}
++bool usm_original_crime_active_key(uint32_t*script,uint32_t*key){if(!script||!key)return false;*script=crimeObserved?1:0;*key=crimeObserved?2:0;return crimeObserved;}
+ void usm_loading_safe_area(float right,float bottom){(void)right;(void)bottom;}
+ bool usm_press_start_active(void){return start;}
+ bool usm_press_start_request(void){if(!start)return false;start=false;return true;}
+@@ -116,12 +138,13 @@
+   if(CGRectContainsPoint(safe,p)&&!CGRectContainsPoint(boostBox,p)&&!CGRectContainsPoint(zipBox,p))return p;
+  }return from;
+ }
+-static void resetWorld(USMTouchView*v){loading=modal=direct=start=mapSeen=profileSeen=profileBack=pauseResume=NO;stockState=stockRequest=0;stockPending=NO;usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);[v resetInput];(void)v.visibleActionCount;usm_pad_set_haptics(false);}
++static void resetWorld(USMTouchView*v){loading=modal=direct=start=mapSeen=profileSeen=profileBack=pauseResume=crimeObserved=NO;stockState=stockRequest=0;stockPending=NO;usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);[v resetInput];(void)v.visibleActionCount;usm_pad_set_haptics(false);}
+ static UIView *find(UIView *v,Class cls){
+  if(!v)return nil;if([v isKindOfClass:cls])return v;
+  for(UIView *c in v.subviews){UIView *r=find(c,cls);if(r)return r;}return nil;
+ }
+ bool usm_ios_game_start(const char *gameDir,const char *saveDir,int w,int h) {
++ atomic_fetch_add(&fixtureStartCalls,1);
+  NSFileManager *fm=NSFileManager.defaultManager;
+  NSString *g=[NSString stringWithUTF8String:gameDir],*s=[NSString stringWithUTF8String:saveDir];
+  NSString *probe=[NSString stringWithContentsOfFile:[g stringByAppendingPathComponent:@"USM.exe"] encoding:NSUTF8StringEncoding error:nil];
+@@ -135,8 +158,21 @@
+  dimensionsOK=dimensionsOK&&[res isEqualToString:[NSString stringWithFormat:@"%dx%d\n",w,h]];
+  fixtureStarted=YES;
+  usm_visual_preset_lock();
++ /* Exact cold inactive open: must not allocate/make current an EAGL
++    context. Previous effective override returned false after doing so. */
++ [EAGLContext setCurrentContext:nil];usm_ios_gl_set_active(false);
++ inactiveOpenFenced=!usm_ios_gl_open(w,h)&&[EAGLContext currentContext]==nil;
++ usm_ios_gl_set_active(true);
+  renderOK=usm_ios_gl_open(w,h);
+- if(renderOK){glClearColor(.15,.23,.38,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);renderOK=usm_ios_gl_present();usm_ios_gl_close();}
++ if(renderOK){
++  // Existing context but inactive and no current context on this thread:
++  // a rejected present must not make it current merely to query GL state.
++  inactivePresentTested=YES;usm_ios_gl_set_active(false);[EAGLContext setCurrentContext:nil];
++  inactivePresentFenced=!usm_ios_gl_present()&&[EAGLContext currentContext]==nil;
++  usm_ios_gl_set_active(true);renderOK=usm_ios_gl_open(w,h);
++  if(renderOK){glClearColor(.15,.23,.38,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);renderOK=usm_ios_gl_present();}
++  usm_ios_gl_close();
++ }
+  // EAGL availability is a distinct metric; lifecycle runs even if simulator has no usable EAGL.
+  return pathsOK&&dimensionsOK;
+ }
+@@ -153,6 +189,51 @@
+ }
+ static BOOL protectedSession(UIViewController *vc,BOOL playing){
+  return UIApplication.sharedApplication.idleTimerDisabled==playing&&[vc prefersHomeIndicatorAutoHidden]==playing&&[vc preferredScreenEdgesDeferringSystemGestures]==(playing?UIRectEdgeBottom:UIRectEdgeNone);
++}
++/* Exercise real controller callbacks while the test updater is deliberately
++ * blocked off-main. The OS remains foreground in this fixture; the explicit
++ * lifecycle gate must hold even when UIApplication state has not caught up.
++ * Never claim device suspension or an actual signed pack was executed. */
++static void verifyPendingCompletion(NSObject*raw,UIViewController*vc,uint64_t deadline){
++ id delegate=raw;
++ BOOL terminal=terminalPrestartMode();
++ if(!terminal&&![[vc valueForKey:@"preparationComplete"]boolValue]&&fixtureNow()<deadline){
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,50*NSEC_PER_MSEC),dispatch_get_main_queue(), ^{verifyPendingCompletion(raw,vc,deadline);});return;
++ }
++ if(terminal&&!atomic_load(&updaterPrepareReturned)&&fixtureNow()<deadline){
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,50*NSEC_PER_MSEC),dispatch_get_main_queue(), ^{verifyPendingCompletion(raw,vc,deadline);});return;
++ }
++ if(terminal){
++  // Let the already-queued worker completion run; it must not start/attach.
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,250*NSEC_PER_MSEC),dispatch_get_main_queue(), ^{
++   [delegate applicationDidBecomeActive:UIApplication.sharedApplication];
++   [delegate applicationDidBecomeActive:UIApplication.sharedApplication];
++   USMTouchView *overlay=(USMTouchView*)find(vc.view,USMTouchView.class);UIView*surface=find(vc.view,USMGLView.class);
++   UILabel*status=(UILabel*)find(vc.view,UILabel.class);
++   BOOL ended=[[vc valueForKey:@"ended"]boolValue]&&![[vc valueForKey:@"started"]boolValue]&&![[vc valueForKey:@"playing"]boolValue];
++   BOOL ok=responsiveWhilePending&&pauseWhilePending&&resumeWhilePending&&ended&&overlay.hidden&&surface.hidden&&!status.hidden&&[status.text containsString:@"Synthetic prestart terminal"]&&protectedSession(vc,NO)&&!fixtureStarted&&updaterAttachCalls==0&&atomic_load(&updaterPrepareCalls)==1&&atomic_load(&updaterPrepareReturned)==1&&atomic_load(&updaterPreparedOffMain)==1&&atomic_load(&updaterStackReady)==1;
++   writeResult(@{@"terminal_prestart_fenced":@(ok),@"main_responsive":@(responsiveWhilePending),@"foreground_pause_fenced":@(pauseWhilePending),@"repeat_resume_pending":@(resumeWhilePending),@"prepare_calls":@(atomic_load(&updaterPrepareCalls)),@"prepare_returned":@(atomic_load(&updaterPrepareReturned)),@"prepare_off_main":@(atomic_load(&updaterPreparedOffMain)),@"attach_calls":@(updaterAttachCalls),@"engine_start_calls":@(atomic_load(&fixtureStartCalls)),@"terminal":@(ended),@"scope":@"real UIKit controller, synthetic delayed preparation and terminal callback"});
++  });return;
++ }
++ completionStayedPaused=[[vc valueForKey:@"preparationComplete"]boolValue]&&![[vc valueForKey:@"started"]boolValue]&&![[vc valueForKey:@"playing"]boolValue]&&!fixtureStarted&&updaterAttachCalls==0&&protectedSession(vc,NO);
++ [delegate applicationDidBecomeActive:UIApplication.sharedApplication];
++ [delegate applicationDidBecomeActive:UIApplication.sharedApplication];
++}
++static void exercisePendingPrep(NSObject*raw,UIViewController*vc,dispatch_semaphore_t releaseWorker){
++ id delegate=raw;USMTouchView *overlay=(USMTouchView*)find(vc.view,USMTouchView.class);
++ UILabel*status=(UILabel*)find(vc.view,UILabel.class);
++ responsiveWhilePending=NSThread.isMainThread&&overlay&&overlay.hidden&&!overlay.visibleActionCount&&status&&!status.hidden&&[[vc valueForKey:@"starting"]boolValue]&&!fixtureStarted&&!atomic_load(&updaterPrepareReturned)&&updaterAttachCalls==0;
++ [delegate applicationWillResignActive:UIApplication.sharedApplication];
++ pauseWhilePending=![[vc valueForKey:@"foregroundAllowed"]boolValue]&&![[vc valueForKey:@"playing"]boolValue]&&protectedSession(vc,NO)&&!fixtureStarted;
++ [delegate applicationDidBecomeActive:UIApplication.sharedApplication];
++ [delegate applicationDidBecomeActive:UIApplication.sharedApplication];
++ resumeWhilePending=[[vc valueForKey:@"foregroundAllowed"]boolValue]&&[[vc valueForKey:@"starting"]boolValue]&&!fixtureStarted&&atomic_load(&updaterPrepareCalls)==1;
++ [delegate applicationWillResignActive:UIApplication.sharedApplication];
++ if(terminalPrestartMode())usm_ios_session_end("Synthetic prestart terminal");
++ dispatch_async(dispatch_get_main_queue(), ^{
++  dispatch_semaphore_signal(releaseWorker);
++  verifyPendingCompletion(raw,vc,fixtureNow()+5*NSEC_PER_SEC);
++ });
+ }
+ /* UIApplicationDidFinishLaunching can precede viewDidAppear/active geometry
+  * on a cold Simulator. Do not equate the first 4s observation with a
+@@ -184,7 +265,7 @@
+ @implementation TestObserver
+ +(void)load{[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(launched:) name:UIApplicationDidFinishLaunchingNotification object:nil];}
+ +(void)launched:(NSNotification*)n {
+- (void)n;
++ (void)n;if(terminalPrestartMode())return;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+   uint64_t now=fixtureNow();
+   [self inspectFixtureWithDeadline:now+30*NSEC_PER_SEC diagnosticAt:now first:nil];
+@@ -237,6 +318,7 @@
+     @"scope":@"actual production UIKit shell and pad; synthetic engine, typed coordinate touches, update/network stubs; no original game or physical controller"});
+    return;
+   }
++  BOOL startupConcurrency=responsiveWhilePending&&pauseWhilePending&&resumeWhilePending&&completionStayedPaused&&updaterAttachMain&&updaterAttachCalls==1&&atomic_load(&updaterPrepareCalls)==1&&atomic_load(&updaterPrepareReturned)==1&&atomic_load(&updaterPreparedOffMain)==1&&atomic_load(&updaterStackReady)==1&&atomic_load(&fixtureStartCalls)==1;
+   BOOL preset=usm_visual_preset_current()==USM_VISUAL_RESTORED;
+   BOOL iconsReady=overlay.loadedComicIconCount==10;
+   [overlay layoutIfNeeded];resetWorld(overlay);
+@@ -258,6 +340,34 @@
+   usm_pad_observe_swing(0);BOOL contextual=overlay.visibleActionCount==5;
+   usm_pad_observe_combat(true);contextual=contextual&&overlay.visibleActionCount==8;
+   resetWorld(overlay);usm_pad_observe_swing(0);usm_pad_note_prompt(1u<<USM_PUNCH,fixtureNow());contextual=contextual&&overlay.visibleActionCount==6;
++
++  /* Real UIKit input and draw: an observed original crime is enough to
++     expose normal attacks BEFORE the previous attacker-near pulse. A held
++     Action finger keeps its exact slot and generates no synthetic attack
++     when Punch/Kick are added. The crime provider is an explicit stub. */
++  resetWorld(overlay);fixtureControl=mc_stock();fixtureControlSelected=YES;
++  usm_pad_observe_swing(0);BOOL crimeIdle=overlay.visibleActionCount==5&&!usm_pad_actual_combat();
++  CGRect actionBox=fixtureActionBox(safe,USM_UI_LIVE_SPIDER,USM_ACTION);
++  USMFixtureTouch *crimeHeld=beginTouch(overlay,CGPointMake(CGRectGetMidX(actionBox),CGRectGetMidY(actionBox)));
++  BOOL crimeHeldStable=guestFrame().buttons==PADBIT(0);
++  crimeObserved=YES;
++  BOOL crimeReveal=overlay.visibleActionCount==8&&!usm_pad_actual_combat()&&overlay.visibleActionCount==8;
++  crimeHeldStable=crimeHeldStable&&guestFrame().buttons==PADBIT(0);
++  BOOL crimeScreenshot=captureOverlay(overlay,@"crime-overlay.png");
++  CGRect punchBox=fixtureActionBox(safe,USM_UI_LIVE_SPIDER|USM_UI_LIVE_COMBAT,USM_PUNCH),kickBox=fixtureActionBox(safe,USM_UI_LIVE_SPIDER|USM_UI_LIVE_COMBAT,USM_KICK);
++  tap(overlay,CGPointMake(CGRectGetMidX(punchBox),CGRectGetMidY(punchBox)));
++  BOOL crimePunch=!CGRectIsEmpty(punchBox)&&guestFrame().buttons==(PADBIT(0)|PADBIT(3));
++  tap(overlay,CGPointMake(CGRectGetMidX(kickBox),CGRectGetMidY(kickBox)));
++  BOOL crimeKick=!CGRectIsEmpty(kickBox)&&guestFrame().buttons==(PADBIT(0)|PADBIT(2));
++  endTouch(overlay,crimeHeld);BOOL crimeReleased=!guestFrame().buttons;
++  crimeObserved=NO;BOOL crimeCleared=overlay.visibleActionCount==5;
++  crimeObserved=YES;loading=YES;BOOL crimeLoading=overlay.visibleActionCount==0;loading=NO;
++  modal=YES;BOOL crimeModal=overlay.visibleActionCount==0;modal=NO;
++  direct=YES;usm_pad_context_scene(true,false);BOOL crimeMenu=overlay.visibleActionCount==0;direct=NO;usm_pad_context_scene(false,false);
++  usm_pad_observe_swing(0);usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.375f);BOOL crimeEscape=overlay.visibleActionCount==2;
++  BOOL crimeControls=crimeIdle&&crimeReveal&&crimeHeldStable&&crimePunch&&crimeKick&&crimeReleased&&crimeCleared&&crimeLoading&&crimeModal&&crimeMenu&&crimeEscape&&crimeScreenshot;
++  NSDictionary *crimePhases=@{@"idle":@(crimeIdle),@"revealed_before_attacker":@(crimeReveal),@"held_input_unchanged":@(crimeHeldStable),@"punch":@(crimePunch),@"kick":@(crimeKick),@"released":@(crimeReleased),@"cleared":@(crimeCleared),@"loading":@(crimeLoading),@"modal":@(crimeModal),@"menu":@(crimeMenu),@"escape":@(crimeEscape),@"screenshot":@(crimeScreenshot)};
++  fixtureControlSelected=NO;resetWorld(overlay);
+ 
+   /* Real UIKit map element and native pad pulse; prove modal/loader precedence. */
+   resetWorld(overlay);mapSeen=YES;usm_pad_context_scene(true,false);
+@@ -393,7 +503,7 @@
+    BOOL ended=!status.hidden&&overlay.hidden&&surface.hidden&&!active&&protectedSession(vc,NO);
+    BOOL diagnosticsFenced=copying&&[status.text containsString:@"Synthetic session completed"];
+    BOOL lobbyTimerStopped=lobbyTimer&&!lobbyTimer.valid&&![vc valueForKey:@"duoTimer"];
+-   writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@(visible),@"eagl_present":@(renderOK),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"context_visibility":@(contextOK),@"contextual_controls":@(contextual),@"layout_bounds":@(boundsOK),@"overlay_snapshots":@(snapshots),@"map_accessible_close":@(mapOK),@"stock_affordance":@(stockOK),@"joystick_handoff":@(handoff),@"immediate_pause_touch":@(pauseTouch),@"boost_touch":@(boost),@"boost_slide_reanchor":@(boostLatch),@"boost_slide_phases":boostLatchPhases,@"traversal_camera_ownership":@(traversalCamera),@"traversal_camera_phases":traversalPhases,@"escape_touch":@(escape),@"controller_reset":@(controllerLifecycle),@"controller_generation":@(generationFenced),@"terminal_diagnostic_fence":@(diagnosticsFenced),@"terminal_lobby_timer":@(lobbyTimerStopped),@"updater_stub_initialized":@(updaterInitialized),@"active_system_policy":@(startedPolicy),@"startup_ready":@(startupReady),@"startup_phases":startupPhases,@"startup_first_phases":firstPhases,@"startup_wait_ms":@(startupWaitMs),@"scope":@"actual production UIKit shell and pad; synthetic engine, typed coordinate touches, update/network stubs; no original game or physical controller"});
++   writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@(visible),@"eagl_present":@(renderOK),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"context_visibility":@(contextOK),@"contextual_controls":@(contextual),@"original_crime_controls":@(crimeControls),@"original_crime_control_phases":crimePhases,@"layout_bounds":@(boundsOK),@"overlay_snapshots":@(snapshots),@"map_accessible_close":@(mapOK),@"stock_affordance":@(stockOK),@"joystick_handoff":@(handoff),@"immediate_pause_touch":@(pauseTouch),@"boost_touch":@(boost),@"boost_slide_reanchor":@(boostLatch),@"boost_slide_phases":boostLatchPhases,@"traversal_camera_ownership":@(traversalCamera),@"traversal_camera_phases":traversalPhases,@"escape_touch":@(escape),@"controller_reset":@(controllerLifecycle),@"controller_generation":@(generationFenced),@"terminal_diagnostic_fence":@(diagnosticsFenced),@"terminal_lobby_timer":@(lobbyTimerStopped),@"updater_stub_initialized":@(updaterInitialized),@"startup_concurrency":@(startupConcurrency),@"inactive_open_fenced":@(inactiveOpenFenced),@"inactive_present_tested":@(inactivePresentTested),@"inactive_present_fenced":@(inactivePresentFenced),@"startup_prepare_calls":@(atomic_load(&updaterPrepareCalls)),@"startup_attach_calls":@(updaterAttachCalls),@"startup_engine_calls":@(atomic_load(&fixtureStartCalls)),@"startup_main_responsive":@(responsiveWhilePending),@"startup_stack_2m":@(atomic_load(&updaterStackReady)!=0),@"startup_completion_paused":@(completionStayedPaused),@"active_system_policy":@(startedPolicy),@"startup_ready":@(startupReady),@"startup_phases":startupPhases,@"startup_first_phases":firstPhases,@"startup_wait_ms":@(startupWaitMs),@"scope":@"actual production UIKit shell and pad; synthetic engine, typed coordinate touches, update/network stubs; no original game or physical controller"});
+   });
+ }
+ @end
+--- a/simulator-smoke/shell_test.sh
++++ b/simulator-smoke/shell_test.sh
+@@ -6,7 +6,7 @@
+ # Isolated test bundle only; never erase a simulator or touch any user install.
+ mkdir -p "$out"
+ rm -rf "$app"
+-rm -f "$out"/{missing,fixture}.json "$out"/{missing,fixture}.png "$out"/*-overlay.png "$out/touch-controls.png"
++rm -f "$out"/{missing,fixture,terminal}.json "$out"/{missing,fixture,terminal}.png "$out"/*-overlay.png "$out/touch-controls.png"
+ mkdir -p "$app"
+ cp port-app/Info.plist "$app/Info.plist"
+ /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier org.usm.shelltest' -c 'Set :CFBundleSupportedPlatforms:0 iPhoneSimulator' "$app/Info.plist"
+@@ -84,7 +84,7 @@
+             print(p.read_text(errors='replace')[:80000],flush=True)
+ PYDIAG
+ }
+-for mode in missing fixture; do
++for mode in missing fixture terminal; do
+  if [[ "$mode" == fixture ]]; then
+   mkdir -p "$app/game/Data" "$app/touch-icons"
+   # Synthetic PNG fixtures only; never copy original game artwork or audio.
+@@ -111,7 +111,7 @@
+   xcrun simctl uninstall "$sim" org.usm.shelltest || true
+   if xcrun simctl install "$sim" "$app" && container=$(xcrun simctl get_app_container "$sim" org.usm.shelltest data);then
+    test ! -f "$container/Documents/shell-test.json" || { echo "Unexpected stale fixture JSON in new install" >&2;exit 1; }
+-   if xcrun simctl launch "$sim" org.usm.shelltest;then
++   if SIMCTL_CHILD_USM_FIXTURE_TERMINAL_PRESTART=$([[ "$mode" == terminal ]]&&echo 1||echo 0) xcrun simctl launch "$sim" org.usm.shelltest;then
+     for i in {1..90};do test -f "$container/Documents/shell-test.json" && break;sleep 1;done
+     test ! -f "$container/Documents/shell-test.json" || break
+    fi
+@@ -123,7 +123,7 @@
+  test -n "$container" && test -f "$container/Documents/shell-test.json" || { echo "Shell fixture did not produce $mode.json after two clean launches" >&2;exit 1; }
+  cp "$container/Documents/shell-test.json" "$out/$mode.json"
+  if [[ "$mode" == fixture ]];then
+-  for image in touch-controls.png map-overlay.png stock-hub-overlay.png boost-overlay.png escape-overlay.png;do
++  for image in touch-controls.png map-overlay.png stock-hub-overlay.png boost-overlay.png escape-overlay.png crime-overlay.png;do
+    if [[ -s "$container/Documents/$image" ]];then cp "$container/Documents/$image" "$out/$image";else echo "Fixture did not produce expected overlay: $image";fi
+   done
+  fi
+@@ -139,18 +139,20 @@
+ def landscape_aspect(size):
+     return max(size)/min(size)
+ p=Path(sys.argv[1]);m=json.loads((p/'missing.json').read_text());f=json.loads((p/'fixture.json').read_text())
+-print(json.dumps({'missing':m,'fixture':f},indent=2))
++t=json.loads((p/'terminal.json').read_text());print(json.dumps({'missing':m,'fixture':f,'terminal':t},indent=2))
+ required_missing=('controls','missing_rejected','system_restored')
+-required_fixture=('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility','contextual_controls','layout_bounds','overlay_snapshots','map_accessible_close','stock_affordance','joystick_handoff','immediate_pause_touch','boost_touch','boost_slide_reanchor','traversal_camera_ownership','escape_touch','controller_reset','controller_generation','terminal_diagnostic_fence','terminal_lobby_timer','updater_stub_initialized','active_system_policy','startup_ready')
++required_fixture=('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility','contextual_controls','original_crime_controls','layout_bounds','overlay_snapshots','map_accessible_close','stock_affordance','joystick_handoff','immediate_pause_touch','boost_touch','boost_slide_reanchor','traversal_camera_ownership','escape_touch','controller_reset','controller_generation','terminal_diagnostic_fence','terminal_lobby_timer','updater_stub_initialized','active_system_policy','startup_ready','startup_concurrency','inactive_open_fenced')
+ failed=[f'missing.{k}' for k in required_missing if m.get(k) is not True]+[f'fixture.{k}' for k in required_fixture if f.get(k) is not True]
+-for image in ('touch-controls.png','map-overlay.png','stock-hub-overlay.png','boost-overlay.png','escape-overlay.png'):
++for image in ('touch-controls.png','map-overlay.png','stock-hub-overlay.png','boost-overlay.png','escape-overlay.png','crime-overlay.png'):
+  if not (p/image).is_file() or (p/image).stat().st_size==0:failed.append(image)
++if t.get('terminal_prestart_fenced') is not True: failed.append('terminal.terminal_prestart_fenced')
++if f.get('inactive_present_tested') is True and f.get('inactive_present_fenced') is not True: failed.append('fixture.inactive_present_fenced')
+ assert not failed,'shell fixture failures: '+', '.join(failed)
+ # UIKit screenshot of actual overlay points scaled by device renderer versus
+ # raw simctl display screenshot (rotation independent). This catches old
+ # 480x320 compatibility mode even when all point-layout checks pass.
+ screen=png_size(p/'fixture.png')
+-for image in ('touch-controls.png','map-overlay.png','stock-hub-overlay.png','boost-overlay.png','escape-overlay.png'):
++for image in ('touch-controls.png','map-overlay.png','stock-hub-overlay.png','boost-overlay.png','escape-overlay.png','crime-overlay.png'):
+     bounds=png_size(p/image)
+     assert abs(landscape_aspect(bounds)/landscape_aspect(screen)-1)<.025,(
+         f'Legacy/letterboxed UIKit viewport: {image} {bounds}, actual display {screen}')
+--- a/simulator-smoke/test_r21_integration_contract.py
++++ b/simulator-smoke/test_r21_integration_contract.py
+@@ -38,6 +38,9 @@
+ require(duo+'live.c','rigEpochSeq','invalidate_remote_pose')
+ require(duo+'peer_rig_family.h','peer_rig_inverse_digest','peer_rig_verify_inverse')
+ require(post+'hud.c','save_done_observe','usm_save_done_consume','fabsf(x)>5000')
++require(post+'hud.c','stock.active&&!stock.busy&&stock.trigger_known','after.manager_token==stock.manager_token','after.active_token==stock.active_token','after.trigger_token==stock.trigger_token','stock.busy||(stock.active&&!permit_crime)','[ORIGINAL_CRIME_PEER_RENDER]')
++require(post+'USMApp.m','preparationComplete','protectedDataAvailable','prepareStartup','attachStartup','setStartupSuspended')
++require('port-runtime/integration/adapt.py','Memoria insufficiente per avviare o continuare il gioco.','g_ctx_key_error')
+ require(post+'options.c','usm_city_alert_specific_crime','usm_city_alert_headline')
+ require(post+'USMApp.m','USMGameController','duo_title_confirm_request','room_stop')
+ require(net+'Nearby.inc','usm-roam21','room_start_sky','ul_control_encode_sky','UL_ABORT_CMD')
+@@ -55,7 +58,7 @@
+ info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
+ assert info['CFBundleIdentifier']=='org.usm.personal'
+ assert info['UILaunchScreen']=={}
+-assert info['CFBundleShortVersionString']=='1.21' and info['CFBundleVersion']=='21'
++assert info['CFBundleShortVersionString']=='1.22' and info['CFBundleVersion']=='22'
+ assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
+ over=root/'r11-overrides'
+ manifest=json.loads((over/'manifest.json').read_text())
+@@ -67,4 +70,4 @@
+     assert len(b)==row['bytes'] and hashlib.sha256(b).hexdigest()==row['sha256'],row['path']
+ for key in [('pre','port-input/hud_placement.h'),('pre','ios-runtime-draft/title_custom_gesture.h'),('pre','ios-runtime-draft/title_native_scope.h'),('post','simulator-smoke/online-prep/duo-integration/duo_title_lifecycle.h')]:
+     assert key in keys,key
+-print(f'R21 source integration contract: preserved controls, native menu/stock route, auth/sky, live original progress/crime gates, {len(keys)} exact override hashes PASS (not gameplay)')
++print(f'R22 preserves R21 source integration contract: preserved controls, native menu/stock route, auth/sky, live original progress/crime gates, {len(keys)} exact override hashes PASS (not gameplay)')
+--- a/simulator-smoke/update-native/UpdateCoordinator.h
++++ b/simulator-smoke/update-native/UpdateCoordinator.h
+@@ -1,5 +1,7 @@
+ #import <UIKit/UIKit.h>
+ @interface USMUpdateCoordinator : NSObject
+ -(instancetype)initWithController:(UIViewController*)controller support:(NSURL*)base;
++-(void)prepareStartup;
++-(void)attachStartup;
+ -(void)syncTitle:(BOOL)visible;
+ @end
