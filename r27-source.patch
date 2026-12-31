@@ -842,3 +842,14 @@
   uint32_t sk,ik;assert(usm_original_crime_active_key(&sk,&ik)&&sk==2&&ik==1);
   modal=true;original_crime_observe(&c);modal=false;fake_now+=110000000ull;original_crime_observe(&c);assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
   // An actual idle sample resets the latch, even for the same authored key.
+--- a/simulator-smoke/test_r21_integration_contract.py
++++ b/simulator-smoke/test_r21_integration_contract.py
+@@ -67,7 +67,7 @@
+ info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
+ assert info['CFBundleIdentifier']=='org.usm.personal'
+ assert info['UILaunchScreen']=={}
+-assert info['CFBundleShortVersionString']=='1.26' and info['CFBundleVersion']=='26'
++assert info['CFBundleShortVersionString']=='1.27' and info['CFBundleVersion']=='27'
+ assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
+ over=root/'r11-overrides'
+ manifest=json.loads((over/'manifest.json').read_text())

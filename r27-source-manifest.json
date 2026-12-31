@@ -142,5 +142,11 @@
     "before": "fff9c70107e0ba58c1e8741c9579b9893c72158675efc9636375dac075ef4fe5",
     "after": "a1075dec09d550fd073c7876c3da817f35d5552f659bdc636b17d09eefc94ad3",
     "bytes": 11821
+  },
+  {
+    "path": "simulator-smoke/test_r21_integration_contract.py",
+    "before": "0c135d2353fbdacf3764e428bd4290b980b10d0f38920f0654c79d23efe470af",
+    "after": "c4f18d3f17c232d96eeb6ff7465ab49497335b1ffe8c1f052b6d752c8a6616bf",
+    "bytes": 7219
   }
 ]
