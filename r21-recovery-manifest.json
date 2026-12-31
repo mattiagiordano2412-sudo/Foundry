@@ -42,6 +42,12 @@
     "bytes": 1371
   },
   {
+    "path": "port-input/tests/boost_latch_test.c",
+    "before": null,
+    "after": "a4e3d06de0d6a61437ba25770fa1f4bec7f155367823d49107d9054659eab7fc",
+    "bytes": 3404
+  },
+  {
     "path": "port-input/tests/boost_layout.c",
     "before": null,
     "after": "e2b6c2b89add0e418fc272f7f2de5e0b27237344fae2c07a3db0dd5160e5302d",
@@ -290,7 +296,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "881836850a93709ee72599ebc9f9fa7dbe40bda2a861a9addf7096cde2bc1774",
-    "after": "de304d66e2c08752fd27b00f8aaee44981d25bd65f0916a4085af671c86268f9",
+    "after": "da6fe72f70b03d34eb8bd9f6e3d7bf2669b9b52fca26bb70e0c0543739af187a",
     "bytes": 10223
   },
   {
@@ -392,8 +398,8 @@
   {
     "path": "r11-overrides/pre/port-input/USMTouchView.m",
     "before": "42c1ddcb1b2b46e9c6b173fd79fa1d05df991da456e22275a9ea3d55a701525a",
-    "after": "3c379f2238bc504559097b9ddc4d89df517c5fb8facf0e1547314827630a2e48",
-    "bytes": 47810
+    "after": "1718450f21e73adccc09cc2adc8d02f95638c123e5350179d7e1dfed0ef09689",
+    "bytes": 48787
   },
   {
     "path": "r11-overrides/pre/port-input/hud_placement.h",
@@ -404,14 +410,14 @@
   {
     "path": "r11-overrides/pre/port-input/pad.c",
     "before": "8c1f399c00e1b6e143f177cba3247d47baefbf0a3d8861e9501a0cd80616b503",
-    "after": "d46f8d852bbb777ab73b84485fffa1f58d90d385c63b2c8713612c04bea89c04",
-    "bytes": 35606
+    "after": "5b1fe24e31246d626cec54df3b2740f0fd53e8c7653c6a12062aeedc2a1194e8",
+    "bytes": 35860
   },
   {
     "path": "r11-overrides/pre/port-input/pad.h",
     "before": "78a6ef2137eb6a41be1b953d03ab82899fbf3d3f1c0077397d0e850a001862a7",
-    "after": "6bab177cf97fa9ec03e7910071a28fa280bddac0157464faa3bac7d56cd22688",
-    "bytes": 6323
+    "after": "6c50137cb11ee84c8278cbdcce6f7db8d55cc018abd286fd11f18f0d10c7c60b",
+    "bytes": 6541
   },
   {
     "path": "r11-overrides/pre/port-input/physical_gamepad.h",
@@ -428,8 +434,8 @@
   {
     "path": "simulator-smoke/compile_r11_device.sh",
     "before": "acae309f394d29d6a2fbae0904fab8ea7e18375eaae8918ec93a4e0d10d8cb03",
-    "after": "0386716cde70733785c6904288da7163be22538d27c52d359e8ca9ea148914b4",
-    "bytes": 14909
+    "after": "ff9039c59d6e5ea3d51e64e05585ca6214daeac5d2be205158e817b3bd28d951",
+    "bytes": 14926
   },
   {
     "path": "simulator-smoke/online-prep/duo-integration/city_alert_kind.h",
@@ -596,14 +602,14 @@
   {
     "path": "simulator-smoke/shell_fixture.m",
     "before": "b08fd06d8d5e136d90b80a8394d5d93f9150da1923f321b0ea4a42e89c6992f9",
-    "after": "452873a0637deb30ac6f7906f761778b521bc6b6f51badcccd33c67bc522750e",
-    "bytes": 26171
+    "after": "850ad33c54779601409613eb7a6dab7a7e98de2ac7af0c2248b20e174b846089",
+    "bytes": 31251
   },
   {
     "path": "simulator-smoke/shell_test.sh",
     "before": "dd09639c45f688a5d5531075d9b9a91a56048b633db0e9935a9747fc682d771d",
-    "after": "54d6b4c9ee3454c5bbcfa4f6084bf64d45a5ca2c66181d11eced1b8cbcee32b0",
-    "bytes": 7787
+    "after": "7e5725d9546fc86206d50eef7fb002667175baa2c71b0b3776d27f7862e7293a",
+    "bytes": 7810
   },
   {
     "path": "simulator-smoke/test_city_event_heading.c",
@@ -690,10 +696,16 @@
     "bytes": 2502
   },
   {
+    "path": "simulator-smoke/test_peer_rig_inverse_synthetic.c",
+    "before": null,
+    "after": "8eafd3e20fcff9c686c421a36165a3f06ce698d5a0a5ff04071a030b3fb43024",
+    "bytes": 1843
+  },
+  {
     "path": "simulator-smoke/test_r21_integration_contract.py",
     "before": null,
-    "after": "52c4d51417ac67e8a14702567eb86428d2868ee70669dce29fe6d54b535e6382",
-    "bytes": 5440
+    "after": "e04d504b0d86b66bcc258a32c67028da5ff64dc973fa6974f78ecbca3ed3fce2",
+    "bytes": 5589
   },
   {
     "path": "simulator-smoke/test_render_pause_gate.py",
