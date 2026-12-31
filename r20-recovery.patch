@@ -94,6 +94,52 @@
 + usm_pad_context_movie(true);p=frame(t+NS(20));assert(!p.lx&&!p.ly);
 + puts("Original observed swing input assist: preserved stick radius, bounded turn, immediate reversal/release, no scope/mission/combat/unknown input mutation PASS");
 +}
+--- /dev/null
++++ b/port-input/tests/webzip_slide.c
+@@ -0,0 +1,43 @@
++#include "pad.h"
++#include <assert.h>
++#include <stdio.h>
++#include <time.h>
++#include <stdint.h>
++#define NS(ms) ((uint64_t)(ms)*UINT64_C(1000000))
++#define J (UINT64_C(1)<<1)
++#define L (UINT64_C(1)<<6)
++#define R (UINT64_C(1)<<7)
++static uint64_t now(void){struct timespec t;assert(clock_gettime(CLOCK_MONOTONIC,&t)==0);return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
++static void reset(void){usm_pad_context_scene(false,false);usm_pad_context_movie(false);usm_pad_menu_set_open(false);usm_pad_reset();usm_pad_swap_ab(false);usm_pad_observe_swing(1);}
++static uint64_t frame(uint64_t t){usm_pad_guest_frame();return usm_pad_guest_snapshot_ex(t,true,true).buttons;}
++static uint64_t held_swing(uint64_t owner){reset();uint64_t t=now();usm_pad_button(owner,USM_SWING,true);assert(frame(t+NS(1))==R);return t;}
++int main(void){
++ uint64_t t=held_swing(1);
++ assert(!usm_pad_mobile_webzip_slide(2,true,t+NS(2))); /* other finger cannot borrow R2 */
++ assert(usm_pad_mobile_webzip_slide(1,true,t+NS(2)));
++ assert(!usm_pad_mobile_webzip_slide(1,true,t+NS(3))); /* stationary inside */
++ assert(frame(t+NS(4))==(L|R));assert(frame(t+NS(20))==R);
++ assert(!usm_pad_mobile_webzip_slide(1,true,t+NS(22)));assert(frame(t+NS(35))==R);
++ assert(!usm_pad_mobile_webzip_slide(1,false,t+NS(36)));assert(usm_pad_mobile_webzip_slide(1,true,t+NS(37)));
++ assert(frame(t+NS(38))==(L|R));assert(frame(t+NS(54))==R);
++ /* Actual native state loss clears an undelivered pulse, stays latched until left. */
++ assert(!usm_pad_mobile_webzip_slide(1,false,t+NS(55)));assert(usm_pad_mobile_webzip_slide(1,true,t+NS(56)));
++ usm_pad_observe_swing(0);assert(frame(t+NS(57))==R);usm_pad_observe_swing(1);
++ assert(!usm_pad_mobile_webzip_slide(1,true,t+NS(58)));assert(frame(t+NS(59))==R);
++ assert(!usm_pad_mobile_webzip_slide(1,false,t+NS(60)));assert(usm_pad_mobile_webzip_slide(1,true,t+NS(61)));
++ assert(frame(t+NS(62))==(L|R));usm_pad_release(1);assert(!frame(t+NS(63)));
++ t=held_swing(3);assert(usm_pad_mobile_webzip_slide(3,true,t+NS(2)));usm_pad_release(3);assert(!frame(t+NS(3))); /* no orphan L2 */
++ t=held_swing(4);assert(usm_pad_mobile_webzip_slide(4,true,t+NS(2)));usm_pad_cancel(4);assert(!frame(t+NS(3)));
++ t=held_swing(5);assert(usm_pad_mobile_webzip_slide(5,true,t+NS(2)));usm_pad_button(5,USM_SWING,false);assert(!frame(t+NS(3)));
++ t=held_swing(6);assert(usm_pad_mobile_webzip_slide(6,true,t+NS(2)));usm_pad_context_movie(true);assert(!frame(t+NS(3)));
++ t=held_swing(7);assert(usm_pad_mobile_webzip_slide(7,true,t+NS(2)));assert(frame(t+NS(270))==R); /* stale native observation denies queue */
++ t=held_swing(8);usm_pad_button(81,USM_ZIP,true);assert(frame(t+NS(2))==(L|R));assert(!usm_pad_mobile_webzip_slide(8,true,t+NS(3)));usm_pad_release(81);assert(frame(t+NS(4))==R);assert(!usm_pad_mobile_webzip_slide(8,true,t+NS(5))); /* manual L2 wins, leave to rearm */
++ assert(!usm_pad_mobile_webzip_slide(8,false,t+NS(6)));assert(usm_pad_mobile_webzip_slide(8,true,t+NS(7)));assert(frame(t+NS(8))==(L|R));
++ t=held_swing(9);usm_pad_observe_swing(-1);assert(!usm_pad_mobile_webzip_slide(9,true,t+NS(2)));assert(frame(t+NS(3))==R);
++ t=held_swing(91);assert(usm_pad_mobile_webzip_slide(91,true,t+NS(2)));usm_pad_escape_reader(100,0);usm_pad_escape_draw(200,.5f);assert(usm_pad_escape_target(NULL));assert(frame(t+NS(3))==R);assert(!usm_pad_mobile_webzip_slide(91,false,t+NS(4)));assert(!usm_pad_mobile_webzip_slide(91,true,t+NS(5))); /* real escape meter cannot consume slide */
++ /* Original combined touch remains unchanged; only a promoted original Jump
++    contact may slide before/after switching from Jump to R2. */
++ reset();t=now();usm_pad_mobile_jump_begin(10,t);assert(frame(t+NS(1))==J);assert(!usm_pad_mobile_webzip_slide(10,true,t+NS(2)));assert(frame(t+NS(200))==R);assert(!usm_pad_mobile_webzip_slide(10,true,t+NS(201)));assert(!usm_pad_mobile_webzip_slide(10,false,t+NS(202)));assert(usm_pad_mobile_webzip_slide(10,true,t+NS(203)));assert(frame(t+NS(204))==(L|R));assert(frame(t+NS(220))==R);
++ reset();t=now();usm_pad_buttons(11,(1u<<USM_ZIP)|(1u<<USM_SWING),true);assert(frame(t+NS(1))==(L|R));assert(!usm_pad_mobile_webzip_slide(11,true,t+NS(2)));usm_pad_release(11);assert(!frame(t+NS(3)));
++ puts("Single-thumb Webzip: actual same-owner R2, one entry/leave rearm, independent raw L2, telemetry loss/cancel/release/context/stale and hold-Jump promotion PASS");return 0;
++}
 --- a/port-runtime/integration/city_neon_vivid.py
 +++ b/port-runtime/integration/city_neon_vivid.py
 @@ -20,7 +20,11 @@
@@ -109,9 +155,196 @@
   "      float peak = max(x.r,max(x.g,x.b));\\n"
   "      float chroma = peak-min(x.r,min(x.g,x.b));\\n"
   "      float signage = smoothstep(0.28,0.72,peak)*smoothstep(0.08,0.32,chroma);\\n"
+--- a/port-runtime/wardrobe/wardrobe_art_pose.c
++++ b/port-runtime/wardrobe/wardrobe_art_pose.c
+@@ -17,18 +17,18 @@
+ static void ry(float*m,float a,const float*p){ident(m);float c=cosf(a),s=sinf(a);m[0]=m[10]=c;m[2]=-s;m[8]=s;at(m,p);}
+ static float radians(float a){return a*.017453292519943295f;}
+ bool wd_art_pose(unsigned rig,uint64_t ns,float (*out)[16],unsigned n,void*unused){
+- (void)unused;if(!out||rig>=WD_COUNT||n!=p[rig].bones)return false;const AP*q=p+rig;
++ (void)unused;if(!out||rig>=WD_PUNK||!n||n!=p[rig].bones)return false;const AP*q=p+rig;WDShowcaseProfile profile=wd_showcase_profile(rig);float show=wd_showcase_blend(ns);
+  for(unsigned i=0;i<n;i++)ident(out[i]);
+  float time=(float)fmod((double)ns/1e9,12.0),breath=sinf(time*6.283185307f/4.f);
+  for(int sign=-1;sign<=1;sign+=2){
+   unsigned cl=sign<0?q->lcl:q->rcl,up=sign<0?q->lup:q->rup,fo=sign<0?q->lf:q->rf,end=sign<0?q->rcl-1:q->rend;
+   float pivot[3]={sign*q->sx,q->sy,q->z},elbow[3]={sign*q->ex,q->ey,q->z};
+   float clav[16],upper[16],fore[16],bend[16],cp[3]={sign*q->sx*.40f,q->sy,q->z};
+-  float angle=rig==WD_VENOM?50.f:65.f;angle+=(sign<0?2.f:-1.f)+1.2f*breath;
++  float angle=rig==WD_VENOM?50.f:65.f;angle+=(sign<0?2.f:-1.f)+1.2f*breath+show*(sign<0?profile.left:profile.right);
+   rz(clav,-sign*radians(5.f),cp);
+   rz(upper,-sign*radians(angle),pivot);
+   /* elbow bends slightly toward chest depth; actual original weighted vertex groups retained. */
+-  ry(bend,-sign*radians((rig==WD_VENOM?16.f:13.f)+1.2f*breath),elbow);
++  ry(bend,-sign*radians((rig==WD_VENOM?16.f:13.f)+1.2f*breath+show*profile.bend),elbow);
+   mul(bend,upper,fore);
+   memcpy(out[cl],clav,64);memcpy(out[up],upper,64);
+   for(unsigned i=fo;i<=end;i++)memcpy(out[i],fore,64);
+--- a/port-runtime/wardrobe/wardrobe_gl.c
++++ b/port-runtime/wardrobe/wardrobe_gl.c
+@@ -11,8 +11,24 @@
+ typedef struct {WardrobeMesh mesh;uint8_t *bytes;GLuint vao,vbo,ebo,tex[WARDROBE_MAX_SECTIONS];float *verts;Target portrait;bool loaded,framed;float center[3],height,radius;} Model;
+ typedef struct {GLint fb,readfb,rb,program,vao,buffer,active,tex0,vp[4],unpack,depthfunc;GLfloat clear[4],depthclear;GLboolean en[5],cm[4],dm;} Saved;
+ static Model models[WD_COUNT];static Target preview;
+-static GLuint prog;static GLint uAngle,uCenter,uHalf,uAspect,uTint,uTex,uInk,uRig;
+-static WDPoseSource pose_source;static void*pose_ctx;static bool ready,prep_attempted;static uint32_t previews;
++static GLuint prog;static GLint uAngle,uCenter,uHalf,uAspect,uTint,uTex,uInk,uRig,uPortrait;
++static WDPoseSource pose_source;static void*pose_ctx;static bool ready;static uint32_t previews;
++static unsigned prep_attempts,optional_next;
++static uint64_t prep_retry_ns,prep_clock;
++static float prepared_aspect;
++#ifndef WD_HOST_GLES
++/* This standalone source is NOT force-included with android_compat.h by
++   compile_r11_device.sh. Use the actual authorized resource overlay mapper. */
++extern FILE *usm_fopen(const char*,const char*);
++#endif
++static FILE* wardrobe_open(const char*path){
++#ifdef WD_HOST_GLES
++ return fopen(path,"rb");
++#else
++ return usm_fopen(path,"rb");
++#endif
++}
++
+ static const GLenum caps[]={GL_DEPTH_TEST,GL_BLEND,GL_CULL_FACE,GL_SCISSOR_TEST,GL_STENCIL_TEST};
+ static const char*names[WD_COUNT]={"CH_VWR_ULTIMATE_SPIDERMAN_VWR.PCPACK","CH_VWR_USM_BLACKSUIT.PCPACK","CH_VWR_USM_WRESTLING.PCPACK","CH_VWR_ARACHNO_MAN.PCPACK","CH_VWR_PETER_PARKER_VIEWER.PCPACK","CH_VWR_PETER_HOODED_VIEWER.PCPACK","CH_VWR_VENOM_VIEWER.PCPACK","PUNK.WD"};
+ static const uint32_t ids[WD_COUNT]={0x1189ab87,0xe9216c56,0x5abbff33,0x23c02ad7,0xa4797464,0x92cbc372,0x08909065};
+@@ -27,8 +43,8 @@
+ static GLuint shader(GLenum type,const char*s){GLuint g=glCreateShader(type);if(!g)return 0;glShaderSource(g,1,&s,NULL);glCompileShader(g);GLint ok=0;glGetShaderiv(g,GL_COMPILE_STATUS,&ok);if(!ok){glDeleteShader(g);return 0;}return g;}
+ static bool program(void){if(prog)return true;
+  const char*vs="#version 300 es\nprecision highp float;layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec2 uv;out vec2 vUV;out vec3 vN;uniform float angle,halfHeight,aspect;uniform vec3 center;void main(){float c=cos(angle),s=sin(angle);mat3 R=mat3(c,0.,s,0.,1.,0.,-s,0.,c);vec3 q=R*(p-center);gl_Position=vec4(q.x/(halfHeight*aspect),q.y/halfHeight,-q.z/(halfHeight*5.),1.);vN=R*n;vUV=uv;}";
+- const char*fs="#version 300 es\nprecision mediump float;in vec2 vUV;in vec3 vN;uniform sampler2D diffuse;uniform vec4 tint;uniform float inkBody;uniform float rigId;out vec4 color;void main(){vec4 b=texture(diffuse,vUV);if(b.a<.08)discard;vec3 N=normalize(vN);float d=max(0.,dot(N,normalize(vec3(-.32,.68,1.))));float band=smoothstep(.35,.38,d)*.33+smoothstep(.72,.76,d)*.24;vec3 original=b.rgb*tint.rgb;vec3 comic=original*(.32+band);if(inkBody>.5){float rim=smoothstep(.70,.77,d);vec3 deep=vec3(.014,.019,.032);comic=mix(deep,original*.54,rim*.68);comic+=vec3(.028,.035,.047)*smoothstep(.37,.40,d);}else{comic=pow(max(comic,vec3(0.)),vec3(.88));if(rigId<.5){float k=max(max(b.r,b.g),b.b);float lit=.45+band;if(b.b>b.r*1.16&&b.b>b.g*1.10)comic=vec3(.045,.15,.46)*k*(.54+band);else if(b.r>b.b*1.22&&b.r>b.g*1.15)comic=vec3(.94,.070,.045)*k*lit;}}if(tint.r>.95&&min(min(b.r,b.g),b.b)>.52)comic=mix(comic,b.rgb,.75);color=vec4(clamp(comic,0.,1.),b.a);}";
+- GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);return false;}prog=glCreateProgram();glAttachShader(prog,v);glAttachShader(prog,f);glLinkProgram(prog);glDeleteShader(v);glDeleteShader(f);GLint ok=0;glGetProgramiv(prog,GL_LINK_STATUS,&ok);if(!ok){glDeleteProgram(prog);prog=0;return false;}uAngle=glGetUniformLocation(prog,"angle");uCenter=glGetUniformLocation(prog,"center");uHalf=glGetUniformLocation(prog,"halfHeight");uAspect=glGetUniformLocation(prog,"aspect");uTint=glGetUniformLocation(prog,"tint");uTex=glGetUniformLocation(prog,"diffuse");uInk=glGetUniformLocation(prog,"inkBody");uRig=glGetUniformLocation(prog,"rigId");return uAngle>=0&&uCenter>=0&&uHalf>=0&&uAspect>=0&&uTint>=0&&uTex>=0&&uInk>=0&&uRig>=0;}
++ const char*fs="#version 300 es\nprecision mediump float;in vec2 vUV;in vec3 vN;uniform sampler2D diffuse;uniform vec4 tint;uniform float inkBody;uniform float rigId;uniform float portraitMode;out vec4 color;void main(){vec4 b=texture(diffuse,vUV);if(b.a<.08)discard;vec3 N=normalize(vN);float d=max(0.,dot(N,normalize(vec3(-.32,.68,1.))));float band=smoothstep(.35,.38,d)*.33+smoothstep(.72,.76,d)*.24;vec3 original=b.rgb*tint.rgb;vec3 comic=original*(.32+band);if(inkBody>.5){float rim=smoothstep(.70,.77,d);vec3 deep=vec3(.014,.019,.032);comic=mix(deep,original*.54,rim*.68);comic+=vec3(.028,.035,.047)*smoothstep(.37,.40,d);}else{comic=pow(max(comic,vec3(0.)),vec3(.88));if(rigId<.5){float k=max(max(b.r,b.g),b.b);float lit=.45+band;if(b.b>b.r*1.16&&b.b>b.g*1.10)comic=vec3(.045,.15,.46)*k*(.54+band);else if(b.r>b.b*1.22&&b.r>b.g*1.15)comic=vec3(.94,.070,.045)*k*lit;}}if(tint.r>.95&&min(min(b.r,b.g),b.b)>.52)comic=mix(comic,b.rgb,.75);float edge=1.-smoothstep(.10,.43,abs(N.z));comic=mix(comic,comic*.52,edge*.58*portraitMode);color=vec4(clamp(comic,0.,1.),b.a);}";
++ GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);return false;}prog=glCreateProgram();glAttachShader(prog,v);glAttachShader(prog,f);glLinkProgram(prog);glDeleteShader(v);glDeleteShader(f);GLint ok=0;glGetProgramiv(prog,GL_LINK_STATUS,&ok);if(!ok){glDeleteProgram(prog);prog=0;return false;}uAngle=glGetUniformLocation(prog,"angle");uCenter=glGetUniformLocation(prog,"center");uHalf=glGetUniformLocation(prog,"halfHeight");uAspect=glGetUniformLocation(prog,"aspect");uTint=glGetUniformLocation(prog,"tint");uTex=glGetUniformLocation(prog,"diffuse");uInk=glGetUniformLocation(prog,"inkBody");uRig=glGetUniformLocation(prog,"rigId");uPortrait=glGetUniformLocation(prog,"portraitMode");bool valid=uAngle>=0&&uCenter>=0&&uHalf>=0&&uAspect>=0&&uTint>=0&&uTex>=0&&uInk>=0&&uRig>=0&&uPortrait>=0;if(!valid){glDeleteProgram(prog);prog=0;}return valid;}
+ static void model_free(Model*m){target_free(&m->portrait);if(m->vao)glDeleteVertexArrays(1,&m->vao);if(m->vbo)glDeleteBuffers(1,&m->vbo);if(m->ebo)glDeleteBuffers(1,&m->ebo);glDeleteTextures(WARDROBE_MAX_SECTIONS,m->tex);wardrobe_free(&m->mesh);free(m->verts);free(m->bytes);memset(m,0,sizeof *m);}
+ static bool model(unsigned id){Model*m=&models[id];if(m->loaded)return true;char path[512];
+ #ifdef WD_HOST_GLES
+@@ -36,7 +52,7 @@
+ #else
+  snprintf(path,sizeof path,"romfs:/Data/packs/pc/%s",names[id]);
+ #endif
+- FILE*f=fopen(path,"rb");if(!f)return false;if(fseek(f,0,SEEK_END)){fclose(f);return false;}long n=ftell(f);if(n<=0||n>32*1024*1024||fseek(f,0,SEEK_SET)){fclose(f);return false;}m->bytes=malloc((size_t)n);bool ok=m->bytes&&fread(m->bytes,1,(size_t)n,f)==(size_t)n;fclose(f);if(!ok||!(id==WD_PUNK?punk_read(m->bytes,(size_t)n,&m->mesh):wardrobe_parse(m->bytes,(size_t)n,ids[id],&m->mesh)))goto fail;
++ FILE*f=wardrobe_open(path);if(!f)return false;if(fseek(f,0,SEEK_END)){fclose(f);return false;}long n=ftell(f);if(n<=0||n>32*1024*1024||fseek(f,0,SEEK_SET)){fclose(f);return false;}m->bytes=malloc((size_t)n);bool ok=m->bytes&&fread(m->bytes,1,(size_t)n,f)==(size_t)n;fclose(f);if(!ok||!(id==WD_PUNK?punk_read(m->bytes,(size_t)n,&m->mesh):wardrobe_parse(m->bytes,(size_t)n,ids[id],&m->mesh)))goto fail;
+  m->verts=malloc((size_t)m->mesh.vertex_count*8*sizeof(float));if(!m->verts)goto fail;glGenVertexArrays(1,&m->vao);glBindVertexArray(m->vao);glGenBuffers(1,&m->vbo);glBindBuffer(GL_ARRAY_BUFFER,m->vbo);glBufferData(GL_ARRAY_BUFFER,(size_t)m->mesh.vertex_count*8*sizeof(float),NULL,GL_DYNAMIC_DRAW);glGenBuffers(1,&m->ebo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,m->ebo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,(size_t)m->mesh.index_count*4,m->mesh.indices,GL_STATIC_DRAW);for(unsigned i=0;i<3;i++){glEnableVertexAttribArray(i);glVertexAttribPointer(i,i==2?2:3,GL_FLOAT,GL_FALSE,32,(const void*)(uintptr_t)(i==0?0:i==1?12:24));}glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+  for(unsigned i=0;i<m->mesh.texture_count;i++){uint8_t*rgba=NULL;unsigned w=0,h=0;if(id==WD_PUNK){w=i?1024:256;h=i?1024:1;rgba=malloc(w*h*4);if(!rgba)goto fail;memcpy(rgba,m->mesh.texture[i].data,w*h*4);}else if(!wardrobe_rgba(&m->mesh.texture[i],&rgba,&w,&h))goto fail;glGenTextures(1,&m->tex[i]);glBindTexture(GL_TEXTURE_2D,m->tex[i]);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba);free(rgba);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);}
+  if(glGetError()!=0)goto fail;
+@@ -45,24 +61,60 @@
+  m->loaded=m->vao&&m->vbo&&m->ebo;return m->loaded;
+  fail:model_free(m);return false;}
+ static GLuint texture(Model*m,uint32_t h){for(unsigned i=0;i<m->mesh.texture_count;i++)if(m->mesh.texture[i].hash==h)return m->tex[i];return 0;}
+-static bool draw(unsigned id,float angle,bool portrait,unsigned w,unsigned h,float target_aspect,uint64_t now,bool rest,GLuint*out){if(id>=WD_COUNT||!isfinite(angle)||!isfinite(target_aspect)||target_aspect<.25f||target_aspect>4.f||!out||!w||!h)return false;*out=0;Saved s;save(&s);bool ok=false;if(glGetError()!=0)goto end;
++static bool draw(unsigned id,float angle,bool portrait,unsigned w,unsigned h,float target_aspect,uint64_t now,bool rest,GLuint*out){if(id>=WD_COUNT||!isfinite(angle)||!isfinite(target_aspect)||target_aspect<.25f||target_aspect>4.f||!out||!w||!h)return false;*out=0;/* A previous guest draw may have left a stale error. Isolate this
++   renderer's own GL work; do not make a single earlier error permanent. */
++ unsigned drain=0;while(glGetError()!=0)if(++drain>=8)return false;
++ Saved s;save(&s);bool ok=false;if(glGetError()!=0)goto end;
+  if(!program()||!model(id))goto end;Model*m=&models[id];float mats[WARDROBE_MAX_BONES][16];const float(*skin)[16]=NULL;
+  if(!rest&&id!=WD_PUNK){if(!pose_source||!pose_source(id,now,mats,m->mesh.bone_count,pose_ctx))goto end;skin=mats;}
+  if(!wardrobe_skin(&m->mesh,skin,m->mesh.bone_count,m->verts,(size_t)m->mesh.vertex_count*8))goto end;
+  Target*t=portrait?&m->portrait:&preview;if(!target_make(t,w,h))goto end;
+  if(!m->framed){float lo[3]={1e8f,1e8f,1e8f},hi[3]={-1e8f,-1e8f,-1e8f};for(unsigned i=0;i<m->mesh.vertex_count;i++)for(unsigned j=0;j<3;j++){float x=m->verts[i*8+j];lo[j]=fminf(lo[j],x);hi[j]=fmaxf(hi[j],x);}for(unsigned j=0;j<3;j++)m->center[j]=.5f*(lo[j]+hi[j]);m->height=hi[1]-lo[1];m->radius=0;for(unsigned i=0;i<m->mesh.vertex_count;i++){float x=m->verts[i*8]-m->center[0],z=m->verts[i*8+2]-m->center[2];m->radius=fmaxf(m->radius,hypotf(x,z));}if(!isfinite(m->height)||m->height<.25f||m->height>10.f||!isfinite(m->radius)||m->radius>10.f)goto end;m->framed=true;}
+- float center[3];memcpy(center,m->center,sizeof center);float aspect=target_aspect,half=fmaxf(m->height*.60f,m->radius/aspect*1.12f);if(portrait){center[1]+=m->height*.34f;half=m->height*.18f;}if(!isfinite(half)||half<.001f)goto end;
++ float center[3];memcpy(center,m->center,sizeof center);float aspect=target_aspect,half=fmaxf(m->height*.60f,m->radius/aspect*1.12f);if(portrait){WDShowcaseProfile p=wd_showcase_profile(id);center[1]+=m->height*p.center;half=m->height*p.half;}if(!isfinite(half)||half<.001f)goto end;
+  glBindFramebuffer(GL_FRAMEBUFFER,t->fb);glViewport(0,0,w,h);glDisable(GL_BLEND);glDisable(GL_CULL_FACE);glDisable(GL_SCISSOR_TEST);glDisable(GL_STENCIL_TEST);glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDepthFunc(GL_LEQUAL);glColorMask(1,1,1,1);glClearColor(0,0,0,0);glClearDepthf(1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+- glUseProgram(prog);glUniform1f(uAngle,angle);glUniform3f(uCenter,center[0],center[1],center[2]);glUniform1f(uHalf,half);glUniform1f(uAspect,aspect);glUniform1i(uTex,0);glUniform1f(uRig,(float)id);glBindVertexArray(m->vao);glBindBuffer(GL_ARRAY_BUFFER,m->vbo);glBufferSubData(GL_ARRAY_BUFFER,0,(size_t)m->mesh.vertex_count*8*sizeof(float),m->verts);
++ glUseProgram(prog);glUniform1f(uAngle,angle);glUniform3f(uCenter,center[0],center[1],center[2]);glUniform1f(uHalf,half);glUniform1f(uAspect,aspect);glUniform1i(uTex,0);glUniform1f(uRig,(float)id);glUniform1f(uPortrait,portrait?1.f:0.f);glBindVertexArray(m->vao);glBindBuffer(GL_ARRAY_BUFFER,m->vbo);glBufferSubData(GL_ARRAY_BUFFER,0,(size_t)m->mesh.vertex_count*8*sizeof(float),m->verts);
+  for(unsigned i=0;i<m->mesh.section_count;i++){WardrobeSection*q=&m->mesh.section[i];GLuint tx=texture(m,q->texture_hash);if(!tx)goto end;glBindTexture(GL_TEXTURE_2D,tx);glUniform4fv(uTint,1,q->tint);/* Wardrobe-only authored comic treatment of native dark material variants: never changes gameplay assets. */glUniform1f(uInk,((id==WD_BLACK||id==WD_VENOM)&&q->tint[0]>.58f&&q->tint[0]<.61f)?1.f:0.f);glDrawElements(GL_TRIANGLES,q->index_count,GL_UNSIGNED_INT,(const void*)(uintptr_t)(q->first_index*4u));}
+  if(glGetError()!=0)goto end;*out=t->color;ok=true;
+  end:restore(&s);return ok;}
+-void usm_wardrobe_gl_set_pose_source(WDPoseSource fn,void*ctx){pose_source=fn;pose_ctx=ctx;ready=false;prep_attempted=false;previews=0;for(unsigned i=0;i<WD_COUNT;i++)models[i].framed=false;}
+-bool usm_wardrobe_gl_prepare(void){if(ready)return true;if(prep_attempted)return false;if(!pose_source)usm_wardrobe_gl_set_pose_source(wd_art_pose,NULL);prep_attempted=true;GLuint id;previews=0;if(!draw(WD_CLASSIC,-.27f,true,PORTRAIT,PORTRAIT,1.f,0,false,&id))return false;previews=1u<<WD_CLASSIC;for(unsigned i=1;i<WD_COUNT;i++)if(draw(i,(i%2?.34f:-.27f),true,PORTRAIT,PORTRAIT,1.f,0,false,&id))previews|=1u<<i;ready=true;return true;}
++static void prep_reset(void){ready=false;previews=0;prep_attempts=0;optional_next=1;prep_retry_ns=prep_clock=0;prepared_aspect=0;}
++static void prep_failed(uint64_t now){
++ ready=false;previews=0;optional_next=1;if(prep_attempts<3)++prep_attempts;
++ prep_retry_ns=now+(uint64_t)prep_attempts*500000000ull;
++}
++void usm_wardrobe_gl_set_pose_source(WDPoseSource fn,void*ctx){pose_source=fn;pose_ctx=ctx;prep_reset();for(unsigned i=0;i<WD_COUNT;i++)models[i].framed=false;}
++bool usm_wardrobe_gl_prepare_for(float viewport_aspect,uint64_t now){
++ if(!isfinite(viewport_aspect)||viewport_aspect<.5f||viewport_aspect>4.f)return false;
++ float a=wd_portrait_aspect(viewport_aspect);
++ if(prepared_aspect&&fabsf(prepared_aspect-a)>.08f)prep_reset();
++ if(!pose_source)usm_wardrobe_gl_set_pose_source(wd_art_pose,NULL);
++ prep_clock=now;
++ GLuint id=0;
++ if(!ready){
++  if(prep_attempts>=3||now<prep_retry_ns)return false;
++  WDShowcaseProfile p=wd_showcase_profile(WD_CLASSIC);
++  /* Prove the full preview, not merely a portrait, before hiding the logo. */
++  if(!draw(WD_CLASSIC,p.yaw,true,PORTRAIT,PORTRAIT,a,p.portrait_ns,false,&id)||
++     !draw(WD_CLASSIC,0.f,false,MAX_PREVIEW,MAX_PREVIEW,viewport_aspect*.40f/.89f,0,false,&id)){prep_failed(now);return false;}
++  ready=true;previews=1u<<WD_CLASSIC;prepared_aspect=a;optional_next=1;prep_attempts=0;prep_retry_ns=0;
++  return true;
++ }
++ /* Prewarm one optional model per actual title frame, with independent
++    load/failure. Classic stays available and no missing accessory unlocks it. */
++ if(optional_next<WD_COUNT){
++  unsigned i=optional_next++;WDShowcaseProfile p=wd_showcase_profile(i);
++  if(draw(i,p.yaw,true,PORTRAIT,PORTRAIT,a,p.portrait_ns,false,&id))previews|=1u<<i;
++ }
++ return true;
++}
++bool usm_wardrobe_gl_prepare(void){return usm_wardrobe_gl_prepare_for(16.f/9.f,prep_clock);}
+ uint32_t usm_wardrobe_gl_previews(void){return ready?previews:0;}
+-bool usm_wardrobe_make_preview(float angle,unsigned selected,unsigned width,unsigned height,uint64_t time_ns,GLuint*texture){if(!ready||!pose_source||!width||!height||selected>=WD_COUNT||!(previews&(1u<<selected)))return false;return draw(selected,angle,false,MAX_PREVIEW,MAX_PREVIEW,(float)width/height,time_ns,false,texture);}
++bool usm_wardrobe_make_preview(float angle,unsigned selected,unsigned width,unsigned height,uint64_t time_ns,GLuint*texture){
++ if(!ready||!pose_source||!width||!height||selected>=WD_COUNT||!(previews&(1u<<selected)))return false;
++ bool ok=draw(selected,angle,false,MAX_PREVIEW,MAX_PREVIEW,(float)width/height,time_ns,false,texture);
++ if(!ok)prep_failed(prep_clock);return ok;
++}
+ GLuint usm_wardrobe_portrait_texture(unsigned id){return ready&&id<WD_COUNT&&(previews&(1u<<id))?models[id].portrait.color:0;}
+-void usm_wardrobe_gl_destroy(void){for(unsigned i=0;i<WD_COUNT;i++)model_free(&models[i]);target_free(&preview);if(prog)glDeleteProgram(prog);prog=0;ready=false;prep_attempted=false;previews=0;pose_source=NULL;pose_ctx=NULL;}
++void usm_wardrobe_gl_destroy(void){for(unsigned i=0;i<WD_COUNT;i++)model_free(&models[i]);target_free(&preview);if(prog)glDeleteProgram(prog);prog=0;prep_reset();pose_source=NULL;pose_ctx=NULL;}
+ #ifdef WD_HOST_GLES
+ bool wd_test_draw_art(unsigned id,float a,bool portrait,unsigned w,unsigned h,uint64_t time,GLuint*out){return draw(id,a,portrait,w,h,(float)w/h,time,false,out);}
+ bool wd_test_draw_rest(unsigned id,float a,bool portrait,unsigned w,unsigned h,GLuint*out){return draw(id,a,portrait,w,h,(float)w/h,0,true,out);}
+--- a/port-runtime/wardrobe/wardrobe_gl.h
++++ b/port-runtime/wardrobe/wardrobe_gl.h
+@@ -11,6 +11,7 @@
+ typedef bool (*WDPoseSource)(unsigned id,uint64_t time_ns,float (*matrices)[16],unsigned bones,void *ctx);
+ void usm_wardrobe_gl_set_pose_source(WDPoseSource fn,void*ctx);
+ bool usm_wardrobe_gl_prepare(void);
++bool usm_wardrobe_gl_prepare_for(float viewport_aspect,uint64_t now_ns);
+ uint32_t usm_wardrobe_gl_previews(void);
+ bool usm_wardrobe_make_preview(float angle,unsigned selected,unsigned width,unsigned height,uint64_t time_ns,GLuint*texture);
+ GLuint usm_wardrobe_portrait_texture(unsigned id);
+--- a/port-runtime/wardrobe/wardrobe_state.h
++++ b/port-runtime/wardrobe/wardrobe_state.h
+@@ -19,6 +19,33 @@
+ static inline void wd_tick(WDState*s,uint64_t n){if(n<s->last_ns){s->last_ns=n;wd_cancel(s);return;}uint64_t dt=n-s->last_ns;s->last_ns=n;if(!s->visible)return;if(s->reduced_motion){s->u=s->target?1:0;return;}float d=fminf((float)((double)dt/420000000.0),1);s->u=wd_clamp(s->u+(s->target?d:-d));}
+ static inline bool wd_target(WDState*s,bool open){if(!s->visible||s->target==open)return false;wd_cancel(s);++s->generation;s->target=open;return true;}
+ static inline float wd_angle(const WDState*s,uint64_t n){double sec=n>=s->pose_epoch_ns?(double)(n-s->pose_epoch_ns)/1e9:0.;return (float)fmod(sec*0.471238898038469,6.283185307179586);}
++/* Menu-only authored profiles for the existing verified model rigs. Distinct
++   portrait crops/yaws and occasional eased arm poses; never gameplay motion. */
++typedef struct {float yaw,center,half;uint64_t portrait_ns;float left,right,bend;} WDShowcaseProfile;
++static inline WDShowcaseProfile wd_showcase_profile(unsigned id){
++ static const WDShowcaseProfile p[WD_COUNT]={
++  {-.22f,.30f,.22f,6000000000ull,-8.f,-35.f,15.f},
++  {.33f,.30f,.22f,6200000000ull,-24.f,-15.f,20.f},
++  {-.38f,.285f,.23f,6300000000ull,-18.f,-26.f,18.f},
++  {.27f,.30f,.22f,6000000000ull,-34.f,-7.f,15.f},
++  {-.16f,.31f,.205f,6100000000ull,-9.f,-13.f,8.f},
++  {.29f,.30f,.215f,6000000000ull,-12.f,-7.f,9.f},
++  {-.32f,.28f,.24f,6200000000ull,-16.f,-20.f,12.f},
++  {.20f,.30f,.22f,0,0,0,0}};
++ return p[id<WD_COUNT?id:WD_CLASSIC];
++}
++static inline float wd_showcase_blend(uint64_t ns){
++ double t=fmod((double)ns/1e9,14.0);
++ /* Most of the time the figure is in its original authored relaxed stance.
++    Smooth occasional pose onset, dwell and return rather than continuous twitch. */
++ if(t<4.8||t>=8.6)return 0.f;
++ if(t<5.8)return wd_ease((float)(t-4.8));
++ if(t<6.8)return 1.f;
++ return wd_ease((float)((8.6-t)/1.8));
++}
++static inline float wd_portrait_aspect(float viewport){
++ return isfinite(viewport)&&viewport>.5f&&viewport<4.f?fminf(1.6f,fmaxf(.50f,viewport*.142f/.285f)):1.f;
++}
+ /* Normalized safe-area coordinates. Card art can tilt within its non-overlapping logical hitbox. */
+ static inline WDLayout wd_layout(const WDState*s){WDLayout l={0};float u=wd_ease(s->u);l.viewport=wd_rect_lerp((WDRect){.025f,.055f,.40f,.89f},(WDRect){.020f,.06f,.30f,.87f},u);l.native_menu_alpha=1-wd_ease(s->u/.55f);l.wardrobe_alpha=wd_ease((s->u-.30f)/.70f);l.plinth_alpha=wd_ease((s->u-.35f)/.65f);l.back=(WDRect){.024f,.02f,.135f,.105f};l.equip=(WDRect){.515f,.86f,.36f,.105f};for(unsigned i=0;i<WD_COUNT;++i){l.card[i]=(WDRect){.35f+.151f*(i%4),.142f+.30f*(i/4),.142f,.285f};l.card_alpha[i]=wd_ease((s->u-(.35f+.035f*i))/(.65f-.035f*i));}return l;}
+ static inline bool wd_inside(WDRect r,float x,float y){return x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
 --- a/r11-overrides/manifest.json
 +++ b/r11-overrides/manifest.json
-@@ -32,20 +32,20 @@
+@@ -32,26 +32,26 @@
    {
      "phase": "pre",
      "path": "port-input/relative_drag.inc",
@@ -125,16 +358,24 @@
      "path": "port-input/pad.c",
 -    "sha256": "5cd2879ebb5e8b0beb68845e7d834cd4f41ac57f6fa704bcd573d47e06e8272b",
 -    "bytes": 23092
-+    "sha256": "e393424fec7a2dd68877d40d39645194852d66530ec1fe6fa8c77efe13b996cc",
-+    "bytes": 25259
++    "sha256": "8c1f399c00e1b6e143f177cba3247d47baefbf0a3d8861e9501a0cd80616b503",
++    "bytes": 27433
    },
    {
      "phase": "pre",
      "path": "port-input/pad.h",
 -    "sha256": "bd8187ac03c9748b04624aaf9d8e7b2e6cd0cd70f989ecfda9684c78e918cb36",
 -    "bytes": 4887
-+    "sha256": "b71807c5b5960b51eb3b43f25aa79cd74aa54a97b5ddd69509355e8403a0e48c",
-+    "bytes": 5022
++    "sha256": "78a6ef2137eb6a41be1b953d03ab82899fbf3d3f1c0077397d0e850a001862a7",
++    "bytes": 5249
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/USMTouchView.m",
+-    "sha256": "0321d231e98810e61aacbe08fb7a52e20ea7c65b7a234f5de182787f03e73393",
+-    "bytes": 32443
++    "sha256": "42c1ddcb1b2b46e9c6b173fd79fa1d05df991da456e22275a9ea3d55a701525a",
++    "bytes": 33562
    },
    {
      "phase": "pre",
@@ -149,6 +390,17 @@
    },
    {
      "phase": "pre",
+@@ -254,8 +254,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/options.c",
+-    "sha256": "fe1e276e8ad2f2fe07f9c2666aee7e5c478937b4cd323c506b9877800892512f",
+-    "bytes": 66397
++    "sha256": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
++    "bytes": 66514
+   },
+   {
+     "phase": "post",
 @@ -266,8 +266,8 @@
    {
      "phase": "post",
@@ -273,6 +525,40 @@
   title_original_779c40(c);
   if(text_changed)ST32(sp+8,original_text);
   if(changed){ST32(sp+12,save[0]);ST32(sp+16,save[1]);ST32(sp+28,save[2]);ST32(sp+32,save[3]);}
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
+@@ -1083,7 +1083,12 @@
+         }
+         init_menu_art();bool custom=complete&&menu_art[1].tex&&menu_art[2].tex;
+         WDState wardrobe={0};WDLayout wardrobe_layout={0};
+-        if(wd_scope==1){bool prepared=custom&&usm_wardrobe_gl_prepare();usm_wardrobe_preview_capabilities(prepared?usm_wardrobe_gl_previews():0);usm_wardrobe_renderer_ready(prepared);}
++        if(wd_scope==1||wd_scope==2){
++          /* Existing title artwork is independent from model readiness. An
++             incomplete label decode must not permanently suppress a valid real preview. */
++          bool prepared=usm_wardrobe_gl_prepare_for((float)vp[2]/vp[3],wd_now);
++          usm_wardrobe_preview_capabilities(prepared?usm_wardrobe_gl_previews():0);usm_wardrobe_renderer_ready(prepared);
++        }
+         bool wd=wd_scope==2&&usm_wardrobe_render_state(wd_now,&wardrobe,&wardrobe_layout);
+         float title_alpha=wd&&custom?wardrobe_layout.native_menu_alpha:1.f;USMTitleTheme theme=tt_active();float title_font=2.7f*theme.font_percent/100.f,disabled_level=theme.disabled_percent/100.f;
+         /* The same original speedline/gradient art, now edge-feathered. Draw
+@@ -1100,7 +1105,7 @@
+           if(selected_slot>=0&&page==TITLE_MAIN){float cy=title_slot_center(selected_slot)*1.5f;(void)draw_menu_art(2,(TITLE_LEFT+3.f)*2.f,cy-43.f,(TITLE_RIGHT-TITLE_LEFT-6.f)*2.f,86.f,title_alpha);}
+         }
+         usm_title_gradient_custom(custom);
+-        if(page==TITLE_MAIN)for(unsigned row=0;row<6;row++){
++        if(custom&&page==TITLE_MAIN)for(unsigned row=0;row<6;row++){
+           int slot=title_original_slot(row);if(slot<0||row==4)continue;char label[64];bool disabled,selected;
+           if(!usm_title_label_read(row,label,&disabled,&selected))continue;
+           float y=title_slot_center(slot)*1.5f;
+@@ -1118,7 +1123,7 @@
+         }
+         flush_verts(1);
+         usm_free_title_art_ready(true);
+-        if(wd){if(!custom){wardrobe_layout.wardrobe_alpha=0;wardrobe_layout.plinth_alpha=0;} (void)wd_native_draw(&wardrobe,&wardrobe_layout,wd_now,vp);if(!custom)usm_wardrobe_renderer_ready(false);}
++        if(wd){(void)wd_native_draw(&wardrobe,&wardrobe_layout,wd_now,vp);}
+         else if(wd_scope!=1)usm_wardrobe_presented(false,wd_now);
+         cleanup_gui_gl_state();return;
+     }usm_free_title_art_ready(false);}
 --- a/r11-overrides/pre/ios-runtime-draft/fps60.c
 +++ b/r11-overrides/pre/ios-runtime-draft/fps60.c
 @@ -124,7 +124,17 @@
@@ -385,6 +671,56 @@
   title_original_779c40(c);
   if(text_changed)ST32(sp+8,original_text);
   if(changed){ST32(sp+12,save[0]);ST32(sp+16,save[1]);ST32(sp+28,save[2]);ST32(sp+32,save[3]);}
+--- a/r11-overrides/pre/port-input/USMTouchView.m
++++ b/r11-overrides/pre/port-input/USMTouchView.m
+@@ -50,7 +50,7 @@
+ @property(nonatomic) int action;
+ @property(nonatomic) CGPoint anchor;
+ @property(nonatomic) CGFloat menuScrollY;
+-@property(nonatomic) BOOL menuDragged;
++@property(nonatomic) BOOL menuDragged,slideZipInside,slideZipLit;
+ @end
+ @implementation USMTouchToken
+ @end
+@@ -123,7 +123,7 @@
+  unsigned cue=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&!meterTag)?usm_pad_gesture_hint_at(now):0;
+  if(cue!=gestureCue||cue){gestureCue=cue;[self setNeedsDisplay];}
+  BOOL actual=!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&usm_pad_actual_swing();
+- if(actual!=actualSwing){actualSwing=actual;[self setNeedsDisplay];}
++ if(actual!=actualSwing){actualSwing=actual;if(!actual)for(USMTouchToken*v in tokens.objectEnumerator)v.slideZipLit=NO;[self setNeedsDisplay];}
+  uint32_t p=usm_pad_prompt_at(now);
+  // Never move a hit target beneath a held finger; promote requested actions after releases.
+  unsigned live=(actual?USM_UI_LIVE_SWING:0)|(meterTag?USM_UI_LIVE_ESCAPE:0)|(usm_pad_actual_combat()?USM_UI_LIVE_COMBAT:0)|(usm_pad_spider_known()?USM_UI_LIVE_SPIDER:0);
+@@ -205,6 +205,20 @@
+    continue;
+   }
+   if(v.role==RoleButton){
++   const BOOL traversalTouch=v.action==USM_SWING||(v.action==USM_JUMP&&mc_active().hold_swing);
++   if(traversalTouch&&contextMode==USM_TOUCH_WORLD&&!menuShown){
++    BOOL hitZip=NO;
++    for(NSUInteger i=0;i<keyCount;i++)if(keys[i].action==USM_UI_WEBZIP&&CGRectContainsPoint(keys[i].box,p)){hitZip=YES;break;}
++    BOOL zipAccepted=usm_pad_mobile_webzip_slide(v.ident,hitZip,touchNow());
++    if(zipAccepted){v.slideZipLit=YES;if(usm_pad_haptics_enabled()){[feedback impactOccurred];[feedback prepare];}}
++    if(hitZip&&actualSwing&&!meterTag){
++     /* This visible native Webzip slide is not a camera gesture. Keep R2
++        owned by the original touch, cancel only its own relative look. */
++     if(cameraOwner==v.ident){usm_pad_camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
++     v.slideZipInside=YES;v.anchor=p;continue;
++    }
++    if(v.slideZipInside||v.slideZipLit){v.slideZipInside=v.slideZipLit=NO;v.anchor=p;continue;}
++   }
+    if((v.action==USM_SWING||(v.action==USM_JUMP&&actualSwing&&mc_active().hold_swing))&&contextMode==USM_TOUCH_WORLD&&!menuShown){
+     BOOL owns=cameraOwner==v.ident,busy=cameraOwner&&!owns;float dx=0,dy=0;
+     if(busy){v.anchor=p;continue;}
+@@ -343,7 +357,7 @@
+  for(NSUInteger i=0;i<keyCount;i++){
+   Key k=keys[i];BOOL ui=k.action>=USM_ACTION_COUNT;
+   if(!ui&&!usm_pad_action_allowed(contextMode,(USMAction)k.action))continue;
+-  BOOL active=NO;for(USMTouchToken*v in tokens.objectEnumerator)if((v.role==RoleButton||v.role==RoleUiTap)&&v.action==k.action){active=YES;break;}
++  BOOL active=NO;for(USMTouchToken*v in tokens.objectEnumerator)if(((v.role==RoleButton||v.role==RoleUiTap)&&v.action==k.action)||(actualSwing&&k.action==USM_UI_WEBZIP&&v.slideZipLit)){active=YES;break;}
+   if(k.action==USM_UI_BANK){
+    // Minimal local bank affordance; the actual move icons remain the approved artwork.
+    NSString *s=alternateBank?@"‹":@"›";
 --- a/r11-overrides/pre/port-input/pad.c
 +++ b/r11-overrides/pre/port-input/pad.c
 @@ -1,12 +1,13 @@
@@ -398,7 +734,7 @@
  #define MAX_CONTACTS 32
  #define BIT(n) (UINT64_C(1) << (n))
 -typedef struct { uint64_t owner, active, jump_since; bool jump_promoted; } Contact;
-+typedef struct { uint64_t owner, active, jump_since; bool jump_promoted,jump_pulse_only; } Contact;
++typedef struct { uint64_t owner, active, jump_since; bool jump_promoted,jump_pulse_only,slide_inside,slide_owned; } Contact;
  static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
  static Contact contacts[MAX_CONTACTS];
  static struct { uint64_t owner; int32_t x,y; } sticks[2];
@@ -424,7 +760,7 @@
  static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
  static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
  
-@@ -171,30 +181,38 @@
+@@ -171,31 +181,79 @@
  bool usm_pad_native_pointer_cursor(int32_t*x,int32_t*y){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked()&&usm_native_pointer_cursor(&native_pointer,x,y);pthread_mutex_unlock(&lock);return r;}
  
  static int32_t axis(float f) { if (!isfinite(f)) return 0; if (f>1) f=1; if(f< -1)f=-1; return (int32_t)lroundf(f*32767.f); }
@@ -432,6 +768,7 @@
 - if(!owner)return;
 - uint64_t actions=mask&((BIT(USM_ACTION_COUNT))-1);if(!actions)return;
 - pthread_mutex_lock(&lock);
++static void cancel_slide_locked(Contact*c);
 +static Contact* pad_buttons_locked(uint64_t owner,uint32_t mask,bool pressed){
 + if(!owner)return NULL;
 + uint64_t actions=mask&((BIT(USM_ACTION_COUNT))-1);if(!actions)return NULL;
@@ -444,7 +781,14 @@
   for(unsigned i=0;i<MAX_CONTACTS;i++){if(contacts[i].owner==owner){s=&contacts[i];break;}if(!contacts[i].owner&&!free_slot)free_slot=&contacts[i];}
   if(!s&&pressed&&free_slot){s=free_slot;s->owner=owner;}
 - if(s){if(pressed)s->active|=actions;else s->active&=~actions;if(!s->active)s->owner=0;}
-+ if(s){if(pressed)s->active|=actions;else s->active&=~actions;if(!s->active)*s=(Contact){0};}
++ if(s){
++  if(pressed)s->active|=actions;
++  else {
++   if(s->slide_owned&&((actions&BIT(USM_SWING))||((s->active&~actions)==0)))cancel_slide_locked(s);
++   s->active&=~actions;
++  }
++  if(!s->active)*s=(Contact){0};
++ }
   uint64_t rise=held_locked()&~before;
   if(pressed&&rise){uint64_t now=clock_ns(),order=++edge_order;for(unsigned a=0;a<USM_ACTION_COUNT;a++)if(rise&BIT(a))enqueue_locked(a,owner,now,order);}
 - pthread_mutex_unlock(&lock);
@@ -461,6 +805,7 @@
 - pthread_mutex_lock(&lock);
 - if(now&&touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state>=0&&usm_motion_fresh(now,swing_seen))
 -  for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner&&(contacts[i].active&BIT(USM_JUMP))&&!contacts[i].jump_since){contacts[i].jump_since=now;break;}
+- pthread_mutex_unlock(&lock);
 + pthread_mutex_lock(&lock);
 + Contact*c=pad_buttons_locked(owner,(uint32_t)BIT(USM_JUMP),true);
 + /* The touch and its pulse-only status must become visible in one lock
@@ -472,10 +817,52 @@
 +   (tutorial_carry&&now>=tutorial_carry&&now-tutorial_carry<TUTORIAL_CARRY_NS&&(tutorial_mask&BIT(USM_JUMP)));
 +  c->jump_pulse_only=!jump_prompt&&!ft_live_locked();
 + }
-  pthread_mutex_unlock(&lock);
++ pthread_mutex_unlock(&lock);
++}
++/* Only this contact's queued L2 pulse belongs to a slide; leave independent
++ * native R2 and any other touch's manually held L2 completely untouched. */
++static void cancel_slide_locked(Contact*c){
++ if(!c->slide_owned)return;
++ unsigned n=0;for(unsigned i=0;i<edge_count[USM_ZIP];i++)if(edges[USM_ZIP][i].owner!=c->owner)edges[USM_ZIP][n++]=edges[USM_ZIP][i];edge_count[USM_ZIP]=n;
++ if(pulse_owner[USM_ZIP]==c->owner&&!(held_locked()&BIT(USM_ZIP))){frame_bits&=~BIT(USM_ZIP);pulse_owner[USM_ZIP]=0;}
++ c->slide_owned=false;
++}
++static bool slide_live_locked(const Contact*c,uint64_t now){
++ return touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state==1&&usm_motion_fresh(now,swing_seen)&&
++  (c->active&BIT(USM_SWING))&&!ft_live_locked();
++}
++static void cancel_invalid_slides_locked(uint64_t now){
++ for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].slide_owned&&!slide_live_locked(&contacts[i],now))cancel_slide_locked(&contacts[i]);
++}
++bool usm_pad_mobile_webzip_slide(uint64_t owner,bool inside,uint64_t now){
++ if(!owner)return false;
++ pthread_mutex_lock(&lock);bool accepted=false;
++ for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){
++  Contact*c=&contacts[i];
++  bool entering=inside&&!c->slide_inside;c->slide_inside=inside;
++  if(!slide_live_locked(c,now)){cancel_slide_locked(c);break;}
++  /* Existing R2 must have reached the native input pipeline. A literal
++   * new touch on Webzip still uses the original paired L2+R2 handler. */
++  if(entering&&!edge_count[USM_SWING]&&((frame_bits|prior_bits)&BIT(USM_SWING))&&!(held_locked()&BIT(USM_ZIP))){
++   while(edge_count[USM_ZIP]&&now>=edges[USM_ZIP][0].stamp&&now-edges[USM_ZIP][0].stamp>EDGE_AGE_NS)discard_edge_locked(USM_ZIP);
++   if(edge_count[USM_ZIP]<EDGE_CAP){enqueue_locked(USM_ZIP,owner,now,++edge_order);c->slide_owned=true;accepted=true;}
++  }
++  break;
++ }
++ pthread_mutex_unlock(&lock);return accepted;
  }
  static void mobile_jump_sample_locked(uint64_t now){
-@@ -240,11 +258,30 @@
+  if(touch_mode!=USM_TOUCH_WORLD||menu_open)return;
+@@ -214,7 +272,7 @@
+ void usm_pad_stick(uint64_t owner,unsigned side,float x,float y){if(!owner||side>1)return; pthread_mutex_lock(&lock);if(!usm_pad_stick_allowed(touch_mode,side)){pthread_mutex_unlock(&lock);return;}if(!sticks[side].owner||sticks[side].owner==owner){if(!sticks[1-side].owner||sticks[1-side].owner!=owner){sticks[side].owner=owner;sticks[side].x=axis(x);sticks[side].y=axis(y);}}pthread_mutex_unlock(&lock);}
+ void usm_pad_release(uint64_t owner){if(!owner)return;
+  pthread_mutex_lock(&lock);bool promoted=false;
+- for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){promoted|=contacts[i].jump_promoted;contacts[i]=(Contact){0};}
++ for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){cancel_slide_locked(&contacts[i]);promoted|=contacts[i].jump_promoted;contacts[i]=(Contact){0};}
+  if(promoted){unsigned n=0;for(unsigned i=0;i<edge_count[USM_SWING];i++)if(edges[USM_SWING][i].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][i];edge_count[USM_SWING]=n;}
+  for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}pthread_mutex_unlock(&lock);}
+ void usm_pad_cancel(uint64_t owner){
+@@ -240,11 +298,31 @@
   const int32_t t=16000;if(p.lx< -t)p.buttons|=BIT(16);if(p.ly>t)p.buttons|=BIT(17);if(p.lx>t)p.buttons|=BIT(18);if(p.ly< -t)p.buttons|=BIT(19);if(p.rx< -t)p.buttons|=BIT(20);if(p.ry>t)p.buttons|=BIT(21);if(p.rx>t)p.buttons|=BIT(22);if(p.ry< -t)p.buttons|=BIT(23);
   return p;}
  USMPad usm_pad_snapshot(void){pthread_mutex_lock(&lock);USMPad p=snapshot_locked(held_locked());pthread_mutex_unlock(&lock);return p;}
@@ -503,11 +890,12 @@
   if(!now)now=clock_ns();
   if(observe&&!frame_sampled)mobile_jump_sample_locked(now);
 - uint64_t held=held_locked();
++ cancel_invalid_slides_locked(now);
 + uint64_t held=guest_held_locked();
   if(frame_sampled&&now>=frame_stamp&&now-frame_stamp>EDGE_AGE_NS){frame_bits=held;memset(pulse_owner,0,sizeof pulse_owner);}
   if(!frame_sampled){
    uint64_t next=held, oldest=UINT64_MAX, group=0;
-@@ -262,18 +299,18 @@
+@@ -262,24 +340,25 @@
    }
    next=ft_sample_locked(next,observe);
    if(observe){frame_bits=next;frame_stamp=now;frame_sampled=true;}
@@ -531,9 +919,26 @@
    for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].jump_since){
     uint64_t owner=contacts[i].owner;contacts[i].active&=~BIT(USM_SWING);contacts[i].jump_since=0;contacts[i].jump_promoted=false;
     unsigned n=0;for(unsigned j=0;j<edge_count[USM_SWING];j++)if(edges[USM_SWING][j].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][j];edge_count[USM_SWING]=n;
+   }
+   if(!(held_locked()&BIT(USM_SWING))){frame_bits&=~BIT(USM_SWING);pulse_owner[USM_SWING]=0;}
+  }
++ cancel_invalid_slides_locked(clock_ns());
+  pthread_mutex_unlock(&lock);
+ }
+ bool usm_pad_actual_swing(void){
 --- a/r11-overrides/pre/port-input/pad.h
 +++ b/r11-overrides/pre/port-input/pad.h
-@@ -27,6 +27,8 @@
+@@ -8,6 +8,9 @@
+ #define USM_MOBILE_SWING_HOLD_NS UINT64_C(180000000)
+ /* Native world touch Jump: raw A begins immediately, held Spider touch adds raw R2 on observed guest frame. */
+ void usm_pad_mobile_jump_begin(uint64_t owner,uint64_t now_ns);
++/* Existing visible Webzip hitbox only: finger entry while original R2 is
++ * already held by this same owner queues one L2 pulse; leaving rearms. */
++bool usm_pad_mobile_webzip_slide(uint64_t owner,bool inside,uint64_t now_ns);
+ /* Atomically apply independent action bits (including both raw triggers). */
+ void usm_pad_buttons(uint64_t owner,uint32_t actions,bool pressed);
+ /* Cancellation discards that owner’s undelivered edges; ordinary release retains them. */
+@@ -27,6 +30,8 @@
  int usm_pad_hero_slot_get(void);
  /* Read-only original traversal state; affects visual emphasis only. */
  void usm_pad_observe_swing(int state);
