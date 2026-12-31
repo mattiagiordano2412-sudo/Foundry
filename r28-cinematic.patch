@@ -1,0 +1,136 @@
+--- a/port-runtime/integration/city_light_night.h
++++ b/port-runtime/integration/city_light_night.h
+@@ -20,15 +20,23 @@
+  return stock;
+ }
+ 
+-/* Bit 0 retains the original no-fog draw predicate; bit 1 tags only
+-   recording-side original night world draws. Same command byte/wire size. */
++/* One packed sky tag per eligible draw, preserving bit zero and the
++   existing night tag. Zero means unclassified. No command layout change. */
+ #define USM_DRAW_NOFOG_BIT 1u
+ #define USM_DRAW_NIGHT_BIT 2u
++static inline uint8_t usm_city_sky_tag(uint32_t sky){
++ return sky==1u?2u:sky==0u?4u:sky==3u?8u:sky==2u?16u:0u;
++}
+ static inline uint8_t usm_city_draw_night_flags(bool nofog,bool world,bool cutscene,uint32_t sky){
+- return (nofog?USM_DRAW_NOFOG_BIT:0u)|(world&&!cutscene&&sky==1u?USM_DRAW_NIGHT_BIT:0u);
++ return (nofog?USM_DRAW_NOFOG_BIT:0u)|(world&&!cutscene?usm_city_sky_tag(sky):0u);
+ }
+-/* 24 is a reserved third block in existing packed fog alpha: mod(w,12)
+-   preserves original linear/eased fog and the old creative grade=0. */
++/* Multiples of 12 keep both fog curves and the signed creative grade
++   independent. Require agreement between the record and present epochs. */
+ static inline float usm_city_neutral_pack(bool restored,bool off,bool world,uint32_t recorded_sky,uint8_t draw_flags){
+- return restored&&off&&world&&recorded_sky==1u&&(draw_flags&(USM_DRAW_NOFOG_BIT|USM_DRAW_NIGHT_BIT))==USM_DRAW_NIGHT_BIT?24.f:0.f;
++ if(!restored||!off||!world||!draw_flags||draw_flags!=usm_city_sky_tag(recorded_sky))return 0.f;
++#ifdef USM_LEGACY_CITY_LIGHT
++ return recorded_sky==1u?24.f:0.f;
++#else
++ return recorded_sky==1u?72.f:recorded_sky==0u?36.f:recorded_sky==3u?48.f:60.f;
++#endif
+ }
+--- a/port-runtime/integration/city_neon_vivid.py
++++ b/port-runtime/integration/city_neon_vivid.py
+@@ -1,4 +1,4 @@
+-"""Adds optional V3 vivid signage grade, preserves V2 when color_grade=2."""
++"""Restored world lighting and optional City Lights / Neon NY grades."""
+ from pathlib import Path
+ import sys
+ sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
+@@ -37,9 +37,65 @@
+  # Separate neutral exposure from creative grades. Uniform RGB gain preserves
+  # hue/black/alpha; headroom cap prevents clipping brightly colored signage.
+  anchor='"  float cityPacked = mod(u_fogc.w,12.0);'
+- neutral=' "  if (u_fog.z > 0.0 && u_fogc.w >= 24.0 && u_fogc.w < 32.0) {\\n"\n "    vec3 neutralRGB = oCol.rgb;\\n"\n "    float neutralL = dot(neutralRGB,vec3(0.2126,0.7152,0.0722));\\n"\n "    float neutralPeak = max(neutralRGB.r,max(neutralRGB.g,neutralRGB.b));\\n"\n "    float neutralMin = min(neutralRGB.r,min(neutralRGB.g,neutralRGB.b));\\n"\n "    float neutralGain = 1.0 + 0.32*(1.0-smoothstep(0.12,0.58,neutralL));\\n"\n "    neutralGain = min(neutralGain,1.0/max(neutralPeak,0.0001));\\n"\n "    if (neutralMin >= 0.0 && neutralPeak <= 1.0) oCol.rgb = neutralRGB*neutralGain;\\n"\n "  }\\n"\n'
++ neutral=' "  if (u_fog.z > 0.0 && ((u_fogc.w >= 24.0 && u_fogc.w < 32.0) || (u_fogc.w >= 72.0 && u_fogc.w < 80.0))) {\\n"\n "    vec3 neutralRGB = oCol.rgb;\\n"\n "    float neutralL = dot(neutralRGB,vec3(0.2126,0.7152,0.0722));\\n"\n "    float neutralPeak = max(neutralRGB.r,max(neutralRGB.g,neutralRGB.b));\\n"\n "    float neutralMin = min(neutralRGB.r,min(neutralRGB.g,neutralRGB.b));\\n"\n "    float neutralGain = 1.0 + 0.32*(1.0-smoothstep(0.12,0.58,neutralL));\\n"\n "    neutralGain = min(neutralGain,1.0/max(neutralPeak,0.0001));\\n"\n "    if (neutralMin >= 0.0 && neutralPeak <= 1.0) oCol.rgb = neutralRGB*neutralGain;\\n"\n "  }\\n"\n'
+  assert s.count(anchor)==2
+- return s.replace(anchor,neutral+anchor)
++ # Inject at both generated PS tails, before the native fog and alpha test.
++ # xF.x is the original projected w. No framebuffer reads or new uniforms.
++ import json
++ ink=''.join(' '+json.dumps(line+'\n')+'\n' for line in CITY_INK.splitlines())
++ # Classify only translated expressions observed in original city programs.
++ # Never assume the same sampler roles for other shaders or fixed-function draws.
++ hook='    sb(&body, "%s", med ? PS_END_MED : PS_END);'
++ tag=r"""
++    if (strstr(body.p,"r0 = v0 * t2;") && strstr(body.p,"q_ = r0 * t0;"))
++        sb(&body,"#define USM_BAKED_SURFACE 1\n");
++    else if (strstr(body.p,"r1 = t1 * t0.wwww;") && strstr(body.p,"r1 = r1 * v1.wwww;") &&
++             strstr(body.p,"q_ = t0 * v0 + r1;"))
++        sb(&body,"#define USM_REFLECTIVE_SURFACE 1\n");
++"""
++ # Preserve projected depth and share pre-flip clip XY in unused components.
++ # Perspective interpolation followed by XY/W avoids screen-size assumptions.
++ s=one(s,'xF = vec4(oPos.w, 0.0, 0.0, 0.0);','xF = vec4(oPos.w, oPos.xy, 0.0);')
++ s=one(s,hook,tag+hook)
++ return s.replace(anchor,neutral+ink+anchor)
++CITY_INK = '''  if (u_fog.z > 0.0 && u_fogc.w >= 36.0 && u_fogc.w < 80.0) {
++    vec3 paper = clamp(oCol.rgb,0.0,1.0);
++    float value = dot(paper,vec3(0.2126,0.7152,0.0722));
++    bool night = u_fogc.w >= 72.0;
++    bool dusk = u_fogc.w >= 48.0 && u_fogc.w < 60.0;
++    bool rain = u_fogc.w >= 60.0 && !night;
++    vec2 frame = clamp(xF.yz/max(xF.x,0.001),-1.0,1.0);
++    float side = smoothstep(-0.74,1.15,frame.y-0.60*frame.x);
++    float edge = smoothstep(0.35,1.95,dot(frame,frame));
++    float light = smoothstep(0.19,0.55,value);
++    float bright = smoothstep(0.48,0.88,value);
++    float ruby = max(paper.r-max(paper.g,paper.b),0.0);
++    vec3 cool = night ? vec3(-0.22,0.11,0.54) : (dusk ? vec3(-0.23,0.04,0.55) : vec3(-0.31,0.01,0.29));
++    vec3 sun = dusk ? vec3(0.74,0.28,-0.13) : (rain ? vec3(0.15,0.25,0.32) : vec3(0.48,0.31,0.10));
++    vec3 tint = mix(cool,sun,light);
++    tint += (night?0.12:-0.07) + bright*0.24 - edge*0.19;
++    tint += (side-0.34)*(rain?0.22:0.44) + ruby*vec3(0.90,0.12,0.04);
++#ifdef USM_BAKED_SURFACE
++    float baked = dot(t2.rgb,vec3(0.25,0.50,0.25));
++    float plane = smoothstep(0.29,0.66,baked);
++    tint += mix(vec3(-0.16,-0.10,0.02),vec3(0.26,0.18,0.08),plane);
++#elif defined(USM_REFLECTIVE_SURFACE)
++    float sheen = smoothstep(0.04,0.38,max(r1.r,max(r1.g,r1.b)));
++    tint += sheen*vec3(0.18,0.32,0.46);
++#endif
++    vec3 chroma = (paper-vec3(value))*(rain?0.23:0.48);
++    vec3 lit = paper + paper*(1.0-paper)*clamp(tint+chroma,-0.90,0.96);
++    highp float depth = xF.x/max(u_fog.x,1.0);
++    float air = smoothstep(0.02,0.78,depth);
++    vec3 haze = night ? vec3(0.12,0.25,0.53) : (dusk ? vec3(0.68,0.36,0.48) : vec3(0.45,0.68,0.89));
++    haze = mix(haze,u_fogc.rgb,0.26);
++    vec3 beam = night ? vec3(0.065,0.13,0.22) : (dusk ? vec3(0.41,0.25,0.04) : vec3(0.26,0.18,0.07));
++    haze += beam*side*side;
++    lit = mix(lit,haze,air*(rain?0.38:0.29)*(1.0-0.72*bright));
++    float pool = smoothstep(0.12,0.42,depth)*(1.0-air);
++    lit += (1.0-lit)*pool*side*beam*(night?0.35:0.48);
++    oCol.rgb += lit-paper;
++  }'''
+ if __name__=='__main__':
+  root=Path('../../r8-host/runtime')
+  for f,fn in [('gl.c',gl),('d3d_cg.c',cg),('options_menu.c',options)]:
+--- a/simulator-smoke/test_city_light_night.c
++++ b/simulator-smoke/test_city_light_night.c
+@@ -16,13 +16,21 @@
+   uint8_t flags=usm_city_draw_night_flags(nofog,live,cut,time);
+   assert(!!(flags&USM_DRAW_NOFOG_BIT)==!!nofog);
+   assert(!!(flags&USM_DRAW_NIGHT_BIT)==(live&&!cut&&sky==1));
+-  assert(flags<4);
++  assert(flags<18);
+   for(unsigned restored=0;restored<2;restored++)for(unsigned off=0;off<2;off++)for(unsigned world=0;world<2;world++)for(unsigned recorded=0;recorded<5;recorded++){
+    uint32_t rt=recorded==4?USM_SKY_UNKNOWN:recorded;
+-   bool eligible=restored&&off&&world&&recorded==1&&live&&!cut&&!nofog&&sky==1;
+-   assert(usm_city_neutral_pack(restored,off,world,rt,flags)==(eligible?24.f:0.f));gates++;
++   bool eligible=restored&&off&&world&&recorded<4&&live&&!cut&&!nofog&&sky==recorded;
++#ifdef USM_LEGACY_CITY_LIGHT
++   float marker=sky==1?24.f:0.f;
++#else
++   float marker=sky==0?36.f:sky==1?72.f:sky==2?60.f:48.f;
++#endif
++   float pack=usm_city_neutral_pack(restored,off,world,rt,flags);
++   assert(pack==(eligible?marker:0.f));
++   assert(fmodf(pack+2.f,12.f)==2.f&&fmodf(pack+6.f,12.f)==6.f);
++   gates++;
+   }
+  }
+- printf("Neutral night default gate: %u exact preset/Off/world/recorded+current sky/no-fog/cutscene combinations PASS\n",gates);
++ printf("Restored city sky gate: %u exact preset/Off/world/recorded+current sky/no-fog/cutscene combinations PASS\n",gates);
+  printf("Original stock night classification: %u sampled colors, existing day/rain/sunset/unknown unchanged, night bounded floor PASS\n",checks);return 0;
+ }

@@ -1,0 +1,20 @@
+[
+  {
+    "path": "port-runtime/integration/city_light_night.h",
+    "before": "cb8d6b38386f3904a9bd29c1edbc6fd94acd213f9172ad592e28910a7ed1285a",
+    "after": "d064e2a3944222da34f632f35a0229a85e39aa9f164b67b3eee41edadd0d0bda",
+    "bytes": 2096
+  },
+  {
+    "path": "port-runtime/integration/city_neon_vivid.py",
+    "before": "af4c838a8d1f441f23b57744615474ac88efc8b71f2866a816cc6bd187755da0",
+    "after": "c48677ab5780f492e79e967fcd5adbc6081f72fb4a609f18391c73b4f6d80263",
+    "bytes": 6298
+  },
+  {
+    "path": "simulator-smoke/test_city_light_night.c",
+    "before": "7379e73047fa647a0ca93b2c19667670fabbce0ddea48d290e103f88fed55198",
+    "after": "197cb313efb1006970a2602feeaca13989ffad7febf1e11b0ace6fb8379b9318",
+    "bytes": 2457
+  }
+]

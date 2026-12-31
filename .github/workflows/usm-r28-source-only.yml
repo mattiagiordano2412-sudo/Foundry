@@ -239,6 +239,21 @@ jobs:
           p.write_text(json.dumps(rows,indent=2)+'\n')
           print('Pinned exact R28 override; original integrity test remains enabled')
           PY
+      - name: Apply exact R28 cinematic shader integration
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r28-cinematic-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r28-cinematic.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R28 cinematic source paths:',len(expected))
+          PY
       - name: Host regression suite (fail closed on any sanitizer error)
         env:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
@@ -248,6 +263,8 @@ jobs:
           /tmp/usm-session-paths-r21
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_city_light_night.c -lm -o /tmp/usm-night-grade-r21
           /tmp/usm-night-grade-r21
+          clang -std=c11 -DUSM_LEGACY_CITY_LIGHT -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_city_light_night.c -lm -o /tmp/usm-night-grade-legacy-r28
+          /tmp/usm-night-grade-legacy-r28
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_crime_marker_geometry.c -lm -o /tmp/usm-crime-geometry-r21
           /tmp/usm-crime-geometry-r21
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/ios-runtime-draft simulator-smoke/test_title_custom_gesture.c -o /tmp/usm-title-custom-r21
