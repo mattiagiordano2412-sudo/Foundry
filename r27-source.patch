@@ -315,7 +315,7 @@
 +bool usm_ham_native_pose_rest(float out[66][16]);
 --- /dev/null
 +++ b/port-runtime/wardrobe/ham_retarget.c
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,120 @@
 +#include "ham_retarget.h"
 +#include "ham_retarget_profile.h"
 +#include <math.h>
@@ -375,17 +375,34 @@
 + float k=sinf(half*f)/den;
 + q[0]*=k;q[1]*=k;q[2]*=k;q[3]=cosf(half*f);rot_quat(q,dr);mul3(dr,ham_baseline[i],r);
 + constrain_shoulder:
-+ /* The pig's compact, wide shoulder sockets cannot lower the arm as far
-+  * as Classic. Constrain the actual outward arm direction, not the root:
-+  * the elbow still bends and the shoulder can lift; the upper arm cannot
-+  * fold through the original armpit or twist across the broad head. */
-+ if(i==8||i==32){
-+  float sign=i==8?-1.f:1.f,d[3]={sign*r[0],sign*r[1],sign*r[2]},t[3],axis[3];
-+  t[1]=fmaxf(d[1],-.30f);t[2]=fmaxf(-.15f,fminf(.15f,d[2]));
-+  t[0]=sign*sqrtf(fmaxf(0.f,1.f-t[1]*t[1]-t[2]*t[2]));
-+  cross(d,t,axis);float len=sqrtf(dot(axis,axis));
-+  if(len>1e-7f){float theta=.5f*atan2f(len,fmaxf(-1.f,fminf(1.f,dot(d,t))));float k2=sinf(theta)/len;
-+   float cq[4]={axis[0]*k2,axis[1]*k2,axis[2]*k2,cosf(theta)},cr[9];rot_quat(cq,cr);mul3_transpose(r,cr,r);
++ /* Pull actual clavicle-driven stock lift from upper arm direction relative
++  * to the sternum. Ham may safely raise his hands diagonally outward rather
++  * than fold them into his much larger head. Retain all original controls,
++  * and use only already validated immutable original skin rotations. */
++ if(i==8||i==32||i==9||i==33){
++  unsigned up=(i==8||i==32)?i:i-1;float sign=up==8?-1.f:1.f,rel[9];
++  mul3_transpose(rotations[up],rotations[3],rel);
++  float desired[3]={sign*rel[0],sign*rel[1],sign*rel[2]};
++  float lift=fmaxf(0.f,fminf(1.f,(desired[1]-.30f)/.60f));
++  if(i==up){
++   float d[3]={sign*r[0],sign*r[1],sign*r[2]},t[3],axis[3];
++   t[1]=fmaxf(d[1],-.30f)*(1.f-lift)+.36f*lift;
++   t[2]=fmaxf(-.15f,fminf(.15f,d[2]*(1.f-lift)+desired[2]*lift));
++   t[0]=sign*sqrtf(fmaxf(0.f,1.f-t[1]*t[1]-t[2]*t[2]));
++   cross(d,t,axis);float len=sqrtf(dot(axis,axis));
++   if(len>1e-7f){float theta=.5f*atan2f(len,fmaxf(-1.f,fminf(1.f,dot(d,t))));float k2=sinf(theta)/len;
++    float cq[4]={axis[0]*k2,axis[1]*k2,axis[2]*k2,cosf(theta)},cr[9];rot_quat(cq,cr);mul3_transpose(r,cr,r);
++   }
++  }else if(lift>.001f){
++   /* Extend the pig's elbow with the lifted upper arm. Its compact hand and
++    * huge head need outward clearance; don't copy the stock shoulder twist. */
++   float theta=-sign*12.f*(PI/180.f),c=cosf(theta),sn=sinf(theta),alt[9]={c,0,-sn,0,1,0,sn,0,c},delta2[9],q2[4],dr2[9];
++   mul3_transpose(alt,r,delta2);if(!quaternion(delta2,q2))return false;
++   float h=atan2f(sqrtf(q2[0]*q2[0]+q2[1]*q2[1]+q2[2]*q2[2]),q2[3]),den=sinf(h);
++   if(h>1e-6f&&fabsf(den)>1e-7f){float scaled=h*lift*.85f,k2=sinf(scaled)/den;
++    for(unsigned j=0;j<3;j++)q2[j]*=k2;
++    q2[3]=cosf(scaled);rot_quat(q2,dr2);mul3(dr2,r,r);
++   }
 +  }
 + }
 + return true;

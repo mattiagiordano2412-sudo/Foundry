@@ -62,8 +62,8 @@
   {
     "path": "port-runtime/wardrobe/ham_retarget.c",
     "before": null,
-    "after": "1876e0b67ae7cdaf41cf75a71b0ec331c28e3dbf4421de46073863162c233c32",
-    "bytes": 6589
+    "after": "d68d361e0544587f358e9a1c27e46469d0423ba26d2f9476022b830afa5d50ad",
+    "bytes": 7537
   },
   {
     "path": "port-runtime/wardrobe/ham_retarget.h",
