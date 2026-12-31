@@ -1,0 +1,146 @@
+[
+  {
+    "path": "port-app/Info.plist",
+    "before": "c684e8ffa3e88025068d040098d6861659af355db0c3e13af185976b14eebe13",
+    "after": "e0f18d3abd5becb6288f9ee77b4eab9f16250d477e06a8848c319325941cb733",
+    "bytes": 1384
+  },
+  {
+    "path": "port-input/tests/camera_owner_stall.c",
+    "before": "0017e16e4f551eb3fa671eadc26127347278802d81394796a876a023026eb619",
+    "after": "56ccd5b3006151ccff38863fcc9ff5a354693fb94903d9f61c00eec481e3268c",
+    "bytes": 2845
+  },
+  {
+    "path": "port-runtime/integration/r9-update/resource_overlay.c",
+    "before": "c58e465dff8e4459c807ab237712137b94ef56ac1d016b60d19b8c711384c3d0",
+    "after": "4f2221fc4cc59021b18c61e7b9b9038b729cfb70cd63960e8252600fe1ec396f",
+    "bytes": 3967
+  },
+  {
+    "path": "port-runtime/wardrobe/custom_native_catalog.inc",
+    "before": null,
+    "after": "b74629afc68372e2e4a4c6d1ad9a767de110b03b327bff7a3bc9560109dd6c36",
+    "bytes": 1011
+  },
+  {
+    "path": "port-runtime/wardrobe/rebel_native_asset.h",
+    "before": "fef406b5cba72991697e4660229c2dcbacbfcac688ad64938b496d867c70c206",
+    "after": "a232c4f198cf54aff366b42d63fd6760fd67922c83fc2883059edd5e008f632f",
+    "bytes": 1083
+  },
+  {
+    "path": "port-runtime/wardrobe/test_custom_native_catalog.c",
+    "before": null,
+    "after": "ece757095ea57b6769ecea146e34d915672df155037902098fde9dbd3c463d99",
+    "bytes": 2703
+  },
+  {
+    "path": "port-runtime/wardrobe/test_custom_preferences.c",
+    "before": null,
+    "after": "3d5d8a3a4984abbd3cf9bc0709ef7e517e3f76157fedc6adb5edcd0297bc7858",
+    "bytes": 2661
+  },
+  {
+    "path": "port-runtime/wardrobe/test_wardrobe_extra_layout.c",
+    "before": null,
+    "after": "4deaa8dbcb9017aea4aa13e050f4d25c4b3192ecac0770f9ca8b2a475ee09c10",
+    "bytes": 1181
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_art_pose.c",
+    "before": "de586b049c555524d9c2b4f9c5aa4df1eaa37d6ae5f02b32aa7d9176bdaff586",
+    "after": "b8719353e08408d8ba71d5f4213f95880dcf879bcce21a65ef232f99b8d68d4d",
+    "bytes": 4927
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_bridge.c",
+    "before": "bc0e653095c1d9ca7048fe040f1c90e9cc5360a6ceab73a8b6661ddab6e5b1ba",
+    "after": "05258ffeacd0f31d4942f6aeb06f9f308cd75fc3a48d5ddd48b9f86de22a4220",
+    "bytes": 15126
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_bridge.h",
+    "before": "1aaa471bd247e45163958e21d3e0ca513afe79b259307aa8039855c5bafd7bb1",
+    "after": "d97a6fdfb99c247315b79bbf051b9b8890c13d50ac6d6614625c759835097295",
+    "bytes": 3248
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_free_entry.inc",
+    "before": "9d95e5ba42d08f50f99299aa75f65d03e98abd56d448fd14e87853cee19df099",
+    "after": "f8d764fcd8d1707557de5e7d374561664b342069c541aa4c2fa6a0c4fb868d4f",
+    "bytes": 12495
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_gl.c",
+    "before": "3bcd7f00dcae1ea7c33a8c4c5d68022c1aa61d9265ee150f2e687d17d0c2b21d",
+    "after": "06cd8e01829490777ba7964fff90cda3b4bfd7b7f28ee72f8bc2112388850f88",
+    "bytes": 23100
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_native_ui.inc",
+    "before": "42b1fd957051691c063858899c1797046a12fcc04e7fc7fe3b59f56a1799d668",
+    "after": "3edf80936d84003d2908e53d2ae61ffd6f9e09cb924de4afc750456b7b49fa07",
+    "bytes": 5854
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_pose.c",
+    "before": "8669875382c2588bd53f741ee412122d8395e977ae426fb0131e4133168e4bff",
+    "after": "5416ae653efc1426d54ffb7161039758808d403415279c4c7c69069d12dbf250",
+    "bytes": 5828
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_state.h",
+    "before": "0fa487518e13ebde38aaa2801d824bd0367932c5aecff64838474e418ff24d35",
+    "after": "dfeb221310f956aa8d2766189a1b3d395c33bde24aa4f44b9b8f5398829700f6",
+    "bytes": 6305
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "afc14b3a34f996179cbe6c603d7c067e0c96dc64d4a336696ee96f03ecfa3509",
+    "after": "1f28a8a087f79018e6d294c9e20283f8ad32d82b4223d612605e6a74915fbd06",
+    "bytes": 10224
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
+    "before": "18dcf2ae7ff7bf6c47c14164c771f05ab52934c16fd1dfd9648760aeffc4f837",
+    "after": "4314a78693ccd9ec39e09da7430b19c825c64c92cd1607f223bbc8fb16bd3ba6",
+    "bytes": 185069
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.c",
+    "before": "acea60c9cb54b2db1f6e993045c42ad2ffa0bbca071f82afef31248f620a506c",
+    "after": "efb18d5e522a6d6e69767c25533539058fe5ad64b2365731c83430ad35ad28e3",
+    "bytes": 39213
+  },
+  {
+    "path": "r11-overrides/pre/port-input/relative_drag.inc",
+    "before": "02fe2d722faf36d48bc2071f60c8929f1b35228d7d28db73cffd4337a658d0d8",
+    "after": "52c6e8fcd71393f351792698d069dd7e2c12c5a1157bd7e51c5fe72b339da315",
+    "bytes": 7283
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/original_crime_completion.h",
+    "before": "6634780992e198a41a79f5edffe21f483ea3dc3171fd0581b4175fd4026a49be",
+    "after": "80036491e4ac8ad0510c4fef466a22d721e21a1fe96a394abc788ba193f3f679",
+    "bytes": 4375
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc",
+    "before": "5a6a72f28662333f88c041e88c40f35e0176fa8a332264c9d4a636c8b50e1cb9",
+    "after": "571112791546f8d5c334d0cda91dd5183b5802a2a3d37c0726fa095417b21b41",
+    "bytes": 13901
+  },
+  {
+    "path": "simulator-smoke/shell_fixture.m",
+    "before": "da7d72589ae988489744c7403197e2999d76af951e178759020d32da64673876",
+    "after": "b5448b4cf670f82f1ecbaf55b5b2626ffb2979d3d9dded289b4d0efcb4db42e6",
+    "bytes": 49188
+  },
+  {
+    "path": "simulator-smoke/test_stock_alert_rig.c",
+    "before": "fff9c70107e0ba58c1e8741c9579b9893c72158675efc9636375dac075ef4fe5",
+    "after": "a1075dec09d550fd073c7876c3da817f35d5552f659bdc636b17d09eefc94ad3",
+    "bytes": 11821
+  }
+]

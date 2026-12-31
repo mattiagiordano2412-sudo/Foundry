@@ -1,0 +1,844 @@
+--- a/port-app/Info.plist
++++ b/port-app/Info.plist
+@@ -8,8 +8,8 @@
+ <key>CFBundleName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundleDisplayName</key><string>Ultimate Spider-Man</string>
+ <key>CFBundlePackageType</key><string>APPL</string>
+-<key>CFBundleShortVersionString</key><string>1.26</string>
+-<key>CFBundleVersion</key><string>26</string>
++<key>CFBundleShortVersionString</key><string>1.27</string>
++<key>CFBundleVersion</key><string>27</string>
+ <key>LSRequiresIPhoneOS</key><true/>
+ <key>MinimumOSVersion</key><string>18.0</string>
+ <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+--- a/port-input/tests/camera_owner_stall.c
++++ b/port-input/tests/camera_owner_stall.c
+@@ -14,5 +14,21 @@
+  /* No repeated motion when no new delta. */
+  assert(!frame(t+NS(2064)).rx);usm_pad_camera_end(11,false);
+  usm_pad_camera_begin(12);usm_pad_camera_delta(12,4,0,t+NS(2080));usm_pad_cancel(12);assert(!frame(t+NS(2080)).rx);
+- puts("Camera owner arbitration, duplicate begin, deliberate handover, stall recovery, no stale replay PASS");return 0;
++ /* A second dedicated touch canceled by UIKit must not erase a previously
++    committed manual orbit, including if this touch supplied no motion. */
++ extern bool usm_orbit_hold_live(void);extern void usm_orbit_hold_clear(void);
++ usm_pad_reset();usm_pad_camera_begin(21);usm_pad_camera_delta(21,8,0,t+NS(2100));
++ assert(frame(t+NS(2100)).rx>0);usm_pad_camera_end(21,true);assert(usm_orbit_hold_live());
++ usm_pad_camera_begin(22);usm_pad_camera_end(22,false);assert(usm_orbit_hold_live());
++ assert(usm_pad_camera_claim(23,false));usm_pad_camera_delta(23,8,1,t+NS(2116));
++ usm_pad_cancel(23);assert(usm_orbit_hold_live());assert(!frame(t+NS(2116)).rx);
++ /* Explicit recenter, unlike an unrelated canceled touch, clears orbit. */
++ usm_pad_camera_begin(24);usm_orbit_hold_clear();usm_pad_camera_end(24,false);assert(!usm_orbit_hold_live());
++ usm_pad_camera_begin(25);usm_pad_camera_delta(25,8,0,t+NS(2132));assert(frame(t+NS(2132)).rx>0);
++ usm_pad_camera_end(25,true);assert(usm_orbit_hold_live());usm_pad_camera_begin(26);
++ usm_pad_button(27,USM_CENTER,true);usm_pad_cancel(26);assert(!usm_orbit_hold_live());usm_pad_release(27);
++ /* No prior deliberate orbit: cancelled tentative movement must not create one. */
++ usm_pad_camera_begin(28);usm_pad_camera_delta(28,8,0,t+NS(2148));usm_pad_cancel(28);
++ assert(!usm_orbit_hold_live()&&!frame(t+NS(2148)).rx);
++ puts("Camera owner arbitration, duplicate begin, deliberate handover, stall recovery, no stale replay and prior orbit preservation PASS");return 0;
+ }
+--- a/port-runtime/integration/r9-update/resource_overlay.c
++++ b/port-runtime/integration/r9-update/resource_overlay.c
+@@ -12,14 +12,53 @@
+ #include "rebel_native_asset.h"
+ extern char g_game_dir[512];
+ extern bool usm_free_mode_active(void);
+-static _Atomic bool rebel_armed,rebel_read;
++typedef struct {
++ unsigned row, size, sections[3], triangles;
++ const char *filename;
++ unsigned char sha[32];
++} USMNativeCosmetic;
++#include "custom_native_catalog.inc"
++static _Atomic unsigned armed_row,read_row;
++static const USMNativeCosmetic *cosmetic(unsigned row){
++ for(unsigned i=0;i<sizeof(native_cosmetics)/sizeof(native_cosmetics[0]);i++)if(native_cosmetics[i].row==row)return &native_cosmetics[i];
++ return NULL;
++}
+ static bool rebel_carrier(const char*p){if(!p||strncmp(p,"romfs:/",7))return false;p+=7;while(*p=='/')p++;return !strcasecmp(p,"Data/packs/pc/USM_WRESTLING_COSTUME.PCPACK");}
+-static int rebel_file(void){if(!USM_REBEL_NATIVE_SIZE)return -1;char q[1024];int n=snprintf(q,sizeof q,"%s/Data/packs/pc/REBEL_NATIVE.PCPACK",g_game_dir);if(n<0||(size_t)n>=sizeof q)return -1;int f=open(q,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);if(f<0)return -1;struct stat st;unsigned char hdr[32];if(fstat(f,&st)||!S_ISREG(st.st_mode)||(uint64_t)st.st_size!=USM_REBEL_NATIVE_SIZE||pread(f,hdr,sizeof hdr,0)!=sizeof hdr||hdr[0]!=14||hdr[1]||hdr[2]||hdr[3]){close(f);return -1;}return f;}
+-bool usm_rebel_native_ready(void){int fd=rebel_file();if(fd<0)return false;static const unsigned char expected[32]={0x87,0x37,0x50,0x36,0x4c,0x29,0x87,0x32,0x3e,0xc2,0x96,0xe8,0x96,0x0a,0x76,0x15,0x7c,0xee,0xbd,0x54,0x29,0xcb,0x3f,0xad,0x4d,0x55,0x47,0xda,0x22,0x68,0xde,0xc2};CC_SHA256_CTX c;CC_SHA256_Init(&c);unsigned char b[32768],digest[32];uint64_t total=0;ssize_t n;while((n=read(fd,b,sizeof b))>0){CC_SHA256_Update(&c,b,(CC_LONG)n);total+=(uint64_t)n;}close(fd);CC_SHA256_Final(digest,&c);return n==0&&total==USM_REBEL_NATIVE_SIZE&&!memcmp(digest,expected,32);}
+-bool usm_rebel_native_arm(void){if(!usm_free_mode_active()||!usm_rebel_native_ready())return false;atomic_store(&rebel_read,false);atomic_store(&rebel_armed,true);return true;}
+-void usm_rebel_native_disarm(void){atomic_store(&rebel_armed,false);atomic_store(&rebel_read,false);}
+-bool usm_rebel_native_read(void){return usm_free_mode_active()&&atomic_load(&rebel_armed)&&atomic_load(&rebel_read);}
+-static int rebel_open(const char*p,int flags,bool actual){if(!rebel_carrier(p)||!usm_free_mode_active()||!atomic_load(&rebel_armed))return -2;if((flags&O_ACCMODE)!=O_RDONLY||flags&(O_CREAT|O_TRUNC|O_APPEND)){errno=EROFS;return -1;}int f=rebel_file();if(f<0){errno=ENOENT;return -1;}if(actual&&!atomic_exchange(&rebel_read,true))fprintf(stderr,"[REBEL NATIVE] private bundle pack opened for exact stock carrier read\n");return f;}
++static int cosmetic_file(const USMNativeCosmetic*c){
++ if(!c||!c->size)return -1;char q[1024];int n=snprintf(q,sizeof q,"%s/Data/packs/pc/%s",g_game_dir,c->filename);
++ if(n<0||(size_t)n>=sizeof q)return -1;
++ int f=open(q,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);if(f<0)return -1;struct stat st;unsigned char hdr[32];
++ if(fstat(f,&st)||!S_ISREG(st.st_mode)||(uint64_t)st.st_size!=c->size||pread(f,hdr,sizeof hdr,0)!=sizeof hdr||hdr[0]!=14||hdr[1]||hdr[2]||hdr[3]){close(f);return -1;}return f;
++}
++bool usm_custom_native_ready(unsigned row){
++ const USMNativeCosmetic*c=cosmetic(row);int fd=cosmetic_file(c);if(fd<0)return false;
++ CC_SHA256_CTX hash;CC_SHA256_Init(&hash);unsigned char b[32768],digest[32];uint64_t total=0;ssize_t n;
++ while((n=read(fd,b,sizeof b))>0){CC_SHA256_Update(&hash,b,(CC_LONG)n);total+=(uint64_t)n;}
++ close(fd);CC_SHA256_Final(digest,&hash);return n==0&&total==c->size&&!memcmp(digest,c->sha,32);
++}
++bool usm_custom_native_arm(unsigned row){
++ if(!usm_free_mode_active()||!usm_custom_native_ready(row)){atomic_store(&armed_row,0);atomic_store(&read_row,0);return false;}
++ atomic_store(&read_row,0);atomic_store(&armed_row,row);return true;
++}
++bool usm_rebel_native_ready(void){return usm_custom_native_ready(USM_REBEL_PREF_ROW);}
++bool usm_rebel_native_arm(void){return usm_custom_native_arm(USM_REBEL_PREF_ROW);}
++void usm_rebel_native_disarm(void){atomic_store(&armed_row,0);atomic_store(&read_row,0);}
++int usm_custom_native_read_row(void){
++ unsigned row=atomic_load(&armed_row);
++ return usm_free_mode_active()&&row&&atomic_load(&read_row)==row?(int)row:-1;
++}
++bool usm_rebel_native_read(void){return usm_custom_native_read_row()==USM_REBEL_PREF_ROW;}
++bool usm_custom_native_mesh(unsigned row,uint32_t id,unsigned bones,unsigned sections,unsigned triangles){
++ const USMNativeCosmetic*c=cosmetic(row);
++ return c&&bones==66u&&id>=USM_REBEL_NATIVE_LOD0&&id-USM_REBEL_NATIVE_LOD0<3u&&sections==c->sections[id-USM_REBEL_NATIVE_LOD0]&&triangles==c->triangles;
++}
++static int rebel_open(const char*p,int flags,bool actual){
++ unsigned row=atomic_load(&armed_row);if(!rebel_carrier(p)||!usm_free_mode_active()||!row)return -2;
++ if((flags&O_ACCMODE)!=O_RDONLY||flags&(O_CREAT|O_TRUNC|O_APPEND)){errno=EROFS;return -1;}
++ int f=cosmetic_file(cosmetic(row));if(f<0){errno=ENOENT;return -1;}
++ if(actual&&atomic_exchange(&read_row,row)!=row)fprintf(stderr,"[NATIVE COSMETIC] exact private bundle carrier opened row=%u\n",row);
++ return f;
++}
+ int usm_resource_open(const char*p,int flags){int fd=rebel_open(p,flags,true);if(fd!=-2)return fd;fd=usm_external_open(p,flags);return fd==-2?usm_content_open(p,flags):fd;}
+ int usm_resource_probe(const char*p,int flags){int fd=rebel_open(p,flags,false);if(fd!=-2)return fd;fd=usm_external_probe(p,flags);return fd==-2?usm_content_probe(p,flags):fd;}
+-bool usm_resource_claimed(const char*p){if(rebel_carrier(p)&&usm_free_mode_active()&&atomic_load(&rebel_armed))return true;if(usm_content_claimed(p))return true;int f=usm_external_probe(p,O_RDONLY);if(f>=0)close(f);return f!=-2;}
++bool usm_resource_claimed(const char*p){if(rebel_carrier(p)&&usm_free_mode_active()&&atomic_load(&armed_row))return true;if(usm_content_claimed(p))return true;int f=usm_external_probe(p,O_RDONLY);if(f>=0)close(f);return f!=-2;}
+--- /dev/null
++++ b/port-runtime/wardrobe/custom_native_catalog.inc
+@@ -0,0 +1,7 @@
++/* Exact SHA and geometry of the original R26 Rebel are retained.
++ * Additional passive asset entries are generated from the final verified private pack manifest. */
++static const USMNativeCosmetic native_cosmetics[]={
++ {USM_REBEL_PREF_ROW,USM_REBEL_NATIVE_SIZE,{USM_REBEL_NATIVE_SEC0,USM_REBEL_NATIVE_SEC1,USM_REBEL_NATIVE_SEC2},USM_REBEL_NATIVE_TRIS,"REBEL_NATIVE.PCPACK",{0x87,0x37,0x50,0x36,0x4c,0x29,0x87,0x32,0x3e,0xc2,0x96,0xe8,0x96,0x0a,0x76,0x15,0x7c,0xee,0xbd,0x54,0x29,0xcb,0x3f,0xad,0x4d,0x55,0x47,0xda,0x22,0x68,0xde,0xc2}},
++ {USM_STEALTH_PREF_ROW,1372160u,{10,10,10},7108u,"STEALTH_NATIVE.PCPACK",{0xbe,0xd5,0x26,0x01,0x98,0xe2,0x70,0x3b,0x69,0x72,0x10,0x44,0xb7,0xe9,0xf4,0x76,0xab,0x50,0x34,0x3e,0xd7,0xc9,0xfa,0xdf,0xbe,0x38,0xa6,0xc8,0xc1,0x19,0x7c,0x55}},
++ {USM_FUTURE_PREF_ROW,1372160u,{10,10,10},7108u,"FUTURE_NATIVE.PCPACK",{0x4c,0x55,0x25,0xea,0xd0,0xc9,0x39,0x88,0xb9,0xb0,0xbd,0xb4,0x5a,0xc1,0xbd,0x0a,0xd4,0xaa,0x3f,0x1e,0x38,0xa3,0x51,0xcf,0x01,0x4a,0x48,0x4e,0xc3,0xdf,0x60,0x38}}
++};
+--- a/port-runtime/wardrobe/rebel_native_asset.h
++++ b/port-runtime/wardrobe/rebel_native_asset.h
+@@ -14,3 +14,14 @@
+ bool usm_rebel_native_arm(void);
+ void usm_rebel_native_disarm(void);
+ bool usm_rebel_native_read(void);
++
++/* Fixed bundled cosmetic variants, sharing the existing verified native
++ * carrier. These are passive model/texture data, never executable code. */
++#define USM_STEALTH_PREF_ROW 7u
++#define USM_SUPERIOR_PREF_ROW 8u
++#define USM_FUTURE_PREF_ROW 9u
++#define USM_CUSTOM_PREF_MAX USM_FUTURE_PREF_ROW
++bool usm_custom_native_ready(unsigned row);
++bool usm_custom_native_arm(unsigned row);
++int usm_custom_native_read_row(void);
++bool usm_custom_native_mesh(unsigned row,uint32_t id,unsigned bones,unsigned sections,unsigned triangles);
+--- /dev/null
++++ b/port-runtime/wardrobe/test_custom_native_catalog.c
+@@ -0,0 +1,49 @@
++/* Host fixture uses actual private data; Apple CommonCrypto or a host SHA adapter. */
++#include "rebel_native_asset.h"
++#include <assert.h>
++#include <fcntl.h>
++#include <stdio.h>
++#include <string.h>
++#include <unistd.h>
++#include <errno.h>
++char g_game_dir[512];
++static bool free_mode;
++bool usm_free_mode_active(void){return free_mode;}
++int usm_external_open(const char*p,int f){(void)p;(void)f;return -2;}
++int usm_external_probe(const char*p,int f){(void)p;(void)f;return -2;}
++int usm_content_open(const char*p,int f){(void)p;(void)f;return -2;}
++int usm_content_probe(const char*p,int f){(void)p;(void)f;return -2;}
++bool usm_content_claimed(const char*p){(void)p;return false;}
++int usm_resource_open(const char*p,int f);
++int usm_resource_probe(const char*p,int f);
++bool usm_resource_claimed(const char*p);
++int main(int argc,char**argv){
++ assert(argc==2&&strlen(argv[1])<sizeof g_game_dir);strcpy(g_game_dir,argv[1]);
++ const char*carrier="romfs:/Data/packs/pc/USM_WRESTLING_COSTUME.PCPACK";
++ assert(usm_rebel_native_ready());
++ assert(usm_custom_native_ready(USM_STEALTH_PREF_ROW));
++ assert(usm_custom_native_ready(USM_FUTURE_PREF_ROW));
++ assert(!usm_custom_native_ready(USM_SUPERIOR_PREF_ROW)); /* no complete mechanical limbs */
++ assert(!usm_custom_native_arm(USM_STEALTH_PREF_ROW));
++ assert(usm_resource_open(carrier,O_RDONLY)==-2);
++ free_mode=true;
++ for(unsigned row=USM_REBEL_PREF_ROW;row<=USM_CUSTOM_PREF_MAX;row++){
++  if(row==USM_SUPERIOR_PREF_ROW)continue;
++  unsigned sections=row==USM_REBEL_PREF_ROW?13:10,triangles=row==USM_REBEL_PREF_ROW?10700:7108;
++  assert(usm_custom_native_arm(row)&&usm_custom_native_read_row()==-1);
++  assert(usm_resource_open("romfs:/Data/packs/pc/ULTIMATE_SPIDERMAN.PCPACK",O_RDONLY)==-2);
++  assert(usm_resource_claimed(carrier));
++  int f=usm_resource_probe(carrier,O_RDONLY);assert(f>=0);close(f);
++  assert(usm_custom_native_read_row()==-1);
++  f=usm_resource_open(carrier,O_RDONLY);assert(f>=0);close(f);
++  assert(usm_custom_native_read_row()==(int)row);
++  for(unsigned lod=0;lod<3;lod++)assert(usm_custom_native_mesh(row,USM_REBEL_NATIVE_LOD0+lod,66,sections,triangles));
++  assert(!usm_custom_native_mesh(row,USM_REBEL_NATIVE_LOD0,65,sections,triangles));
++  assert(!usm_custom_native_mesh(row,USM_REBEL_NATIVE_LOD0,66,sections,triangles+1));
++  assert(usm_resource_open(carrier,O_WRONLY)<0&&errno==EROFS);
++  free_mode=false;assert(usm_resource_open(carrier,O_RDONLY)==-2&&usm_custom_native_read_row()==-1);
++  free_mode=true;usm_rebel_native_disarm();
++ }
++ assert(!usm_custom_native_arm(USM_SUPERIOR_PREF_ROW)&&!usm_resource_claimed(carrier));
++ puts("Exact SHA-bound private cosmetic assets: scoped carrier read, stock and campaign isolation, actual LOD signatures PASS");
++}
+--- /dev/null
++++ b/port-runtime/wardrobe/test_custom_preferences.c
+@@ -0,0 +1,32 @@
++#include "wardrobe_bridge.h"
++#include "rebel_native_asset.h"
++#include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <sys/stat.h>
++#include <unistd.h>
++static void tap(WDRect r,uint64_t t){
++ int x=(int)((r.x+r.w/2)*640),y=(int)((r.y+r.h/2)*480);
++ assert(usm_wardrobe_input(0x201,x,y,t));assert(usm_wardrobe_input(0x202,x,y,t+1));
++}
++int main(int argc,char**argv){
++ if(argc==2){usm_wardrobe_custom_capability(USM_FUTURE_PREF_ROW,true);usm_wardrobe_free_preferences(argv[1]);assert(usm_wardrobe_free_stock_choice()==USM_FUTURE_PREF_ROW);return 0;}
++ char tmp[64]="/tmp/usm-r27-pref-XXXXXX";assert(mkdtemp(tmp));char campaign[128],saved[128],cmd[512],story[160];snprintf(campaign,sizeof campaign,"%s/story",tmp);assert(!mkdir(campaign,0700));snprintf(story,sizeof story,"%s/save",campaign);FILE*f=fopen(story,"wb");assert(f&&fputs("STORY",f)>=0&&!fclose(f));
++ uint64_t t=1000000000;WDState s;WDLayout l;
++ usm_wardrobe_custom_capability(USM_STEALTH_PREF_ROW,true);usm_wardrobe_custom_capability(USM_FUTURE_PREF_ROW,true);
++ usm_wardrobe_free_preferences(campaign);assert(usm_wardrobe_free_stock_choice()==3);
++ usm_wardrobe_preview_capabilities((1u<<WD_CLASSIC)|(1u<<WD_STEALTH)|(1u<<WD_SUPERIOR)|(1u<<WD_FUTURE));
++ usm_wardrobe_renderer_ready(true);assert(usm_wardrobe_logo_mark(234,true,t)==2);
++ usm_wardrobe_frame_scope(usm_wardrobe_logo_frame_take());assert(usm_wardrobe_render_state(t,&s,&l));usm_wardrobe_presented(true,t);
++ tap(l.viewport,t+2);t+=500000000;assert(usm_wardrobe_render_state(t,&s,&l)&&s.target);usm_wardrobe_presented(true,t);
++ tap(l.card[WD_STEALTH],t+2);assert(usm_wardrobe_free_stock_choice()==USM_STEALTH_PREF_ROW&&usm_wardrobe_equipped(WD_MODE_FREE)==-1);
++ tap(l.card[WD_SUPERIOR],t+4);assert(usm_wardrobe_free_stock_choice()==USM_STEALTH_PREF_ROW); /* missing native asset, preview only */
++ tap(l.card[WD_FUTURE],t+6);assert(usm_wardrobe_free_stock_choice()==USM_FUTURE_PREF_ROW);
++ assert(usm_wardrobe_native_observe(WD_MODE_FREE,10,20,1,1u<<WD_CLASSIC,WD_FUTURE,true));
++ assert(usm_wardrobe_equipped(WD_MODE_FREE)==WD_FUTURE);
++ assert(!usm_wardrobe_native_observe(WD_MODE_DUO,10,20,1,1u<<WD_CLASSIC,WD_FUTURE,true));
++ snprintf(cmd,sizeof cmd,"%s %s",argv[0],campaign);assert(system(cmd)==0);
++ f=fopen(story,"rb");char b[6]={0};assert(f&&fread(b,1,5,f)==5&&!strcmp(b,"STORY")&&!fclose(f));
++ snprintf(saved,sizeof saved,"%s/USMFreeRoam/wardrobe-stock.txt",tmp);unlink(saved);char d[128];snprintf(d,sizeof d,"%s/USMFreeRoam",tmp);rmdir(d);unlink(story);rmdir(campaign);rmdir(tmp);
++ puts("Custom costume preferences: Stealth/Future direct choice, Superior preview-only, actual-equipped gate, save reload and unchanged Story PASS");
++}
+--- /dev/null
++++ b/port-runtime/wardrobe/test_wardrobe_extra_layout.c
+@@ -0,0 +1,27 @@
++#include "wardrobe_state.h"
++#include <assert.h>
++#include <stdio.h>
++int main(void){
++ WDState s={.visible=true,.target=true,.u=1};
++ WDLayout original=wd_layout(&s);
++ assert(wd_hit(&s,.36f,.15f)==WD_CLASSIC);
++ for(unsigned i=WD_STEALTH;i<WD_COUNT;i++)assert(original.card[i].w==0);
++ s.visible_custom=(1u<<WD_STEALTH)|(1u<<WD_SUPERIOR)|(1u<<WD_FUTURE);
++ WDLayout l=wd_layout(&s);
++ for(int i=0;i<WD_COUNT;i++){
++  WDRect a=l.card[i];
++  if(i==WD_HAM){assert(!a.w);continue;}
++  assert(a.w>0 && a.h>0 && a.x>=0 && a.y>=0 && a.x+a.w<=1 && a.y+a.h<=.75f);
++  assert(wd_hit(&s,a.x+a.w*.5f,a.y+a.h*.5f)==i);
++  for(int j=0;j<i;j++){
++   WDRect b=l.card[j];
++   assert(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y);
++  }
++ }
++ assert(wd_hit(&s,.05f,.05f)==WD_HIT_BACK);
++ assert(wd_hit(&s,.6f,.9f)==WD_HIT_EQUIP);
++ for(unsigned i=WD_STEALTH;i<WD_COUNT;i++)assert(!wd_equip_allowed(WD_MODE_STORY,i,true,true));
++ /* Optional variants are still gated by actual equipped capability. */
++ for(unsigned i=WD_STEALTH;i<WD_COUNT;i++)assert(!wd_equip_allowed(WD_MODE_FREE,i,true,true));
++ puts("Extra costume geometry: legacy layout, optional cards only, unique hit targets, campaign isolation PASS");
++}
+--- a/port-runtime/wardrobe/wardrobe_art_pose.c
++++ b/port-runtime/wardrobe/wardrobe_art_pose.c
+@@ -6,7 +6,7 @@
+ typedef struct {unsigned bones,lcl,rcl,leg;} AP;
+ static const AP p[WD_COUNT]={
+  {66,7,31,58},{66,7,31,58},{66,7,31,58},{66,7,31,58},
+- {67,8,32,59},{67,8,32,59},{60,8,30,52},{66,7,31,58}};
++ {67,8,32,59},{67,8,32,59},{60,8,30,52},{66,7,31,58},{66,7,31,58},{66,7,31,58},{66,7,31,58},{66,7,31,58}};
+ static void ident(float*m){memset(m,0,64);m[0]=m[5]=m[10]=m[15]=1;}
+ static void mul(const float*a,const float*b,float*out){float q[16];for(unsigned r=0;r<4;r++)for(unsigned c=0;c<4;c++){q[4*r+c]=0;for(unsigned i=0;i<4;i++)q[4*r+c]+=a[4*r+i]*b[4*i+c];}memcpy(out,q,64);}
+ static void at(float*m,const float*p){for(int c=0;c<3;c++)m[12+c]=p[c]-(p[0]*m[c]+p[1]*m[4+c]+p[2]*m[8+c]);}
+--- a/port-runtime/wardrobe/wardrobe_bridge.c
++++ b/port-runtime/wardrobe/wardrobe_bridge.c
+@@ -22,12 +22,25 @@
+ /* Keep the selected stock costume in the separate USMFreeRoam sibling.
+  * It is a preference, not a save, unlock flag or native applied proof. */
+ static char free_pref_dir[512];static bool free_pref_bound;static int free_pref_stock=3;
+-static _Atomic bool rebel_capable;
+-void usm_wardrobe_rebel_capability(bool b){atomic_store(&rebel_capable,b);}
+-bool usm_wardrobe_rebel_available(void){return atomic_load(&rebel_capable);}
++static _Atomic unsigned custom_capable;
++void usm_wardrobe_custom_capability(unsigned row,bool b){
++ if(row<USM_REBEL_PREF_ROW||row>USM_CUSTOM_PREF_MAX)return;
++ unsigned bit=1u<<row;if(b)atomic_fetch_or(&custom_capable,bit);else atomic_fetch_and(&custom_capable,~bit);
++}
++bool usm_wardrobe_custom_available(unsigned row){return row>=USM_REBEL_PREF_ROW&&row<=USM_CUSTOM_PREF_MAX&&(atomic_load(&custom_capable)&(1u<<row));}
++void usm_wardrobe_rebel_capability(bool b){usm_wardrobe_custom_capability(USM_REBEL_PREF_ROW,b);}
++bool usm_wardrobe_rebel_available(void){return usm_wardrobe_custom_available(USM_REBEL_PREF_ROW);}
+ static bool preference_write_failed;
+ static unsigned free_feedback;static uint64_t free_feedback_at;
+-static int stock_preview(int row){if(row==USM_REBEL_PREF_ROW)return WD_PUNK;for(int i=0;i<WD_VENOM;i++)if(wd_stock_id[i]==row)return i;return WD_CLASSIC;}
++int usm_wardrobe_preference_row(WDCostume c){
++ if((unsigned)c<WD_VENOM)return wd_stock_id[c];
++ if(c==WD_PUNK)return USM_REBEL_PREF_ROW;
++ if(c==WD_STEALTH)return USM_STEALTH_PREF_ROW;
++ if(c==WD_SUPERIOR)return USM_SUPERIOR_PREF_ROW;
++ if(c==WD_FUTURE)return USM_FUTURE_PREF_ROW;
++ return -1;
++}
++static int stock_preview(int row){for(int i=0;i<WD_COUNT;i++)if(usm_wardrobe_preference_row((WDCostume)i)==row&&row>=0)return i;return WD_CLASSIC;}
+ static bool pref_dir(const char*campaign,char*out,size_t cap){
+  if(!campaign||campaign[0]!='/'||strlen(campaign)>=400||strstr(campaign,"/../")||strstr(campaign,"/./"))return false;
+  char p[512];snprintf(p,sizeof p,"%s",campaign);char*slash=strrchr(p,'/');if(!slash||slash==p||!slash[1]||!strcmp(slash+1,".")||!strcmp(slash+1,".."))return false;*slash=0;
+@@ -35,9 +48,9 @@
+  struct stat st;if(lstat(out,&st)){if(errno!=ENOENT||mkdir(out,0700)||lstat(out,&st))return false;}return S_ISDIR(st.st_mode)&&!S_ISLNK(st.st_mode);
+ }
+ static int pref_open_dir(const char*p){return open(p,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);}
+-static int pref_load(const char*p){int d=pref_open_dir(p);if(d<0)return 3;int f=openat(d,"wardrobe-stock.txt",O_RDONLY|O_NOFOLLOW|O_NONBLOCK);close(d);if(f<0)return 3;struct stat st;char b[3];ssize_t n=-1;if(!fstat(f,&st)&&S_ISREG(st.st_mode)&&st.st_size==2)n=read(f,b,sizeof b);close(f);return n==2&&b[0]>='0'&&b[0]<='6'&&b[1]=='\n'?b[0]-'0':3;}
+-static bool pref_save(const char*p,int row){if(!p[0]||row<0||row>6)return false;int d=pref_open_dir(p);if(d<0)return false;char tmp[64];static unsigned seq;snprintf(tmp,sizeof tmp,".wardrobe-stock-%ld-%u",(long)getpid(),++seq);int f=openat(d,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);if(f<0){close(d);return false;}char b[2]={(char)('0'+row),'\n'};bool ok=write(f,b,2)==2&&fsync(f)==0;if(close(f))ok=false;if(ok)ok=renameat(d,tmp,d,"wardrobe-stock.txt")==0;if(!ok)unlinkat(d,tmp,0);else (void)fsync(d);close(d);return ok;}
+-void usm_wardrobe_free_preferences(const char*campaign){pthread_mutex_lock(&mx);if(!free_pref_bound){free_pref_bound=true;if(pref_dir(campaign,free_pref_dir,sizeof free_pref_dir)){free_pref_stock=pref_load(free_pref_dir);if(free_pref_stock==USM_REBEL_PREF_ROW&&!usm_wardrobe_rebel_available())free_pref_stock=3;st.selected=(WDCostume)stock_preview(free_pref_stock);}else free_pref_dir[0]=0;}pthread_mutex_unlock(&mx);}
++static int pref_load(const char*p){int d=pref_open_dir(p);if(d<0)return 3;int f=openat(d,"wardrobe-stock.txt",O_RDONLY|O_NOFOLLOW|O_NONBLOCK);close(d);if(f<0)return 3;struct stat st;char b[3];ssize_t n=-1;if(!fstat(f,&st)&&S_ISREG(st.st_mode)&&st.st_size==2)n=read(f,b,sizeof b);close(f);return n==2&&b[0]>='0'&&b[0]<='9'&&b[1]=='\n'?b[0]-'0':3;}
++static bool pref_save(const char*p,int row){if(!p[0]||row<0||row>USM_CUSTOM_PREF_MAX)return false;int d=pref_open_dir(p);if(d<0)return false;char tmp[64];static unsigned seq;snprintf(tmp,sizeof tmp,".wardrobe-stock-%ld-%u",(long)getpid(),++seq);int f=openat(d,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);if(f<0){close(d);return false;}char b[2]={(char)('0'+row),'\n'};bool ok=write(f,b,2)==2&&fsync(f)==0;if(close(f))ok=false;if(ok)ok=renameat(d,tmp,d,"wardrobe-stock.txt")==0;if(!ok)unlinkat(d,tmp,0);else (void)fsync(d);close(d);return ok;}
++void usm_wardrobe_free_preferences(const char*campaign){pthread_mutex_lock(&mx);if(!free_pref_bound){free_pref_bound=true;if(pref_dir(campaign,free_pref_dir,sizeof free_pref_dir)){free_pref_stock=pref_load(free_pref_dir);if(free_pref_stock>=USM_REBEL_PREF_ROW&&!usm_wardrobe_custom_available(free_pref_stock))free_pref_stock=3;st.selected=(WDCostume)stock_preview(free_pref_stock);}else free_pref_dir[0]=0;}pthread_mutex_unlock(&mx);}
+ int usm_wardrobe_free_stock_choice(void){pthread_mutex_lock(&mx);int r=free_pref_stock;pthread_mutex_unlock(&mx);return r;}
+ void usm_wardrobe_free_result(unsigned result,uint64_t now){pthread_mutex_lock(&mx);free_feedback=result;free_feedback_at=now;pthread_mutex_unlock(&mx);}
+ unsigned usm_wardrobe_free_feedback(uint64_t now){pthread_mutex_lock(&mx);unsigned r=free_feedback_at&&now>=free_feedback_at&&now-free_feedback_at<4500000000ull?free_feedback:0;pthread_mutex_unlock(&mx);return r;}
+@@ -85,7 +98,7 @@
+  }
+  pthread_mutex_unlock(&mx);
+ }
+-void usm_wardrobe_preview_capabilities(uint32_t mask){pthread_mutex_lock(&mx);preview_caps=mask&((1u<<WD_COUNT)-1u);if(!st.target&&st.u==0&&(preview_caps&(1u<<stock_preview(free_pref_stock))))st.selected=(WDCostume)stock_preview(free_pref_stock);if(!(preview_caps&(1u<<st.selected))){for(unsigned i=0;i<WD_COUNT;i++)if(preview_caps&(1u<<i)){st.selected=(WDCostume)i;break;}}if(queued>=0&&!(preview_caps&(1u<<queued)))queued=-1;pthread_mutex_unlock(&mx);}
++void usm_wardrobe_preview_capabilities(uint32_t mask){pthread_mutex_lock(&mx);preview_caps=mask&((1u<<WD_COUNT)-1u);uint32_t custom=preview_caps&~((1u<<WD_STEALTH)-1u);if(custom!=st.visible_custom){wd_cancel(&st);++st.generation;st.visible_custom=custom;}if(!st.target&&st.u==0&&(preview_caps&(1u<<stock_preview(free_pref_stock))))st.selected=(WDCostume)stock_preview(free_pref_stock);if(!(preview_caps&(1u<<st.selected))){for(unsigned i=0;i<WD_COUNT;i++)if(preview_caps&(1u<<i)){st.selected=(WDCostume)i;break;}}if(queued>=0&&!(preview_caps&(1u<<queued)))queued=-1;pthread_mutex_unlock(&mx);}
+ bool usm_wardrobe_preview_available(WDCostume c){pthread_mutex_lock(&mx);bool ok=(unsigned)c<WD_COUNT&&(preview_caps&(1u<<c));pthread_mutex_unlock(&mx);return ok;}
+ bool usm_wardrobe_render_state(uint64_t n,WDState*out,WDLayout*layout){if(!out||!layout)return false;pthread_mutex_lock(&mx);n=monotonic(n);bool visible=frame_live_locked()&&rendered_frame==2&&atomic_load(&ready);wd_title_visible(&st,visible,n);wd_tick(&st,n);if(visible){*out=st;*layout=wd_layout(&st);}pthread_mutex_unlock(&mx);return visible;}
+ void usm_wardrobe_presented(bool success,uint64_t n){pthread_mutex_lock(&mx);atomic_store(&shown,success&&frame_live_locked()&&rendered_frame==2&&st.visible?n:0);pthread_mutex_unlock(&mx);}
+@@ -96,7 +109,7 @@
+ bool usm_wardrobe_native_observe(WDMode m,uint64_t session,uint64_t profile,uint64_t observation,uint32_t unlocked,int equipped,bool verified){
+  pthread_mutex_lock(&mx);WDNative*v=native_mode(m);bool ok=false;
+  if(v&&!verified){*v=(WDNative){0};queued=-1;}
+- if(v&&verified&&session&&profile&&observation&&(equipped==-1||(unsigned)equipped<WD_PUNK||(equipped==WD_PUNK&&m==WD_MODE_FREE&&usm_wardrobe_rebel_available()))&&!(unlocked&~((1u<<WD_PUNK)-1u))){
++ if(v&&verified&&session&&profile&&observation&&(equipped==-1||(unsigned)equipped<WD_PUNK||(equipped>=WD_PUNK&&equipped<WD_COUNT&&m==WD_MODE_FREE&&usm_wardrobe_custom_available((unsigned)usm_wardrobe_preference_row((WDCostume)equipped))))&&!(unlocked&~((1u<<WD_PUNK)-1u))){
+   bool changed=v->verified&&(v->session!=session||v->profile!=profile);
+   if(!v->verified||(!changed&&observation>v->observation)){*v=(WDNative){session,profile,observation,unlocked,equipped,true};ok=true;}
+  }
+@@ -109,7 +122,7 @@
+ bool usm_wardrobe_native_take_pending(WDMode m,uint64_t session,uint64_t profile,WDCostume*out){if(!out)return false;pthread_mutex_lock(&mx);WDNative*v=native_mode(m);int c=queued;bool ok=v&&v->verified&&v->session==session&&v->profile==profile&&(unsigned)c<WD_PUNK&&(v->unlocked&(1u<<c));queued=-1;if(ok)*out=(WDCostume)c;pthread_mutex_unlock(&mx);return ok;}
+ bool usm_wardrobe_input(unsigned msg,int32_t x,int32_t y,uint64_t n){const unsigned DOWN=0x201,UP=0x202,MOVE=0x200;if(msg!=DOWN&&msg!=UP&&msg!=MOVE)return false;pthread_mutex_lock(&mx);if(swallow_up){if(msg==UP){swallow_up=false;pthread_mutex_unlock(&mx);return true;}if(msg==MOVE){pthread_mutex_unlock(&mx);return true;}swallow_up=false;}uint64_t raw=n;n=monotonic(n);wd_tick(&st,n);bool live=eligible&&interactive&&st.visible&&atomic_load(&ready)&&fresh(raw);float u=(float)x/640.f,v=(float)y/480.f;bool page=st.target||st.u>0;bool consume=grabbed||page;
+  if(msg==DOWN){bool inside=live&&wd_hit(&st,u,v)>=0;if(inside||page){grabbed=true;consume=true;token++;if(!token)++token;if(inside)wd_down(&st,token,u,v);}}
+- if(msg==UP&&grabbed){consume=true;int hit=live?wd_up(&st,token,u,v):-1;wd_cancel(&st);grabbed=false;if(hit==9)wd_target(&st,true);else if(hit==8){wd_target(&st,false);st.selected=(WDCostume)stock_preview(free_pref_stock);preference_write_failed=false;}else if(hit>=0&&hit<WD_COUNT&&(preview_caps&(1u<<hit))){st.selected=(WDCostume)hit;preference_write_failed=false;if(hit<WD_VENOM||(hit==WD_PUNK&&usm_wardrobe_rebel_available())){int row=hit==WD_PUNK?USM_REBEL_PREF_ROW:wd_stock_id[hit];if(row==free_pref_stock||pref_save(free_pref_dir,row)){free_pref_stock=row;preference_write_failed=false;}else preference_write_failed=true;}}/* Cosmetic choice is a direct card tap, no detached equip button. */}
++ if(msg==UP&&grabbed){consume=true;int hit=live?wd_up(&st,token,u,v):-1;wd_cancel(&st);grabbed=false;if(hit==WD_HIT_OPEN)wd_target(&st,true);else if(hit==WD_HIT_BACK){wd_target(&st,false);st.selected=(WDCostume)stock_preview(free_pref_stock);preference_write_failed=false;}else if(hit>=0&&hit<WD_COUNT&&(preview_caps&(1u<<hit))){st.selected=(WDCostume)hit;preference_write_failed=false;int row=usm_wardrobe_preference_row((WDCostume)hit);if(row>=0&&(row<USM_REBEL_PREF_ROW||usm_wardrobe_custom_available((unsigned)row))){if(row==free_pref_stock||pref_save(free_pref_dir,row)){free_pref_stock=row;preference_write_failed=false;}else preference_write_failed=true;}}/* Cosmetic choice is a direct card tap, no detached equip button. */}
+  pthread_mutex_unlock(&mx);return consume;}
+ 
+ bool usm_wardrobe_preference_write_failed(void){pthread_mutex_lock(&mx);bool b=preference_write_failed;pthread_mutex_unlock(&mx);return b;}
+@@ -118,37 +131,36 @@
+  * with the identified original actor, never the title preference. */
+ static _Atomic uint32_t portrait_record;
+ static _Thread_local uint32_t portrait_render;
++/* 5-bit tag and four 6-bit coordinates fit in one submitted frame word.
++ * 1..WD_COUNT identify pause portraits, 16+id identify HUD portraits.
++ * Only actual actor observation can submit either. */
++static uint32_t portrait_pack(unsigned code,float l,float t,float r,float b,float w,float h){
++ unsigned x=lroundf(wd_clamp(l/w)*63),y=lroundf(wd_clamp(t/h)*63),z=lroundf(wd_clamp(r/w)*63),v=lroundf(wd_clamp(b/h)*63);
++ return z>x&&v>y?(code<<24|x<<18|y<<12|z<<6|v):0;
++}
++static bool portrait_unpack(uint32_t p,WDRect*r,float sx,float sy){
++ unsigned x=(p>>18)&63,y=(p>>12)&63,z=(p>>6)&63,v=p&63;
++ if(z<=x||v<=y)return false;
++ *r=(WDRect){x*sx/63.f,y*sy/63.f,(z-x)*sx/63.f,(v-y)*sy/63.f};return true;
++}
+ void usm_wardrobe_pause_mark(unsigned id,float l,float t,float r,float b){
+  if(id>=WD_COUNT||!isfinite(l)||!isfinite(t)||!isfinite(r)||!isfinite(b))return;
+- unsigned x=(unsigned)lroundf(wd_clamp(l/640.f)*127),y=(unsigned)lroundf(wd_clamp(t/480.f)*127),z=(unsigned)lroundf(wd_clamp(r/640.f)*127),v=(unsigned)lroundf(wd_clamp(b/480.f)*127);
+- if(z<=x||v<=y)return;
+- atomic_store(&portrait_record,(id+1u)<<28|x<<21|y<<14|z<<7|v);
++ uint32_t p=portrait_pack(id+1u,l,t,r,b,640.f,480.f);if(p)atomic_store(&portrait_record,p);
+ }
+ uint32_t usm_wardrobe_pause_frame_take(void){return atomic_exchange(&portrait_record,0);}
+ void usm_wardrobe_pause_frame_scope(uint32_t p){portrait_render=p;}
+ bool usm_wardrobe_pause_frame(unsigned*id,WDRect*r){
+- unsigned c=portrait_render>>28;if(!id||!r||!c||c>WD_COUNT)return false;
+- float l=((portrait_render>>21)&127)/127.f,t=((portrait_render>>14)&127)/127.f,z=((portrait_render>>7)&127)/127.f,v=(portrait_render&127)/127.f;
+- if(z<=l||v<=t)return false;
+- *id=c-1;*r=(WDRect){l,t,z-l,v-t};return true;
++ unsigned c=portrait_render>>24;if(!id||!r||!c||c>WD_COUNT||!portrait_unpack(portrait_render,r,1.f,1.f))return false;
++ *id=c-1;return true;
+ }
+-
+-/* The upper nibble 1..8 belongs to the pause portrait. 9..15 identify
+- * non-Classic HUD portraits in the upper-left quarter of the canvas.
+- * The native pause panel always takes precedence within one submission. */
+ bool usm_wardrobe_health_mark(unsigned id,float l,float t,float r,float b){
+  if(!id||id>=WD_COUNT||id==WD_VENOM||!isfinite(l)||!isfinite(t)||!isfinite(r)||!isfinite(b)
+     ||l<0||t<0||r>160||b>120||r-l<4||b-t<4)return false;
+- unsigned x=lroundf(l*127/160),y=lroundf(t*127/120),z=lroundf(r*127/160),v=lroundf(b*127/120);
+- uint32_t word=(8u+id)<<28|x<<21|y<<14|z<<7|v;
+- uint32_t prev=atomic_load(&portrait_record);
+- if(prev && prev!=word)return false;
++ uint32_t word=portrait_pack(16u+id,l,t,r,b,160.f,120.f);if(!word)return false;
++ uint32_t prev=atomic_load(&portrait_record);if(prev&&prev!=word)return false;
+  atomic_store(&portrait_record,word);return true;
+ }
+ bool usm_wardrobe_health_frame(unsigned*id,WDRect*r){
+- unsigned c=portrait_render>>28;if(!id||!r||c<=8||c-8>=WD_COUNT||c-8==WD_VENOM)return false;
+- float l=((portrait_render>>21)&127)/508.f,t=((portrait_render>>14)&127)/508.f;
+- float z=((portrait_render>>7)&127)/508.f,v=(portrait_render&127)/508.f;
+- if(z<=l||v<=t)return false;
+- *id=c-8;*r=(WDRect){l,t,z-l,v-t};return true;
++ unsigned c=portrait_render>>24;if(!id||!r||c<=16||c-16>=WD_COUNT||c-16==WD_VENOM||!portrait_unpack(portrait_render,r,.25f,.25f))return false;
++ *id=c-16;return true;
+ }
+--- a/port-runtime/wardrobe/wardrobe_bridge.h
++++ b/port-runtime/wardrobe/wardrobe_bridge.h
+@@ -41,6 +41,9 @@
+ 
+ void usm_wardrobe_rebel_capability(bool);
+ bool usm_wardrobe_rebel_available(void);
++void usm_wardrobe_custom_capability(unsigned row,bool available);
++bool usm_wardrobe_custom_available(unsigned row);
++int usm_wardrobe_preference_row(WDCostume costume);
+ 
+ bool usm_wardrobe_preference_write_failed(void);
+ 
+--- a/port-runtime/wardrobe/wardrobe_free_entry.inc
++++ b/port-runtime/wardrobe/wardrobe_free_entry.inc
+@@ -7,12 +7,21 @@
+ static struct {WDStockScope seen;uint64_t domain,armed_at,seen_at,dispatched_at,candidate_at;uint32_t candidate_hero;int requested,actual;unsigned stage;bool swap_seen,swap_return;} wd_entry;
+ /* stage: 1 waiting, 2 original script queued, 3 verified, 4 failed. */
+ static uint64_t wd_entry_domain(void){const char*p=usm_free_prepared_path();if(!p)return 0;uint64_t h=UINT64_C(1469598103934665603);for(unsigned i=0;i<512;i++){unsigned char ch=(unsigned char)p[i];if(!ch)return h;h^=ch;h*=UINT64_C(1099511628211);}return 0;}
+-static void wd_entry_arm(void){unsigned r=usm_wardrobe_free_stock_choice();uint64_t dom=wd_entry_domain(),now=usm_now_ns();if(!dom||!now||r>USM_REBEL_PREF_ROW||!usm_free_mode_active()||duo_role())return;pthread_mutex_lock(&wd_stock_lock);{/* usm_free_profile_arm invokes once per actual newly entered session, even with same path. */usm_rebel_native_disarm();memset(&wd_entry,0,sizeof wd_entry);wd_entry.domain=dom;wd_entry.requested=r;wd_entry.actual=-1;wd_entry.stage=1;wd_entry.armed_at=now;usm_wardrobe_native_invalidate(WD_MODE_FREE);usm_wardrobe_free_result(0,now);vlog("[FREE WARDROBE] title stock preference armed row=%u in isolated solo session\n",r);}pthread_mutex_unlock(&wd_stock_lock);}
++static void wd_entry_arm(void){unsigned r=usm_wardrobe_free_stock_choice();uint64_t dom=wd_entry_domain(),now=usm_now_ns();if(!dom||!now||r>USM_CUSTOM_PREF_MAX||!usm_free_mode_active()||duo_role())return;pthread_mutex_lock(&wd_stock_lock);{/* usm_free_profile_arm invokes once per actual newly entered session, even with same path. */usm_rebel_native_disarm();memset(&wd_entry,0,sizeof wd_entry);wd_entry.domain=dom;wd_entry.requested=r;wd_entry.actual=-1;wd_entry.stage=1;wd_entry.armed_at=now;usm_wardrobe_native_invalidate(WD_MODE_FREE);usm_wardrobe_free_result(0,now);vlog("[FREE WARDROBE] title stock preference armed row=%u in isolated solo session\n",r);}pthread_mutex_unlock(&wd_stock_lock);}
+ static bool wd_entry_same(const WDStockScope*s){return wd_stock_live_scope(s)&&s->domain==wd_entry.domain&&s->mode==1;}
+ static bool wd_entry_read(void*unused,uint32_t a,void*out,size_t n){(void)unused;if(!title_mem(a,n))return false;memcpy(out,H(a),n);return true;}
+ static bool wd_entry_idle(void){USMStockMissionSnapshot snap;if(!usm_stock_mission_snapshot(wd_entry_read,NULL,&snap)||snap.active||snap.busy||!title_mem(snap.manager_token,0x81)||LD8(snap.manager_token+0x80))return false;return true;}
+ static bool wd_entry_world(void){return usm_free_mode_active()&&!duo_role()&&!usm_loading_active()&&!usm_press_start_active()&&!usm_tutorial_pointer_active()&&!usm_native_map_active()&&!usm_pad_menu_is_open()&&usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_pad_actual_swing()&&!usm_pad_actual_combat();}
+-static int wd_entry_preview_row(int row){if(row==USM_REBEL_PREF_ROW)return WD_PUNK;for(int i=0;i<WD_VENOM;i++)if(wd_stock_id[i]==row)return i;return -1;}
++static int wd_entry_preview_row(int row){if(row<0)return -1;for(int i=0;i<WD_COUNT;i++)if(usm_wardrobe_preference_row((WDCostume)i)==row)return i;return -1;}
++/* Exact geometry without the scoped carrier read never proves a custom
++ * costume or falsely identifies it as stock Wrestling. */
++static int wd_entry_verified_row(int stock,uint32_t id,unsigned bones,unsigned sections,unsigned triangles){
++ int armed=usm_custom_native_read_row();
++ if(armed>=(int)USM_REBEL_PREF_ROW&&usm_custom_native_mesh((unsigned)armed,id,bones,sections,triangles))return armed;
++ for(unsigned row=USM_REBEL_PREF_ROW;row<=USM_CUSTOM_PREF_MAX;row++)
++  if(usm_custom_native_mesh(row,id,bones,sections,triangles))return -1;
++ return stock;
++}
+ /* Actual current local hero, independent of title choice and swap success.
+  * Cache only exact original draw ABI, require the same live hero/world when
+  * native pause portrait is submitted. Story and Free Roam remain independent. */
+@@ -25,7 +34,7 @@
+  if(!title_mem(mesh,0x40)||!title_mem(params,32)||matrix!=LD32(hero+0x14)||!title_mem(matrix,64)||LD32(params)!=0x44)return;
+  uint32_t name=LD32(mesh);if(!title_mem(name,32))return;
+  unsigned bones=LD32(mesh+0x10),sections=LD32(mesh+8);int row=wd_stock_mesh_row(LD32(name),bones,sections);
+- if(row==USM_REBEL_CARRIER_ROW&&LD32(mesh+0x3c)==USM_REBEL_NATIVE_TRIS)row=usm_rebel_native_read()?USM_REBEL_PREF_ROW:-1;
++ row=wd_entry_verified_row(row,LD32(name),bones,sections,LD32(mesh+0x3c));
+  if(row<0||LD32(params+4)!=bones||!title_mem(LD32(mesh+0x14),bones*64u)||!title_mem(LD32(params+8),bones*64u))return;
+  int id=wd_entry_preview_row(row);if(id<0)return;
+  wd_current.world=w;wd_current.hero=hero;wd_current.costume=id;wd_current.free_mode=usm_free_mode_active();wd_current.at=usm_now_ns();
+@@ -42,7 +51,7 @@
+  WDStockScope s=wd_stock_scope(c);uint32_t sp=c->esp;
+  if(!wd_entry_same(&s)||!title_mem(s.world,0x23c)||LD32(s.world+0x230u)!=s.hero||LD32(s.world+0x238u)!=1u||c->esi!=s.hero||!title_mem(sp,20)||LD32(sp)!=0x4f9bb8u){pthread_mutex_unlock(&wd_stock_lock);return;}
+  uint32_t mesh=LD32(sp+4),matrix=LD32(sp+8),params=LD32(sp+12);if(!title_mem(mesh,0x40)||!title_mem(params,32)||matrix!=LD32(s.hero+0x14)||!title_mem(matrix,64)||LD32(params)!=0x44){pthread_mutex_unlock(&wd_stock_lock);return;}
+- uint32_t name=LD32(mesh);if(!title_mem(name,32)){pthread_mutex_unlock(&wd_stock_lock);return;}unsigned bones=LD32(mesh+0x10),sections=LD32(mesh+8);int row=wd_stock_mesh_row(LD32(name),bones,sections);if(row==USM_REBEL_CARRIER_ROW&&LD32(mesh+0x3c)==USM_REBEL_NATIVE_TRIS)row=usm_rebel_native_read()?USM_REBEL_PREF_ROW:-1;uint64_t now=usm_now_ns();
++ uint32_t name=LD32(mesh);if(!title_mem(name,32)){pthread_mutex_unlock(&wd_stock_lock);return;}unsigned bones=LD32(mesh+0x10),sections=LD32(mesh+8);int row=wd_stock_mesh_row(LD32(name),bones,sections);row=wd_entry_verified_row(row,LD32(name),bones,sections,LD32(mesh+0x3c));uint64_t now=usm_now_ns();
+  if(row<0||LD32(params+4)!=bones||!title_mem(LD32(mesh+0x14),bones*64u)||!title_mem(LD32(params+8),bones*64u)||!now){pthread_mutex_unlock(&wd_stock_lock);return;}
+  wd_entry.actual=row;wd_entry.seen=s;wd_entry.seen_at=now;
+  /* The actual original recompiled host has the world-swap entry hook but
+@@ -57,7 +66,7 @@
+  }else{wd_entry.candidate_hero=0;wd_entry.candidate_at=0;}
+  pthread_mutex_unlock(&wd_stock_lock);
+ }
+-static void wd_entry_swap(Ctx*c,uint32_t world,unsigned row){if(!c||pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(wd_entry.stage==2&&s.mode==1&&s.domain==wd_entry.domain&&s.profile_generation==wd_entry.seen.profile_generation&&s.owner==wd_entry.seen.owner&&title_mem(world,0x23c)&&LD32(world+0x238u)==0u&&s.world==world&&s.world==wd_entry.seen.world&&row==(unsigned)(wd_entry.requested==USM_REBEL_PREF_ROW?USM_REBEL_CARRIER_ROW:wd_entry.requested)){wd_entry.swap_seen=true;vlog("[FREE WARDROBE] exact original set_hero_costume world swap entered row=%u\n",row);}pthread_mutex_unlock(&wd_stock_lock);}
++static void wd_entry_swap(Ctx*c,uint32_t world,unsigned row){if(!c||pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(wd_entry.stage==2&&s.mode==1&&s.domain==wd_entry.domain&&s.profile_generation==wd_entry.seen.profile_generation&&s.owner==wd_entry.seen.owner&&title_mem(world,0x23c)&&LD32(world+0x238u)==0u&&s.world==world&&s.world==wd_entry.seen.world&&row==(unsigned)(wd_entry.requested>=USM_REBEL_PREF_ROW?USM_REBEL_CARRIER_ROW:wd_entry.requested)){wd_entry.swap_seen=true;vlog("[FREE WARDROBE] exact original set_hero_costume world swap entered row=%u\n",row);}pthread_mutex_unlock(&wd_stock_lock);}
+ static void wd_entry_swap_return(Ctx*c){if(!c||pthread_mutex_trylock(&wd_stock_lock))return;WDStockScope s=wd_stock_scope(c);if(wd_entry.stage==2&&wd_entry.swap_seen&&wd_entry_same(&s)&&s.owner==wd_entry.seen.owner&&s.world==wd_entry.seen.world)wd_entry.swap_return=true;pthread_mutex_unlock(&wd_stock_lock);}
+ static void wd_entry_fail(uint64_t now,const char*reason){pthread_mutex_lock(&wd_stock_lock);wd_entry.stage=4;pthread_mutex_unlock(&wd_stock_lock);usm_wardrobe_free_result(2,now);vlog("[FREE WARDROBE] not verified: %s\n",reason);}
+ static bool wd_entry_tick(Ctx*c){
+@@ -68,7 +77,7 @@
+  if(stage==2||wd_entry.actual==wd_entry.requested||!wd_entry_world()||!wd_entry_idle()||!wd_stock_fresh(now,wd_entry.seen_at,WD_STOCK_MENU_TTL_NS)){pthread_mutex_unlock(&wd_stock_lock);return false;}
+  WDStockScope s=wd_stock_scope(c);if(!wd_entry_same(&s)||!wd_stock_scope_match(&s,&wd_entry.seen)||s.hero!=wd_entry.seen.hero||!title_mem(s.world,0x23c)||LD32(s.world+0x238u)!=1u){pthread_mutex_unlock(&wd_stock_lock);return false;}
+  USMPad p=usm_pad_snapshot();if(p.buttons||(abs(p.lx)>200||abs(p.ly)>200||abs(p.rx)>200||abs(p.ry)>200)){pthread_mutex_unlock(&wd_stock_lock);return false;}
+- bool rebel=wd_entry.requested==USM_REBEL_PREF_ROW;unsigned row=rebel?USM_REBEL_CARRIER_ROW:wd_entry.requested;if(row>=6u){pthread_mutex_unlock(&wd_stock_lock);return false;}static const uint32_t args_stock[6]={0x893910u,0x8938f8u,0x8938e0u,0x890634u,0x8938c8u,0x8938b0u};static const char*const names[6]={"arachno_man_costume","peter_parker_costume","peter_hooded_costume","ultimate_spiderman","usm_blacksuit_costume","usm_wrestling_costume"};
++ bool rebel=wd_entry.requested>=USM_REBEL_PREF_ROW;unsigned row=rebel?USM_REBEL_CARRIER_ROW:wd_entry.requested;if(row>=6u){pthread_mutex_unlock(&wd_stock_lock);return false;}static const uint32_t args_stock[6]={0x893910u,0x8938f8u,0x8938e0u,0x890634u,0x8938c8u,0x8938b0u};static const char*const names[6]={"arachno_man_costume","peter_parker_costume","peter_hooded_costume","ultimate_spiderman","usm_blacksuit_costume","usm_wrestling_costume"};
+  const char script[]="set_hero_costume(str)";uint32_t mgr=0,res=0;size_t len=strlen(names[row])+1;
+  if(!title_mem(0x9377b0u,24)||LD32(0x9377b0u+row*4)!=args_stock[row]||!title_mem(args_stock[row],len)||memcmp(H(args_stock[row]),names[row],len)||!title_mem(0x895600u,sizeof script)||memcmp(H(0x895600u),script,sizeof script)||!title_mem(0x96bb50u,8)||LD32(0x96bb54u)||!title_mem(mgr=LD32(0x96bb50u),0x30)||!title_mem(res=LD32(mgr+0x2c),0x24)){pthread_mutex_unlock(&wd_stock_lock);return false;}
+  /* Original VM stage 0 invokes f_558550, which releases the one original
+@@ -77,7 +86,7 @@
+   * The original costume menu dispatches this same script by hash lookup,
+   * native VM preparation, native string argument, native commit. Never set
+   * the original unlock table, profile ownership or campaign save fields. */
+- if(rebel&&!usm_rebel_native_arm()){pthread_mutex_unlock(&wd_stock_lock);wd_entry_fail(now,"REBEL native pack unavailable");return false;}
++ if(rebel&&!usm_custom_native_arm((unsigned)wd_entry.requested)){pthread_mutex_unlock(&wd_stock_lock);wd_entry_fail(now,"native cosmetic pack unavailable");return false;}
+  wd_entry.stage=2;wd_entry.dispatched_at=now;pthread_mutex_unlock(&wd_stock_lock);
+  static uint32_t atom; if(!atom){void*q=guest_alloc(4);if(q)atom=GA(q);}if(!atom||!title_mem(atom,4)){wd_entry_fail(now,"native hash allocation");return false;}
+  uint32_t ecx=c->ecx,esp=c->esp,a[3]={0,0x895600u,0};c->ecx=atom;guest_call(0x547a00u,3,a);c->ecx=ecx;c->esp=esp;
+--- a/port-runtime/wardrobe/wardrobe_gl.c
++++ b/port-runtime/wardrobe/wardrobe_gl.c
+@@ -31,8 +31,8 @@
+ }
+ 
+ static const GLenum caps[]={GL_DEPTH_TEST,GL_BLEND,GL_CULL_FACE,GL_SCISSOR_TEST,GL_STENCIL_TEST};
+-static const char*names[WD_COUNT]={"CH_VWR_ULTIMATE_SPIDERMAN_VWR.PCPACK","CH_VWR_USM_BLACKSUIT.PCPACK","CH_VWR_USM_WRESTLING.PCPACK","CH_VWR_ARACHNO_MAN.PCPACK","CH_VWR_PETER_PARKER_VIEWER.PCPACK","CH_VWR_PETER_HOODED_VIEWER.PCPACK","CH_VWR_VENOM_VIEWER.PCPACK","PUNK.WD"};
+-static const uint32_t ids[WD_COUNT]={0x1189ab87,0xe9216c56,0x5abbff33,0x23c02ad7,0xa4797464,0x92cbc372,0x08909065};
++static const char*names[WD_COUNT]={"CH_VWR_ULTIMATE_SPIDERMAN_VWR.PCPACK","CH_VWR_USM_BLACKSUIT.PCPACK","CH_VWR_USM_WRESTLING.PCPACK","CH_VWR_ARACHNO_MAN.PCPACK","CH_VWR_PETER_PARKER_VIEWER.PCPACK","CH_VWR_PETER_HOODED_VIEWER.PCPACK","CH_VWR_VENOM_VIEWER.PCPACK","PUNK.WD","STEALTH_VIEWER.PCPACK","SUPERIOR_VIEWER.PCPACK","FUTURE_VIEWER.PCPACK","HAM_VIEWER.PCPACK"};
++static const uint32_t ids[WD_COUNT]={0x1189ab87,0xe9216c56,0x5abbff33,0x23c02ad7,0xa4797464,0x92cbc372,0x08909065,0,0x1189ab87,0x1189ab87,0x1189ab87,0};
+ #ifdef WD_HOST_GLES
+ static const char*asset_root;
+ void wd_test_asset_root(const char*r){asset_root=r;}
+@@ -47,7 +47,7 @@
+  const char*fs="#version 300 es\nprecision mediump float;in vec2 vUV;in vec3 vN;uniform sampler2D diffuse;uniform vec4 tint;uniform float inkBody;uniform float rigId;uniform float portraitMode;out vec4 color;void main(){vec4 b=texture(diffuse,vUV);if(b.a<.08)discard;vec3 N=normalize(vN);float d=max(0.,dot(N,normalize(vec3(-.32,.68,1.))));float band=smoothstep(.35,.38,d)*.33+smoothstep(.72,.76,d)*.24;vec3 original=b.rgb*tint.rgb;vec3 comic=original*(.32+band);if(inkBody>.5){float rim=smoothstep(.70,.77,d);vec3 deep=vec3(.014,.019,.032);comic=mix(deep,original*.54,rim*.68);comic+=vec3(.028,.035,.047)*smoothstep(.37,.40,d);}else{comic=pow(max(comic,vec3(0.)),vec3(.88));if(rigId<.5){float k=max(max(b.r,b.g),b.b);float lit=.45+band;if(b.b>b.r*1.16&&b.b>b.g*1.10)comic=vec3(.045,.15,.46)*k*(.54+band);else if(b.r>b.b*1.22&&b.r>b.g*1.15)comic=vec3(.94,.070,.045)*k*lit;}}if(tint.r>.95&&min(min(b.r,b.g),b.b)>.52)comic=mix(comic,b.rgb,.75);float edge=1.-smoothstep(.10,.43,abs(N.z));comic=mix(comic,comic*.52,edge*.58*portraitMode);color=vec4(clamp(comic,0.,1.),b.a);}";
+  GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);return false;}prog=glCreateProgram();glAttachShader(prog,v);glAttachShader(prog,f);glLinkProgram(prog);glDeleteShader(v);glDeleteShader(f);GLint ok=0;glGetProgramiv(prog,GL_LINK_STATUS,&ok);if(!ok){glDeleteProgram(prog);prog=0;return false;}uAngle=glGetUniformLocation(prog,"angle");uCenter=glGetUniformLocation(prog,"center");uHalf=glGetUniformLocation(prog,"halfHeight");uAspect=glGetUniformLocation(prog,"aspect");uTint=glGetUniformLocation(prog,"tint");uTex=glGetUniformLocation(prog,"diffuse");uInk=glGetUniformLocation(prog,"inkBody");uRig=glGetUniformLocation(prog,"rigId");uPortrait=glGetUniformLocation(prog,"portraitMode");bool valid=uAngle>=0&&uCenter>=0&&uHalf>=0&&uAspect>=0&&uTint>=0&&uTex>=0&&uInk>=0&&uRig>=0&&uPortrait>=0;if(!valid){glDeleteProgram(prog);prog=0;}return valid;}
+ static void model_free(Model*m){target_free(&m->portrait);if(m->vao)glDeleteVertexArrays(1,&m->vao);if(m->vbo)glDeleteBuffers(1,&m->vbo);if(m->ebo)glDeleteBuffers(1,&m->ebo);glDeleteTextures(WARDROBE_MAX_SECTIONS,m->tex);wardrobe_free(&m->mesh);free(m->verts);free(m->bytes);memset(m,0,sizeof *m);}
+-static bool model(unsigned id){Model*m=&models[id];if(m->loaded)return true;char path[512];
++static bool model(unsigned id){if(id>=WD_COUNT||id==WD_HAM)return false;Model*m=&models[id];if(m->loaded)return true;char path[512];
+ #ifdef WD_HOST_GLES
+  if(!asset_root)return false;snprintf(path,sizeof path,"%s/%s",asset_root,names[id]);
+ #else
+@@ -57,12 +57,12 @@
+  /* Weighted custom preview is admitted only after the actual Classic stock
+     preview has loaded and its exact original 66-bone bind sequence matches.
+     The legacy WDP2 remains supported without pose; never alter stock slots. */
+- if(id==WD_PUNK&&m->mesh.bone_count!=1){
++ if((id==WD_PUNK&&m->mesh.bone_count!=1)||id>=WD_STEALTH){
+   /* The normal prewarm path loads Classic first. A direct preview after
+      context recreation can also load exactly that one dependency. The
+      enclosing draw already owns/restores guest GL state. Classic can never
+      recurse back into Punk; failure frees this attempt for the next retry. */
+-  if(!models[WD_CLASSIC].loaded&&!model(WD_CLASSIC))goto fail;
++  if(id==WD_HAM||!models[WD_CLASSIC].loaded&&!model(WD_CLASSIC))goto fail;
+   if(m->mesh.bone_count!=66||models[WD_CLASSIC].mesh.bone_count!=66||
+      memcmp(m->mesh.bind,models[WD_CLASSIC].mesh.bind,66u*64u))goto fail;
+  }
+@@ -123,9 +123,9 @@
+     only small, verified head-bind differences. REBEL's fitted jacket has
+     the exact Classic bind and actual authored idle clearance was tested.
+     Distinct Peter/Venom skeletons always use their own fallback. */
+- if(!m||(id>WD_ARACHNO&&id!=WD_PUNK)||m->bone_count!=IDLE_BONES||!idle_load())return false;
++ if(!m||(id>WD_ARACHNO&&id!=WD_PUNK&&id<WD_STEALTH)||m->bone_count!=IDLE_BONES||!idle_load())return false;
+  const float(*base)[16]=models[WD_CLASSIC].mesh.bind;
+- if(id==WD_CLASSIC||id==WD_WRESTLER||id==WD_PUNK)return memcmp(base,m->bind,IDLE_BONES*64u)==0;
++ if(id==WD_CLASSIC||id==WD_WRESTLER||id==WD_PUNK||id>=WD_STEALTH)return memcmp(base,m->bind,IDLE_BONES*64u)==0;
+  for(unsigned b=0;b<IDLE_BONES;b++)for(unsigned k=0;k<16;k++){
+   float x=m->bind[b][k],d=fabsf(x-base[b][k]);if(!isfinite(x))return false;
+   float bound=(b>=4&&b<=6)?((k>=12&&k<=14)?.09f:.30f):.000002f;
+@@ -155,7 +155,7 @@
+  if(!rest&&(id!=WD_PUNK||m->mesh.bone_count==66)){
+   /* WDR1 custom preview uses the same original Classic skeleton and bounded
+      authored wardrobe-only animation; no guest animation or equip calls. */
+-  if(id==WD_PUNK||pose_source==wd_art_pose){using_idle=idle_read(id,&m->mesh,now,mats);if(!using_idle&&!wd_art_pose(id,now,mats,m->mesh.bone_count,m->mesh.bind))goto end;}
++  if(id==WD_PUNK||id>=WD_STEALTH||pose_source==wd_art_pose){using_idle=idle_read(id,&m->mesh,now,mats);if(!using_idle&&!wd_art_pose(id,now,mats,m->mesh.bone_count,m->mesh.bind))goto end;}
+   else if(!pose_source||!pose_source(id,now,mats,m->mesh.bone_count,pose_ctx))goto end;
+   skin=mats;
+  }
+--- a/port-runtime/wardrobe/wardrobe_native_ui.inc
++++ b/port-runtime/wardrobe/wardrobe_native_ui.inc
+@@ -22,8 +22,8 @@
+ /* Narrow, noninteractive fallback if genuine preview resources are unavailable. */
+ static void wd_native_loading(void){WDState s={0};WDLayout l=wd_layout(&s);wd_native_plinth(l.viewport,1);flush_verts(0);wd_native_label((WDRect){l.viewport.x,l.viewport.y+l.viewport.h*.49f,l.viewport.w,.065f},1.6f,"LOADING 3D",.75f,.8f,.86f,.86f);flush_verts(1);}
+ static bool wd_native_draw(const WDState*s,const WDLayout*l,uint64_t now,const int vp[4]){
+- static const char*names[WD_COUNT]={"CLASSICO","SIMBIONTE","WRESTLER","ARACHNO-MAN","PETER PARKER","PETER CON CAPPUCCIO","VENOM","SPIDER-PUNK"};
+- static const float col[WD_COUNT][3]={{.88f,.022f,.028f},{.21f,.06f,.43f},{.01f,.43f,.85f},{.99f,.60f,.025f},{.35f,.07f,.57f},{.03f,.42f,.77f},{.24f,.045f,.45f},{.93f,.055f,.29f}};
++ static const char*names[WD_COUNT]={"CLASSICO","SIMBIONTE","WRESTLER","ARACHNO-MAN","PETER PARKER","PETER CON CAPPUCCIO","VENOM","SPIDER-PUNK","STEALTH","SUPERIOR - BASE","FUTURE FOUNDATION","SPIDER-HAM"};
++ static const float col[WD_COUNT][3]={{.88f,.022f,.028f},{.21f,.06f,.43f},{.01f,.43f,.85f},{.99f,.60f,.025f},{.35f,.07f,.57f},{.03f,.42f,.77f},{.24f,.045f,.45f},{.93f,.055f,.29f},{.08f,.65f,.14f},{.86f,.04f,.04f},{.88f,.88f,.88f},{.80f,.05f,.07f}};
+  GLuint tex=0;unsigned w=(unsigned)fmaxf(1,roundf(l->viewport.w*vp[2])),h=(unsigned)fmaxf(1,roundf(l->viewport.h*vp[3]));
+  uint64_t elapsed=now>=s->pose_epoch_ns?now-s->pose_epoch_ns:0;
+  if(!usm_wardrobe_make_preview(wd_angle(s,now),s->selected,w,h,elapsed,&tex)||!tex){usm_wardrobe_renderer_ready(false);usm_wardrobe_presented(false,now);return false;}
+@@ -37,7 +37,7 @@
+  for(unsigned i=0;i<WD_COUNT;i++){float a=l->card_alpha[i];if(a<=0)continue;WDRect r=l->card[i];GLuint portrait=usm_wardrobe_portrait_texture(i);if(!portrait){wd_native_label(r,1.15f,"N/D",.90f,.90f,.90f,a);flush_verts(1);continue;}wd_native_card_tex(portrait,r,i==(unsigned)s->selected?10:6,12,a);}
+  float a=l->wardrobe_alpha;wd_slanted(l->back,0,7,.055f,.045f,.055f,a);flush_verts(0);
+  wd_native_label((WDRect){.35f,.025f,.60f,.093f},3.4f,"FREE ROAM - COSTUMI",1,.53f,.055f,a);wd_native_label(l->back,2.1f,"INDIETRO",1,.76f,.27f,a);wd_native_label((WDRect){.35f,.75f,.60f,.095f},3.1f,names[s->selected],1,.53f,.055f,a);
+- if(((unsigned)s->selected<WD_VENOM&&wd_stock_id[s->selected]==usm_wardrobe_free_stock_choice())||(s->selected==WD_PUNK&&usm_wardrobe_rebel_available()&&usm_wardrobe_free_stock_choice()==6))wd_native_label(l->equip,2.2f,"SELEZIONATO PER FREE ROAM",1,.71f,.20f,a);
++ if(usm_wardrobe_preference_row(s->selected)==usm_wardrobe_free_stock_choice())wd_native_label(l->equip,2.2f,"SELEZIONATO PER FREE ROAM",1,.71f,.20f,a);
+  else wd_native_label(l->equip,1.9f,usm_wardrobe_preference_write_failed()?"SALVATAGGIO NON RIUSCITO":s->selected==WD_VENOM?"VENOM: SOLO ANTEPRIMA":"SOLO ANTEPRIMA",1,.71f,.20f,a);flush_verts(1);
+  }
+  usm_wardrobe_presented(true,now);return true;
+--- a/port-runtime/wardrobe/wardrobe_pose.c
++++ b/port-runtime/wardrobe/wardrobe_pose.c
+@@ -19,12 +19,12 @@
+ typedef struct{unsigned n,count;float *frames;double *times;} Clip;
+ static Capture active;static Clip clips[WD_COUNT];static pthread_mutex_t clip_lock=PTHREAD_MUTEX_INITIALIZER;
+ static void cancel(void){free(active.frames);memset(&active,0,sizeof active);}
+-void wd_capture_begin(unsigned rig,uint64_t token){cancel();if(rig>=WD_COUNT||!token)return;active.rig=rig;active.n=wd_pose_rig[rig].bones;active.owner=token;active.frames=malloc((size_t)WD_POSE_FRAMES*active.n*64);if(!active.frames)cancel();}
++void wd_capture_begin(unsigned rig,uint64_t token){cancel();if(rig>=WD_COUNT||!token||!wd_pose_rig[rig].bones)return;active.rig=rig;active.n=wd_pose_rig[rig].bones;active.owner=token;active.frames=malloc((size_t)WD_POSE_FRAMES*active.n*64);if(!active.frames)cancel();}
+ void wd_capture_cancel(uint64_t token){if(token&&token==active.owner)cancel();}
+ static const float*frame(unsigned k){return active.frames+(size_t)k*active.n*16;}
+ static double distance(const float*a,const float*b,unsigned n){double d=0;unsigned used=0;for(unsigned j=0;j<n*16;j++)if(j%4!=3){double x=(double)a[j]-b[j];d+=x*x;used++;}return sqrt(d/(used?used:1));}
+ static bool freeze(void){double P=wd_pose_rig[active.rig].period;unsigned c=0;while(c<active.count&&active.times[c]<P)c++;if(c<20||c>=active.count)return false;double worst=0,avg=0,motion=0;unsigned j=c;for(unsigned i=0;i<c;i++){double wanted=active.times[i]+P;while(j+1<active.count&&fabs(active.times[j+1]-wanted)<fabs(active.times[j]-wanted))j++;if(fabs(active.times[j]-wanted)>.060)return false;double e=distance(frame(i),frame(j),active.n);if(e>worst)worst=e;avg+=e;double m=distance(frame(0),frame(i),active.n);if(m>motion)motion=m;}if(worst>.12||avg/c>.025||motion<.003)return false;Clip v={active.n,c,NULL,NULL};v.frames=malloc((size_t)c*active.n*64);v.times=malloc((size_t)c*sizeof(double));if(!v.frames||!v.times){free(v.frames);free(v.times);return false;}memcpy(v.frames,active.frames,(size_t)c*active.n*64);memcpy(v.times,active.times,(size_t)c*sizeof(double));pthread_mutex_lock(&clip_lock);Clip old=clips[active.rig];clips[active.rig]=v;free(old.frames);free(old.times);pthread_mutex_unlock(&clip_lock);return true;}
+ bool wd_capture_submit(unsigned rig,uint64_t token,double n,const float(*skin)[16],unsigned bones){if(!skin||!isfinite(n)||n<0||!active.frames||token!=active.owner||rig!=active.rig||bones!=active.n)return false;for(unsigned i=0;i<bones;i++)if(!matrix(skin[i],100)){cancel();return false;}if(!active.count)active.t0=n;double t=n-active.t0;if(active.count){double gap=t-active.times[active.count-1];if(gap<-.00001||gap>.13){cancel();return false;}if(gap<.025)return false;}if(active.count>=WD_POSE_FRAMES){cancel();return false;}unsigned at=active.count++;active.times[at]=t;memcpy(active.frames+(size_t)at*bones*16,skin,(size_t)bones*64);if(t>=2*wd_pose_rig[rig].period+.035){bool ok=freeze();cancel();return ok;}return false;}
+ bool wd_pose_has(unsigned id){if(id>=WD_COUNT)return false;pthread_mutex_lock(&clip_lock);bool b=clips[id].frames!=NULL;pthread_mutex_unlock(&clip_lock);return b;}
+-bool wd_pose_read(unsigned id,uint64_t ns,float(*out)[16],unsigned bones,void*unused){(void)unused;if(id>=WD_COUNT||!out||bones!=wd_pose_rig[id].bones)return false;double P=wd_pose_rig[id].period,t=fmod((double)ns/1e9,P);pthread_mutex_lock(&clip_lock);Clip*c=&clips[id];if(!c->frames||!c->count){pthread_mutex_unlock(&clip_lock);return false;}unsigned k=0;double best=fmin(t,P-t);for(unsigned j=1;j<c->count;j++){double x=fabs(c->times[j]-t);if(x<best){best=x;k=j;}}memcpy(out,c->frames+(size_t)k*bones*16,(size_t)bones*64);pthread_mutex_unlock(&clip_lock);return true;}
++bool wd_pose_read(unsigned id,uint64_t ns,float(*out)[16],unsigned bones,void*unused){(void)unused;if(id>=WD_COUNT||!out||!bones||bones!=wd_pose_rig[id].bones)return false;double P=wd_pose_rig[id].period,t=fmod((double)ns/1e9,P);pthread_mutex_lock(&clip_lock);Clip*c=&clips[id];if(!c->frames||!c->count){pthread_mutex_unlock(&clip_lock);return false;}unsigned k=0;double best=fmin(t,P-t);for(unsigned j=1;j<c->count;j++){double x=fabs(c->times[j]-t);if(x<best){best=x;k=j;}}memcpy(out,c->frames+(size_t)k*bones*16,(size_t)bones*64);pthread_mutex_unlock(&clip_lock);return true;}
+ void wd_pose_clear(void){cancel();pthread_mutex_lock(&clip_lock);for(unsigned i=0;i<WD_COUNT;i++){free(clips[i].frames);free(clips[i].times);memset(&clips[i],0,sizeof(Clip));}pthread_mutex_unlock(&clip_lock);}
+--- a/port-runtime/wardrobe/wardrobe_state.h
++++ b/port-runtime/wardrobe/wardrobe_state.h
+@@ -4,12 +4,12 @@
+ #include <math.h>
+ #include <string.h>
+ typedef enum { WD_MODE_STORY=0,WD_MODE_FREE=1,WD_MODE_DUO=2 } WDMode;
+-typedef enum { WD_CLASSIC=0,WD_BLACK,WD_WRESTLER,WD_ARACHNO,WD_PETER,WD_HOODED,WD_VENOM,WD_PUNK,WD_COUNT } WDCostume;
+-static const int wd_stock_id[WD_COUNT]={3,4,5,0,1,2,-1,-1};
+-static inline bool wd_equip_allowed(WDMode m,WDCostume c,bool venom_free_verified,bool venom_duo_verified){if((m!=WD_MODE_FREE&&m!=WD_MODE_DUO)||(unsigned)c>=WD_COUNT)return false;if(c==WD_PUNK)return false;if(c!=WD_VENOM)return true;return m==WD_MODE_FREE?venom_free_verified:venom_duo_verified;}
++typedef enum { WD_CLASSIC=0,WD_BLACK,WD_WRESTLER,WD_ARACHNO,WD_PETER,WD_HOODED,WD_VENOM,WD_PUNK,WD_STEALTH,WD_SUPERIOR,WD_FUTURE,WD_HAM,WD_COUNT } WDCostume;
++static const int wd_stock_id[WD_COUNT]={3,4,5,0,1,2,-1,-1,-1,-1,-1,-1};
++static inline bool wd_equip_allowed(WDMode m,WDCostume c,bool venom_free_verified,bool venom_duo_verified){if((m!=WD_MODE_FREE&&m!=WD_MODE_DUO)||(unsigned)c>=WD_COUNT)return false;if(c>=WD_PUNK)return false;if(c!=WD_VENOM)return true;return m==WD_MODE_FREE?venom_free_verified:venom_duo_verified;}
+ typedef struct{float x,y,w,h;} WDRect;
+ typedef struct{WDRect viewport,card[WD_COUNT],equip,back;float native_menu_alpha,wardrobe_alpha,plinth_alpha,card_alpha[WD_COUNT];} WDLayout;
+-typedef struct{float u;bool target,visible,reduced_motion;uint64_t last_ns,pose_epoch_ns;uint32_t generation,touch_token,touch_generation;int touch_hit;float touch_x,touch_y;WDCostume selected;} WDState;
++typedef struct{float u;bool target,visible,reduced_motion;uint64_t last_ns,pose_epoch_ns;uint32_t generation,touch_token,touch_generation;int touch_hit;uint32_t visible_custom;float touch_x,touch_y;WDCostume selected;} WDState;
+ static inline float wd_clamp(float x){return fminf(1,fmaxf(0,x));}
+ static inline float wd_ease(float x){x=wd_clamp(x);return x*x*x*(x*(x*6-15)+10);}
+ static inline float wd_lerp(float a,float b,float t){return a+(b-a)*t;}
+@@ -31,7 +31,11 @@
+   {-.16f,.31f,.205f,5150000000ull,-9.f,-13.f,8.f},
+   {.29f,.30f,.215f,8100000000ull,-12.f,-7.f,9.f},
+   {-.32f,.28f,.24f,5130000000ull,-16.f,-20.f,12.f},
+-  {.20f,.30f,.22f,0,-8.f,-20.f,10.f}};
++  {.20f,.30f,.22f,0,-8.f,-20.f,10.f},
++  {-.30f,.30f,.22f,5100000000ull,-15.f,-25.f,10.f},
++  {.38f,.30f,.225f,8100000000ull,-26.f,-12.f,20.f},
++  {-.20f,.30f,.22f,5150000000ull,-8.f,-30.f,15.f},
++  {.25f,.30f,.22f,0,-8.f,-20.f,10.f}};
+  return p[id<WD_COUNT?id:WD_CLASSIC];
+ }
+ static inline float wd_showcase_blend(uint64_t ns){
+@@ -47,9 +51,38 @@
+  return isfinite(viewport)&&viewport>.5f&&viewport<4.f?fminf(1.6f,fmaxf(.50f,viewport*.142f/.285f)):1.f;
+ }
+ /* Normalized safe-area coordinates. Card art can tilt within its non-overlapping logical hitbox. */
+-static inline WDLayout wd_layout(const WDState*s){WDLayout l={0};float u=wd_ease(s->u);l.viewport=wd_rect_lerp((WDRect){.025f,.055f,.40f,.89f},(WDRect){.020f,.06f,.30f,.87f},u);l.native_menu_alpha=1-wd_ease(s->u/.55f);l.wardrobe_alpha=wd_ease((s->u-.30f)/.70f);l.plinth_alpha=wd_ease((s->u-.35f)/.65f);l.back=(WDRect){.024f,.02f,.135f,.105f};l.equip=(WDRect){.515f,.86f,.36f,.105f};for(unsigned i=0;i<WD_COUNT;++i){l.card[i]=(WDRect){.35f+.151f*(i%4),.142f+.30f*(i/4),.142f,.285f};l.card_alpha[i]=wd_ease((s->u-(.35f+.035f*i))/(.65f-.035f*i));}return l;}
+-static inline bool wd_inside(WDRect r,float x,float y){return x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
+-/* 0..6 select, 7 equip, 8 back, 9 open model; no native title interception outside viewport. */
+-static inline int wd_hit(const WDState*s,float x,float y){if(!s->visible||!isfinite(x)||!isfinite(y))return -1;WDLayout l=wd_layout(s);if(s->u==0&&!s->target)return wd_inside(l.viewport,x,y)?9:-1;if(s->target&&s->u>.30f&&wd_inside(l.back,x,y))return 8;if(s->u!=1||!s->target)return -1;for(int i=0;i<WD_COUNT;i++)if(wd_inside(l.card[i],x,y))return i;if(wd_inside(l.equip,x,y))return 10;if(wd_inside(l.back,x,y))return 8;return -1;}
++enum {WD_HIT_BACK=WD_COUNT,WD_HIT_OPEN,WD_HIT_EQUIP};
++static inline WDLayout wd_layout(const WDState*s){
++ WDLayout l={0};float u=wd_ease(s->u);
++ l.viewport=wd_rect_lerp((WDRect){.025f,.055f,.40f,.89f},(WDRect){.020f,.06f,.30f,.87f},u);
++ l.native_menu_alpha=1-wd_ease(s->u/.55f);l.wardrobe_alpha=wd_ease((s->u-.30f)/.70f);
++ l.plinth_alpha=wd_ease((s->u-.35f)/.65f);l.back=(WDRect){.024f,.02f,.135f,.105f};
++ l.equip=(WDRect){.515f,.86f,.36f,.105f};
++ unsigned slot=0;bool expanded=s->visible_custom!=0;
++ /* Keep the established eight-card geometry without optional new art.
++    Optional variants only acquire a visible/tappable card after a live
++    successful preview; missing asset files never create fake cards. */
++ for(unsigned i=0;i<WD_COUNT;++i){
++  if(i>=WD_STEALTH&&!(s->visible_custom&(1u<<i)))continue;
++  float row=expanded?.200f:.30f, height=expanded?.188f:.285f;
++  float width=expanded?.142f*height/.285f:.142f;
++  l.card[i]=(WDRect){.35f+.151f*(slot%4)+(.142f-width)*.5f,.142f+row*(slot/4),width,height};
++  float delay=.35f+.025f*slot;
++  l.card_alpha[i]=wd_ease((s->u-delay)/(1.f-delay));
++  ++slot;
++ }
++ return l;
++}
++static inline bool wd_inside(WDRect r,float x,float y){return r.w>0&&r.h>0&&x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
++static inline int wd_hit(const WDState*s,float x,float y){
++ if(!s->visible||!isfinite(x)||!isfinite(y))return -1;
++ WDLayout l=wd_layout(s);
++ if(s->u==0&&!s->target)return wd_inside(l.viewport,x,y)?WD_HIT_OPEN:-1;
++ if(s->target&&s->u>.30f&&wd_inside(l.back,x,y))return WD_HIT_BACK;
++ if(s->u!=1||!s->target)return -1;
++ for(int i=0;i<WD_COUNT;i++)if(wd_inside(l.card[i],x,y))return i;
++ if(wd_inside(l.equip,x,y))return WD_HIT_EQUIP;
++ return -1;
++}
+ static inline bool wd_down(WDState*s,uint32_t token,float x,float y){if(!token||s->touch_token)return false;int h=wd_hit(s,x,y);if(h<0)return false;s->touch_token=token;s->touch_generation=s->generation;s->touch_hit=h;s->touch_x=x;s->touch_y=y;return true;}
+ static inline int wd_up(WDState*s,uint32_t token,float x,float y){if(!token||token!=s->touch_token)return -1;int h=s->touch_hit;bool good=s->touch_generation==s->generation&&h==wd_hit(s,x,y)&&fabsf(x-s->touch_x)<=.025f&&fabsf(y-s->touch_y)<=.04f;wd_cancel(s);return good?h:-1;}
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -32,14 +32,14 @@
+   {
+     "phase": "pre",
+     "path": "port-input/relative_drag.inc",
+-    "sha256": "02fe2d722faf36d48bc2071f60c8929f1b35228d7d28db73cffd4337a658d0d8",
+-    "bytes": 6972
++    "sha256": "52c6e8fcd71393f351792698d069dd7e2c12c5a1157bd7e51c5fe72b339da315",
++    "bytes": 7283
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/pad.c",
+-    "sha256": "acea60c9cb54b2db1f6e993045c42ad2ffa0bbca071f82afef31248f620a506c",
+-    "bytes": 39173
++    "sha256": "efb18d5e522a6d6e69767c25533539058fe5ad64b2365731c83430ad35ad28e3",
++    "bytes": 39213
+   },
+   {
+     "phase": "pre",
+@@ -266,8 +266,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/hud.c",
+-    "sha256": "18dcf2ae7ff7bf6c47c14164c771f05ab52934c16fd1dfd9648760aeffc4f837",
+-    "bytes": 184993
++    "sha256": "4314a78693ccd9ec39e09da7430b19c825c64c92cd1607f223bbc8fb16bd3ba6",
++    "bytes": 185069
+   },
+   {
+     "phase": "post",
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
+@@ -413,7 +413,7 @@
+  if(visual&&(!window.current||visual!=usm_title_actor||usm_android_paused()||!usm_pad_native_transition_active(visual)||now>solo_visual_deadline)){
+   solo_title.pending=0;solo_title_visual_end(visual);
+  }
+- if(title&&!usm_free_mode_active()){static bool checked;if(!checked){usm_wardrobe_rebel_capability(usm_rebel_native_ready());checked=true;}usm_wardrobe_free_preferences(g_save_dir);}
++ if(title&&!usm_free_mode_active()){static bool checked;if(!checked){for(unsigned row=USM_REBEL_PREF_ROW;row<=USM_CUSTOM_PREF_MAX;row++)usm_wardrobe_custom_capability(row,usm_custom_native_ready(row));checked=true;}usm_wardrobe_free_preferences(g_save_dir);}
+  usm_wardrobe_title_sync_visual(usm_title_actor,title&&duo_page()==TITLE_MAIN&&!usm_free_mode_active(),title_pointer_ready(usm_title_actor),usm_now_ns());
+ #ifdef USM_UPDATE_ENABLED
+  atomic_store(&update_title_seen,title?usm_now_ns():0);
+--- a/r11-overrides/pre/port-input/pad.c
++++ b/r11-overrides/pre/port-input/pad.c
+@@ -222,7 +222,7 @@
+  uint64_t actions=mask&((BIT(USM_ACTION_COUNT))-1);if(!actions)return NULL;
+  if(pressed){for(unsigned a=0;a<USM_ACTION_COUNT;a++)if(!usm_pad_action_allowed(touch_mode,(USMAction)a))actions&=~BIT(a);}
+  if(!actions)return NULL;
+- if(pressed&&(actions&BIT(USM_CENTER)))orbit_hold=gc_orbit_hold=false;
++ if(pressed&&(actions&BIT(USM_CENTER))){orbit_hold=gc_orbit_hold=false;drag.prior_orbit=false;}
+  uint64_t before=held_locked();
+  Contact *free_slot=0,*s=0;
+  for(unsigned i=0;i<MAX_CONTACTS;i++){if(contacts[i].owner==owner){s=&contacts[i];break;}if(!contacts[i].owner&&!free_slot)free_slot=&contacts[i];}
+@@ -389,7 +389,7 @@
+  if(promoted){unsigned n=0;for(unsigned i=0;i<edge_count[USM_SWING];i++)if(edges[USM_SWING][i].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][i];edge_count[USM_SWING]=n;}
+  for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}pthread_mutex_unlock(&lock);}
+ static void cancel_owner_locked(uint64_t owner){
+- if(drag.owner==owner){if(drag.traversal)clear_traversal_camera_locked();else{clear_camera_locked();orbit_hold=false;}}
++ if(drag.owner==owner){if(drag.traversal)clear_traversal_camera_locked();else clear_dedicated_camera_locked();}
+  if(pause_resume_owner==owner)pause_resume_cancel_locked();
+  /* UIKit may discard a touch when only the native menu substate changes
+     (e.g. original outfit selector), without a guest context transition.
+@@ -537,7 +537,7 @@
+ 
+ /* Local manual orbit permission, clear on menus/context and explicit center. */
+ bool usm_orbit_hold_live(void){pthread_mutex_lock(&lock);bool yes=(orbit_hold||gc_orbit_hold)&&touch_mode==USM_TOUCH_WORLD&&!menu_open;pthread_mutex_unlock(&lock);return yes;}
+-void usm_orbit_hold_clear(void){pthread_mutex_lock(&lock);orbit_hold=gc_orbit_hold=false;pthread_mutex_unlock(&lock);}
++void usm_orbit_hold_clear(void){pthread_mutex_lock(&lock);orbit_hold=gc_orbit_hold=false;drag.prior_orbit=false;pthread_mutex_unlock(&lock);}
+ 
+ /* UIKit/render threads exchange a bounded copy under a dedicated short lock. */
+ #include "hud_placement.h"
+--- a/r11-overrides/pre/port-input/relative_drag.inc
++++ b/r11-overrides/pre/port-input/relative_drag.inc
+@@ -18,6 +18,11 @@
+  bool sampled,traversal,engaged,applied,prior_orbit;
+ } drag;
+ static void clear_camera_locked(void){memset(&drag,0,sizeof drag);}
++/* Cancelling a dedicated camera contact rolls back only its uncommitted
++ * orbit latch, not a prior deliberate look that already finished. */
++static void clear_dedicated_camera_locked(void){
++ bool prior=drag.prior_orbit;clear_camera_locked();orbit_hold=prior;
++}
+ /* Same-thumb look belongs only to a currently held native R2 contact.
+  * Actual Spider swing telemetry, not a held visual button or a different
+  * physical controller, authorizes this optional relative camera path. */
+@@ -61,7 +66,7 @@
+          (!swing_only||(swing&&!ft_live_locked()));
+  if(ok){
+   if(drag.traversal)clear_traversal_camera_locked();
+-  clear_camera_locked();drag.owner=owner;
++  clear_camera_locked();drag.owner=owner;drag.prior_orbit=orbit_hold;
+  }
+  pthread_mutex_unlock(&lock);return ok;
+ }
+@@ -69,7 +74,7 @@
+  if(!owner)return;
+  pthread_mutex_lock(&lock);
+  if(touch_mode==USM_TOUCH_WORLD&&!menu_open&&!drag.owner){
+-  clear_camera_locked();drag.owner=owner;
++  clear_camera_locked();drag.owner=owner;drag.prior_orbit=orbit_hold;
+  } /* Existing owner must finish/cancel before a new one can take over. */
+  pthread_mutex_unlock(&lock);
+ }
+@@ -92,7 +97,7 @@
+ }
+ void usm_pad_camera_end(uint64_t owner,bool commit){
+  pthread_mutex_lock(&lock);
+- if(drag.owner==owner){if(commit)drag.owner=0;else if(drag.traversal)clear_traversal_camera_locked();else{clear_camera_locked();orbit_hold=false;}}
++ if(drag.owner==owner){if(commit)drag.owner=0;else if(drag.traversal)clear_traversal_camera_locked();else clear_dedicated_camera_locked();}
+  pthread_mutex_unlock(&lock);
+ }
+ /* Softly suppress cross-axis noise, not deliberate diagonal or vertical look.
+--- a/simulator-smoke/online-prep/duo-integration/original_crime_completion.h
++++ b/simulator-smoke/online-prep/duo-integration/original_crime_completion.h
+@@ -46,8 +46,13 @@
+ static inline bool uocc_same_occurrence(UOCCSample a,UOCCSample b){
+  return a.manager==b.manager&&a.active==b.active&&a.trigger==b.trigger&&a.program==b.program&&a.native_instance==b.native_instance&&a.type==b.type&&a.master==b.master&&a.storage==b.storage;
+ }
++/* An uncertain read cannot undo a verified completion for the same key.
++ * A new key or a stable new occurrence still starts with a clean latch. */
++static inline bool uocc_completed_key(const UOCCState*s,uint32_t script,uint32_t instance){
++ return s->tracked&&s->complete&&script&&instance&&s->script==script&&s->instance==instance;
++}
+ static inline bool uocc_observe(UOCCState*s,const UOCCSample*a,const UOCCSample*b,uint32_t script,uint32_t instance){
+- if(!a||!b||!uocc_same_occurrence(*a,*b))return false;
++ if(!a||!b||!uocc_same_occurrence(*a,*b))return uocc_completed_key(s,script,instance);
+  if(!b->active){*s=(UOCCState){0};return false;}
+  if(!script||!instance)return false;
+  if(!s->tracked||s->script!=script||s->instance!=instance||!uocc_same_occurrence(s->baseline,*b)||b->succeeded<s->baseline.succeeded){
+--- a/simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc
++++ b/simulator-smoke/online-prep/duo-integration/original_crime_overlay.inc
+@@ -97,8 +97,7 @@
+  if(crime){
+   atomic_store(&race_valid,false);race_at=0;race_script=race_instance=0;
+   if(!atomic_load(&crime_valid)||crime_current.instance!=next.instance)crime_clip_at=crime_radar_at=0;
+-  if(rb&&ra)crime_complete_visual=uocc_observe(&crime_completion,&before,&after,next.script,next.instance);
+-  else if(crime_current.script!=next.script||crime_current.instance!=next.instance)crime_complete_visual=false;
++  crime_complete_visual=uocc_observe(&crime_completion,rb?&before:NULL,ra?&after:NULL,next.script,next.instance);
+   crime_current=next;crime_at=now;crime_mesh=mesh;crime_palette=palette;crime_bones=bones;memcpy(crime_model,model,sizeof model);atomic_store(&crime_valid,true);
+  }else{
+   crime_completion=(UOCCState){0};crime_complete_visual=false;
+--- a/simulator-smoke/shell_fixture.m
++++ b/simulator-smoke/shell_fixture.m
+@@ -345,7 +345,14 @@
+   CGRect safe=UIEdgeInsetsInsetRect(overlay.bounds,overlay.safeAreaInsets);
+   BOOL boundsOK=safe.size.width>=380&&safe.size.height>=220;
+   usm_pad_observe_swing(0);BOOL contextual=overlay.visibleActionCount==5;
+-  usm_pad_observe_combat(true);contextual=contextual&&overlay.visibleActionCount==8;
++  usm_pad_observe_combat(true);
++  /* R25 removed paired traversal Webzip in proven combat. Preserve real
++     raw Web/L2, verify its tap emits only L2, never Swing/R2. */
++  contextual=contextual&&overlay.visibleActionCount==7;
++  CGRect rawWeb=fixtureActionBox(safe,USM_UI_LIVE_SPIDER|USM_UI_LIVE_COMBAT,USM_ZIP);
++  contextual=contextual&&!CGRectIsEmpty(rawWeb)&&CGRectIsEmpty(fixtureActionBox(safe,USM_UI_LIVE_SPIDER|USM_UI_LIVE_COMBAT,USM_UI_WEBZIP));
++  if(!CGRectIsEmpty(rawWeb))tap(overlay,CGPointMake(CGRectGetMidX(rawWeb),CGRectGetMidY(rawWeb)));
++  contextual=contextual&&guestFrame().buttons==PADBIT(6)&&!guestFrame().buttons;
+   resetWorld(overlay);usm_pad_observe_swing(0);usm_pad_note_prompt(1u<<USM_PUNCH,fixtureNow());contextual=contextual&&overlay.visibleActionCount==6;
+ 
+   /* Real UIKit input and draw: an observed original crime is enough to
+--- a/simulator-smoke/test_stock_alert_rig.c
++++ b/simulator-smoke/test_stock_alert_rig.c
+@@ -22,6 +22,8 @@
+ static uint64_t fake_now=1000000000ull;
+ static uint64_t usm_now_ns(void){return fake_now;}
+ static bool world=true,modal=false,provider=true,race_provider=false;
++/* Simulate the native manager changing its trigger between the two read-only observations. */
++static uint32_t change_trigger_during_provider,provider_instance=1;
+ #define USM_TOUCH_WORLD 0
+ static int usm_pad_context_mode(void){return modal?1:0;}
+ static bool usm_free_mode_active(void){return world;}
+@@ -35,7 +37,8 @@
+ bool usm_original_crime_alert_read(USMOriginalCrimeRead r,void*c,const float hero[3],USMOriginalCrimeAlert*out){
+  (void)r;(void)c;
+  if(!provider)return false;
+- *out=(USMOriginalCrimeAlert){.instance=1,.script=2,.position={12,0,20},.distance_world=hypotf(12-hero[0],20-hero[2]),.label="FIXTURE"};
++ if(change_trigger_during_provider)put(0x51000+0x8c,change_trigger_during_provider);
++ *out=(USMOriginalCrimeAlert){.instance=provider_instance,.script=2,.position={12,0,20},.distance_world=hypotf(12-hero[0],20-hero[2]),.label="FIXTURE"};
+  return true;
+ }
+ /* Fixture provider only: always give the real overlay a concrete symbol on
+@@ -91,6 +94,21 @@
+  put(0x62000+64*8,0x63000);put(0x62000+64*8+4,0x617b8);strcpy(H(0x63000),"gv_shens_successfully_completed");
+  fput(0x617b8,2);fake_now+=110000000ull;original_crime_observe(&c);assert(usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
+  fput(0x617b8,3);fake_now+=110000000ull;original_crime_observe(&c);assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ /* Transient inconsistent observations must not resurrect a completed banner.
++  * The same authored key is still reported, but occurrence identity is unknown. */
++ change_trigger_during_provider=0x52004;fake_now+=110000000ull;original_crime_observe(&c);
++ assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ change_trigger_during_provider=0;put(0x51000+0x8c,0x52000);
++ fake_now+=110000000ull;original_crime_observe(&c);assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ /* Losing the counter for a poll cannot reopen that same completed key.
++  * A different positive key does not inherit completion, even without the counter. */
++ strcpy(H(0x63000),"not_the_counter");fake_now+=110000000ull;original_crime_observe(&c);
++ assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ provider_instance=9;fake_now+=110000000ull;original_crime_observe(&c);
++ assert(usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ provider_instance=1;fake_now+=110000000ull;original_crime_observe(&c);
++ assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
++ strcpy(H(0x63000),"gv_shens_successfully_completed");
+  uint32_t sk,ik;assert(usm_original_crime_active_key(&sk,&ik)&&sk==2&&ik==1);
+  modal=true;original_crime_observe(&c);modal=false;fake_now+=110000000ull;original_crime_observe(&c);assert(!usm_original_crime_overlay_snapshot(&out,xy,&m,rad,&rm,title));
+  // An actual idle sample resets the latch, even for the same authored key.

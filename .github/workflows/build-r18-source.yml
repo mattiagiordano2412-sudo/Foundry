@@ -1,4 +1,4 @@
-name: USM R26 native radar sonar and Story source-only build
+name: USM R27 wardrobe and regression source-only build
 on:
   push:
     branches: [usm-r18-source-only-build-20261231]
@@ -172,6 +172,22 @@ jobs:
               b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
           print('exact R26 gameplay sonar and Story source-only regression correction:',len(expected))
           PY
+      - name: Apply exact R27 wardrobe and regression source-only fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r27-source-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r27-source.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R27 candidate path count:',len(expected))
+          PY
       - name: Host regression suite (fail closed on any sanitizer error)
         env:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
@@ -257,6 +273,12 @@ jobs:
           /tmp/usm-r22-native-selector
           clang -std=c11 -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration -Isimulator-smoke/online-prep/native-wire -Ir11-overrides/post/simulator-smoke/online-prep/duo-integration -Iport-runtime/wardrobe simulator-smoke/test_stock_alert_rig.c -pthread -lm -o /tmp/usm-r23-alert
           /tmp/usm-r23-alert
+          clang -std=c11 -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_wardrobe_extra_layout.c -lm -o /tmp/usm-r27-layout
+          /tmp/usm-r27-layout
+          clang -std=c11 -D_DARWIN_C_SOURCE -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_custom_preferences.c port-runtime/wardrobe/wardrobe_bridge.c -pthread -lm -o /tmp/usm-r27-pref
+          /tmp/usm-r27-pref
+          clang -std=c11 -D_DARWIN_C_SOURCE -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input -Iport-runtime/update-native port-input/tests/camera_owner_stall.c r11-overrides/pre/port-input/pad.c -pthread -lm -o /tmp/usm-r27-orbit
+          /tmp/usm-r27-orbit
           python3 simulator-smoke/test_r21_integration_contract.py
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK
