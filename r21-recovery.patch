@@ -8106,7 +8106,7 @@
  static UIView *find(UIView *v,Class cls){
   if(!v)return nil;if([v isKindOfClass:cls])return v;
   for(UIView *c in v.subviews){UIView *r=find(c,cls);if(r)return r;}return nil;
-@@ -53,16 +133,25 @@
+@@ -53,16 +133,46 @@
   NSURL *url=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"shell-test.json"];
   [[NSJSONSerialization dataWithJSONObject:r options:NSJSONWritingPrettyPrinted error:nil] writeToURL:url atomically:YES];
  }
@@ -8119,6 +8119,27 @@
  static BOOL protectedSession(UIViewController *vc,BOOL playing){
   return UIApplication.sharedApplication.idleTimerDisabled==playing&&[vc prefersHomeIndicatorAutoHidden]==playing&&[vc preferredScreenEdgesDeferringSystemGestures]==(playing?UIRectEdgeBottom:UIRectEdgeNone);
  }
++/* UIApplicationDidFinishLaunching can precede viewDidAppear/active geometry
++ * on a cold Simulator. Do not equate the first 4s observation with a
++ * terminal failure. Wait for the same exact missing-resource criteria
++ * without starting the app ourselves or accepting a different error. */
++static void checkMissingShell(uint64_t deadline){
++ UIViewController *vc=[UIApplication.sharedApplication.delegate window].rootViewController;
++ USMTouchView *overlay=(USMTouchView*)find(vc.view,USMTouchView.class);UIView *surface=find(vc.view,USMGLView.class);
++ UILabel *status=(UILabel*)find(vc.view,UILabel.class);
++ BOOL controls=overlay&&surface&&status;
++ BOOL visible=controls&&!status.hidden;
++ BOOL message=controls&&[status.text containsString:@"incomplete"];
++ BOOL noEngine=!fixtureStarted,hiddenOverlay=controls&&overlay.hidden,hiddenSurface=controls&&surface.hidden;
++ BOOL error=controls&&visible&&message&&noEngine&&hiddenOverlay&&hiddenSurface;
++ BOOL restored=vc&&protectedSession(vc,NO);
++ if((!error||!restored)&&noEngine&&fixtureNow()<deadline){
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/5),dispatch_get_main_queue(),^{checkMissingShell(deadline);});return;
++ }
++ writeResult(@{@"controls":@(controls),@"missing_rejected":@(error),@"system_restored":@(restored),
++  @"status_visible":@(visible),@"missing_message":@(message),@"engine_not_started":@(noEngine),@"touch_hidden":@(hiddenOverlay),@"surface_hidden":@(hiddenSurface),
++  @"scope":@"actual app shell, missing-resource case; bounded asynchronous terminal-state observation"});
++}
 +@interface UIViewController (ShellFixtureLifecycle)
 +-(void)copyDiagnostics:(UIGestureRecognizer*)gesture;
 +@end
@@ -8133,7 +8154,16 @@
    id delegate=UIApplication.sharedApplication.delegate;
    UIViewController *vc=[delegate window].rootViewController;
    USMTouchView *overlay=(USMTouchView*)find(vc.view,USMTouchView.class);
-@@ -78,7 +167,7 @@
+@@ -70,15 +180,12 @@
+   UILabel *status=(UILabel*)find(vc.view,UILabel.class);
+   BOOL controls=overlay&&surface&&status;
+   BOOL missing=![[NSFileManager defaultManager]fileExistsAtPath:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"game/USM.exe"]];
+-  if(missing){
+-   BOOL error=controls&&!status.hidden&&[status.text containsString:@"incomplete"]&&!fixtureStarted&&overlay.hidden&&surface.hidden;
+-   writeResult(@{@"controls":@(controls),@"missing_rejected":@(error),@"system_restored":@(protectedSession(vc,NO)),@"scope":@"actual app shell, missing-resource case"});return;
+-  }
++  if(missing){checkMissingShell(fixtureNow()+8*NSEC_PER_SEC);return;}
+   BOOL preset=usm_visual_preset_current()==USM_VISUAL_RESTORED;
    BOOL visible=!overlay.hidden&&!surface.hidden&&status.hidden;
    BOOL iconsReady=overlay.loadedComicIconCount==10;
    BOOL startedPolicy=protectedSession(vc,YES);
@@ -8142,7 +8172,7 @@
    BOOL contextOK=overlay.visibleActionCount==8;
    direct=YES;usm_pad_context_scene(true,false);contextOK=contextOK&&overlay.visibleActionCount==0;
    direct=NO;usm_pad_context_scene(false,false);usm_pad_context_movie(true);contextOK=contextOK&&overlay.visibleActionCount==1;
-@@ -86,26 +175,115 @@
+@@ -86,26 +193,115 @@
    usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);
    contextOK=contextOK&&overlay.visibleActionCount==8;
    loading=YES;contextOK=contextOK&&overlay.visibleActionCount==0;loading=NO;

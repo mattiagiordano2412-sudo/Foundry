@@ -584,8 +584,8 @@
   {
     "path": "simulator-smoke/shell_fixture.m",
     "before": "b08fd06d8d5e136d90b80a8394d5d93f9150da1923f321b0ea4a42e89c6992f9",
-    "after": "a2c6d6bd8fa8d62ba0f8ff39f39946de9996915a107c375d572e33ce3e867ace",
-    "bytes": 24875
+    "after": "452873a0637deb30ac6f7906f761778b521bc6b6f51badcccd33c67bc522750e",
+    "bytes": 26171
   },
   {
     "path": "simulator-smoke/shell_test.sh",
