@@ -1,0 +1,362 @@
+name: USM R28 native Venom source-only build
+on:
+  push:
+    branches: [usm-r28-source-only-build-20261231]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch exact public baseline, no proprietary game files
+        run: |
+          git init -q base
+          git -C base remote add origin https://github.com/mattiagiordano2412-sudo/Foundry.git
+          git -C base fetch --depth 1 origin 8a723616e7763297f20d07320b22849939c40696
+          test "$(git -C base rev-parse FETCH_HEAD)" = 8a723616e7763297f20d07320b22849939c40696
+          git -C base checkout --detach FETCH_HEAD
+          python3 - <<'PY'
+          import hashlib,json,pathlib,zipfile
+          base=pathlib.Path('base'); expected=json.load(open('overlay-manifest.json')); z=zipfile.ZipFile('r18-source-overlay.zip')
+          assert len(z.namelist())==len(expected) and set(z.namelist())=={e['path'] for e in expected} and z.testzip() is None
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              b=z.read(e['path']); assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['sha256']
+              assert 'private-data' not in p.parts and not b.startswith(b'MZ')
+              q=base/p; q.parent.mkdir(parents=True,exist_ok=True); q.write_bytes(b)
+          print('exact source-only overlay verified:',len(expected))
+          PY
+      - name: Apply exact public source recovery patch and verify digests
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r19-recovery-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r19-recovery.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R19 source-only correction:',len(expected))
+          PY
+      - name: Apply exact R20 source-only changes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r20-recovery-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r20-recovery.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R20 source-only correction:',len(expected))
+          PY
+      - name: Apply exact R21 regression fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r21-recovery-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r21-recovery.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R21 source-only regression correction:',len(expected))
+          PY
+      - name: Apply exact R22 regression fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r22-recovery-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r22-recovery.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R22 source-only regression correction:',len(expected))
+          PY
+      - name: Apply exact R23 regression fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r23-recovery-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r23-recovery.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R23 source-only regression correction:',len(expected))
+          PY
+      - name: Apply exact R24 regression fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r24-recovery-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r24-recovery.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R24 source-only regression correction:',len(expected))
+          PY
+      - name: Apply exact R25 regression fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r25-recovery-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r25-recovery.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R25 source-only regression correction:',len(expected))
+          PY
+      - name: Apply exact R26 static architecture regression fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r26-source-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r26-source.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R26 static architecture source-only regression correction:',len(expected))
+          PY
+      - name: Apply exact R26 gameplay sonar and Story regression fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r26-gameplay-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r26-gameplay.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R26 gameplay sonar and Story source-only regression correction:',len(expected))
+          PY
+      - name: Apply exact R27 wardrobe and regression source-only fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r27-source-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r27-source.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R27 candidate path count:',len(expected))
+          PY
+      - name: Apply exact R28 native Venom source-only fixes
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          base=pathlib.Path('base'); expected=json.load(open('r28-source-manifest.json'))
+          for e in expected:
+              p=pathlib.PurePosixPath(e['path']); assert not p.is_absolute() and '..' not in p.parts
+              if e['before'] is None: assert not (base/p).exists(),p
+              else: assert hashlib.sha256((base/p).read_bytes()).hexdigest()==e['before'],p
+          patch=str(pathlib.Path('r28-source.patch').resolve())
+          subprocess.run(['git','-C',str(base),'apply','--check',patch],check=True)
+          subprocess.run(['git','-C',str(base),'apply',patch],check=True)
+          for e in expected:
+              b=(base/e['path']).read_bytes();assert len(b)==e['bytes'] and hashlib.sha256(b).hexdigest()==e['after'],e['path']
+          print('exact R28 candidate path count:',len(expected))
+          PY
+      - name: Host regression suite (fail closed on any sanitizer error)
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          cd base
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_session_paths_r21.c port-runtime/integration/session_paths.c -o /tmp/usm-session-paths-r21
+          /tmp/usm-session-paths-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_city_light_night.c -lm -o /tmp/usm-night-grade-r21
+          /tmp/usm-night-grade-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_crime_marker_geometry.c -lm -o /tmp/usm-crime-geometry-r21
+          /tmp/usm-crime-geometry-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/ios-runtime-draft simulator-smoke/test_title_custom_gesture.c -o /tmp/usm-title-custom-r21
+          /tmp/usm-title-custom-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input -Iport-runtime/wardrobe port-runtime/wardrobe/test_wardrobe_stock_live.c -pthread -lm -o /tmp/usm-stock-live-r21
+          /tmp/usm-stock-live-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_original_progress.c -o /tmp/usm-progress-r21
+          /tmp/usm-progress-r21
+          clang -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_room_launch.c -o /tmp/usm-room-launch-r21
+          /tmp/usm-room-launch-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/post/simulator-smoke/online-prep/duo-integration -Ir11-overrides/pre/ios-runtime-draft -Isimulator-smoke/online-prep/native-wire simulator-smoke/test_duo_title_lifecycle.c -o /tmp/usm-duo-title-r21
+          /tmp/usm-duo-title-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_mode_vars.c port-runtime/integration/mode_vars.c -o /tmp/usm-mode-lifetime-r21
+          /tmp/usm-mode-lifetime-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_wardrobe_renderer_loss.c port-runtime/wardrobe/wardrobe_bridge.c -pthread -lm -o /tmp/usm-wardrobe-loss-r21
+          /tmp/usm-wardrobe-loss-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/ios-runtime-draft -Iport-runtime/wardrobe simulator-smoke/test_loading_title_geometry.c -lm -o /tmp/usm-loading-r21
+          /tmp/usm-loading-r21
+          clang -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_room_launch_exit.c -o /tmp/usm-room-exit-r21
+          /tmp/usm-room-exit-r21
+          clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration -Isimulator-smoke/online-prep/native-wire -Iport-runtime/integration simulator-smoke/test_owner_title_restore.c port-runtime/integration/freeroam_session_mode.c -pthread -lm -o /tmp/usm-owner-restore-r21
+          /tmp/usm-owner-restore-r21
+          clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_startup_sky.c port-runtime/integration/freeroam_session_mode.c -lm -o /tmp/usm-startup-sky-r21
+          /tmp/usm-startup-sky-r21
+          clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_shared_sky_offer.c simulator-smoke/online-prep/native-wire/pairing.c -o /tmp/usm-shared-offer-r21
+          /tmp/usm-shared-offer-r21
+          clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_shared_startup_sky.c port-runtime/integration/freeroam_session_mode.c -lm -o /tmp/usm-shared-sky-r21
+          /tmp/usm-shared-sky-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_original_event_concordance.c -o /tmp/usm-event-concordance-r21
+          /tmp/usm-event-concordance-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_original_race_progress.c -o /tmp/usm-original-races-r21
+          /tmp/usm-original-races-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input port-input/tests/race_map_placement.c -lm -o /tmp/usm-race-map-r21
+          /tmp/usm-race-map-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_original_bonus_progress.c -o /tmp/usm-original-bonus-r21
+          /tmp/usm-original-bonus-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input port-input/tests/bonus_map_placement.c -lm -o /tmp/usm-bonus-map-r21
+          /tmp/usm-bonus-map-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/ios-runtime-draft -Ir11-overrides/post/simulator-smoke/online-prep/duo-integration -Isimulator-smoke/online-prep/native-wire simulator-smoke/test_title_native_hitch.c -o /tmp/usm-title-hitch-r21
+          /tmp/usm-title-hitch-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input port-input/tests/dynamic_hud_placement.c -lm -o /tmp/usm-dynamic-hud-r21
+          /tmp/usm-dynamic-hud-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_room_queue_policy.c -o /tmp/usm-room-queue-r21
+          /tmp/usm-room-queue-r21
+          clang -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_terminal_reconnect.c -o /tmp/usm-terminal-reconnect-r21
+          /tmp/usm-terminal-reconnect-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_save_done.c -o /tmp/usm-save-done-r21
+          /tmp/usm-save-done-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_city_event_heading.c -o /tmp/usm-city-event-heading-r21
+          /tmp/usm-city-event-heading-r21
+          clang -std=c11 -Wall -Wextra -Werror -Wno-misleading-indentation -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_peer_rig_inverse_synthetic.c -lm -o /tmp/usm-rig-inverse-r21
+          /tmp/usm-rig-inverse-r21
+          python3 simulator-smoke/test_terminal_delegate_source.py simulator-smoke/online-prep/native-wire/Nearby.inc
+          python3 simulator-smoke/test_render_pause_gate.py
+          python3 simulator-smoke/test_texture_scratch_oom.py
+          clang -std=c11 -Wall -Wextra -Werror -Wno-misleading-indentation -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_weighted_punk_reader.c port-runtime/wardrobe/wardrobe_mesh.c -lm -o /tmp/usm-weighted-preview-r21
+          /tmp/usm-weighted-preview-r21
+          clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -Iport-input -Ir11-overrides/pre/port-input port-input/tests/contextual_controls.c -lm -o /tmp/usm-r22-context
+          /tmp/usm-r22-context
+          clang -std=c11 -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input -Iport-runtime/integration/r10-logic -Iport-runtime/integration/r9-update port-input/tests/test_original_crime_controls_r22.c -lm -o /tmp/usm-r22-crime-controls
+          /tmp/usm-r22-crime-controls
+          clang -std=c11 -D_DARWIN_C_SOURCE -O1 -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input -Ir11-overrides/pre/ios-runtime-draft -Iport-runtime/integration/r10-logic -Iport-runtime/integration/r9-update port-input/tests/boost_latch_test.c r11-overrides/pre/port-input/pad.c -pthread -lm -o /tmp/usm-r24-swing-look
+          /tmp/usm-r24-swing-look
+          clang -std=c11 -O1 -fsanitize=undefined -Iport-input -Ir11-overrides/pre/port-input simulator-smoke/test_r9_contextual.c -lm -o /tmp/usm-r24-context
+          /tmp/usm-r24-context
+          clang -std=c11 -O1 -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input port-input/tests/test_r25_tutorial_text.c -o /tmp/usm-r25-tutorial
+          /tmp/usm-r25-tutorial
+          clang -std=c11 -D_DARWIN_C_SOURCE -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_wardrobe_preservation.c port-runtime/wardrobe/wardrobe_bridge.c -pthread -lm -o /tmp/usm-r22-wardrobe
+          /tmp/usm-r22-wardrobe
+          clang -std=c11 -D_DARWIN_C_SOURCE -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_title_handoff.c port-runtime/wardrobe/wardrobe_bridge.c -pthread -lm -o /tmp/usm-r23-title-handoff
+          /tmp/usm-r23-title-handoff
+          python3 simulator-smoke/test_native_confirm_mapper_r22.py
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_original_select_resolver.c -lm -o /tmp/usm-r22-native-selector
+          /tmp/usm-r22-native-selector
+          clang -std=c11 -fsanitize=undefined -Isimulator-smoke/online-prep/duo-integration -Isimulator-smoke/online-prep/native-wire -Ir11-overrides/post/simulator-smoke/online-prep/duo-integration -Iport-runtime/wardrobe simulator-smoke/test_stock_alert_rig.c -pthread -lm -o /tmp/usm-r23-alert
+          /tmp/usm-r23-alert
+          clang -std=c11 -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_wardrobe_extra_layout.c -lm -o /tmp/usm-r27-layout
+          /tmp/usm-r27-layout
+          clang -std=c11 -D_DARWIN_C_SOURCE -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_custom_preferences.c port-runtime/wardrobe/wardrobe_bridge.c -pthread -lm -o /tmp/usm-r27-pref
+          /tmp/usm-r27-pref
+          clang -std=c11 -D_DARWIN_C_SOURCE -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input -Iport-runtime/update-native port-input/tests/camera_owner_stall.c r11-overrides/pre/port-input/pad.c -pthread -lm -o /tmp/usm-r27-orbit
+          /tmp/usm-r27-orbit
+          clang -std=c11 -fsanitize=undefined port-runtime/wardrobe/test_ham_draw_patch.c -lm -o /tmp/usm-r27-ham-draw
+          /tmp/usm-r27-ham-draw
+          clang -std=c11 -fsanitize=undefined port-runtime/wardrobe/test_ham_retarget.c port-runtime/wardrobe/ham_retarget.c -lm -o /tmp/usm-r27-ham-retarget
+          /tmp/usm-r27-ham-retarget
+          python3 simulator-smoke/test_ham_draw_queue.py
+          clang -std=c11 -fsanitize=undefined -Ir11-overrides/pre/ios-runtime-draft simulator-smoke/test_wall_continuity.c -lm -o /tmp/usm-r27-wall
+          /tmp/usm-r27-wall
+          clang -std=c11 -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_cinematic_target_transition.c -lm -o /tmp/usm-r27-camera-transition
+          /tmp/usm-r27-camera-transition
+          python3 simulator-smoke/test_r21_integration_contract.py
+      - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
+      - name: Compile R21 regression-fix source-only runtime against real Apple SDK
+        run: cd base && bash simulator-smoke/compile_r11_device.sh
+      - name: Compile pinned public Bink codec
+        run: cd base && bash simulator-smoke/compile_ffbink_ios.sh upstream/vendor/ffmpeg simulator-smoke/out/ffbink
+      - name: Extract exact SDK ABI for actual R21 regression-fix runtime and validate official Apple linker
+        run: |
+          python3 -m pip install --break-system-packages 'PyYAML==6.0.3'
+          cd base && bash simulator-smoke/verify_sdk_abi.sh simulator-smoke/out simulator-smoke/sdk-abi-output
+      - name: Upload source-only runtime and SDK ABI metadata
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r21-regression-source-only-ios-runtime
+          path: |
+            base/simulator-smoke/out/device/*.a
+            base/simulator-smoke/out/device/modules/*/*.a
+            base/simulator-smoke/out/device/modules/*/*.json
+            base/simulator-smoke/out/device/*.txt
+            base/simulator-smoke/out/device/*.log
+            base/simulator-smoke/out/device/*.json
+            base/simulator-smoke/out/ffbink/libffbink_ios.a
+            base/simulator-smoke/sdk-abi-output/sdk-abi.json
+            base/simulator-smoke/sdk-abi-output/*-version.txt
+            base/simulator-smoke/sdk-abi-output/validation.txt
+            base/simulator-smoke/sdk-abi-output/*-install-names.txt
+          retention-days: 1
+          if-no-files-found: warn
+      - name: Run actual UIKit simulator shell with synthetic engine
+        id: UIKitShell
+        continue-on-error: true
+        timeout-minutes: 22
+        run: |
+          cd base
+          mkdir -p simulator-smoke/out/shell
+          set +e
+          bash simulator-smoke/shell_test.sh 2>&1 | tee simulator-smoke/out/shell/shell-run.log
+          status=${PIPESTATUS[0]}
+          echo "${status}" > simulator-smoke/out/shell/shell-exit-code.txt
+          exit "${status}"
+      - name: Upload real UIKit shell test receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r21-uikit-shell-test-receipts
+          path: |
+            base/simulator-smoke/out/shell/missing.json
+            base/simulator-smoke/out/shell/fixture.json
+            base/simulator-smoke/out/shell/terminal.json
+            base/simulator-smoke/out/shell/crime-overlay.png
+            base/simulator-smoke/out/shell/*.png
+            base/simulator-smoke/out/shell/shell-run.log
+            base/simulator-smoke/out/shell/shell-exit-code.txt
+          retention-days: 1
+          if-no-files-found: warn
