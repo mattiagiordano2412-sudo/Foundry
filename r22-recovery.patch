@@ -1015,8 +1015,8 @@
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "6a059fa7aaaec7b3f88fec3f39f8212c2903a4ec5a6b0a0f3666107419c529f6",
 -    "bytes": 166137
-+    "sha256": "65daf2c914bc4e5b9db15ee662eb986b93bca5a09b7c6ac6aea5c5136ecdb32f",
-+    "bytes": 179426
++    "sha256": "ed2ffc04941e44b53fe2c19c077e7ae3711f1bd0f9ad36a189b7ed37e323302b",
++    "bytes": 179663
    },
    {
      "phase": "post",
@@ -1449,7 +1449,17 @@
           } else if(health_fit.s>1.f){
              for(int i=0;i<4;i++){float x=LDF32(q+20*i),y=LDF32(q+20*i+4);
                  STF32(q+20*i,health_fit.x+(x-health_fit.x)*health_fit.s+g_woff);
-@@ -1084,6 +1189,7 @@
+@@ -1067,6 +1172,9 @@
+ }
+ #include "wardrobe_stock_live.h"
+ #include "original_crime_overlay.inc"
++#ifdef USM_ORIGINAL_SELECT_TRANSPORT
++#include "original_select_native.inc"
++#endif
+ /* Called only AFTER successful original title restore observer has
+  * cleared active_root (or completed title-entry rollback). A generic
+  * live_close/reconnect never calls this. Keep GPU lifetime fences intact. */
+@@ -1084,6 +1192,7 @@
  static void peer_diag_submit(Ctx*c){
   original_crime_observe(c);
  #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
@@ -1457,8 +1467,17 @@
   wd_stock_hero_draw(c); /* read-only actual local actor candidate; no online/render mutation */
  #endif
   if(title_mem(c->esp,20)&&LD32(c->esp)==0x4f9bb8u&&title_mem(LD32(0x95c770u),0x234)&&c->esi==LD32(LD32(0x95c770u)+0x230)){
-@@ -1115,9 +1221,30 @@
+@@ -1112,12 +1221,39 @@
+  extern bool live_start(uint64_t);extern void live_presence_only(uint64_t);
+  if(duo){
+   if(!po_claim(&peer_owner_ctx,&peer_owner_thread,(uintptr_t)c))return;
++#ifdef USM_ORIGINAL_SELECT_TRANSPORT
++  original_native_select_bind(c);
++#endif
    if(!live_start(usm_now_ns()))return;
++#ifdef USM_ORIGINAL_SELECT_TRANSPORT
++  original_native_select_tick();
++#endif
   }
   USMStockMissionSnapshot stock;
 - /* Original active/busy or unstable stock state still prohibits remote
@@ -1491,7 +1510,7 @@
    if(duo)live_presence_only(usm_now_ns());return;
   }
   if(!duo){if(classic){float pos[3]={LDF32(matrix+48),LDF32(matrix+52),LDF32(matrix+56)};dr_obj_solo_pose(pos,usm_now_ns());}return;}
-@@ -1625,7 +1752,9 @@
+@@ -1625,7 +1761,9 @@
   int x=0,y=0,ww=0,hh=0;
   switch(ra){
   case 0x5a702f:x=0;y=0;ww=640;hh=480;break;
@@ -1502,7 +1521,7 @@
   case 0x5a70c5:x=32;y=113;ww=576;hh=365;break;
   case 0x5a7115:x=38;y=119;ww=564;hh=353;break;
   case 0x5a7162:{float d=isfinite(g_aspect_diff)&&g_aspect_diff>.25f?g_aspect_diff:1.f;
-@@ -2143,20 +2272,28 @@
+@@ -2143,20 +2281,28 @@
   if(!title_mem(pause_actor,0x100)||LD32(pause_actor)!=0x893f38u||!(LD8(pause_actor+0x28)&0x80)||LD8(pause_actor+0xf8)||
   (title_mem(0x965c21u,1)&&LD8(0x965c21u))){atomic_store(&usm_pause_resume_seen,0);usm_pad_pause_resume_clear();pause_resume_live=false;}
  }
@@ -1543,7 +1562,7 @@
  }
  static bool pause_quad_reflow(Ctx*c,uint32_t q){uint32_t sp=c->esp;if(!title_mem(sp,20)||LD32(sp)!=0x6160ccu)return false;uint32_t a=LD32(sp+12),ra=LD32(sp+16),p=c->esi;if(!pause_valid(a))return false;
   Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}
-@@ -2181,36 +2318,77 @@
+@@ -2181,36 +2327,77 @@
   if(crest){nl=275+(l-320.5f)*.85f*hx;nr=275+(r-320.5f)*.85f*hx;nt=105+(t-107.5f)*.85f*hy;nb=105+(b-107.5f)*.85f*hy;}
   if(blue){float f=fmaxf((nr-nl)/((r-l)*hx),(nb-nt)/((b-t)*hy));uc=fminf(1,(nr-nl)/((r-l)*hx*f));vc=fminf(1,(nb-nt)/((b-t)*hy*f));}
   pause_actor=a;pause_seen=usm_now_ns();usm_pad_tutorial_forget();r8_loading_direct_clear();usm_touch_mark_native_menu();atomic_store(&usm_direct_menu_seen,usm_now_ns());
@@ -1645,7 +1664,7 @@
  
  
  /* The original small tutorial class has no exposed mode flag. Validate its
-@@ -2340,7 +2518,7 @@
+@@ -2340,7 +2527,7 @@
  #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
   wd_hub_quad(c); /* exact original unlock_menu visible panel; no fabricated menu */
  #endif
@@ -1654,7 +1673,7 @@
   if(pause_transition_panel(c))pause_transition_seen=usm_now_ns();
   r8_qte_visible_quad(c);
   if(title_mem(c->esp,20)&&LD32(c->esp)==0x6160ccu){if(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(c->esp+16))||r8_early_background(c->esi,LD32(c->esp+16)))r8_loading_backdrop_mark();else if(title_panel_name(c->esi,"mm_loading_bar_gauge")&&!usm_press_start_active())r8_loading_mark();}
-@@ -2353,7 +2531,8 @@
+@@ -2353,7 +2540,8 @@
   }
  
   uint32_t q=title_mem(c->esp,8)?LD32(c->esp+4):0,save[16];bool changed=false;
@@ -1664,7 +1683,7 @@
   title_original_77afe0(c);
   if(changed)for(unsigned i=0;i<4;i++){for(unsigned j=0;j<4;j++)ST32(q+20*i+4*j,save[i*4+j]);}
  }
-@@ -2654,7 +2833,11 @@
+@@ -2654,7 +2842,11 @@
     name bytes. Feed verified original OK rectangle as a real native tap. */
  static FreeProfileAuto free_profile;
  #define FREE_PROFILE_OWNER UINT64_C(0x4652454550524f46)
@@ -1677,7 +1696,7 @@
  void usm_free_profile_tick(void){
   if(free_profile.phase==AUTO_IDLE||free_profile.phase==AUTO_DONE)return;
   uint64_t now=usm_now_ns();bool active=usm_free_mode_active(),stable=active&&profile_game_context();
-@@ -2681,9 +2864,26 @@
+@@ -2681,9 +2873,26 @@
  /* Title row Options enters native 5a6d70. This exact manager lives on original
     guest stack and is published in 965de0; normal exit clears both flag and ptr.
     SetRect already multiplies fitted logical coords by manager+2c/+30. */
@@ -1706,7 +1725,7 @@
   float sx=LDF32(m+0x2c),sy=LDF32(m+0x30);
   if(!isfinite(sx)||!isfinite(sy)||sx<=0||sy<=0||sx>32||sy>32)return false;
   float xx=*x*sx,yy=*y*sy;if(xx<-32768||xx>32767||yy<-32768||yy>32767)return false;
-@@ -2729,11 +2929,12 @@
+@@ -2729,11 +2938,12 @@
   }}return route.consume;
  }
  void f_779c40(Ctx*c){
@@ -2526,6 +2545,97 @@
  }
  -(void)dealloc{if(!core_running()){(void)core_abort_prestart();usm_external_close();usm_content_close();usm_update_store_close(&store);}if(key)CFRelease(key);}
  -(void)syncTitle:(BOOL)visible {
+--- a/simulator-smoke/compile_r11_device.sh
++++ b/simulator-smoke/compile_r11_device.sh
+@@ -127,7 +127,7 @@
+    # Real source compatibility archive for the isolated Duo build. Private
+    # link still requires exact owner AOT and validated private symbol rename.
+    mkdir -p "$out/duo-runtime"
+-   local duo_flags=("${flags[@]}" -DUSM_DUO_EXPERIMENTAL=1 -D_DARWIN_C_SOURCE -DUSM_R17_WARDROBE_OBSERVER=1 -DUSM_R17_STOCK_SIGNAL_OBSERVER=1 -I "$net")
++   local duo_flags=("${flags[@]}" -DUSM_DUO_EXPERIMENTAL=1 -D_DARWIN_C_SOURCE -DUSM_R17_WARDROBE_OBSERVER=1 -DUSM_R17_STOCK_SIGNAL_OBSERVER=1 -DUSM_ORIGINAL_SELECT_TRANSPORT=1 -I "$net")
+    local entry src dst
+    for entry in hud:hud_fix draw:gl options:options_menu; do
+      src=${entry%%:*};dst=${entry#*:}
+--- /dev/null
++++ b/simulator-smoke/online-prep/duo-integration/original_select_native.inc
+@@ -0,0 +1,77 @@
++/* Original crime selection adapter: only the authenticated Nearby Free Roam
++ * owner thread can coordinate an exact original authored event. Host observes
++ * actual stock event (never requeues it); peers use the original idle-only
++ * native queue with independently verified stock catalog and private metadata.
++ * Does NOT synchronize damage, NPCs, rewards or world objects. */
++#include "original_select_resolver.h"
++extern bool usm_original_select_register(const USMOriginalSelectHooks*);
++extern bool usm_original_select_registered(void);
++extern int usm_original_select_slot(void);
++extern bool usm_original_select_prepare(const USMOriginalSelection*,uint64_t,uint64_t);
++extern USMOriginalSelectPhase usm_original_select_phase(void);
++extern bool usm_original_select_current(USMOriginalSelection*,uint64_t*,USMOriginalSelectPhase*);
++extern bool usm_original_select_rearm(bool);
++#if defined(__APPLE__)
++extern bool coop_exact_original_record(uint32_t,const char*,const char*,const float[3],uint32_t*) __attribute__((weak_import));
++#else
++extern bool coop_exact_original_record(uint32_t,const char*,const char*,const float[3],uint32_t*) __attribute__((weak));
++#endif
++static Ctx *original_select_owner;
++static uint64_t original_select_token,original_select_watched,original_select_retry_at,original_select_idle_since;
++static uint32_t original_select_instance;
++static bool original_select_seen_active;
++static USMOriginalSelection original_select_previous;
++static bool original_native_ready(void*unused){(void)unused;extern int duo_role(void);return coop_exact_original_record&&original_select_owner&&peer_owner_current(original_select_owner)&&atomic_load(&crime_owner)==(uintptr_t)original_select_owner&&duo_role()!=0&&usm_free_mode_active()&&usm_pad_context_mode()==USM_TOUCH_WORLD&&!usm_loading_active()&&!tutorial_recent()&&!pause_recent()&&!title_recent()&&!profile_recent()&&title_mem(0x96ff99u,2)&&!LD8(0x96ff99u)&&!LD8(0x96ff9au);}
++typedef struct {uint32_t manager,record,group_ptr,label_ptr,instance;} OriginalNativeProof;
++/* Resolve local semantic identity without ever trusting a received address. */
++static bool original_native_catalog(const USMOriginalSelection*s,OriginalNativeProof*out){
++ if(!out||!original_native_ready(NULL)||!uos_selection_valid(s)||strlen(s->authored_label)>=32)return false;
++ USMOriginalCatalogMatch cm;if(!usm_original_catalog_lookup(web_read_guest,NULL,&s->key,&cm)||!title_mem(cm.manager_local,0xcc)||!title_mem(cm.record_local,0x68)||LD32(cm.record_local)!=0x31415926u)return false;
++ uint32_t m=cm.manager_local,rec=cm.record_local,label=LD32(rec+0x18),mat=LD32(rec+4),flags=LD32(rec+0x54);char native_label[32];if((flags&9u)!=9u||!uo_name_at(web_read_guest,NULL,label,native_label)||!uo_name_valid(native_label)||!uo_name_equal(native_label,s->authored_label)||!title_mem(mat,64))return false;
++ float xyz[3]={LDF32(mat+0x30),LDF32(mat+0x34),LDF32(mat+0x38)};uint32_t instance=0;if(!coop_exact_original_record(s->authored_script,native_label,s->key.group,xyz,&instance))return false;
++ uint32_t n=LD32(m+0x38),gp=0;unsigned found=0;if(!n||n>8)return false;
++ for(uint32_t i=0;i<n;i++){uint32_t d,obj,did,groups;uint16_t ng;if(!uo_u32(web_read_guest,NULL,m,0x18+4*i,&d)||!uo_u32(web_read_guest,NULL,d,0x44,&obj)||!uo_u32(web_read_guest,NULL,obj,0xc0,&did))return false;if(did!=s->key.district)continue;if(!uo_u32(web_read_guest,NULL,d,0x38,&groups)||!uo_u16(web_read_guest,NULL,d,0x3c,&ng)||ng>1024)return false;
++ for(uint32_t j=0;j<ng;j++){uint32_t p,ptr,records,record_at;uint16_t nr;char text[32];if(!uo_add(groups,j*0x34,0x34,&p)||!uo_u32(web_read_guest,NULL,p,0x18,&ptr)||!uo_name_at(web_read_guest,NULL,ptr,text))return false;if(!uo_name_equal(text,s->key.group))continue;if(!uo_u16(web_read_guest,NULL,p,0xc,&nr)||s->key.index>=nr||!uo_u32(web_read_guest,NULL,p,8,&records)||!uo_add(records,s->key.index*0x68u,0x68,&record_at)||record_at!=rec)return false;gp=ptr;++found;}}
++ if(found!=1||LD32(USM_ORIGINAL_MANAGER_SLOT)!=m)return false;*out=(OriginalNativeProof){m,rec,gp,label,instance};return true;
++}
++static bool original_native_active(USMOriginalCrimeAlert*out){
++ if(!out||!original_native_ready(NULL)||!usm_original_crime_alert_read||!title_mem(0x95c770u,4))return false;uint32_t w=LD32(0x95c770u);if(!title_mem(w,0x234))return false;uint32_t h=LD32(w+0x230u);if(!title_mem(h,0x90)||LD32(h)!=0x8846d0u)return false;uint32_t mat=LD32(h+0x14);if(!title_mem(mat,64))return false;float hero[3]={LDF32(mat+0x30),LDF32(mat+0x34),LDF32(mat+0x38)};return usm_original_crime_alert_read(web_read_guest,NULL,hero,out)&&out->script&&out->instance;
++}
++static bool original_native_host_match(const USMOriginalSelection*s,const OriginalNativeProof*p){
++ USMOriginalCrimeAlert alert;USMOriginalStage stage;if(!original_native_active(&alert)||alert.script!=s->authored_script||alert.instance!=p->instance||!uo_name_equal(alert.label,s->authored_label)||!usm_original_stage_observe(web_read_guest,NULL,&stage)||!stage.active||stage.busy||stage.queued||LD32(USM_ORIGINAL_MANAGER_SLOT)!=p->manager||LD8(p->manager+0x50))return false;
++ return true;
++}
++static bool original_native_guest_idle(const OriginalNativeProof*p){USMOriginalStage st;return usm_original_stage_observe(web_read_guest,NULL,&st)&&!st.active&&!st.busy&&!st.queued&&LD32(USM_ORIGINAL_MANAGER_SLOT)==p->manager&&!LD8(p->manager+0x50);}
++static bool original_native_eligible(void*unused,const USMOriginalSelection*s){(void)unused;OriginalNativeProof p;int slot=usm_original_select_slot();if(slot<0||!original_native_catalog(s,&p))return false;return slot==0?original_native_host_match(s,&p):original_native_guest_idle(&p);}
++static bool original_native_queue(void*unused,const USMOriginalSelection*s){(void)unused;OriginalNativeProof a,b;int slot=usm_original_select_slot();if(slot<0||!original_native_catalog(s,&a)||!original_native_catalog(s,&b)||memcmp(&a,&b,sizeof a))return false;
++ /* Host already has actual event. Do not cancel/restart it or call queue. */
++ if(slot==0){if(!original_native_host_match(s,&a))return false;original_select_instance=a.instance;original_select_seen_active=true;vlog("[ORIGINAL SELECT] host observed exact existing event %08x:%08x\n",s->authored_script,a.instance);return true;}
++ if(!original_native_guest_idle(&a))return false;
++ Ctx*c=original_select_owner;uint32_t old_ecx=c->ecx,old_esp=c->esp,args[4]={s->key.district,a.group_ptr,s->key.index,a.label_ptr};c->ecx=a.manager;guest_call(0x5c5a00u,4,args);c->ecx=old_ecx;c->esp=old_esp;
++ USMOriginalStage st;char queued_label[32];bool ok=usm_original_stage_observe(web_read_guest,NULL,&st)&&!st.active&&!st.busy&&st.queued&&uo_key_equal(&st.pending,&s->key)&&LD32(USM_ORIGINAL_MANAGER_SLOT)==a.manager&&uo_name_at(web_read_guest,NULL,a.manager+0xa8,queued_label)&&uo_name_equal(queued_label,s->authored_label);
++ if(ok){original_select_instance=a.instance;vlog("[ORIGINAL SELECT] peer native queue verified exact event %08x:%08x\n",s->authored_script,a.instance);}else vlog("[ORIGINAL SELECT] peer native queue verification failed\n");return ok;
++}
++static void original_native_select_bind(Ctx*c){
++ if(usm_original_select_registered())return;
++ original_select_owner=c;original_select_token=original_select_watched=original_select_retry_at=original_select_idle_since=0;original_select_instance=0;original_select_seen_active=false;memset(&original_select_previous,0,sizeof original_select_previous);
++ USMOriginalSelectHooks h={original_native_eligible,original_native_ready,original_native_queue,NULL};(void)usm_original_select_register(&h);
++}
++static void original_native_select_tick(void){
++ if(!original_native_ready(NULL))return;int slot=usm_original_select_slot();if(slot<0)return;uint64_t now=usm_now_ns();USMOriginalSelection current;uint64_t token;USMOriginalSelectPhase phase=UOS_IDLE;
++ bool chosen=usm_original_select_current(&current,&token,&phase);
++ if(chosen&&phase!=UOS_IDLE){
++  if(token!=original_select_watched){original_select_watched=token;original_select_previous=current;original_select_seen_active=false;original_select_idle_since=0;OriginalNativeProof p;if(original_native_catalog(&current,&p))original_select_instance=p.instance;else original_select_instance=0;}
++  USMOriginalCrimeAlert alert;USMOriginalStage st;if(original_select_instance&&original_native_active(&alert)&&alert.script==current.authored_script&&alert.instance==original_select_instance&&uo_name_equal(alert.label,current.authored_label))original_select_seen_active=true;
++  if(original_select_seen_active&&usm_original_stage_observe(web_read_guest,NULL,&st)&&!st.active&&!st.busy&&!st.queued){if(!original_select_idle_since)original_select_idle_since=now;}else original_select_idle_since=0;
++  bool ended=original_select_idle_since&&now>=original_select_idle_since&&now-original_select_idle_since>=250000000ull;
++  if((ended||phase==UOS_FAILED)&&usm_original_select_rearm(ended)){original_select_retry_at=now+3000000000ull;original_select_seen_active=false;original_select_idle_since=0;original_select_instance=0;}
++  return;
++ }
++ if(slot!=0||now<original_select_retry_at)return;
++ /* Natural host alert is sent only while outside the encounter radius. It
++    is never advertised as completed or as a shared actor/damage session. */
++ USMOriginalCrimeAlert alert;if(!original_native_active(&alert)||alert.distance_world<20.f||alert.distance_world>500.f)return;
++ USMOriginalSelection sel;if(!usm_original_select_resolve(web_read_guest,NULL,coop_exact_original_record,&alert,&sel))return;
++ if(original_select_token==UINT64_MAX)return;
++ if(usm_original_select_prepare(&sel,++original_select_token,now/1000000)){original_select_watched=original_select_token;original_select_previous=sel;original_select_instance=alert.instance;original_select_seen_active=true;}else original_select_retry_at=now+1000000000ull;
++}
 --- /dev/null
 +++ b/simulator-smoke/online-prep/duo-integration/original_select_resolver.h
 @@ -0,0 +1,82 @@
@@ -2610,6 +2720,32 @@
 + if(!uos_resolve_once(rd,ctx,exact,event,&a)||!uos_resolve_once(rd,ctx,exact,event,&b)||
 +    a.manager!=b.manager||a.record!=b.record||!uos_equal(&a.selection,&b.selection))return false;
 + *out=a.selection;return true;
++}
+--- a/simulator-smoke/online-prep/duo-integration/original_select_transport.inc
++++ b/simulator-smoke/online-prep/duo-integration/original_select_transport.inc
+@@ -42,3 +42,23 @@
+  if(uos_wire_decode(b->payload,UOS_WIRE_BYTES,&m)&&uos_wire_match(&m,activeRoom,(uint8_t)b->slot,b->seq))
+   (void)uos_driver_receive(&selection_driver,&m,(uint8_t)b->slot,now);
+ }
++/* Native owner-side registration and restart query. These never open a room or
++ * reset its authenticated sequence/replay windows. Native lifecycle evidence
++ * is required from the separate verified original selection adapter. */
++bool usm_original_select_registered(void){return selection_registered;}
++int usm_original_select_slot(void){return nearby&&selection_driver.state.configured?(int)selection_driver.state.slot:-1;}
++bool usm_original_select_current(USMOriginalSelection*out,uint64_t*token,USMOriginalSelectPhase*phase){
++ USMOriginalSelect*s=&selection_driver.state;if(!nearby||!s->configured||!s->token||!out||!token||!phase)return false;
++ *out=s->selection;*token=s->token;*phase=s->phase;return true;
++}
++bool usm_original_select_rearm(bool native_ended){
++ USMOriginalSelect*s=&selection_driver.state;if(!nearby||!s->configured||!s->token)return false;
++ uint8_t own=(uint8_t)(1u<<s->slot);bool no_commit=s->phase==UOS_FAILED&&!s->local_queue_attempted;
++ bool committed=(s->phase==UOS_ALL_QUEUED||s->phase==UOS_COMMITTING||s->phase==UOS_FAILED)&&s->local_queue_attempted&&(s->queued&own)&&native_ended;
++ if(!no_commit&&!committed)return false;
++ /* Retain room, slot, hooks, tx seq, incoming replay windows, clock, and
++    previous token. A fresh prepare must have strictly higher token. */
++ s->ready=s->queued=0;memset(s->ready_at,0,sizeof s->ready_at);s->local_queue_attempted=false;s->phase=UOS_IDLE;memset(&s->selection,0,sizeof s->selection);
++ selection_driver.pending_valid=selection_driver.cached_valid=false;selection_driver.started=selection_driver.last_sent=0;
++ memset(&selection_driver.pending,0,sizeof selection_driver.pending);memset(&selection_driver.cached_reply,0,sizeof selection_driver.cached_reply);memset(&selection_driver.cached_command,0,sizeof selection_driver.cached_command);return true;
 +}
 --- a/simulator-smoke/shell_fixture.m
 +++ b/simulator-smoke/shell_fixture.m
@@ -3083,15 +3219,23 @@
  require(post+'options.c','usm_city_alert_specific_crime','usm_city_alert_headline')
  require(post+'USMApp.m','USMGameController','duo_title_confirm_request','room_stop')
  require(net+'Nearby.inc','usm-roam21','room_start_sky','ul_control_encode_sky','UL_ABORT_CMD')
-@@ -47,6 +53,7 @@
+@@ -47,15 +53,21 @@
  assert 'v->pc[' not in s, 'stale startup bytecode PC persistence reintroduced'
  require('port-runtime/integration/freeroam_session_mode.c','0x55d463u','room_start_sky','stock==2u')
  require('port-runtime/wardrobe/wardrobe_native_ui.inc','SOLO ANTEPRIMA')
 +require('port-input/touch_layout.h','if(mode==USM_TOUCH_NATIVE_MENU)return 0')
  require('port-runtime/wardrobe/wardrobe_stock_native.inc','wd_hub_safe','usm_wd_stock_request')
  require('port-runtime/wardrobe/wardrobe_bridge.c','usm_wardrobe_renderer_ready')
- # Public branch contains only source. No native queue mutation feature enabled.
-@@ -55,7 +62,7 @@
+-# Public branch contains only source. No native queue mutation feature enabled.
++# Native selector now passed actual same-original queue and natural-host
++# tests. Duo only; private authored metadata remains a separate object,
++# and the local native idle proof is mandatory before the guest queue.
+ script=read('simulator-smoke/compile_r11_device.sh')
+-assert '-DUSM_ORIGINAL_SELECT_TRANSPORT=' not in script
++assert script.count('-DUSM_ORIGINAL_SELECT_TRANSPORT=1')==1
++assert '-DUSM_ORIGINAL_SELECT_TRANSPORT=1' in next(x for x in script.splitlines() if 'local duo_flags=' in x)
++require(duo+'original_select_native.inc','coop_exact_original_record','original_native_guest_idle','original_native_host_match','usm_original_select_resolve','guest_call(0x5c5a00u','original_select_seen_active')
++require(duo+'original_select_transport.inc','signPacket','original_select_rearm','native_ended','local_queue_attempted')
  info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
  assert info['CFBundleIdentifier']=='org.usm.personal'
  assert info['UILaunchScreen']=={}
@@ -3100,7 +3244,7 @@
  assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
  over=root/'r11-overrides'
  manifest=json.loads((over/'manifest.json').read_text())
-@@ -67,4 +74,4 @@
+@@ -67,4 +79,4 @@
      assert len(b)==row['bytes'] and hashlib.sha256(b).hexdigest()==row['sha256'],row['path']
  for key in [('pre','port-input/hud_placement.h'),('pre','ios-runtime-draft/title_custom_gesture.h'),('pre','ios-runtime-draft/title_native_scope.h'),('post','simulator-smoke/online-prep/duo-integration/duo_title_lifecycle.h')]:
      assert key in keys,key

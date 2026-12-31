@@ -140,7 +140,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "da6fe72f70b03d34eb8bd9f6e3d7bf2669b9b52fca26bb70e0c0543739af187a",
-    "after": "c6173ac49206077d40616ab9070a800b1db980b565550c3db04741cfd4180e6f",
+    "after": "aa6714c8166996a27804ba0f99dacf20d7e6147c1953909983512957d52beaaf",
     "bytes": 10223
   },
   {
@@ -158,8 +158,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "6a059fa7aaaec7b3f88fec3f39f8212c2903a4ec5a6b0a0f3666107419c529f6",
-    "after": "65daf2c914bc4e5b9db15ee662eb986b93bca5a09b7c6ac6aea5c5136ecdb32f",
-    "bytes": 179426
+    "after": "ed2ffc04941e44b53fe2c19c077e7ae3711f1bd0f9ad36a189b7ed37e323302b",
+    "bytes": 179663
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
@@ -228,10 +228,28 @@
     "bytes": 28692
   },
   {
+    "path": "simulator-smoke/compile_r11_device.sh",
+    "before": "ff9039c59d6e5ea3d51e64e05585ca6214daeac5d2be205158e817b3bd28d951",
+    "after": "b904edb5f5e8e49e3af10af99525bc9e88cfaa75e72d4e1c73e9c1a5fba69b68",
+    "bytes": 14960
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/original_select_native.inc",
+    "before": null,
+    "after": "f1b8e3f7b92eb2dfec60dc3b5008d6dc42549d052a28ccd5f919e2fb8cc14681",
+    "bytes": 9750
+  },
+  {
     "path": "simulator-smoke/online-prep/duo-integration/original_select_resolver.h",
     "before": null,
     "after": "0351f39e4bc881a70bf7f189eba1aa54e389618dbefdd68fb4bd4a244a8a8abd",
     "bytes": 4737
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/original_select_transport.inc",
+    "before": "076ceeb5a49ba296a247c995e3807b5d50ee1ba1a6180e47a7aa8f02ec8dd347",
+    "after": "e374b7d3b0c69f8778a48224a1ec1761bdf607fa76bcc6c1754d904961f91c8b",
+    "bytes": 4486
   },
   {
     "path": "simulator-smoke/shell_fixture.m",
@@ -260,8 +278,8 @@
   {
     "path": "simulator-smoke/test_r21_integration_contract.py",
     "before": "e04d504b0d86b66bcc258a32c67028da5ff64dc973fa6974f78ecbca3ed3fce2",
-    "after": "cd3961be335b4c45781544c8e800a4325a34fd6e75b1b76c3b6a128285da9e20",
-    "bytes": 6591
+    "after": "a79244b39bc8a530cda6622b121ad18f4390f6c8a5d0a85deb722ebad5eacae6",
+    "bytes": 7174
   },
   {
     "path": "simulator-smoke/update-native/UpdateCoordinator.h",
