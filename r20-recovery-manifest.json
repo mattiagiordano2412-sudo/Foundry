@@ -36,6 +36,18 @@
     "bytes": 2450
   },
   {
+    "path": "port-runtime/wardrobe/wardrobe_bridge.c",
+    "before": "65134ff3a81d77590a05cfb75f911e934c03d5891738ff7555cdb02fb4ec3bac",
+    "after": "8476542b193536d7ca12b8a08446dba6ba0296169b784d81b6a016b9a3b3a042",
+    "bytes": 6807
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_bridge.h",
+    "before": "0fe41c6dc788a3c5e53c4f5a31264257ececcc3ca83343b294ea7de6839dd3b7",
+    "after": "72735fe53304023e13b84d2c91cfa900d6633c4cd5ae5085851436aab4ddaccc",
+    "bytes": 1752
+  },
+  {
     "path": "port-runtime/wardrobe/wardrobe_gl.c",
     "before": "ebd8f03fa9b2265960fe32c6ccec1f7566f1a1325dcce11b1b67f82a53d2b4b8",
     "after": "a9aa00aa149553b71909f66f8067c9d71d52a92960f3bf31fc380fbed5e94520",
@@ -50,7 +62,7 @@
   {
     "path": "port-runtime/wardrobe/wardrobe_state.h",
     "before": "dc56f9c9575df685ff2ef4992f7fb68cad0bde520313c1543eff81103ec94f20",
-    "after": "28aed8fe8f7f57cd3b8a5635d591cb085db073485c2f836ab6553e2328cc2169",
+    "after": "96258431910cd81d985a9ac2b093a900f5f6bb9e7621eaf07564d3c148f77598",
     "bytes": 5528
   },
   {

@@ -179,6 +179,85 @@
    mul(bend,upper,fore);
    memcpy(out[cl],clav,64);memcpy(out[up],upper,64);
    for(unsigned i=fo;i<=end;i++)memcpy(out[i],fore,64);
+--- a/port-runtime/wardrobe/wardrobe_bridge.c
++++ b/port-runtime/wardrobe/wardrobe_bridge.c
+@@ -2,24 +2,45 @@
+ #include <pthread.h>
+ #include <stdatomic.h>
+ static pthread_mutex_t mx=PTHREAD_MUTEX_INITIALIZER;
+-static WDState st;static uint32_t owner,token;static bool grabbed,eligible;static int queued=-1;static uint32_t preview_caps;
++static WDState st;static uint32_t owner,token,title_epoch=1;static bool grabbed,eligible,swallow_up;static int queued=-1;static uint32_t preview_caps;
+ typedef struct{uint64_t session,profile,observation;uint32_t unlocked;int equipped;bool verified;} WDNative;
+ static WDNative native[2];
+ static _Atomic unsigned recorded;static _Atomic bool ready;static _Atomic uint64_t shown;
+-static _Thread_local unsigned rendered_frame;
++static _Thread_local unsigned rendered_frame,rendered_epoch;
+ static uint64_t monotonic(uint64_t n){return n<st.last_ns?st.last_ns:n;}
+ static bool fresh(uint64_t n){uint64_t t=atomic_load(&shown);return t&&n>=t&&n-t<=180000000ull;}
+-void usm_wardrobe_title_sync(uint32_t a,bool valid,uint64_t n){pthread_mutex_lock(&mx);n=monotonic(n);if(!valid||!a||a!=owner){wd_title_visible(&st,false,n);wd_cancel(&st);grabbed=false;owner=valid?a:0;eligible=false;atomic_store(&shown,0);}pthread_mutex_unlock(&mx);}
+-unsigned usm_wardrobe_logo_mark(uint32_t a,bool ok,uint64_t n){if(!a||!ok){usm_wardrobe_title_sync(a,false,n);return 0;}pthread_mutex_lock(&mx);n=monotonic(n);if(a!=owner){wd_title_visible(&st,false,n);wd_cancel(&st);grabbed=false;atomic_store(&shown,0);owner=a;}eligible=true;unsigned flag=atomic_load(&ready)?2:1;atomic_store_explicit(&recorded,flag,memory_order_release);pthread_mutex_unlock(&mx);return flag;}
++/* A submitted draw command carries its exact title generation. Buffered
++   frames of an old title must never resurrect the preview or its hit targets. */
++static void title_change_locked(uint32_t next,uint64_t n){
++ wd_title_visible(&st,false,n);wd_cancel(&st);if(grabbed)swallow_up=true;grabbed=false;
++ owner=next;eligible=false;title_epoch=(title_epoch+1u)&0x3fffffffu;if(!title_epoch)title_epoch=1;
++ atomic_store(&recorded,0);atomic_store(&shown,0);
++}
++static bool frame_live_locked(void){return owner&&eligible&&rendered_epoch==title_epoch&&rendered_frame>0;}
++void usm_wardrobe_title_sync(uint32_t a,bool valid,uint64_t n){
++ pthread_mutex_lock(&mx);n=monotonic(n);uint32_t next=valid?a:0;
++ if(owner!=next||(!next&&(eligible||st.visible||grabbed)))title_change_locked(next,n);
++ pthread_mutex_unlock(&mx);
++}
++unsigned usm_wardrobe_logo_mark(uint32_t a,bool ok,uint64_t n){
++ if(!a||!ok){usm_wardrobe_title_sync(a,false,n);return 0;}
++ pthread_mutex_lock(&mx);n=monotonic(n);if(a!=owner)title_change_locked(a,n);
++ eligible=true;unsigned flag=atomic_load(&ready)?2:1;
++ atomic_store_explicit(&recorded,(title_epoch<<2)|flag,memory_order_release);
++ pthread_mutex_unlock(&mx);return flag;
++}
+ unsigned usm_wardrobe_logo_frame_take(void){return atomic_exchange_explicit(&recorded,0,memory_order_acq_rel);}
+-void usm_wardrobe_frame_scope(unsigned f){rendered_frame=f<=2?f:0;if(f!=2)atomic_store(&shown,0);}
+-unsigned usm_wardrobe_frame_flags(void){return rendered_frame;}
++void usm_wardrobe_frame_scope(unsigned f){
++ rendered_frame=(f&3u)<=2?(f&3u):0;rendered_epoch=f>>2;
++ pthread_mutex_lock(&mx);if(!frame_live_locked()||rendered_frame!=2)atomic_store(&shown,0);pthread_mutex_unlock(&mx);
++}
++unsigned usm_wardrobe_frame_flags(void){pthread_mutex_lock(&mx);unsigned f=frame_live_locked()?rendered_frame:0;pthread_mutex_unlock(&mx);return f;}
+ void usm_wardrobe_renderer_ready(bool r){atomic_store(&ready,r);if(!r)atomic_store(&shown,0);}
+ void usm_wardrobe_preview_capabilities(uint32_t mask){pthread_mutex_lock(&mx);preview_caps=mask&((1u<<WD_COUNT)-1u);if(!(preview_caps&(1u<<st.selected))){for(unsigned i=0;i<WD_COUNT;i++)if(preview_caps&(1u<<i)){st.selected=(WDCostume)i;break;}}if(queued>=0&&!(preview_caps&(1u<<queued)))queued=-1;pthread_mutex_unlock(&mx);}
+ bool usm_wardrobe_preview_available(WDCostume c){pthread_mutex_lock(&mx);bool ok=(unsigned)c<WD_COUNT&&(preview_caps&(1u<<c));pthread_mutex_unlock(&mx);return ok;}
+-bool usm_wardrobe_render_state(uint64_t n,WDState*out,WDLayout*layout){if(!out||!layout)return false;pthread_mutex_lock(&mx);n=monotonic(n);bool visible=rendered_frame==2&&atomic_load(&ready);wd_title_visible(&st,visible,n);wd_tick(&st,n);if(visible){*out=st;*layout=wd_layout(&st);}pthread_mutex_unlock(&mx);return visible;}
+-void usm_wardrobe_presented(bool success,uint64_t n){atomic_store(&shown,success&&rendered_frame==2?n:0);}
+-bool usm_wardrobe_input_owns(void){pthread_mutex_lock(&mx);bool b=grabbed||st.target||st.u>0;pthread_mutex_unlock(&mx);return b;}
++bool usm_wardrobe_render_state(uint64_t n,WDState*out,WDLayout*layout){if(!out||!layout)return false;pthread_mutex_lock(&mx);n=monotonic(n);bool visible=frame_live_locked()&&rendered_frame==2&&atomic_load(&ready);wd_title_visible(&st,visible,n);wd_tick(&st,n);if(visible){*out=st;*layout=wd_layout(&st);}pthread_mutex_unlock(&mx);return visible;}
++void usm_wardrobe_presented(bool success,uint64_t n){pthread_mutex_lock(&mx);atomic_store(&shown,success&&frame_live_locked()&&rendered_frame==2&&st.visible?n:0);pthread_mutex_unlock(&mx);}
++bool usm_wardrobe_input_owns(void){pthread_mutex_lock(&mx);bool b=grabbed||swallow_up||st.target||st.u>0;pthread_mutex_unlock(&mx);return b;}
+ static WDNative *native_mode(WDMode m){return m==WD_MODE_FREE?&native[0]:m==WD_MODE_DUO?&native[1]:NULL;}
+ void usm_wardrobe_mode_capabilities(uint32_t f,uint32_t d){/* Unqualified masks cannot unlock; zero remains an explicit invalidate. */pthread_mutex_lock(&mx);if(!f)native[0]=(WDNative){0};if(!d)native[1]=(WDNative){0};if(!f&&!d)queued=-1;pthread_mutex_unlock(&mx);}
+ void usm_wardrobe_native_invalidate(WDMode m){pthread_mutex_lock(&mx);WDNative*v=native_mode(m);if(v)*v=(WDNative){0};queued=-1;pthread_mutex_unlock(&mx);}
+@@ -37,7 +58,7 @@
+ int usm_wardrobe_queued(void){pthread_mutex_lock(&mx);int v=queued;pthread_mutex_unlock(&mx);return v;}
+ int usm_wardrobe_equipped(WDMode m){pthread_mutex_lock(&mx);WDNative*v=native_mode(m);int c=v&&v->verified?v->equipped:-1;pthread_mutex_unlock(&mx);return c;}
+ bool usm_wardrobe_native_take_pending(WDMode m,uint64_t session,uint64_t profile,WDCostume*out){if(!out)return false;pthread_mutex_lock(&mx);WDNative*v=native_mode(m);int c=queued;bool ok=v&&v->verified&&v->session==session&&v->profile==profile&&(unsigned)c<WD_PUNK&&(v->unlocked&(1u<<c));queued=-1;if(ok)*out=(WDCostume)c;pthread_mutex_unlock(&mx);return ok;}
+-bool usm_wardrobe_input(unsigned msg,int32_t x,int32_t y,uint64_t n){const unsigned DOWN=0x201,UP=0x202,MOVE=0x200;if(msg!=DOWN&&msg!=UP&&msg!=MOVE)return false;pthread_mutex_lock(&mx);uint64_t raw=n;n=monotonic(n);wd_tick(&st,n);bool live=eligible&&st.visible&&atomic_load(&ready)&&fresh(raw);float u=(float)x/640.f,v=(float)y/480.f;bool page=st.target||st.u>0;bool consume=grabbed||page;
++bool usm_wardrobe_input(unsigned msg,int32_t x,int32_t y,uint64_t n){const unsigned DOWN=0x201,UP=0x202,MOVE=0x200;if(msg!=DOWN&&msg!=UP&&msg!=MOVE)return false;pthread_mutex_lock(&mx);if(swallow_up){if(msg==UP){swallow_up=false;pthread_mutex_unlock(&mx);return true;}if(msg==MOVE){pthread_mutex_unlock(&mx);return true;}swallow_up=false;}uint64_t raw=n;n=monotonic(n);wd_tick(&st,n);bool live=eligible&&st.visible&&atomic_load(&ready)&&fresh(raw);float u=(float)x/640.f,v=(float)y/480.f;bool page=st.target||st.u>0;bool consume=grabbed||page;
+  if(msg==DOWN){bool inside=live&&wd_hit(&st,u,v)>=0;if(inside||page){grabbed=true;consume=true;token++;if(!token)++token;if(inside)wd_down(&st,token,u,v);}}
+  if(msg==UP&&grabbed){consume=true;int hit=live?wd_up(&st,token,u,v):-1;wd_cancel(&st);grabbed=false;if(hit==9)wd_target(&st,true);else if(hit==8)wd_target(&st,false);else if(hit>=0&&hit<WD_COUNT&&(preview_caps&(1u<<hit)))st.selected=(WDCostume)hit;else if(hit==10&&can_queue(st.selected))queued=st.selected;}
+  pthread_mutex_unlock(&mx);return consume;}
+--- a/port-runtime/wardrobe/wardrobe_bridge.h
++++ b/port-runtime/wardrobe/wardrobe_bridge.h
+@@ -1,8 +1,9 @@
+ #pragma once
+ #include "wardrobe_state.h"
+ unsigned usm_wardrobe_logo_mark(uint32_t title_owner,bool eligible,uint64_t now);
++/* Opaque submitted-frame tag including title generation; do not strip bits. */
+ unsigned usm_wardrobe_logo_frame_take(void);
+-void usm_wardrobe_frame_scope(unsigned flags);
++void usm_wardrobe_frame_scope(unsigned frame_tag);
+ unsigned usm_wardrobe_frame_flags(void);
+ void usm_wardrobe_renderer_ready(bool ready);
+ /* Renderer publishes only successfully loaded previews. Missing optional art never unlocks a costume. */
 --- a/port-runtime/wardrobe/wardrobe_gl.c
 +++ b/port-runtime/wardrobe/wardrobe_gl.c
 @@ -11,8 +11,24 @@
@@ -317,13 +396,13 @@
 +typedef struct {float yaw,center,half;uint64_t portrait_ns;float left,right,bend;} WDShowcaseProfile;
 +static inline WDShowcaseProfile wd_showcase_profile(unsigned id){
 + static const WDShowcaseProfile p[WD_COUNT]={
-+  {-.22f,.30f,.22f,6000000000ull,-8.f,-35.f,15.f},
-+  {.33f,.30f,.22f,6200000000ull,-24.f,-15.f,20.f},
-+  {-.38f,.285f,.23f,6300000000ull,-18.f,-26.f,18.f},
-+  {.27f,.30f,.22f,6000000000ull,-34.f,-7.f,15.f},
-+  {-.16f,.31f,.205f,6100000000ull,-9.f,-13.f,8.f},
-+  {.29f,.30f,.215f,6000000000ull,-12.f,-7.f,9.f},
-+  {-.32f,.28f,.24f,6200000000ull,-16.f,-20.f,12.f},
++  {-.22f,.30f,.22f,5100000000ull,-8.f,-35.f,15.f},
++  {.33f,.30f,.22f,5180000000ull,-24.f,-15.f,20.f},
++  {-.38f,.285f,.23f,5140000000ull,-18.f,-26.f,18.f},
++  {.27f,.30f,.22f,8080000000ull,-34.f,-7.f,15.f},
++  {-.16f,.31f,.205f,5150000000ull,-9.f,-13.f,8.f},
++  {.29f,.30f,.215f,8100000000ull,-12.f,-7.f,9.f},
++  {-.32f,.28f,.24f,5130000000ull,-16.f,-20.f,12.f},
 +  {.20f,.30f,.22f,0,0,0,0}};
 + return p[id<WD_COUNT?id:WD_CLASSIC];
 +}
