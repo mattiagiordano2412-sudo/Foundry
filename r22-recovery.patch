@@ -351,7 +351,7 @@
 +static _Atomic bool rebel_armed,rebel_read;
 +static bool rebel_carrier(const char*p){if(!p||strncmp(p,"romfs:/",7))return false;p+=7;while(*p=='/')p++;return !strcasecmp(p,"Data/packs/pc/USM_WRESTLING_COSTUME.PCPACK");}
 +static int rebel_file(void){if(!USM_REBEL_NATIVE_SIZE)return -1;char q[1024];int n=snprintf(q,sizeof q,"%s/Data/packs/pc/REBEL_NATIVE.PCPACK",g_game_dir);if(n<0||(size_t)n>=sizeof q)return -1;int f=open(q,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);if(f<0)return -1;struct stat st;unsigned char hdr[32];if(fstat(f,&st)||!S_ISREG(st.st_mode)||(uint64_t)st.st_size!=USM_REBEL_NATIVE_SIZE||pread(f,hdr,sizeof hdr,0)!=sizeof hdr||hdr[0]!=14||hdr[1]||hdr[2]||hdr[3]){close(f);return -1;}return f;}
-+bool usm_rebel_native_ready(void){int fd=rebel_file();if(fd<0)return false;static const unsigned char expected[32]={0xc1,0x56,0x0f,0xb2,0x1f,0x03,0xe7,0x06,0x3a,0x6d,0x73,0x3e,0x8e,0xb7,0xd5,0xc8,0x62,0xab,0x50,0xa4,0x7b,0x26,0x16,0xd7,0x92,0x07,0x86,0xb0,0xb3,0x57,0xe6,0x12};CC_SHA256_CTX c;CC_SHA256_Init(&c);unsigned char b[32768],digest[32];uint64_t total=0;ssize_t n;while((n=read(fd,b,sizeof b))>0){CC_SHA256_Update(&c,b,(CC_LONG)n);total+=(uint64_t)n;}close(fd);CC_SHA256_Final(digest,&c);return n==0&&total==USM_REBEL_NATIVE_SIZE&&!memcmp(digest,expected,32);}
++bool usm_rebel_native_ready(void){int fd=rebel_file();if(fd<0)return false;static const unsigned char expected[32]={0x87,0x37,0x50,0x36,0x4c,0x29,0x87,0x32,0x3e,0xc2,0x96,0xe8,0x96,0x0a,0x76,0x15,0x7c,0xee,0xbd,0x54,0x29,0xcb,0x3f,0xad,0x4d,0x55,0x47,0xda,0x22,0x68,0xde,0xc2};CC_SHA256_CTX c;CC_SHA256_Init(&c);unsigned char b[32768],digest[32];uint64_t total=0;ssize_t n;while((n=read(fd,b,sizeof b))>0){CC_SHA256_Update(&c,b,(CC_LONG)n);total+=(uint64_t)n;}close(fd);CC_SHA256_Final(digest,&c);return n==0&&total==USM_REBEL_NATIVE_SIZE&&!memcmp(digest,expected,32);}
 +bool usm_rebel_native_arm(void){if(!usm_free_mode_active()||!usm_rebel_native_ready())return false;atomic_store(&rebel_read,false);atomic_store(&rebel_armed,true);return true;}
 +void usm_rebel_native_disarm(void){atomic_store(&rebel_armed,false);atomic_store(&rebel_read,false);}
 +bool usm_rebel_native_read(void){return usm_free_mode_active()&&atomic_load(&rebel_armed)&&atomic_load(&rebel_read);}
@@ -699,7 +699,7 @@
 +}
 --- a/port-runtime/wardrobe/wardrobe_gl.c
 +++ b/port-runtime/wardrobe/wardrobe_gl.c
-@@ -74,22 +74,94 @@
+@@ -74,22 +74,95 @@
   m->loaded=m->vao&&m->vbo&&m->ebo;return m->loaded;
   fail:model_free(m);return false;}
  static GLuint texture(Model*m,uint32_t h){for(unsigned i=0;i<m->mesh.texture_count;i++)if(m->mesh.texture[i].hash==h)return m->tex[i];return 0;}
@@ -749,11 +749,12 @@
 +static bool idle_compatible(unsigned id,const WardrobeMesh*m){
 + /* Classic/Wrestling actually have byte-identical all-bone binds; the
 +    two other original Spider-Man variants have the same topology with
-+    only small, verified head-bind differences. Distinct skeletons,
-+    Peter/Venom and REBEL's fitted jacket always use their own fallback. */
-+ if(!m||id>WD_ARACHNO||m->bone_count!=IDLE_BONES||!idle_load())return false;
++    only small, verified head-bind differences. REBEL's fitted jacket has
++    the exact Classic bind and actual authored idle clearance was tested.
++    Distinct Peter/Venom skeletons always use their own fallback. */
++ if(!m||(id>WD_ARACHNO&&id!=WD_PUNK)||m->bone_count!=IDLE_BONES||!idle_load())return false;
 + const float(*base)[16]=models[WD_CLASSIC].mesh.bind;
-+ if(id==WD_CLASSIC||id==WD_WRESTLER)return memcmp(base,m->bind,IDLE_BONES*64u)==0;
++ if(id==WD_CLASSIC||id==WD_WRESTLER||id==WD_PUNK)return memcmp(base,m->bind,IDLE_BONES*64u)==0;
 + for(unsigned b=0;b<IDLE_BONES;b++)for(unsigned k=0;k<16;k++){
 +  float x=m->bind[b][k],d=fabsf(x-base[b][k]);if(!isfinite(x))return false;
 +  float bound=(b>=4&&b<=6)?((k>=12&&k<=14)?.09f:.30f):.000002f;
@@ -797,7 +798,7 @@
   glBindFramebuffer(GL_FRAMEBUFFER,t->fb);glViewport(0,0,w,h);glDisable(GL_BLEND);glDisable(GL_CULL_FACE);glDisable(GL_SCISSOR_TEST);glDisable(GL_STENCIL_TEST);glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDepthFunc(GL_LEQUAL);glColorMask(1,1,1,1);glClearColor(0,0,0,0);glClearDepthf(1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
   glUseProgram(prog);glUniform1f(uAngle,angle);glUniform3f(uCenter,center[0],center[1],center[2]);glUniform1f(uHalf,half);glUniform1f(uAspect,aspect);glUniform1i(uTex,0);glUniform1f(uRig,(float)id);glUniform1f(uPortrait,portrait?1.f:0.f);glBindVertexArray(m->vao);glBindBuffer(GL_ARRAY_BUFFER,m->vbo);glBufferSubData(GL_ARRAY_BUFFER,0,(size_t)m->mesh.vertex_count*8*sizeof(float),m->verts);
   for(unsigned i=0;i<m->mesh.section_count;i++){WardrobeSection*q=&m->mesh.section[i];GLuint tx=texture(m,q->texture_hash);if(!tx)goto end;glBindTexture(GL_TEXTURE_2D,tx);glUniform4fv(uTint,1,q->tint);/* Wardrobe-only authored comic treatment of native dark material variants: never changes gameplay assets. */glUniform1f(uInk,((id==WD_BLACK||id==WD_VENOM)&&q->tint[0]>.58f&&q->tint[0]<.61f)?1.f:0.f);glDrawElements(GL_TRIANGLES,q->index_count,GL_UNSIGNED_INT,(const void*)(uintptr_t)(q->first_index*4u));}
-@@ -133,7 +205,7 @@
+@@ -133,7 +206,7 @@
   if(!ok)prep_failed(prep_clock);return ok;
  }
  GLuint usm_wardrobe_portrait_texture(unsigned id){return ready&&id<WD_COUNT&&(previews&(1u<<id))?models[id].portrait.color:0;}
