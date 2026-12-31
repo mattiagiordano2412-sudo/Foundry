@@ -1,0 +1,621 @@
+--- /dev/null
++++ b/port-input/tests/camera_owner_stall.c
+@@ -0,0 +1,18 @@
++#include "pad.h"
++#include <assert.h>
++#include <stdio.h>
++#define NS(ms) ((uint64_t)(ms)*UINT64_C(1000000))
++static USMPad frame(uint64_t t){usm_pad_guest_frame();return usm_pad_guest_snapshot_ex(t,true,true);}
++int main(void){
++ usm_pad_context_movie(false);usm_pad_context_scene(false,false);usm_pad_menu_set_open(false);usm_pad_reset();
++ uint64_t t=NS(1000);usm_pad_camera_begin(10);frame(t);
++ usm_pad_camera_delta(10,4,0,t+NS(16));usm_pad_camera_begin(10);assert(frame(t+NS(16)).rx>0); /* duplicate begin can't clear valid pending delta */
++ usm_pad_camera_begin(11);usm_pad_camera_delta(11,-15,0,t+NS(32));usm_pad_camera_delta(10,4,0,t+NS(32));assert(frame(t+NS(32)).rx>0); /* competing owner ignored */
++ usm_pad_camera_end(10,false);usm_pad_camera_begin(11);usm_pad_camera_delta(11,-10,0,t+NS(48));assert(frame(t+NS(48)).rx<0);
++ /* A 2s renderer stall must not make new intentional 4pt motion invisible. */
++ usm_pad_camera_delta(11,4,0,t+NS(2048));assert(frame(t+NS(2048)).rx>4000);
++ /* No repeated motion when no new delta. */
++ assert(!frame(t+NS(2064)).rx);usm_pad_camera_end(11,false);
++ usm_pad_camera_begin(12);usm_pad_camera_delta(12,4,0,t+NS(2080));usm_pad_cancel(12);assert(!frame(t+NS(2080)).rx);
++ puts("Camera owner arbitration, duplicate begin, deliberate handover, stall recovery, no stale replay PASS");return 0;
++}
+--- /dev/null
++++ b/port-input/tests/mobile_hold_traversal.c
+@@ -0,0 +1,36 @@
++#include "pad.h"
++#include <assert.h>
++#include <stdio.h>
++#include <time.h>
++#include <stdint.h>
++#define NS(ms) ((uint64_t)(ms)*UINT64_C(1000000))
++#define J (UINT64_C(1)<<1)
++#define L (UINT64_C(1)<<6)
++#define R (UINT64_C(1)<<7)
++static uint64_t now(void){struct timespec t;assert(clock_gettime(CLOCK_MONOTONIC,&t)==0);return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
++static void reset(void){usm_pad_context_scene(false,false);usm_pad_context_movie(false);usm_pad_menu_set_open(false);usm_pad_reset();usm_pad_swap_ab(false);usm_pad_observe_swing(0);}
++static USMPad frame(uint64_t t){usm_pad_guest_frame();return usm_pad_guest_snapshot_ex(t,true,true);}
++int main(void){
++ reset();uint64_t t=now();usm_pad_mobile_jump_begin(1,t);
++ assert(usm_pad_guest_snapshot_ex(t+NS(1),true,true).buttons==J);
++ for(unsigned i=1;i<=10;i++)assert(!(frame(t+NS(i*15)).buttons&(J|R)));
++ USMPad p=frame(t+NS(200));assert((p.buttons&(J|R))==R);
++ assert((frame(t+NS(210)).buttons&(J|R))==R);
++ /* A separate native Webzip chord contributes L2 while R2 stays held. */
++ usm_pad_buttons(2,(1u<<USM_ZIP)|(1u<<USM_SWING),true);
++ p=frame(t+NS(215));assert((p.buttons&(J|L|R))==(L|R));
++ usm_pad_release(2);p=frame(t+NS(220));assert((p.buttons&(J|L|R))==R);
++ /* Brief loss of original hero telemetry cannot resurrect held Jump. */
++ usm_pad_observe_swing(-1);assert(!(usm_pad_guest_snapshot_ex(t+NS(221),true,true).buttons&(J|R)));
++ assert(!(frame(t+NS(222)).buttons&(J|R)));usm_pad_release(1);assert(!frame(t+NS(223)).buttons);
++ reset();t=now();usm_pad_mobile_jump_begin(3,t);usm_pad_release(3);usm_pad_mobile_jump_begin(4,t+NS(1));usm_pad_release(4);
++ assert(frame(t+NS(2)).buttons==J);assert(!frame(t+NS(18)).buttons);assert(frame(t+NS(34)).buttons==J);assert(!frame(t+NS(50)).buttons);
++ /* Unknown/non-Spider hero and raw legacy control retain original held Jump. */
++ reset();usm_pad_observe_swing(-1);t=now();usm_pad_mobile_jump_begin(5,t);assert(frame(t+NS(1)).buttons==J);assert(frame(t+NS(30)).buttons==J);usm_pad_release(5);
++ reset();t=now();usm_pad_button(6,USM_JUMP,true);assert(frame(t+NS(1)).buttons==J);assert(frame(t+NS(30)).buttons==J);usm_pad_release(6);
++ reset();t=now();usm_pad_note_prompt(1u<<USM_JUMP,t);usm_pad_mobile_jump_begin(7,t);assert(frame(t+NS(1)).buttons==J);assert(frame(t+NS(30)).buttons==J);usm_pad_release(7);
++ reset();t=now();usm_pad_mobile_jump_begin(8,t);assert(frame(t+NS(1)).buttons==J);usm_pad_cancel(8);assert(!frame(t+NS(200)).buttons);
++ reset();t=now();usm_pad_mobile_jump_begin(9,t);assert(frame(t+NS(1)).buttons==J);usm_pad_context_movie(true);assert(!frame(t+NS(200)).buttons);
++ puts("Hold→native Swing only; single initial Jump, two explicit tap edges, simultaneous Webzip, loss/cancel/reset, legacy and prompted hold PASS");
++ return 0;
++}
+--- /dev/null
++++ b/port-input/tests/swing_input_assist.c
+@@ -0,0 +1,33 @@
++#include "pad.h"
++#include <assert.h>
++#include <math.h>
++#include <stdio.h>
++#include <time.h>
++#include "swing_input_assist.h"
++#define NS(ms) ((uint64_t)(ms)*1000000ull)
++static uint64_t now(void){struct timespec t;assert(clock_gettime(CLOCK_MONOTONIC,&t)==0);return (uint64_t)t.tv_sec*1000000000ull+t.tv_nsec;}
++static USMPad frame(uint64_t t){usm_pad_guest_frame();return usm_pad_guest_snapshot_ex(t,true,true);}
++int main(void){
++ USMSwingInputAssist a={0};int32_t x=0,y=32767;uint64_t t=NS(1000);
++ usm_swing_input_sample(&a,true,t,&x,&y);assert(x==0&&y==32767);
++ for(unsigned i=1;i<=7;i++){usm_swing_input_frame(&a);x=32767;y=0;usm_swing_input_sample(&a,true,t+NS(16*i),&x,&y);assert(fabs(hypot(x,y)-32767)<2);assert(x>=0&&y>=0&&y<=32767);if(i==1)assert(x>0&&y>25000);}
++ assert(x==32767&&!y);usm_swing_input_frame(&a);x=-32767;y=0;usm_swing_input_sample(&a,true,t+NS(128),&x,&y);assert(x==-32767&&!y);
++ x=y=0;usm_swing_input_sample(&a,true,t+NS(129),&x,&y);assert(!x&&!y&&!a.last);
++ /* Actual pad scope gate, including raw UI state and original unknown, combat,
++    native menu and cinematic fallbacks. */
++ usm_pad_context_scene(false,false);usm_pad_context_movie(false);usm_pad_menu_set_open(false);usm_pad_reset();usm_pad_observe_swing(1);t=now();
++ usm_pad_stick(5,0,0,1);USMPad p=frame(t);assert(!p.lx&&p.ly==32767);
++ usm_pad_stick(5,0,1,0);p=frame(t+NS(16));assert(p.lx==32767&&!p.ly); /* scope default off */
++ usm_pad_set_swing_assist_scope(true);usm_pad_stick(5,0,0,1);p=frame(t+NS(32));assert(!p.lx&&p.ly==32767);
++ usm_pad_stick(5,0,1,0);p=frame(t+NS(48));assert(p.lx>0&&p.ly>25000);assert(fabs(hypot(p.lx,p.ly)-32767)<2);assert(usm_pad_snapshot().lx==32767&&usm_pad_snapshot().ly==0);
++ USMPad same=usm_pad_guest_snapshot_ex(t+NS(50),true,true);assert(same.lx==p.lx&&same.ly==p.ly);
++ usm_pad_stick(5,0,.7f,0);same=usm_pad_guest_snapshot_ex(t+NS(51),true,true);assert(fabs(hypot(same.lx,same.ly)-22937)<2);assert((same.buttons&(UINT64_C(1)<<17))!=0);
++ usm_pad_stick(5,0,1,0);
++ usm_pad_observe_combat(true);p=frame(t+NS(64));assert(p.lx==32767&&!p.ly);
++ usm_pad_set_swing_assist_scope(false);usm_pad_stick(5,0,0,1);p=frame(t+NS(80));assert(!p.lx&&p.ly==32767);
++ usm_pad_reset();usm_pad_observe_swing(1);t=now();usm_pad_set_swing_assist_scope(true);usm_pad_stick(6,0,0,1);frame(t);
++ usm_pad_stick(6,0,1,0);p=frame(t+NS(16));assert(p.ly>25000);
++ usm_pad_release(6);p=usm_pad_guest_snapshot_ex(t+NS(17),true,true);assert(!p.lx&&!p.ly);
++ usm_pad_context_movie(true);p=frame(t+NS(20));assert(!p.lx&&!p.ly);
++ puts("Original observed swing input assist: preserved stick radius, bounded turn, immediate reversal/release, no scope/mission/combat/unknown input mutation PASS");
++}
+--- a/port-runtime/integration/city_neon_vivid.py
++++ b/port-runtime/integration/city_neon_vivid.py
+@@ -20,7 +20,11 @@
+  s=s.replace('float cityGrade = u_fogc.w - (u_fogc.w > 4.0 ? 6.0 : 2.0);','float cityPacked = mod(u_fogc.w,12.0); float cityGrade = cityPacked - (cityPacked > 4.0 ? 6.0 : 2.0);')
+  s=s.replace('if (u_fogc.w > 4.0)', 'if (cityPacked > 4.0)')
+  old='"    oCol.rgb = clamp(x + abs(cityGrade)*delta,0.0,1.0);\\n"'
+- new='''"    if (u_fogc.w >= 12.0) {\\n"
++ new='''"    if (cityGrade > 0.0) {\\n"
++ "      float shadowDetail = 1.0-smoothstep(0.18,0.64,l);\\n"
++ "      delta += (0.50*x*(1.0-x))*shadowDetail;\\n"
++ "    }\\n"
++ "    if (u_fogc.w >= 12.0) {\\n"
+  "      float peak = max(x.r,max(x.g,x.b));\\n"
+  "      float chroma = peak-min(x.r,min(x.g,x.b));\\n"
+  "      float signage = smoothstep(0.28,0.72,peak)*smoothstep(0.08,0.32,chroma);\\n"
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -32,20 +32,20 @@
+   {
+     "phase": "pre",
+     "path": "port-input/relative_drag.inc",
+-    "sha256": "8edca8db311639be562a52c1226d33a487fce7aeaa35665c4010de2391ebb10c",
+-    "bytes": 3463
++    "sha256": "7ba9efd975618e3622d7436518b0a4271add3a5f0c3c4d0e05197fb7b02837dd",
++    "bytes": 3789
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/pad.c",
+-    "sha256": "5cd2879ebb5e8b0beb68845e7d834cd4f41ac57f6fa704bcd573d47e06e8272b",
+-    "bytes": 23092
++    "sha256": "e393424fec7a2dd68877d40d39645194852d66530ec1fe6fa8c77efe13b996cc",
++    "bytes": 25259
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/pad.h",
+-    "sha256": "bd8187ac03c9748b04624aaf9d8e7b2e6cd0cd70f989ecfda9684c78e918cb36",
+-    "bytes": 4887
++    "sha256": "b71807c5b5960b51eb3b43f25aa79cd74aa54a97b5ddd69509355e8403a0e48c",
++    "bytes": 5022
+   },
+   {
+     "phase": "pre",
+@@ -110,8 +110,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/hud_fix.c",
+-    "sha256": "79054299a5c5ebbbdca94d4865a1a8d4637833a312f579ca6d2f7e3f4f34d783",
+-    "bytes": 117067
++    "sha256": "c6b805ee43f61d675240eb673a0bbce656fb72ed23d261e891712648fb048624",
++    "bytes": 119869
+   },
+   {
+     "phase": "pre",
+@@ -266,8 +266,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/hud.c",
+-    "sha256": "de6a6df5e5994d9a4b2bf4811d4da9d3831be46d7db01e3f0da8069748ba5c74",
+-    "bytes": 141643
++    "sha256": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
++    "bytes": 144445
+   },
+   {
+     "phase": "post",
+@@ -278,13 +278,19 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/fps60.c",
+-    "sha256": "aa0e3b4b6e5d785ee0b708f0bebbf0812abdbeb319ad80229e9772b00a84b6d1",
+-    "bytes": 9806
++    "sha256": "010aa0e8605a013d6df3ad046e8546cf347c7a42d5806a2ae1b968b9763ac497",
++    "bytes": 10319
+   },
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/wall_native_gate.h",
+     "sha256": "42a4220e5767c86a3dc752f959dc71a2db0de9abbe1f0f61fc89a1424c21c3b4",
+     "bytes": 1274
++  },
++  {
++    "phase": "pre",
++    "path": "port-input/swing_input_assist.h",
++    "sha256": "df224a8174ccb73efdc98155e3748c4da4fbf8a9356574b2abd3927da6470723",
++    "bytes": 2035
+   }
+ ]
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
+@@ -575,13 +575,33 @@
+ static bool tutorial_recent(void);
+ static bool profile_recent(void);
+ static bool pause_recent(void);
++/* Pause animation can draw verified stock splash panels before the stable
++   row layout becomes valid. This visual-only stamp must never activate
++   input or resume readiness. */
++static uint64_t pause_transition_seen;
++static bool pause_transition_recent(void){
++ uint64_t now=usm_now_ns();return pause_transition_seen&&now>=pause_transition_seen&&now-pause_transition_seen<180000000ull;
++}
++static bool pause_transition_panel(Ctx*c){
++ if(!title_mem(c->esp,20)||LD32(c->esp)!=0x6160ccu)return false;
++ uint32_t a=LD32(c->esp+12),p=c->esi,ra=LD32(c->esp+16);
++ if(!title_mem(a,0x100)||LD32(a)!=0x893f38u)return false;
++ if(ra==0x61c3d7u){
++  static const struct {unsigned off;const char*name;} panels[]={
++   {0x3c,"pm_splash_back_01a"},{0x44,"pm_splash_back_02a"},{0x4c,"pm_splash_back_03a"},{0x54,"pm_splash_back_stub_01"},
++   {0x40,"pm_splash_back_01b"},{0x48,"pm_splash_back_02b"},{0x50,"pm_splash_back_03b"},{0x58,"pm_splash_back_stub_02"},{0x5c,"pm_splash_icon"}};
++  for(unsigned i=0;i<sizeof panels/sizeof panels[0];i++)if(p==LD32(a+panels[i].off)&&title_panel_name(p,panels[i].name))return true;
++ }
++ return (ra==0x61c416u&&p==LD32(a+0x70)&&title_panel_name(p,"pm_splash_back_04"))||
++        (ra==0x61c40cu&&p==LD32(a+0x74)&&title_panel_name(p,"pm_splash_back_venom"));
++}
+ void f_594df0(Ctx* c) {
+     menu_trace_frontend(c);
+   /* the menu system's draw; FusionFix's pillarbox masks run just before the calls at 6191ee and 60c102 */
+     uint32_t ra = LD32(c->esp);
+     if(ra==0x6191f3u||ra==0x60c107u)usm_touch_mark_native_menu();
+     Hud h;
+-    if ((ra == 0x6191f3u || ra == 0x60c107u) && !title_recent() && !profile_recent() && !pause_recent() && !load_recent() && !pcopt_live() && !tutorial_recent() && !usm_loading_active() && !usm_press_start_active() && HUD_BB(h)) {
++    if ((ra == 0x6191f3u || ra == 0x60c107u) && !title_recent() && !profile_recent() && !pause_recent() && !pause_transition_recent() && !load_recent() && !pcopt_live() && !tutorial_recent() && !usm_loading_active() && !usm_press_start_active() && HUD_BB(h)) {
+         /* animated menu panels extend outside the canvas: mask that above the menu, below the cursor (depth 0) */
+         uint32_t sp = c->esp;
+         side_bars(c, &h, 0.5f);
+@@ -700,7 +720,7 @@
+         } else if (fullscreen && tex) {
+             /* artwork keeps its aspect; the unused screen area is covered. add_quad_orig leaves our esp as it found it */
+             float z = LDF32(q + 0x50);
+-            if(!(ra==0x6160ccu&&title_mem(sp,20)&&(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(sp+16)))&&r8_loading_extend(c,&h,q,left,right,top,bottom)))side_bars(c,&h,z);
++            if(!(ra==0x6160ccu&&title_mem(sp,20)&&(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(sp+16)))&&r8_loading_extend(c,&h,q,left,right,top,bottom))&&!pause_transition_panel(c))side_bars(c,&h,z);
+             c->esp = sp;
+             restore = 0;  /* the quad itself is untouched */
+          } else if(health_fit.s>1.f){
+@@ -1899,6 +1919,27 @@
+  pause_actor=a;pause_seen=usm_now_ns();usm_pad_tutorial_forget();r8_loading_direct_clear();usm_touch_mark_native_menu();atomic_store(&usm_direct_menu_seen,usm_now_ns());
+  pause_fit_quad(q,l,t,r,b,nl,nt,nr,nb,uc,vc);return true;
+ }
++/* Original pause common navigation FEText children. Only the exact
++   footer, never general frontend or gameplay strings, is fitted. */
++static bool pause_footer_text(Ctx*c,uint32_t sp){
++ uint32_t common=pause_resume_common(),p=c->esi;
++ if(!common||!pause_resume_live||!title_mem(common,0x28)||!title_mem(p,0x68)||LD32(p)!=0x879fe0u
++    ||!title_mem(sp,72)||LD32(sp)!=0x61774au)return false;
++ uint32_t caller=LD32(sp+68);
++ if(!((caller==0x61c509u&&p==LD32(common+0x20))||(caller==0x61c517u&&p==LD32(common+0x24))))return false;
++ float rawx=LDF32(p+0x34),rawy=LDF32(p+0x38),x=LDF32(sp+12),y=LDF32(sp+16),sx=LDF32(sp+28),sy=LDF32(sp+32),w=frontend_run_width(sp);
++ if(!isfinite(rawx)||!isfinite(rawy)||!isfinite(x)||!isfinite(y)||!isfinite(sx)||!isfinite(sy)||rawy<405.f||rawy>475.f||w<20.f||w>600.f)return false;
++ /* Preserve original text and alignment. The original common may have two
++    labels, so require a long prompt occupying the center, not side labels. */
++ if(rawx<220.f||rawx>420.f||w<80.f)return false;
++ Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}
++ float f=fminf(2.4f,480.f/(w*hx));if(!isfinite(f)||f<1.01f)return false;
++ STF32(sp+12,title_unx(320.f-w*f*hx*.5f));
++ STF32(sp+16,title_uny(444.f+(y-rawy)*f*hy));
++ STF32(sp+28,sx*f);STF32(sp+32,sy*f);
++ static bool noted;if(!noted){noted=true;vlog("[MOBILE MENU] actual pause footer enlarged\n");}
++ return true;
++}
+ static bool pause_text_reflow(Ctx*c,uint32_t sp){if(!pause_recent()||!title_mem(sp,72)||LD32(sp)!=0x61774au||LD32(sp+68)!=0x61c437u)return false;uint32_t p=c->esi;int i=-1;for(unsigned j=0;j<pause_rows();j++)if(p==LD32(pause_actor+0x78+4*j)){i=j;break;}if(i<0)return false;
+  float x=LDF32(sp+12),y=LDF32(sp+16),sx=LDF32(sp+28),sy=LDF32(sp+32),rawx=LDF32(p+0x34),rawy=LDF32(p+0x38),w=rawx-x;if(!isfinite(w)||w<=0||w>300||!isfinite(y)||!isfinite(sx)||!isfinite(sy)||sx<=0||sy<=0)return false;Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}float cx,cy;pause_cell(i,&cx,&cy);float f=fminf(1.85f,(pause_rows()==9?98.f:142.f)/(w*hx));STF32(sp+12,title_unx(cx-w*f*hx*.5f));STF32(sp+16,title_uny(cy+(y-rawy)*f*hy));STF32(sp+28,sx*f);STF32(sp+32,sy*f);return true;
+ }
+@@ -2033,6 +2074,7 @@
+ bool usm_panel_recent_punchkick(void){uint64_t t=panel_punchkick_seen,n=usm_now_ns();return t&&n>=t&&n-t<=650000000ull;}
+ void f_77afe0(Ctx*c){
+  pause_resume_invalidate();panel_mini_quad(c);
++ if(pause_transition_panel(c))pause_transition_seen=usm_now_ns();
+  r8_qte_visible_quad(c);
+  if(title_mem(c->esp,20)&&LD32(c->esp)==0x6160ccu){if(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(c->esp+16))||r8_early_background(c->esi,LD32(c->esp+16)))r8_loading_backdrop_mark();else if(title_panel_name(c->esi,"mm_loading_bar_gauge")&&!usm_press_start_active())r8_loading_mark();}
+  if(title_mem(c->esp,8)&&LD32(c->esp)==0x594e58u){c->target=LD32(c->esp);c->esp+=4;return;}
+@@ -2341,7 +2383,7 @@
+  panel_mini_text(c,c->esp);
+  r8_qte_visible_text(c,c->esp);
+  uint32_t sp=c->esp,save[4],original_text=0;bool changed=false,text_changed=false;
+- if(title_mem(sp,36)){save[0]=LD32(sp+12);save[1]=LD32(sp+16);save[2]=LD32(sp+28);save[3]=LD32(sp+32);unsigned phase=r8_loading_text(c,sp);if(phase==1)changed=r11_loading_text_reflow(sp);if(phase==2){static uint32_t prompt;static char last_lang;extern char g_lang_letter;char lang=g_lang_letter;const char*localized=lang=='f'?"TOUCHEZ POUR JOUER":lang=='g'?"ZUM STARTEN TIPPEN":lang=='s'?"TOCA PARA EMPEZAR":lang=='i'?"TOCCA PER INIZIARE":"TAP TO START";if(!prompt){void*p=guest_alloc(32);if(p)prompt=GA(p);}if(prompt){if(last_lang!=lang){memset(H(prompt),0,32);memcpy(H(prompt),localized,strlen(localized)+1);last_lang=lang;}original_text=LD32(sp+8);float oldw=frontend_run_width(sp);ST32(sp+8,prompt);float neww=frontend_run_width(sp);if(oldw>0&&neww>0){float f=fminf(1.f,oldw*1.35f/neww),x=LDF32(sp+12);STF32(sp+28,LDF32(sp+28)*f);STF32(sp+32,LDF32(sp+32)*f);STF32(sp+12,fmaxf(20.f,fminf(620.f-neww*f,x+(oldw-neww*f)*.5f)));}text_changed=true;}}changed=changed||text_changed||r8_mini_text(c,sp)||pause_text_reflow(c,sp)||title_text_reflow(c,sp)||profile_text_reflow(c,sp)||load_text_reflow(c,sp)||tutorial_text_reflow(c,sp);}
++ if(title_mem(sp,36)){save[0]=LD32(sp+12);save[1]=LD32(sp+16);save[2]=LD32(sp+28);save[3]=LD32(sp+32);unsigned phase=r8_loading_text(c,sp);if(phase==1)changed=r11_loading_text_reflow(sp);if(phase==2){static uint32_t prompt;static char last_lang;extern char g_lang_letter;char lang=g_lang_letter;const char*localized=lang=='f'?"TOUCHEZ POUR JOUER":lang=='g'?"ZUM STARTEN TIPPEN":lang=='s'?"TOCA PARA EMPEZAR":lang=='i'?"TOCCA PER INIZIARE":"TAP TO START";if(!prompt){void*p=guest_alloc(32);if(p)prompt=GA(p);}if(prompt){if(last_lang!=lang){memset(H(prompt),0,32);memcpy(H(prompt),localized,strlen(localized)+1);last_lang=lang;}original_text=LD32(sp+8);float oldw=frontend_run_width(sp);ST32(sp+8,prompt);float neww=frontend_run_width(sp);if(oldw>0&&neww>0){float f=fminf(1.f,oldw*1.35f/neww),x=LDF32(sp+12);STF32(sp+28,LDF32(sp+28)*f);STF32(sp+32,LDF32(sp+32)*f);STF32(sp+12,fmaxf(20.f,fminf(620.f-neww*f,x+(oldw-neww*f)*.5f)));}text_changed=true;}}changed=changed||text_changed||r8_mini_text(c,sp)||pause_footer_text(c,sp)||pause_text_reflow(c,sp)||title_text_reflow(c,sp)||profile_text_reflow(c,sp)||load_text_reflow(c,sp)||tutorial_text_reflow(c,sp);}
+  title_original_779c40(c);
+  if(text_changed)ST32(sp+8,original_text);
+  if(changed){ST32(sp+12,save[0]);ST32(sp+16,save[1]);ST32(sp+28,save[2]);ST32(sp+32,save[3]);}
+--- a/r11-overrides/pre/ios-runtime-draft/fps60.c
++++ b/r11-overrides/pre/ios-runtime-draft/fps60.c
+@@ -124,7 +124,17 @@
+     bool motion_scene=normal_world_render&&usm_pad_context_mode()==USM_TOUCH_WORLD&&
+       !LD8(0x96ff99u)&&!LD8(0x96ff9au)&&!usm_pad_menu_is_open()&&
+       !usm_loading_active()&&!usm_tutorial_pointer_active()&&!usm_direct_menu_active();
+-    usm_pad_observe_swing(motion_scene?usm_actual_swing_observe():-1);
++    int actual_swing=motion_scene?usm_actual_swing_observe():-1;
++    usm_pad_observe_swing(actual_swing);
++    /* Assist only original local Spider-Man's actual swing in Free Roam.
++       Do not change script/campaign inputs or active/busy stock objectives. */
++    extern bool usm_free_mode_active(void);
++    bool assist=false;
++    if(actual_swing==1&&usm_free_mode_active()&&usm_hero_span(0x968518u,4)){
++        uint32_t manager=LD32(0x968518u);
++        assist=usm_hero_span(manager,0x44)&&!LD32(manager+0x3cu)&&!LD32(manager+0x40u);
++    }
++    usm_pad_set_swing_assist_scope(assist);
+ 
+     if(slot!=last_slot){last_slot=slot;vlog("iOS HUD hero slot observation: %d (telemetry only)\n",slot);}
+ 
+--- a/r11-overrides/pre/ios-runtime-draft/hud_fix.c
++++ b/r11-overrides/pre/ios-runtime-draft/hud_fix.c
+@@ -500,13 +500,33 @@
+ static bool tutorial_recent(void);
+ static bool profile_recent(void);
+ static bool pause_recent(void);
++/* Pause animation can draw verified stock splash panels before the stable
++   row layout becomes valid. This visual-only stamp must never activate
++   input or resume readiness. */
++static uint64_t pause_transition_seen;
++static bool pause_transition_recent(void){
++ uint64_t now=usm_now_ns();return pause_transition_seen&&now>=pause_transition_seen&&now-pause_transition_seen<180000000ull;
++}
++static bool pause_transition_panel(Ctx*c){
++ if(!title_mem(c->esp,20)||LD32(c->esp)!=0x6160ccu)return false;
++ uint32_t a=LD32(c->esp+12),p=c->esi,ra=LD32(c->esp+16);
++ if(!title_mem(a,0x100)||LD32(a)!=0x893f38u)return false;
++ if(ra==0x61c3d7u){
++  static const struct {unsigned off;const char*name;} panels[]={
++   {0x3c,"pm_splash_back_01a"},{0x44,"pm_splash_back_02a"},{0x4c,"pm_splash_back_03a"},{0x54,"pm_splash_back_stub_01"},
++   {0x40,"pm_splash_back_01b"},{0x48,"pm_splash_back_02b"},{0x50,"pm_splash_back_03b"},{0x58,"pm_splash_back_stub_02"},{0x5c,"pm_splash_icon"}};
++  for(unsigned i=0;i<sizeof panels/sizeof panels[0];i++)if(p==LD32(a+panels[i].off)&&title_panel_name(p,panels[i].name))return true;
++ }
++ return (ra==0x61c416u&&p==LD32(a+0x70)&&title_panel_name(p,"pm_splash_back_04"))||
++        (ra==0x61c40cu&&p==LD32(a+0x74)&&title_panel_name(p,"pm_splash_back_venom"));
++}
+ void f_594df0(Ctx* c) {
+     menu_trace_frontend(c);
+   /* the menu system's draw; FusionFix's pillarbox masks run just before the calls at 6191ee and 60c102 */
+     uint32_t ra = LD32(c->esp);
+     if(ra==0x6191f3u||ra==0x60c107u)usm_touch_mark_native_menu();
+     Hud h;
+-    if ((ra == 0x6191f3u || ra == 0x60c107u) && !title_recent() && !profile_recent() && !pause_recent() && !load_recent() && !pcopt_live() && !tutorial_recent() && !usm_loading_active() && !usm_press_start_active() && HUD_BB(h)) {
++    if ((ra == 0x6191f3u || ra == 0x60c107u) && !title_recent() && !profile_recent() && !pause_recent() && !pause_transition_recent() && !load_recent() && !pcopt_live() && !tutorial_recent() && !usm_loading_active() && !usm_press_start_active() && HUD_BB(h)) {
+         /* animated menu panels extend outside the canvas: mask that above the menu, below the cursor (depth 0) */
+         uint32_t sp = c->esp;
+         side_bars(c, &h, 0.5f);
+@@ -625,7 +645,7 @@
+         } else if (fullscreen && tex) {
+             /* artwork keeps its aspect; the unused screen area is covered. add_quad_orig leaves our esp as it found it */
+             float z = LDF32(q + 0x50);
+-            if(!(ra==0x6160ccu&&title_mem(sp,20)&&(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(sp+16)))&&r8_loading_extend(c,&h,q,left,right,top,bottom)))side_bars(c,&h,z);
++            if(!(ra==0x6160ccu&&title_mem(sp,20)&&(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(sp+16)))&&r8_loading_extend(c,&h,q,left,right,top,bottom))&&!pause_transition_panel(c))side_bars(c,&h,z);
+             c->esp = sp;
+             restore = 0;  /* the quad itself is untouched */
+          } else if(health_fit.s>1.f){
+@@ -1562,6 +1582,27 @@
+  pause_actor=a;pause_seen=usm_now_ns();usm_pad_tutorial_forget();r8_loading_direct_clear();usm_touch_mark_native_menu();atomic_store(&usm_direct_menu_seen,usm_now_ns());
+  pause_fit_quad(q,l,t,r,b,nl,nt,nr,nb,uc,vc);return true;
+ }
++/* Original pause common navigation FEText children. Only the exact
++   footer, never general frontend or gameplay strings, is fitted. */
++static bool pause_footer_text(Ctx*c,uint32_t sp){
++ uint32_t common=pause_resume_common(),p=c->esi;
++ if(!common||!pause_resume_live||!title_mem(common,0x28)||!title_mem(p,0x68)||LD32(p)!=0x879fe0u
++    ||!title_mem(sp,72)||LD32(sp)!=0x61774au)return false;
++ uint32_t caller=LD32(sp+68);
++ if(!((caller==0x61c509u&&p==LD32(common+0x20))||(caller==0x61c517u&&p==LD32(common+0x24))))return false;
++ float rawx=LDF32(p+0x34),rawy=LDF32(p+0x38),x=LDF32(sp+12),y=LDF32(sp+16),sx=LDF32(sp+28),sy=LDF32(sp+32),w=frontend_run_width(sp);
++ if(!isfinite(rawx)||!isfinite(rawy)||!isfinite(x)||!isfinite(y)||!isfinite(sx)||!isfinite(sy)||rawy<405.f||rawy>475.f||w<20.f||w>600.f)return false;
++ /* Preserve original text and alignment. The original common may have two
++    labels, so require a long prompt occupying the center, not side labels. */
++ if(rawx<220.f||rawx>420.f||w<80.f)return false;
++ Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}
++ float f=fminf(2.4f,480.f/(w*hx));if(!isfinite(f)||f<1.01f)return false;
++ STF32(sp+12,title_unx(320.f-w*f*hx*.5f));
++ STF32(sp+16,title_uny(444.f+(y-rawy)*f*hy));
++ STF32(sp+28,sx*f);STF32(sp+32,sy*f);
++ static bool noted;if(!noted){noted=true;vlog("[MOBILE MENU] actual pause footer enlarged\n");}
++ return true;
++}
+ static bool pause_text_reflow(Ctx*c,uint32_t sp){if(!pause_recent()||!title_mem(sp,72)||LD32(sp)!=0x61774au||LD32(sp+68)!=0x61c437u)return false;uint32_t p=c->esi;int i=-1;for(unsigned j=0;j<pause_rows();j++)if(p==LD32(pause_actor+0x78+4*j)){i=j;break;}if(i<0)return false;
+  float x=LDF32(sp+12),y=LDF32(sp+16),sx=LDF32(sp+28),sy=LDF32(sp+32),rawx=LDF32(p+0x34),rawy=LDF32(p+0x38),w=rawx-x;if(!isfinite(w)||w<=0||w>300||!isfinite(y)||!isfinite(sx)||!isfinite(sy)||sx<=0||sy<=0)return false;Hud h;float hx=1,hy=1;if(hud_get(&h)){hx=h.sx;hy=h.sy;}float cx,cy;pause_cell(i,&cx,&cy);float f=fminf(1.85f,(pause_rows()==9?98.f:142.f)/(w*hx));STF32(sp+12,title_unx(cx-w*f*hx*.5f));STF32(sp+16,title_uny(cy+(y-rawy)*f*hy));STF32(sp+28,sx*f);STF32(sp+32,sy*f);return true;
+ }
+@@ -1696,6 +1737,7 @@
+ bool usm_panel_recent_punchkick(void){uint64_t t=panel_punchkick_seen,n=usm_now_ns();return t&&n>=t&&n-t<=650000000ull;}
+ void f_77afe0(Ctx*c){
+  pause_resume_invalidate();panel_mini_quad(c);
++ if(pause_transition_panel(c))pause_transition_seen=usm_now_ns();
+  r8_qte_visible_quad(c);
+  if(title_mem(c->esp,20)&&LD32(c->esp)==0x6160ccu){if(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(c->esp+16))||r8_early_background(c->esi,LD32(c->esp+16)))r8_loading_backdrop_mark();else if(title_panel_name(c->esi,"mm_loading_bar_gauge")&&!usm_press_start_active())r8_loading_mark();}
+  if(title_mem(c->esp,8)&&LD32(c->esp)==0x594e58u){c->target=LD32(c->esp);c->esp+=4;return;}
+@@ -2001,7 +2043,7 @@
+  panel_mini_text(c,c->esp);
+  r8_qte_visible_text(c,c->esp);
+  uint32_t sp=c->esp,save[4],original_text=0;bool changed=false,text_changed=false;
+- if(title_mem(sp,36)){save[0]=LD32(sp+12);save[1]=LD32(sp+16);save[2]=LD32(sp+28);save[3]=LD32(sp+32);unsigned phase=r8_loading_text(c,sp);if(phase==1)changed=r11_loading_text_reflow(sp);if(phase==2){static uint32_t prompt;static char last_lang;extern char g_lang_letter;char lang=g_lang_letter;const char*localized=lang=='f'?"TOUCHEZ POUR JOUER":lang=='g'?"ZUM STARTEN TIPPEN":lang=='s'?"TOCA PARA EMPEZAR":lang=='i'?"TOCCA PER INIZIARE":"TAP TO START";if(!prompt){void*p=guest_alloc(32);if(p)prompt=GA(p);}if(prompt){if(last_lang!=lang){memset(H(prompt),0,32);memcpy(H(prompt),localized,strlen(localized)+1);last_lang=lang;}original_text=LD32(sp+8);float oldw=frontend_run_width(sp);ST32(sp+8,prompt);float neww=frontend_run_width(sp);if(oldw>0&&neww>0){float f=fminf(1.f,oldw*1.35f/neww),x=LDF32(sp+12);STF32(sp+28,LDF32(sp+28)*f);STF32(sp+32,LDF32(sp+32)*f);STF32(sp+12,fmaxf(20.f,fminf(620.f-neww*f,x+(oldw-neww*f)*.5f)));}text_changed=true;}}changed=changed||text_changed||r8_mini_text(c,sp)||pause_text_reflow(c,sp)||title_text_reflow(c,sp)||profile_text_reflow(c,sp)||load_text_reflow(c,sp)||tutorial_text_reflow(c,sp);}
++ if(title_mem(sp,36)){save[0]=LD32(sp+12);save[1]=LD32(sp+16);save[2]=LD32(sp+28);save[3]=LD32(sp+32);unsigned phase=r8_loading_text(c,sp);if(phase==1)changed=r11_loading_text_reflow(sp);if(phase==2){static uint32_t prompt;static char last_lang;extern char g_lang_letter;char lang=g_lang_letter;const char*localized=lang=='f'?"TOUCHEZ POUR JOUER":lang=='g'?"ZUM STARTEN TIPPEN":lang=='s'?"TOCA PARA EMPEZAR":lang=='i'?"TOCCA PER INIZIARE":"TAP TO START";if(!prompt){void*p=guest_alloc(32);if(p)prompt=GA(p);}if(prompt){if(last_lang!=lang){memset(H(prompt),0,32);memcpy(H(prompt),localized,strlen(localized)+1);last_lang=lang;}original_text=LD32(sp+8);float oldw=frontend_run_width(sp);ST32(sp+8,prompt);float neww=frontend_run_width(sp);if(oldw>0&&neww>0){float f=fminf(1.f,oldw*1.35f/neww),x=LDF32(sp+12);STF32(sp+28,LDF32(sp+28)*f);STF32(sp+32,LDF32(sp+32)*f);STF32(sp+12,fmaxf(20.f,fminf(620.f-neww*f,x+(oldw-neww*f)*.5f)));}text_changed=true;}}changed=changed||text_changed||r8_mini_text(c,sp)||pause_footer_text(c,sp)||pause_text_reflow(c,sp)||title_text_reflow(c,sp)||profile_text_reflow(c,sp)||load_text_reflow(c,sp)||tutorial_text_reflow(c,sp);}
+  title_original_779c40(c);
+  if(text_changed)ST32(sp+8,original_text);
+  if(changed){ST32(sp+12,save[0]);ST32(sp+16,save[1]);ST32(sp+28,save[2]);ST32(sp+32,save[3]);}
+--- a/r11-overrides/pre/port-input/pad.c
++++ b/r11-overrides/pre/port-input/pad.c
+@@ -1,12 +1,13 @@
+ #include "pad.h"
+ #include "control_policy.h"
++#include "swing_input_assist.h"
+ #include <pthread.h>
+ #include <math.h>
+ #include <string.h>
+ #include <time.h>
+ #define MAX_CONTACTS 32
+ #define BIT(n) (UINT64_C(1) << (n))
+-typedef struct { uint64_t owner, active, jump_since; bool jump_promoted; } Contact;
++typedef struct { uint64_t owner, active, jump_since; bool jump_promoted,jump_pulse_only; } Contact;
+ static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
+ static Contact contacts[MAX_CONTACTS];
+ static struct { uint64_t owner; int32_t x,y; } sticks[2];
+@@ -33,10 +34,19 @@
+ static int swing_state=-1;static uint64_t swing_seen,combat_seen;
+ static uint64_t clock_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
+ static uint64_t held_locked(void){uint64_t b=0;for(unsigned i=0;i<MAX_CONTACTS;i++)b|=contacts[i].active;return b;}
++/* Physical ownership remains stable for the touch UI. A mobile Jump hold
++ * contributes no continuous guest JUMP: its initial queued edge is the only
++ * Jump press. Raw legacy/controller contacts continue to work unchanged. */
++static uint64_t guest_held_locked(void){
++ uint64_t b=0;for(unsigned i=0;i<MAX_CONTACTS;i++){
++  const Contact*c=&contacts[i];b|=c->jump_pulse_only?(c->active&~BIT(USM_JUMP)):c->active;
++ }return b;
++}
+ static void ft_clear_locked(void);
+ static void clear_camera_locked(void);
+-static bool orbit_hold;
+-static void clear_edges_locked(void){pause_resume_clear_locked();swing_state=-1;swing_seen=0;combat_seen=0;gesture_hint=0;gesture_seen=gesture_start=0;ft_clear_locked();clear_camera_locked();orbit_hold=false;memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
++static bool orbit_hold,swing_assist_scope;
++static USMSwingInputAssist swing_assist;
++static void clear_edges_locked(void){pause_resume_clear_locked();swing_state=-1;swing_seen=0;combat_seen=0;gesture_hint=0;gesture_seen=gesture_start=0;ft_clear_locked();clear_camera_locked();orbit_hold=swing_assist_scope=false;usm_swing_input_reset(&swing_assist);memset(edge_count,0,sizeof edge_count);memset(pulse_owner,0,sizeof pulse_owner);frame_bits=prior_bits=frame_stamp=0;frame_sampled=false;}
+ static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
+ static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
+ 
+@@ -171,30 +181,38 @@
+ bool usm_pad_native_pointer_cursor(int32_t*x,int32_t*y){pthread_mutex_lock(&lock);bool r=native_pointer_enabled_locked()&&usm_native_pointer_cursor(&native_pointer,x,y);pthread_mutex_unlock(&lock);return r;}
+ 
+ static int32_t axis(float f) { if (!isfinite(f)) return 0; if (f>1) f=1; if(f< -1)f=-1; return (int32_t)lroundf(f*32767.f); }
+-void usm_pad_buttons(uint64_t owner,uint32_t mask,bool pressed){
+- if(!owner)return;
+- uint64_t actions=mask&((BIT(USM_ACTION_COUNT))-1);if(!actions)return;
+- pthread_mutex_lock(&lock);
++static Contact* pad_buttons_locked(uint64_t owner,uint32_t mask,bool pressed){
++ if(!owner)return NULL;
++ uint64_t actions=mask&((BIT(USM_ACTION_COUNT))-1);if(!actions)return NULL;
+  if(pressed){for(unsigned a=0;a<USM_ACTION_COUNT;a++)if(!usm_pad_action_allowed(touch_mode,(USMAction)a))actions&=~BIT(a);}
+- if(!actions){pthread_mutex_unlock(&lock);return;}
++ if(!actions)return NULL;
+  if(pressed&&(actions&BIT(USM_CENTER)))orbit_hold=false;
+  uint64_t before=held_locked();
+  Contact *free_slot=0,*s=0;
+  for(unsigned i=0;i<MAX_CONTACTS;i++){if(contacts[i].owner==owner){s=&contacts[i];break;}if(!contacts[i].owner&&!free_slot)free_slot=&contacts[i];}
+  if(!s&&pressed&&free_slot){s=free_slot;s->owner=owner;}
+- if(s){if(pressed)s->active|=actions;else s->active&=~actions;if(!s->active)s->owner=0;}
++ if(s){if(pressed)s->active|=actions;else s->active&=~actions;if(!s->active)*s=(Contact){0};}
+  uint64_t rise=held_locked()&~before;
+  if(pressed&&rise){uint64_t now=clock_ns(),order=++edge_order;for(unsigned a=0;a<USM_ACTION_COUNT;a++)if(rise&BIT(a))enqueue_locked(a,owner,now,order);}
+- pthread_mutex_unlock(&lock);
++ return s;
++}
++void usm_pad_buttons(uint64_t owner,uint32_t mask,bool pressed){
++ pthread_mutex_lock(&lock);(void)pad_buttons_locked(owner,mask,pressed);pthread_mutex_unlock(&lock);
+ }
+ void usm_pad_button(uint64_t owner,USMAction a,bool pressed){if(a>=0&&a<USM_ACTION_COUNT)usm_pad_buttons(owner,(uint32_t)BIT(a),pressed);}
+ void usm_pad_mobile_jump_begin(uint64_t owner,uint64_t now){
+  if(!owner)return;
+- usm_pad_button(owner,USM_JUMP,true);
+- if(!mc_active().hold_swing)return;
+- pthread_mutex_lock(&lock);
+- if(now&&touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state>=0&&usm_motion_fresh(now,swing_seen))
+-  for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner&&(contacts[i].active&BIT(USM_JUMP))&&!contacts[i].jump_since){contacts[i].jump_since=now;break;}
++ pthread_mutex_lock(&lock);
++ Contact*c=pad_buttons_locked(owner,(uint32_t)BIT(USM_JUMP),true);
++ /* The touch and its pulse-only status must become visible in one lock
++  * transaction, never let a guest poll observe an unintended held Jump. */
++ if(c&&!c->jump_since&&!c->jump_pulse_only&&mc_active().hold_swing&&now&&touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state>=0&&usm_motion_fresh(now,swing_seen)){
++  c->jump_since=now;
++  /* Genuine original prompt/meter contexts retain their existing hold behavior. */
++  bool jump_prompt=(prompt_seen[USM_JUMP]&&now>=prompt_seen[USM_JUMP]&&now-prompt_seen[USM_JUMP]<650000000ull)||
++   (tutorial_carry&&now>=tutorial_carry&&now-tutorial_carry<TUTORIAL_CARRY_NS&&(tutorial_mask&BIT(USM_JUMP)));
++  c->jump_pulse_only=!jump_prompt&&!ft_live_locked();
++ }
+  pthread_mutex_unlock(&lock);
+ }
+ static void mobile_jump_sample_locked(uint64_t now){
+@@ -240,11 +258,30 @@
+  const int32_t t=16000;if(p.lx< -t)p.buttons|=BIT(16);if(p.ly>t)p.buttons|=BIT(17);if(p.lx>t)p.buttons|=BIT(18);if(p.ly< -t)p.buttons|=BIT(19);if(p.rx< -t)p.buttons|=BIT(20);if(p.ry>t)p.buttons|=BIT(21);if(p.rx>t)p.buttons|=BIT(22);if(p.ry< -t)p.buttons|=BIT(23);
+  return p;}
+ USMPad usm_pad_snapshot(void){pthread_mutex_lock(&lock);USMPad p=snapshot_locked(held_locked());pthread_mutex_unlock(&lock);return p;}
++static void assisted_steer_locked(uint64_t now,bool axes,USMPad*p){
++ if(!axes)return;
++ bool combat=combat_seen&&now>=combat_seen&&now-combat_seen<400000000ull;
++ bool eligible=swing_assist_scope&&touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state==1&&usm_motion_fresh(now,swing_seen)&&!combat&&!ft_live_locked();
++ int32_t raw_x=p->lx,raw_y=p->ly;
++ usm_swing_input_sample(&swing_assist,eligible,now,&p->lx,&p->ly);
++ if(p->lx!=raw_x||p->ly!=raw_y){
++  p->buttons&=~(BIT(16)|BIT(17)|BIT(18)|BIT(19));
++  if(p->lx< -16000)p->buttons|=BIT(16);
++  if(p->ly>16000)p->buttons|=BIT(17);
++  if(p->lx>16000)p->buttons|=BIT(18);
++  if(p->ly< -16000)p->buttons|=BIT(19);
++ }
++}
++void usm_pad_set_swing_assist_scope(bool allowed){
++ pthread_mutex_lock(&lock);swing_assist_scope=allowed;
++ if(!allowed)usm_swing_input_reset(&swing_assist);
++ pthread_mutex_unlock(&lock);
++}
+ USMPad usm_pad_guest_snapshot_ex(uint64_t now,bool observe,bool axes){
+  pthread_mutex_lock(&lock);
+  if(!now)now=clock_ns();
+  if(observe&&!frame_sampled)mobile_jump_sample_locked(now);
+- uint64_t held=held_locked();
++ uint64_t held=guest_held_locked();
+  if(frame_sampled&&now>=frame_stamp&&now-frame_stamp>EDGE_AGE_NS){frame_bits=held;memset(pulse_owner,0,sizeof pulse_owner);}
+  if(!frame_sampled){
+   uint64_t next=held, oldest=UINT64_MAX, group=0;
+@@ -262,18 +299,18 @@
+   }
+   next=ft_sample_locked(next,observe);
+   if(observe){frame_bits=next;frame_stamp=now;frame_sampled=true;}
+-  USMPad p=snapshot_locked(next);if(!sticks[1].owner&&axes)drag_sample_locked(now,true,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
+- }
+- USMPad p=snapshot_locked(frame_bits);if(!sticks[1].owner&&axes)drag_sample_locked(now,true,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
++  USMPad p=snapshot_locked(next);assisted_steer_locked(now,axes,&p);if(!sticks[1].owner&&axes)drag_sample_locked(now,true,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
++ }
++ USMPad p=snapshot_locked(frame_bits);assisted_steer_locked(now,axes,&p);if(!sticks[1].owner&&axes)drag_sample_locked(now,true,&p.rx,&p.ry);pthread_mutex_unlock(&lock);return p;
+ }
+ USMPad usm_pad_guest_snapshot(uint64_t now,bool observe){return usm_pad_guest_snapshot_ex(now,observe,observe);}
+-void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);ft_frame_locked();drag.sampled=false;drag.x=drag.y=0;if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
++void usm_pad_guest_frame(void){pthread_mutex_lock(&lock);ft_frame_locked();usm_swing_input_frame(&swing_assist);drag.sampled=false;drag.x=drag.y=0;if(frame_sampled)prior_bits=frame_bits;frame_sampled=false;memset(pulse_owner,0,sizeof pulse_owner);pthread_mutex_unlock(&lock);}
+ void usm_pad_hero_slot(int slot){pthread_mutex_lock(&lock);hero_slot=(slot>=0&&slot<6)?slot:-1;pthread_mutex_unlock(&lock);}
+ int usm_pad_hero_slot_get(void){pthread_mutex_lock(&lock);int s=hero_slot;pthread_mutex_unlock(&lock);return s;}
+ void usm_pad_observe_swing(int state){
+  pthread_mutex_lock(&lock);
+  if(touch_mode==USM_TOUCH_WORLD&&!menu_open&&(state==0||state==1)){swing_state=state;swing_seen=clock_ns();}
+- else{swing_state=-1;swing_seen=0;
++ else{swing_state=-1;swing_seen=0;swing_assist_scope=false;usm_swing_input_reset(&swing_assist);
+   for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].jump_since){
+    uint64_t owner=contacts[i].owner;contacts[i].active&=~BIT(USM_SWING);contacts[i].jump_since=0;contacts[i].jump_promoted=false;
+    unsigned n=0;for(unsigned j=0;j<edge_count[USM_SWING];j++)if(edges[USM_SWING][j].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][j];edge_count[USM_SWING]=n;
+--- a/r11-overrides/pre/port-input/pad.h
++++ b/r11-overrides/pre/port-input/pad.h
+@@ -27,6 +27,8 @@
+ int usm_pad_hero_slot_get(void);
+ /* Read-only original traversal state; affects visual emphasis only. */
+ void usm_pad_observe_swing(int state);
++/* Native frame observer must validate local original swing and Free Roam scope. */
++void usm_pad_set_swing_assist_scope(bool allowed);
+ bool usm_pad_actual_swing(void);
+ bool usm_pad_spider_known(void);
+ /* Positive-only native nearby last-attacker cue, expiring automatically. */
+--- a/r11-overrides/pre/port-input/relative_drag.inc
++++ b/r11-overrides/pre/port-input/relative_drag.inc
+@@ -7,6 +7,7 @@
+ #define LOOK_MAX_AGE_NS UINT64_C(100000000)
+ #define LOOK_DEFAULT_DT_NS UINT64_C(33333333)
+ #define LOOK_MIN_DT_NS UINT64_C(8333333)
++#define LOOK_MAX_DT_NS UINT64_C(50000000)
+ #define LOOK_MAX_RATE_X 420.f /* points/sec to full calibrated yaw */
+ #define LOOK_MAX_RATE_Y 540.f
+ #define LOOK_CAP_X .68f
+@@ -21,9 +22,9 @@
+ void usm_pad_camera_begin(uint64_t owner){
+  if(!owner)return;
+  pthread_mutex_lock(&lock);
+- if(touch_mode==USM_TOUCH_WORLD&&!menu_open){
++ if(touch_mode==USM_TOUCH_WORLD&&!menu_open&&!drag.owner){
+   clear_camera_locked();drag.owner=owner;
+- }
++ } /* Existing owner must finish/cancel before a new one can take over. */
+  pthread_mutex_unlock(&lock);
+ }
+ void usm_pad_camera_delta(uint64_t owner,float dx,float dy,uint64_t now){
+@@ -80,6 +81,9 @@
+   else if(drag.first_stamp&&now>drag.first_stamp&&now-drag.first_stamp>dt)
+    dt=now-drag.first_stamp;
+   if(dt<LOOK_MIN_DT_NS)dt=LOOK_MIN_DT_NS;
++  /* A fresh gesture after a renderer stall is not a motion accumulated over
++   * the whole stall; bound response latency without replaying stale deltas. */
++  if(dt>LOOK_MAX_DT_NS)dt=LOOK_MAX_DT_NS;
+   float elapsed=(float)dt/1.e9f;
+   float dx=drag.dx,dy=drag.dy;
+   drag_intent(&dx,&dy);
+--- /dev/null
++++ b/r11-overrides/pre/port-input/swing_input_assist.h
+@@ -0,0 +1,42 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++#include <math.h>
++/* Modest touch-only angular approach, never changes stick speed/radius or
++ * supplies a direction on release. Native engine remains responsible for
++ * swing attachment, acceleration, animation and physical momentum. */
++typedef struct {uint64_t last;double angle;int32_t x,y,raw_x,raw_y;bool sampled;} USMSwingInputAssist;
++static inline void usm_swing_input_reset(USMSwingInputAssist*a){*a=(USMSwingInputAssist){0};}
++static inline void usm_swing_input_frame(USMSwingInputAssist*a){a->sampled=false;}
++static inline void usm_swing_input_sample(USMSwingInputAssist*a,bool eligible,uint64_t now,int32_t*x,int32_t*y){
++ if(!x||!y)return;
++ double radius=hypot((double)*x,(double)*y);
++ /* Never alter small precision steering, release, invalid/legacy full square
++    input, unknown hero or scripted traversal. */
++ if(!eligible||!now||radius<6000.0||radius>32768.0){usm_swing_input_reset(a);return;}
++ bool same=a->sampled&&now>=a->last&&now-a->last<=100000000ull;
++ if(same&&*x==a->raw_x&&*y==a->raw_y){*x=a->x;*y=a->y;return;}
++ int32_t raw_x=*x,raw_y=*y;
++ double target=atan2((double)*y,(double)*x),angle=target;
++ if(a->last&&now>=a->last&&now-a->last<=100000000ull){
++  double dt=same?0.:fmin((double)(now-a->last)*1.e-9,.05);
++  double delta=atan2(sin(target-a->angle),cos(target-a->angle));
++  /* A deliberate near reversal stays responsive. Ordinary turns ease in at
++     up to 1080 degrees/sec (90-degree turn in ~84ms at a steady cadence). */
++  if(fabs(delta)<2.0943951023931954923){
++   double max=18.84955592153875943*dt;
++   if(fabs(delta)>max)angle=a->angle+copysign(max,delta);
++  }
++ }
++ /* If no smoothing occurred, keep the exact original integer pair. */
++ if(angle!=target){
++  *x=(int32_t)lround(radius*cos(angle));*y=(int32_t)lround(radius*sin(angle));
++  if(*x>32767)*x=32767;
++  if(*x< -32767)*x=-32767;
++  if(*y>32767)*y=32767;
++  if(*y< -32767)*y=-32767;
++ }
++ a->angle=angle;a->x=*x;a->y=*y;a->raw_x=raw_x;a->raw_y=raw_y;
++ if(!same)a->last=now;
++ a->sampled=true;
++}

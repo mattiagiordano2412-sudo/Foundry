@@ -1,0 +1,74 @@
+[
+  {
+    "path": "port-input/tests/camera_owner_stall.c",
+    "before": null,
+    "after": "308790d6c8f55a5792b9b20287e39cc415babdd04b511f2673a1d06a42065e70",
+    "bytes": 1327
+  },
+  {
+    "path": "port-input/tests/mobile_hold_traversal.c",
+    "before": null,
+    "after": "2a5bcb5a90492ed7388c7f92fb6b55aabda5a8f169fb67312eb2d4f1473fce07",
+    "bytes": 2770
+  },
+  {
+    "path": "port-input/tests/swing_input_assist.c",
+    "before": null,
+    "after": "ce23cbf2133916539c7ece2d418973dfda568e9ea8693fda0f859e6fda289daa",
+    "bytes": 2672
+  },
+  {
+    "path": "port-runtime/integration/city_neon_vivid.py",
+    "before": "95fded70e7494c8985325e3d311c081b3b0a62268835d418984ff43ec0671659",
+    "after": "c12248bd6b03e6b21bc2c081d8e48b484be859ba8abe5009ef6cfc61a92916d2",
+    "bytes": 2281
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "10adfca69474b9cb9bec5cd12c014a2cab3fc9524bcc7f67fc6cdd95e9506640",
+    "after": "0886068634cbc0e7de3109f41add0be3a3efb89e7112c3a1a38b3aeec748855d",
+    "bytes": 8916
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
+    "before": "de6a6df5e5994d9a4b2bf4811d4da9d3831be46d7db01e3f0da8069748ba5c74",
+    "after": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
+    "bytes": 144445
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/fps60.c",
+    "before": "aa0e3b4b6e5d785ee0b708f0bebbf0812abdbeb319ad80229e9772b00a84b6d1",
+    "after": "010aa0e8605a013d6df3ad046e8546cf347c7a42d5806a2ae1b968b9763ac497",
+    "bytes": 10319
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/hud_fix.c",
+    "before": "79054299a5c5ebbbdca94d4865a1a8d4637833a312f579ca6d2f7e3f4f34d783",
+    "after": "c6b805ee43f61d675240eb673a0bbce656fb72ed23d261e891712648fb048624",
+    "bytes": 119869
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.c",
+    "before": "5cd2879ebb5e8b0beb68845e7d834cd4f41ac57f6fa704bcd573d47e06e8272b",
+    "after": "e393424fec7a2dd68877d40d39645194852d66530ec1fe6fa8c77efe13b996cc",
+    "bytes": 25259
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.h",
+    "before": "bd8187ac03c9748b04624aaf9d8e7b2e6cd0cd70f989ecfda9684c78e918cb36",
+    "after": "b71807c5b5960b51eb3b43f25aa79cd74aa54a97b5ddd69509355e8403a0e48c",
+    "bytes": 5022
+  },
+  {
+    "path": "r11-overrides/pre/port-input/relative_drag.inc",
+    "before": "8edca8db311639be562a52c1226d33a487fce7aeaa35665c4010de2391ebb10c",
+    "after": "7ba9efd975618e3622d7436518b0a4271add3a5f0c3c4d0e05197fb7b02837dd",
+    "bytes": 3789
+  },
+  {
+    "path": "r11-overrides/pre/port-input/swing_input_assist.h",
+    "before": null,
+    "after": "df224a8174ccb73efdc98155e3748c4da4fbf8a9356574b2abd3927da6470723",
+    "bytes": 2035
+  }
+]
