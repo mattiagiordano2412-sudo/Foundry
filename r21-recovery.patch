@@ -1,6 +1,6 @@
 --- a/port-app/Info.plist
 +++ b/port-app/Info.plist
-@@ -1,14 +1,15 @@
+@@ -1,18 +1,21 @@
  <?xml version="1.0" encoding="UTF-8"?>
  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
  <plist version="1.0"><dict>
@@ -19,6 +19,12 @@
  <key>LSRequiresIPhoneOS</key><true/>
  <key>MinimumOSVersion</key><string>18.0</string>
  <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+ <key>UIDeviceFamily</key><array><integer>1</integer></array>
+ <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+ <key>UIRequiresFullScreen</key><true/>
++<!-- Native launch configuration avoids the legacy 480x320 compatibility viewport. -->
++<key>UILaunchScreen</key><dict/>
+ </dict></plist>
 --- /dev/null
 +++ b/port-input/boost_layout.h
 @@ -0,0 +1,25 @@
@@ -390,6 +396,54 @@
 + USMEscapeRect full={0,0,100,100};assert(!usm_escape_layout(full,&full,1,&out));
 + assert(!usm_escape_layout((USMEscapeRect){NAN,0,100,100},0,0,&out));
 + assert(fallback>0);printf("original/fallback escape geometry: %u checks, %u formerly unplaceable now valid\n",checked,fallback);
++}
+--- /dev/null
++++ b/port-input/tests/fullscreen_viewport.c
+@@ -0,0 +1,45 @@
++#include "touch_layout.h"
++#include "qte_escape_layout.h"
++#include "boost_layout.h"
++#include "hud_placement.h"
++#include "quality_profile.h"
++#include "r11_hud_geometry.h"
++#include "menu_policy.h"
++#include <assert.h>
++#include <stdio.h>
++int main(void){
++ /* Actual batch9 simulator model iPhone SE 3, 1334x750 native, @2.
++    Second fixture covers the usual notched landscape safe-area geometry. */
++ const float d[][5]={{667,375,0,0,2},{932,430,59,21,3}};
++ unsigned checks=0;
++ for(unsigned i=0;i<sizeof d/sizeof*d;i++){
++  float w=d[i][0],h=d[i][1],side=d[i][2],bottom=d[i][3],scale=d[i][4],sx=1280/w,sy=720/h;
++  USMQualitySize q;assert(usm_quality_config(w,h,scale,USM_QUALITY_DEFAULT,&q));
++  if(!i)assert(q.w==1334&&q.h==750);
++  float ar=w/h,hx=(4.f/3.f)/ar,off=240.f*(fmaxf(4.f/3.f,(w-2*side)/h)-4.f/3.f);
++  USMR19Loading loading;assert(usm_r19_loading_layout(hx,1,off,640*side/w,480*bottom/h,&loading));
++  assert(320+(loading.rx-320)*hx<=626-640*side/w+.01f&&loading.by<=468-480*bottom/h+.01f);
++  for(unsigned row=0;row<TITLE_ROWS;row++){
++   int x=(TITLE_LEFT+TITLE_RIGHT)/2,y=TITLE_TOP+row*TITLE_H+TITLE_H/2;float nx,ny;
++   assert(usm_native_map_point(0,0,w,h,q.w,q.h,w*x/640,h*y/480,false,&nx,&ny));
++   assert(title_slot_at(usm_native_coord(nx,640),usm_native_coord(ny,480))==(int)row);checks++;
++  }
++  USMEscapeRect safe={side,0,w-2*side,h-bottom},box;
++  for(unsigned live=0;live<16;live++)for(unsigned prompt=0;prompt<64;prompt++)for(unsigned tools=0;tools<2;tools++){
++   USMUIKey k[USM_UI_MAX_KEYS];size_t n=usm_ui_layout_context(k,side,0,w-2*side,h-bottom,USM_TOUCH_WORLD,false,tools,prompt,live);
++   USMEscapeRect occ[USM_UI_MAX_KEYS],held={0};
++   for(unsigned j=0;j<n;j++){
++    assert(k[j].w>=44&&k[j].h>=44&&k[j].x>=side&&k[j].x+k[j].w<=w-side+.01f&&k[j].y>=0&&k[j].y+k[j].h<=h-bottom+.01f);
++    occ[j]=(USMEscapeRect){k[j].x,k[j].y,k[j].w,k[j].h};if(k[j].action==USM_JUMP)held=occ[j];
++    for(unsigned a=0;a<j;a++)assert(k[j].x>=k[a].x+k[a].w||k[j].x+k[j].w<=k[a].x||k[j].y>=k[a].y+k[a].h||k[j].y+k[j].h<=k[a].y);
++   }
++   assert(usm_escape_layout(safe,occ,n,&box));
++   if(usm_boost_layout(safe,occ,n,held,&box))assert(box.w>=44&&box.h>=44&&box.x>=safe.x&&box.x+box.w<=safe.x+safe.w+.01f&&box.y>=safe.y&&box.y+box.h<=safe.y+safe.h+.01f);
++   checks++;
++  }
++  USMHUDGeometry g={.kind=2,.count=1,.safe={side*sx,0,(w-side*2)*sx,(h-bottom)*sy},.keys={{(w-side-58)*sx,10*sy,48*sx,48*sy}}};USMHUDRect panel;bool races;
++  assert(hud_map_progress_panel(&g,true,true,&panel,&races)&&races&&hud_rect_clear(&g,panel));
++  printf("Full display %.0fx%.0fpt -> guest %dx%d, native title mapping and all control contexts PASS\n",w,h,q.w,q.h);
++ }
++ printf("%u full viewport geometry checks; no physical device simulation claimed\n",checks);
 +}
 --- /dev/null
 +++ b/port-input/tests/native_boost.c
@@ -6966,7 +7020,7 @@
  }
 --- a/simulator-smoke/shell_test.sh
 +++ b/simulator-smoke/shell_test.sh
-@@ -3,61 +3,99 @@
+@@ -3,61 +3,116 @@
  cd "$(dirname "$0")/.."
  out="$PWD/simulator-smoke/out/shell"
  app="$out/USM.app"
@@ -7001,6 +7055,9 @@
 + xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -I "$pre" "port-input/tests/$name.c" -lm -o "$out/$name-test"
 + "$out/$name-test"
 +done
++# True display geometry (SE 3rd gen and notched landscape; host source test).
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -I "$pre" -I port-runtime/integration -I ios-runtime-draft port-input/tests/fullscreen_viewport.c -lm -o "$out/fullscreen-viewport-test"
++"$out/fullscreen-viewport-test"
  sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
 -xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios18.0-simulator" -isysroot "$sdk" -fobjc-arc -O1 -Wno-deprecated-declarations \
 --I port-input -I port-runtime/ios -I port-runtime/mods -I port-runtime/integration \
@@ -7089,13 +7146,19 @@
 + xcrun simctl terminate "$sim" org.usm.shelltest || true
  done
  python3 - "$out" <<'PY'
- import json,sys
+-import json,sys
++import json,sys,struct
  from pathlib import Path
 -p=Path(sys.argv[1])
 -m=json.loads((p/'missing.json').read_text());f=json.loads((p/'fixture.json').read_text())
 -print(m,f)
 -assert all(m.get(k) is True for k in ('controls','missing_rejected','system_restored'))
 -assert all(f.get(k) is True for k in ('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility','active_system_policy'))
++def png_size(file):
++    b=file.read_bytes()[:24];assert b[:8]==b'\x89PNG\r\n\x1a\n' and b[12:16]==b'IHDR',file
++    return struct.unpack('>II',b[16:24])
++def landscape_aspect(size):
++    return max(size)/min(size)
 +p=Path(sys.argv[1]);m=json.loads((p/'missing.json').read_text());f=json.loads((p/'fixture.json').read_text())
 +print(json.dumps({'missing':m,'fixture':f},indent=2))
 +required_missing=('controls','missing_rejected','system_restored')
@@ -7104,6 +7167,15 @@
 +for image in ('touch-controls.png','map-overlay.png','stock-hub-overlay.png','boost-overlay.png','escape-overlay.png'):
 + if not (p/image).is_file() or (p/image).stat().st_size==0:failed.append(image)
 +assert not failed,'shell fixture failures: '+', '.join(failed)
++# UIKit screenshot of actual overlay points scaled by device renderer versus
++# raw simctl display screenshot (rotation independent). This catches old
++# 480x320 compatibility mode even when all point-layout checks pass.
++screen=png_size(p/'fixture.png')
++for image in ('touch-controls.png','map-overlay.png','stock-hub-overlay.png','boost-overlay.png','escape-overlay.png'):
++    bounds=png_size(p/image)
++    assert abs(landscape_aspect(bounds)/landscape_aspect(screen)-1)<.025,(
++        f'Legacy/letterboxed UIKit viewport: {image} {bounds}, actual display {screen}')
++print('PASS full display aspect, UIKit overlay:',png_size(p/'touch-controls.png'),'device:',screen)
 +print('PASS production UIKit shell and input handlers with synthetic engine; EAGL present recorded separately:',f.get('eagl_present'))
  PY
 --- /dev/null
@@ -7510,7 +7582,7 @@
 +}
 --- /dev/null
 +++ b/simulator-smoke/test_r21_integration_contract.py
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,57 @@
 +"""Integration presence and source-only packaging guard, not gameplay proof.
 +Checks the effective source tree before public Apple compile. These narrow
 +assertions specifically prevent an independently rebased patch from erasing
@@ -7554,6 +7626,7 @@
 +assert '-DUSM_ORIGINAL_SELECT_TRANSPORT=' not in script
 +info=plistlib.loads((root/'port-app/Info.plist').read_bytes())
 +assert info['CFBundleIdentifier']=='org.usm.personal'
++assert info['UILaunchScreen']=={}
 +assert info['CFBundleShortVersionString']=='1.21' and info['CFBundleVersion']=='21'
 +assert set(info['NSBonjourServices'])=={'_usm-roam21._tcp','_usm-roam21._udp'}
 +over=root/'r11-overrides'
