@@ -108,16 +108,46 @@
     "bytes": 1726
   },
   {
+    "path": "port-runtime/integration/mode_vars.c",
+    "before": "195f99b9f2d58c1da95b5004dcb729c290d1e155672bebae0c7822b103d8b1dc",
+    "after": "6c755a8f85ff5104b66fe436bf6a9847235fffe74a7bffa7f19237e2c4971c15",
+    "bytes": 4684
+  },
+  {
+    "path": "port-runtime/integration/mode_vars.h",
+    "before": "ccdfe940b5f5dea0552cd54e7ff776fccd2679626b31086e8cb1c08d6f73fef1",
+    "after": "dcccbe5472f0b851a5b499b02b4067f2333879f0425ffb74acf3e0bff2610f33",
+    "bytes": 699
+  },
+  {
+    "path": "port-runtime/integration/mode_vars_runtime_release.c",
+    "before": "f872ebce0498e3d222441b189b701eb0c88ea00e23fb259a3bc1900de1aba891",
+    "after": "2ebe04e09d1e879f25f0fc5a3167b3e3dbee66d888f04b5c6d2fa7b3e5802ce9",
+    "bytes": 1028
+  },
+  {
     "path": "port-runtime/integration/session_paths.c",
     "before": "6eab06a4b1172a2519f8c56431d90104da6395e5e27fa9368d7832bab0bbd4b3",
     "after": "c8060d2bf3c8a552924965ee93e7fed8280b33469868549904882c7f0f8e2a5b",
     "bytes": 3685
   },
   {
+    "path": "port-runtime/wardrobe/test_wardrobe_renderer_loss.c",
+    "before": null,
+    "after": "2defa4a288b8a28248972af9b44971e34a0726874e6a5cd61db97fab34ea1da9",
+    "bytes": 1924
+  },
+  {
     "path": "port-runtime/wardrobe/test_wardrobe_stock_live.c",
     "before": null,
     "after": "c01b1202a7ed5739c948fc4f5d500bc931a00ee5d2ffdd59ef51aac4c9d4765b",
     "bytes": 10671
+  },
+  {
+    "path": "port-runtime/wardrobe/wardrobe_bridge.c",
+    "before": "8476542b193536d7ca12b8a08446dba6ba0296169b784d81b6a016b9a3b3a042",
+    "after": "b7a7b2e70dbfeab584efbb38b08dcbcd66576a281cafaf23780ab99ded1a2b8d",
+    "bytes": 7200
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_gl.c",
@@ -158,7 +188,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "881836850a93709ee72599ebc9f9fa7dbe40bda2a861a9addf7096cde2bc1774",
-    "after": "3108182b13338f99803ea08761dc640f8ffec99825aa19a63195fbe452647d1a",
+    "after": "360529418538d7d843237368a31de0d2b6b54e9f8528534a5f2b268a67f07616",
     "bytes": 9867
   },
   {
@@ -182,8 +212,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
-    "after": "50c5f51245062b30c0fed0626e5f42a3d2fdb0fcf7c71ea49395b053a50ae5b9",
-    "bytes": 153579
+    "after": "6bcac6f24feeb3a8a60853afa9cf64c4f4644a3956db44e6edd25cd60eb2fd70",
+    "bytes": 154583
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c",
@@ -194,8 +224,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
     "before": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
-    "after": "57a1b30510e31fae77297f66ba70331c2465f92d823c9f03b8038d7159f56bdd",
-    "bytes": 73800
+    "after": "a1d803d7b390db281460902c12da68af7da058a9348fdd547b89fa180c7d9c30",
+    "bytes": 74409
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/teammate_guide.h",
@@ -290,8 +320,8 @@
   {
     "path": "simulator-smoke/online-prep/duo-integration/live.c",
     "before": "d668706f830c2d24e117e477737f9634d09c9643bba8ea2594a9d624244fbeb9",
-    "after": "fa2add0a42db482b51571648979b5c8a971055d5f243641b180b8ba6e961b5d3",
-    "bytes": 20509
+    "after": "540b37001f523380dcf8cb8f8d35e873dbc56e84530e414a81bccd09d827150f",
+    "bytes": 21884
   },
   {
     "path": "simulator-smoke/online-prep/duo-integration/original_catalog.h",
@@ -336,10 +366,16 @@
     "bytes": 5494
   },
   {
+    "path": "simulator-smoke/online-prep/duo-integration/peer_rig_family.h",
+    "before": null,
+    "after": "d8884689ff54b4efd7c382cbb026c769dad68a680a950c035f672ee42c32422b",
+    "bytes": 9408
+  },
+  {
     "path": "simulator-smoke/online-prep/native-wire/Nearby.inc",
     "before": "fd1fbc4d3ce8486c97d315cd1d557831a1f10425441de569a18f6b0219524f45",
-    "after": "1dab09d7f4c956a27a889066ab8d1bb127f1e43e175e121149646c6ee41f162d",
-    "bytes": 16204
+    "after": "b9f246d5109d958810e1815e7e77fb802c71f9f5cea795c5dbda7f41c58d24ba",
+    "bytes": 18564
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/USMDuoLobby.m",
@@ -348,10 +384,16 @@
     "bytes": 15473
   },
   {
+    "path": "simulator-smoke/online-prep/native-wire/room.h",
+    "before": "a21645ca372bdaef78a3bf5142bd47104e5fece0c38f89b4bd51a6f6c07572b1",
+    "after": "4a6bb54a73ac1bc6fd78331b60a5013f27571232c1351761648362f10f0bf375",
+    "bytes": 1416
+  },
+  {
     "path": "simulator-smoke/online-prep/native-wire/room_launch.h",
     "before": null,
-    "after": "eecf3e93d22f96e0e1dddc7dc56d948e29acdfeaa4e15fb7c8236d4c142ca070",
-    "bytes": 3872
+    "after": "c680ff7c20ebcce6dbc34b8a54a526e88aeeec9e6a0ad3383e782bc210ee003d",
+    "bytes": 4173
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/test_room_launch.c",
@@ -360,10 +402,22 @@
     "bytes": 2420
   },
   {
+    "path": "simulator-smoke/online-prep/native-wire/test_room_launch_exit.c",
+    "before": null,
+    "after": "e56f218d4ff0d47e256df89e84540eac6be50e6515f7c6c3abdfa82aeef032c6",
+    "bytes": 3167
+  },
+  {
+    "path": "simulator-smoke/shell_fixture.m",
+    "before": "b08fd06d8d5e136d90b80a8394d5d93f9150da1923f321b0ea4a42e89c6992f9",
+    "after": "1d68fb8a79dddee628685e81c78f57ace50a9559380173b2d5c2135d7eef156f",
+    "bytes": 18822
+  },
+  {
     "path": "simulator-smoke/shell_test.sh",
     "before": "dd09639c45f688a5d5531075d9b9a91a56048b633db0e9935a9747fc682d771d",
-    "after": "6f2ad599d1b7295713bcf77774efc6a94a429ae4abe2d297276020b83a203513",
-    "bytes": 3539
+    "after": "67141c3aeffd4ced4fcaa45a61425a8d6c038fcf25495688f8a3db21b9f6a4dc",
+    "bytes": 6229
   },
   {
     "path": "simulator-smoke/test_city_light_night.c",
@@ -388,6 +442,18 @@
     "before": null,
     "after": "f952261644de18bbf841934a242a35945da80626a0652a4403675d1fcee2e7f5",
     "bytes": 1073
+  },
+  {
+    "path": "simulator-smoke/test_loading_title_geometry.c",
+    "before": null,
+    "after": "64ec98eb803d4038680ff8a66d06100e8c46071f3f596d890be3de43fbd5c992",
+    "bytes": 2462
+  },
+  {
+    "path": "simulator-smoke/test_mode_vars.c",
+    "before": "4a625307ab0790fc3d9daf737ffbd670109cd67630ea2292c84fda7552985265",
+    "after": "597e941f9ae089b5301f916cc1078f22115786b5f0909e9e1aaa826ab3e1dd88",
+    "bytes": 3099
   },
   {
     "path": "simulator-smoke/test_neutral_night_gles.py",

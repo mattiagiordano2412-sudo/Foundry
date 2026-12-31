@@ -543,6 +543,86 @@
  /* For exact original flag getter only. All other options are untouched. */
  int usm_free_flag_result(const char*key,int original);
  /* Sandbox path must be precreated and immutable for a session, distinct from
+--- a/port-runtime/integration/mode_vars.c
++++ b/port-runtime/integration/mode_vars.c
+@@ -25,15 +25,41 @@
+  if(out[2]-out[1]!=0x18u||out[3]-out[1]!=0x1cu)return false;
+  *script=1;return true;
+ }
++/* Original mode17 relocation (f_59f217): selector 1 is master GV
++   at 0x965eec and selector 0 is master SV at 0x965ef0; object+0 gives
++   the byte span, object+4 the data pointer. INIT_GV and INIT_SV are
++   explicitly destroyed once startup execution completes (f_5b0640),
++   so never keep or re-read their transient code PCs after capture. */
++static bool master(const ModeMem*m,unsigned s,uint32_t*owner,uint32_t f[4]){
++ const uint32_t slot=s?0x965ef0u:0x965eecu, size=s?0x63cu:0x17c0u;
++ if(!m->span(m->ctx,slot,4))return false;
++ uint32_t obj=m->read32(m->ctx,slot);
++ if(!obj||(obj&3)||!m->span(m->ctx,obj,8)||m->read32(m->ctx,obj)!=size)return false;
++ uint32_t base=m->read32(m->ctx,obj+4);
++ if(!base||(base&3)||base>UINT32_MAX-size||!m->span(m->ctx,base,size))return false;
++ if(s){f[1]=base+0x1e4u;f[2]=base+0x1fcu;f[3]=base+0x200u;}
++ else f[0]=base+0x44u;
++ *owner=obj;return true;
++}
+ bool mode_vars_capture(ModeVars*v,const ModeMem*m,uint32_t pc){
+- uint32_t fields[4]={0};unsigned s;if(v->active||!decode(m,pc,&s,fields))return false;
+- if(v->pc[s]&&v->pc[s]!=pc){memset(v,0,sizeof *v);return false;}
+- v->pc[s]=pc;if(s==0)v->field[0]=fields[0];else memcpy(v->field+1,fields+1,12);return true;
++ uint32_t fields[4]={0},live[4]={0},owner;unsigned s;
++ if(v->active||!decode(m,pc,&s,fields)||!master(m,s,&owner,live))return false;
++ const unsigned first=s?1:0,end=s?4:1;
++ for(unsigned i=first;i<end;i++)if(fields[i]!=live[i])return false;
++ /* Same original resource may execute again at a different allocation.
++    Only refresh that resource's validated witness. */
++ v->owner[s]=owner;
++ for(unsigned i=first;i<end;i++)v->field[i]=live[i];
++ return true;
+ }
+ static bool valid(ModeVars*v,const ModeMem*m){
+- uint32_t f[4]={0};unsigned s;
+- if(!v->pc[0]||!v->pc[1]||v->pc[0]==v->pc[1]||!decode(m,v->pc[0],&s,f)||s!=0||!decode(m,v->pc[1],&s,f)||s!=1)return false;
++ uint32_t f[4]={0},owner[2];
++ if(!v->owner[0]||!v->owner[1]||!master(m,0,&owner[0],f)||!master(m,1,&owner[1],f)||
++ owner[0]!=v->owner[0]||owner[1]!=v->owner[1]||owner[0]==owner[1])return false;
+  for(unsigned i=0;i<4;i++){if(f[i]!=v->field[i])return false;for(unsigned j=0;j<i;j++)if(f[i]==f[j])return false;}
++ /* The exact distinct original MASTER resources must not alias. */
++ uint32_t gv=f[0]-0x44u,sv=f[1]-0x1e4u;
++ if(gv<sv+0x63cu&&sv<gv+0x17c0u)return false;
+  return true;
+ }
+ bool mode_vars_values(ModeVars*v,const ModeMem*m,uint32_t out[4]){
+@@ -47,7 +73,7 @@
+  uint32_t got[4];if(mode_vars_values(v,m,got)&&!memcmp(got,dst,16))return true;
+  /* All four destinations were validated immediately before this synchronous
+     game-thread transaction. Preserve prior values on failure. */
+- for(unsigned i=0;i<4;i++)m->write32(m->ctx,v->field[i],before[i]);
++ if(valid(v,m))for(unsigned i=0;i<4;i++)m->write32(m->ctx,v->field[i],before[i]);
+  return false;
+ }
+ bool mode_vars_enter(ModeVars*v,const ModeMem*m){if(!mode_vars_can_enter(v,m)||!put_values(v,m,free_roam,story))return false;v->active=true;return true;}
+--- a/port-runtime/integration/mode_vars.h
++++ b/port-runtime/integration/mode_vars.h
+@@ -3,7 +3,7 @@
+ #include <stdint.h>
+ #include <stddef.h>
+ typedef struct { bool (*span)(void *,uint32_t,size_t);uint16_t (*read16)(void *,uint32_t);uint32_t (*read32)(void *,uint32_t);void (*write32)(void *,uint32_t,uint32_t); void *ctx;} ModeMem;
+-typedef struct { uint32_t pc[2],field[4]; bool active; } ModeVars;
++typedef struct { uint32_t owner[2],field[4]; bool active; } ModeVars;
+ /* Identify original operands on exact named getter calls, not fixed heap addresses. */
+ bool mode_vars_capture(ModeVars*,const ModeMem*,uint32_t pc);
+ bool mode_vars_values(ModeVars*,const ModeMem*,uint32_t out[4]);
+--- a/port-runtime/integration/mode_vars_runtime_release.c
++++ b/port-runtime/integration/mode_vars_runtime_release.c
+@@ -2,7 +2,7 @@
+ #include "usm_android.h"
+ #include "android_heap.h"
+ static ModeVars state;
+-static bool span(void*x,uint32_t a,size_t n){(void)x;return a&&n&&n<=UINT32_MAX-a&&usm_heap_contains((const void*)H(a))&&usm_heap_contains((const void*)H(a+(uint32_t)n-1));}
++static bool span(void*x,uint32_t a,size_t n){(void)x;return a&&n&&a<0x80000000u&&n<=0x80000000u-a&&usm_heap_contains((const void*)H(a))&&usm_heap_contains((const void*)H(a+(uint32_t)n-1));}
+ static uint16_t rd16(void*x,uint32_t a){(void)x;return LD16(a);}
+ static uint32_t rd32(void*x,uint32_t a){(void)x;return LD32(a);}
+ static void wr32(void*x,uint32_t a,uint32_t v){(void)x;ST32(a,v);}
 --- a/port-runtime/integration/session_paths.c
 +++ b/port-runtime/integration/session_paths.c
 @@ -25,10 +25,43 @@
@@ -595,6 +675,50 @@
 + failed:discard_fresh(fresh);return false;
 +}
  const char*usm_free_prepared_path(void){return roots_used?roots[roots_used-1]:NULL;}
+--- /dev/null
++++ b/port-runtime/wardrobe/test_wardrobe_renderer_loss.c
+@@ -0,0 +1,41 @@
++#include "wardrobe_bridge.h"
++#include <assert.h>
++#include <stdio.h>
++int main(void){
++ uint64_t t=1000000000ull;WDState s;WDLayout l;
++ usm_wardrobe_preview_capabilities(1);
++ usm_wardrobe_renderer_ready(true);
++ assert(usm_wardrobe_logo_mark(11,true,t)==2);
++ usm_wardrobe_frame_scope(usm_wardrobe_logo_frame_take());
++ assert(usm_wardrobe_render_state(t,&s,&l));
++ usm_wardrobe_presented(true,t);
++ assert(usm_wardrobe_input(0x201,100,200,t+1));
++ assert(usm_wardrobe_input(0x202,100,200,t+2));
++ t+=500000000ull;
++ assert(usm_wardrobe_render_state(t,&s,&l)&&s.target&&s.u==1);
++ usm_wardrobe_presented(true,t);
++ assert(usm_wardrobe_input(0x201,40,30,t+1));
++ /* Exact production failed-preview -> prewarm-only path. No frame invokes
++    render_state until preparation succeeds again; title owner stays valid. */
++ usm_wardrobe_renderer_ready(false);
++ assert(usm_wardrobe_logo_mark(11,true,t+2)==1);
++ usm_wardrobe_frame_scope(usm_wardrobe_logo_frame_take());
++ assert(usm_wardrobe_frame_flags()==1);
++ assert(usm_wardrobe_input(0x202,40,30,t+3)); /* orphan UP swallowed */
++ assert(!usm_wardrobe_input_owns()); /* original title rows released */
++ assert(!usm_wardrobe_input(0x201,500,200,t+4));
++ assert(!usm_wardrobe_input(0x202,500,200,t+5));
++ /* Once original geometry recovers, only new deliberate tap opens menu. */
++ usm_wardrobe_renderer_ready(true);
++ assert(usm_wardrobe_logo_mark(11,true,t+6)==2);
++ usm_wardrobe_frame_scope(usm_wardrobe_logo_frame_take());
++ assert(usm_wardrobe_render_state(t+7,&s,&l)&&!s.target&&s.u==0);
++ usm_wardrobe_presented(true,t+7);
++ assert(usm_wardrobe_input(0x201,100,200,t+8));
++ assert(usm_wardrobe_input(0x202,100,200,t+9));
++ t+=600000000ull;
++ assert(usm_wardrobe_render_state(t,&s,&l)&&s.target&&s.u==1);
++ usm_wardrobe_renderer_ready(false); /* failure without active touch */
++ assert(!usm_wardrobe_input_owns());
++ puts("Renderer-loss native title recovery, orphan UP isolation, fresh re-open PASS");
++}
 --- /dev/null
 +++ b/port-runtime/wardrobe/test_wardrobe_stock_live.c
 @@ -0,0 +1,107 @@
@@ -705,6 +829,27 @@
 + puts("PASS original unlock hub row3 route via exact original prev/next/confirm, active stock menu, return/back, stale/cross-profile/other-mode/wrong-panel rejection (synthetic guest fixture)");
 + free(mem);puts("PASS exact stock native adapter: six mesh families/LODs, original six getter/confirm call order, actual actor proof, current active manager, unlock/profile/world/expiry/modal gates, Back and stock cursor transform; synthetic guest fixture, not device execution");
 +}
+--- a/port-runtime/wardrobe/wardrobe_bridge.c
++++ b/port-runtime/wardrobe/wardrobe_bridge.c
+@@ -35,7 +35,17 @@
+  pthread_mutex_lock(&mx);if(!frame_live_locked()||rendered_frame!=2)atomic_store(&shown,0);pthread_mutex_unlock(&mx);
+ }
+ unsigned usm_wardrobe_frame_flags(void){pthread_mutex_lock(&mx);unsigned f=frame_live_locked()?rendered_frame:0;pthread_mutex_unlock(&mx);return f;}
+-void usm_wardrobe_renderer_ready(bool r){atomic_store(&ready,r);if(!r)atomic_store(&shown,0);}
++void usm_wardrobe_renderer_ready(bool r){
++ pthread_mutex_lock(&mx);atomic_store(&ready,r);
++ if(!r){
++  /* A failed preview returns to prewarm frames, which intentionally do not
++     call render_state. Release stale modal input now, not on a future frame.
++     Only swallow the UP belonging to an already captured wardrobe touch. */
++  atomic_store(&shown,0);if(grabbed)swallow_up=true;grabbed=false;
++  wd_title_visible(&st,false,st.last_ns);wd_cancel(&st);
++ }
++ pthread_mutex_unlock(&mx);
++}
+ void usm_wardrobe_preview_capabilities(uint32_t mask){pthread_mutex_lock(&mx);preview_caps=mask&((1u<<WD_COUNT)-1u);if(!(preview_caps&(1u<<st.selected))){for(unsigned i=0;i<WD_COUNT;i++)if(preview_caps&(1u<<i)){st.selected=(WDCostume)i;break;}}if(queued>=0&&!(preview_caps&(1u<<queued)))queued=-1;pthread_mutex_unlock(&mx);}
+ bool usm_wardrobe_preview_available(WDCostume c){pthread_mutex_lock(&mx);bool ok=(unsigned)c<WD_COUNT&&(preview_caps&(1u<<c));pthread_mutex_unlock(&mx);return ok;}
+ bool usm_wardrobe_render_state(uint64_t n,WDState*out,WDLayout*layout){if(!out||!layout)return false;pthread_mutex_lock(&mx);n=monotonic(n);bool visible=frame_live_locked()&&rendered_frame==2&&atomic_load(&ready);wd_title_visible(&st,visible,n);wd_tick(&st,n);if(visible){*out=st;*layout=wd_layout(&st);}pthread_mutex_unlock(&mx);return visible;}
 --- a/port-runtime/wardrobe/wardrobe_gl.c
 +++ b/port-runtime/wardrobe/wardrobe_gl.c
 @@ -54,10 +54,10 @@
@@ -1116,8 +1261,8 @@
      "path": "simulator-smoke/online-prep/duo-integration/options.c",
 -    "sha256": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
 -    "bytes": 66514
-+    "sha256": "57a1b30510e31fae77297f66ba70331c2465f92d823c9f03b8038d7159f56bdd",
-+    "bytes": 73800
++    "sha256": "a1d803d7b390db281460902c12da68af7da058a9348fdd547b89fa180c7d9c30",
++    "bytes": 74409
    },
    {
      "phase": "post",
@@ -1132,8 +1277,8 @@
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
 -    "bytes": 144445
-+    "sha256": "50c5f51245062b30c0fed0626e5f42a3d2fdb0fcf7c71ea49395b053a50ae5b9",
-+    "bytes": 153579
++    "sha256": "6bcac6f24feeb3a8a60853afa9cf64c4f4644a3956db44e6edd25cd60eb2fd70",
++    "bytes": 154583
    },
    {
      "phase": "post",
@@ -1604,25 +1749,40 @@
          /* animated menu panels extend outside the canvas: mask that above the menu, below the cursor (depth 0) */
          uint32_t sp = c->esp;
          side_bars(c, &h, 0.5f);
-@@ -799,7 +898,9 @@
+@@ -799,7 +898,12 @@
  static void remote_matrix(uint32_t p,float m[16]){for(unsigned i=0;i<16;i++)m[i]=LDF32(p+4*i);}
  /* Original f4139a0 direction ignores input w; f414360 point adds translation regardless of homogeneous w. */
  static void remote_mul(const float*a,const float*b,float*out){for(unsigned r=0;r<4;r++)for(unsigned c=0;c<4;c++){out[4*r+c]=r==3?b[12+c]:0.f;for(unsigned k=0;k<3;k++)out[4*r+c]+=a[4*r+k]*b[4*k+c];}}
++#include "peer_rig_family.h"
++static PeerRigSectionProof peer_section_proof;
++static _Atomic uintptr_t peer_section_owner;
 +static bool original_crime_skin_match(Ctx*c);
  void __wrap_f_772810(Ctx*c){
 + bool crime_skin=original_crime_skin_match(c);
   uint32_t node=0,remap=0,mesh=0,params=0,n=0,ids=0,cap=0,first=0,palette=0,bind=0;bool match=false;uint64_t hash=1469598103934665603ull;unsigned max=0;
   if(remote_mesh_probe_on()&&title_mem(c->esp,16)){
    first=LD32(c->esp+4);node=LD32(c->esp+8);remap=LD32(c->esp+12);
-@@ -815,6 +916,7 @@
+@@ -809,12 +913,19 @@
+     palette=LD32(params+8);bind=LD32(mesh+0x14);
+     for(unsigned i=0;i<n;i++){unsigned k=LD16(ids+i*2);if(k>max)max=k;hash^=k;hash*=1099511628211ull;}
+     match=max<cap&&title_mem(palette,(size_t)cap*64)&&title_mem(bind,(size_t)cap*64);
++    if(atomic_load(&peer_section_owner)==(uintptr_t)c&&mesh==peer_section_proof.mesh&&bind==peer_section_proof.bind){
++     uint16_t section_ids[20];
++     if(n>20||max>=66)peer_section_proof.invalid=true;
++     else{memcpy(section_ids,H(ids),n*2);(void)peer_rig_sections_note(&peer_section_proof,mesh,section_ids,n);}
++    }
+    }
+   }
+  }
   bool peer=title_mem(node,0x98)&&title_mem(params,32)&&LD32(params)==0x44&&LD32(params+4)==66&&peer_palette_known(LD32(params+8))&&n&&n<=20&&title_mem(ids,n*2);
++ if(peer)for(unsigned i=0;i<n;i++)if(LD16(ids+2*i)>=66){peer=false;break;}
   uint32_t pp=peer?LD32(params+8):0;
   __real_f_772810(c);
 + if(crime_skin){extern void usm_original_crime_next(void);usm_original_crime_next();}
   if(peer||match){extern int remote_tag(uint32_t);extern void duo_next(int);duo_next(peer?remote_tag(pp):1);} if(peer){static _Atomic unsigned total;unsigned t=atomic_fetch_add(&total,1)+1;peer_gpu_generation(pp,c->tls[0],t);if(t<=20||t%100==0)vlog("[PEERGPU] consumed=%u palette=%08x section_bones=%u first=%u\n",t,pp,n,first);}
   if(match&&title_mem(node+0x80,4)&&title_mem(LD32(node+0x80),64)&&title_mem(0x972b20u,n*48)){
    float inv[16],root[16],product[16],err=0.f,invErr=0.f;remote_matrix(LD32(node+0x80),inv);remote_matrix(node,root);remote_mul(root,inv,product);
-@@ -906,7 +1008,10 @@
+@@ -906,7 +1017,10 @@
   uint32_t base=atomic_load(&peer_base),n=atomic_load(&peer_slots);
   return base&&p>=base+128u&&p-base-128u<PEER_SLOT*n&&(p-base-128u)%PEER_SLOT==0;
  }
@@ -1633,7 +1793,7 @@
  #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
   wd_stock_hero_draw(c); /* read-only actual local actor candidate; no online/render mutation */
  #endif
-@@ -919,24 +1024,37 @@
+@@ -919,24 +1033,50 @@
   }
   extern int duo_role(void);extern bool live_objectives_enabled(void);extern void dr_obj_solo_pose(const float*,uint64_t);bool duo=duo_role()!=0;if((!duo&&!live_objectives_enabled())||(duo&&(!peer_diag_on()||!remote_mesh_probe_on()))||!usm_free_mode_active()||usm_pad_context_mode()!=USM_TOUCH_WORLD||usm_loading_active()||tutorial_recent()||pause_recent()||title_recent()||profile_recent())return;
   if(LD8(0x96ff99u)||LD8(0x96ff9au))return;
@@ -1652,7 +1812,8 @@
 - uint32_t bind=LD32(mesh+0x14);if(!title_mem(bind,66*64))return;
 -
 + uint32_t name=LD32(mesh),bones=LD32(mesh+0x10),sections=LD32(mesh+8),bind=LD32(mesh+0x14),live=LD32(params+8);
-+ if(!title_mem(name,32)||wd_stock_mesh_row(LD32(name),bones,sections)<0||LD32(params)!=0x44||LD32(params+4)!=bones||!title_mem(bind,bones*64u)||!title_mem(live,bones*64u))return;
++ int stock_row=title_mem(name,32)?wd_stock_mesh_row(LD32(name),bones,sections):-1;
++ if(stock_row<0||LD32(params)!=0x44||LD32(params+4)!=bones||!title_mem(bind,bones*64u)||!title_mem(live,bones*64u))return;
 + bool classic=bones==66&&LD32(name)-0xeef8a4b7u<=2u;
 + for(unsigned i=0;i<16;i++)if(!isfinite(LDF32(matrix+4*i)))return;
 + if(fabsf(LDF32(matrix+48))>1000.f||fabsf(LDF32(matrix+52))>5000.f||fabsf(LDF32(matrix+56))>1000.f)return;
@@ -1668,21 +1829,35 @@
 +  if(duo)live_presence_only(usm_now_ns());return;
 + }
 + if(!duo){if(classic){float pos[3]={LDF32(matrix+48),LDF32(matrix+52),LDF32(matrix+56)};dr_obj_solo_pose(pos,usm_now_ns());}return;}
-+ /* No guessed mapping of 66/67-bone non-Classic rigs. Transport remains
-+    active; pose rendering stays disabled until supported identity. */
-+ if(!classic){live_presence_only(usm_now_ns());return;}
++ /* Full actual bind bytes must equal the exact authored same-family
++    fingerprint. Each family has a unique authenticated rig tag;
++    mixed suits never reuse the local costume mesh. */
++ uint64_t rig;const uint32_t mesh_id=LD32(name);
++ if(bones!=66||!peer_rig_verify_runtime((unsigned)stock_row,H(bind),66u*64u,&rig)){
++  live_presence_only(usm_now_ns());return;
++ }
++ if(!peer_rig_sections_begin(&peer_section_proof,mesh_id,mesh,bind)){
++  live_presence_only(usm_now_ns());return;
++ }
++ atomic_store(&peer_section_owner,(uintptr_t)c);
++ /* New families require every distinct authored section remap observed in
++    the actual local stock shader. Classic retains its existing renderer
++    path, but any observed invalid remap also blocks it. */
++ if(stock_row!=3&&!peer_rig_sections_complete(&peer_section_proof)){
++  live_presence_only(usm_now_ns());return;
++ }
   static uint32_t lastLod;
-  if(lastLod!=LD32(name)){lastLod=LD32(name);vlog("[LOD] %08x\n",lastLod);}
-  uint64_t rig=0xeef8a4b7u;
+- if(lastLod!=LD32(name)){lastLod=LD32(name);vlog("[LOD] %08x\n",lastLod);}
+- uint64_t rig=0xeef8a4b7u;
 - for(unsigned i=0;i<66*16;i++)if(i%4!=3){float v=LDF32(bind+4*i);if(!isfinite(v)||fabsf(v)>100)return;rig^=(uint32_t)lrintf(v*1024.f);rig*=1099511628211ull;}
 - uint32_t live=LD32(params+8);if(!title_mem(live,66*64))return;
 - uintptr_t owner=atomic_load(&peer_owner_ctx);if(!owner){uintptr_t empty=0;atomic_compare_exchange_strong(&peer_owner_ctx,&empty,(uintptr_t)c);owner=atomic_load(&peer_owner_ctx);}if(owner!=(uintptr_t)c)return;
-+ for(unsigned i=0;i<66*16;i++)if(i%4!=3){float v=LDF32(bind+4*i);if(!isfinite(v)||fabsf(v)>100){live_presence_only(usm_now_ns());return;}rig^=(uint32_t)lrintf(v*1024.f);rig*=1099511628211ull;}
++ if(lastLod!=mesh_id){lastLod=mesh_id;vlog("[LOD] %08x verified family=%d\n",lastLod,stock_row);}
 + if(!title_mem(live,66*64))return;
   /* Current hero, world, owner Ctx, vertex format, bone count and mesh
      have been checked above. A new room can have a different hero address. */
   static uint64_t next_allocation_attempt;
-@@ -996,6 +1114,15 @@
+@@ -996,6 +1136,15 @@
   uint32_t args[4]={mesh,slot,slot+64,0};guest_call(0x770360u,4,args);
   if(i<4||i%30==0)vlog("[PEERDIAG] submit=%u sample=%u root=%.3f %.3f %.3f local=%.3f %.3f %.3f palette=%08x mesh=%08x\n",i,sample,(double)xyz[0],(double)xyz[1],(double)xyz[2],(double)x,(double)y,(double)z,palette,mesh);
   }
@@ -1698,7 +1873,7 @@
  }
  #endif
  
-@@ -1125,7 +1252,7 @@
+@@ -1125,7 +1274,7 @@
        static unsigned count;if(count++<8)vlog("[R9RADAR] anchor=%.2f %.2f yoff=%.2f\n",(double)cx,(double)cy,(double)g_radar_yoff);
  #endif
      }
@@ -1707,7 +1882,7 @@
  }
  
  void f_60cf40(Ctx* c) {  /* fe_distance_race::Draw: the whole animated widget at the right-hand boundary */
-@@ -1172,6 +1299,26 @@
+@@ -1172,6 +1321,26 @@
     is active. The nested +5cc object draws its PanelFile at return 632373.
     Confirm constructor-owned interface frames and active owner, never fog,
     a generic 3D draw or the unrelated corner minimap. */
@@ -1734,7 +1909,7 @@
  static _Atomic uint64_t r11_map_seen;
  bool usm_native_map_active(void){
   uint64_t n=usm_now_ns(),t=atomic_load(&r11_map_seen);
-@@ -1187,7 +1334,7 @@
+@@ -1187,7 +1356,7 @@
   if(!title_panel_name(first,"zm_interface_frame")||!title_panel_name(second,"zm_interface_frame2"))return false;
   unsigned matches=0;for(unsigned i=0;i<n;i++){uint32_t q=LD32(list+4*i);if(q==first)matches|=1;if(q==second)matches|=2;}
   if(matches!=3)return false;
@@ -1743,7 +1918,7 @@
   usm_pad_tutorial_forget();usm_touch_mark_direct_menu();
  #ifdef USM_HOST
   static unsigned traced;if(traced++<8)vlog("[R11MAP] native verified owner=%08x panel=%08x context=%d\n",a-0x5ccu,p,usm_pad_context_mode());
-@@ -2073,6 +2220,9 @@
+@@ -2073,6 +2242,9 @@
  }
  bool usm_panel_recent_punchkick(void){uint64_t t=panel_punchkick_seen,n=usm_now_ns();return t&&n>=t&&n-t<=650000000ull;}
  void f_77afe0(Ctx*c){
@@ -1753,7 +1928,7 @@
   pause_resume_invalidate();panel_mini_quad(c);
   if(pause_transition_panel(c))pause_transition_seen=usm_now_ns();
   r8_qte_visible_quad(c);
-@@ -2137,8 +2287,13 @@
+@@ -2137,8 +2309,13 @@
   return usm_profile_active()&&profile_stable(profile_actor)&&(!title_recent()||usm_title_seen<=seen);
  }
  bool usm_profile_key_enqueue(uint32_t ascii){
@@ -1769,7 +1944,7 @@
  }
  void usm_profile_clear_keys(void){pthread_mutex_lock(&profile_key_lock);profile_clear_locked();pthread_mutex_unlock(&profile_key_lock);}
  /* Original manager has seven actors. Slot 3 is title (6138f0),
-@@ -2170,10 +2325,10 @@
+@@ -2170,10 +2347,10 @@
   return usm_profile_active()&&t&&n>=t&&n-t<180000000ull;
  }
  bool usm_profile_back_request(void){
@@ -1783,7 +1958,7 @@
   if(ok){usm_profile_keys_clear(&profile_keys);profile_back_pending=gen;profile_back_requested=usm_now_ns();profile_back_busy=true;}
   pthread_mutex_unlock(&profile_key_lock);return ok;
  }
-@@ -2237,7 +2392,10 @@
+@@ -2237,7 +2414,10 @@
  static void profile_mark(uint32_t a){
   uint64_t prior_seen=atomic_load(&profile_seen),mark_now=usm_now_ns();
   if(profile_actor!=a||!prior_seen||mark_now<prior_seen||mark_now-prior_seen>2000000000ull){
@@ -2003,7 +2178,7 @@
  
      init_gui_gl();
      if(!s_prog||!s_font_tex){usm_free_title_art_ready(false);usm_wardrobe_renderer_ready(false);usm_wardrobe_presented(false,wd_now);return;}
-@@ -1127,9 +1165,75 @@
+@@ -1127,9 +1165,79 @@
          else if(wd_scope!=1)usm_wardrobe_presented(false,wd_now);
          cleanup_gui_gl_state();return;
      }usm_free_title_art_ready(false);}
@@ -2055,11 +2230,15 @@
 +    }
 +    if(guideWorld){
 +      char status[80];
-+      extern int live_local_connection_stage(void);int stage=live_local_connection_stage();
-+      if(stage<0)snprintf(status,sizeof status,"ROOM START FAILED");
-+      else if(connected==expected&&stage==1)snprintf(status,sizeof status,"ONLINE  %u/%u  NO POSE",connected+1,expected+1);
++      extern int live_local_connection_stage(void);extern unsigned live_compatible_peers(void);extern int live_room_health(void);int stage=live_local_connection_stage(),health=live_room_health();unsigned posePeers=live_compatible_peers();
++      if(stage==-2||health==3){snprintf(status,sizeof status,"ROOM CLOSED");labels=0;markers=0;}
++      else if(stage<0)snprintf(status,sizeof status,"ROOM START FAILED");
++      else if(health==1)snprintf(status,sizeof status,"RECONNECTING  %u/%u",connected+1,expected+1);
++      else if(health==2)snprintf(status,sizeof status,"PEER OFFLINE  %u/%u",connected+1,expected+1);
++      else if(connected==expected&&(stage==1||!posePeers))snprintf(status,sizeof status,"ONLINE  %u/%u  NO POSE",connected+1,expected+1);
++      else if(connected==expected&&posePeers<expected)snprintf(status,sizeof status,"ONLINE  %u/%u  %u POSE",connected+1,expected+1,posePeers);
 +      else if(connected==expected)snprintf(status,sizeof status,"ONLINE  %u/%u",connected+1,expected+1);
-+      else if(recovering)snprintf(status,sizeof status,"RECONNECTING  %u/%u",connected+1,expected+1);
++      else if(recovering)snprintf(status,sizeof status,"PEER OFFLINE  %u/%u",connected+1,expected+1);
 +      else snprintf(status,sizeof status,"WAITING  %u/%u",connected+1,expected+1);
 +      draw_rect(493,12,294,34,.02f,.02f,.025f,.8f);flush_verts(0);
 +      draw_text_box(500,14,280,30,1.3f,status,1,connected==expected?.55f:1.f,connected==expected?1.f:.76f,.58f,1);flush_verts(1);
@@ -3355,14 +3534,34 @@
  static int unequal(const uint8_t*a,const uint8_t*b,int n){unsigned d=0;while(n--)d|=*a++^*b++;return d!=0;}
  static bool objective_mac(const uint8_t k[32],const void*p,size_t n,uint8_t out[32]){
  #ifdef __APPLE__
-@@ -200,9 +209,17 @@
+@@ -200,9 +209,37 @@
  static void live_receive(uint64_t now,uint64_t rig);
  static uint64_t tx,lastPulse;
  static uint32_t pulseSeq;
 +/* UI status only. 1 = transport initialized, no verified local pose;
 + * 2 = local verified Classic rig streaming; -1 = room setup failed. */
 +static _Atomic int local_connection_stage;
++static _Atomic unsigned compatible_peer_count;
++static uint64_t matched_rig_at[2];
++unsigned live_compatible_peers(void){return atomic_load(&compatible_peer_count);}
++static void matched_rig_update(uint64_t now){
++ unsigned n=0;if(activeRig)for(unsigned i=0;i<2;i++)if(matched_rig_at[i]&&now>=matched_rig_at[i]&&now-matched_rig_at[i]<=650000000ull)n++;
++ atomic_store(&compatible_peer_count,n);
++}
++static void rig_transition(uint64_t rig){
++ if(activeRig==rig)return;
++ activeRig=rig;tx=0;local_web=(WebPath){0};
++ memset(matched_rig_at,0,sizeof matched_rig_at);atomic_store(&compatible_peer_count,0);
++ memset(cached_at,0,sizeof cached_at);
++ for(unsigned i=0;i<2;i++){
++  streams[i].n=0;streams[i].playing=false;streams[i].pose_stale=true;
++  memset(remotes[i].assembly,0,sizeof remotes[i].assembly);
++ }
++ /* Replay windows, room/seat and pulse sequence are intentionally retained. */
++}
++
 +int live_local_connection_stage(void){return atomic_load(&local_connection_stage);}
++int live_room_health(void){return room_health();}
 +
  void live_close(void){
  #ifdef USM_R18_ORIGINAL_OBSERVATION
@@ -3373,17 +3572,22 @@
  #endif
   event_reset();
   drs_reset(&objectives);drp_close(&objective_save);memset(&objective_rules,0,sizeof objective_rules);memset(objective_digest,0,sizeof objective_digest);
-@@ -211,39 +228,64 @@
+@@ -211,39 +248,65 @@
  
   if(nearby){room_stop();nearby=false;}else if(ready){if(inviteMode)duo_link_close(&invited);else duo_close(&conn);}
   inviteMode=false;memset(activeRoom,0,sizeof activeRoom);memset(liveName,0,sizeof liveName);
 - ready=attempt=false;memset(streams,0,sizeof streams);showing=0;memset(key,0,sizeof key);tx=lastPulse=0;
+- activeRig=0;memset(remotes,0,sizeof remotes);memset(repair,0,sizeof repair);memset(cached_at,0,sizeof cached_at);local_web=(WebPath){0};seq=pulseSeq=count=0;
 + if(duo_guide_reset)duo_guide_reset();
 + ready=attempt=false;atomic_store(&local_connection_stage,0);memset(streams,0,sizeof streams);showing=0;memset(key,0,sizeof key);tx=lastPulse=0;
-  activeRig=0;memset(remotes,0,sizeof remotes);memset(repair,0,sizeof repair);memset(cached_at,0,sizeof cached_at);local_web=(WebPath){0};seq=pulseSeq=count=0;
- }
++ activeRig=0;memset(matched_rig_at,0,sizeof matched_rig_at);atomic_store(&compatible_peer_count,0);memset(remotes,0,sizeof remotes);memset(repair,0,sizeof repair);memset(cached_at,0,sizeof cached_at);local_web=(WebPath){0};seq=pulseSeq=count=0;
++}
++static bool live_room_closed(void){
++ if(!nearby||room_health()!=3)return false;
++ rig_transition(0);atomic_store(&local_connection_stage,-2);return true;
++}
 +bool live_start(uint64_t now){
-+ if(attempt)return ready;
++ if(attempt)return ready&&!live_room_closed();
 + attempt=true;objective_opt_in=dr_obj_rule(&objective_rules,objective_digest);ready=setup(now);if(ready&&nearby){unsigned cfg=room_event();if(duo_guide_expected)duo_guide_expected(cfg%10-1);event_open(cfg/10,cfg%10);
 +#ifdef USM_R18_ORIGINAL_OBSERVATION
 + r18_original_open(cfg%10,now/1000000);
@@ -3396,10 +3600,10 @@
 +
 +
 + atomic_store(&local_connection_stage,ready?1:-1);return ready;
-+}
+ }
  void live_pulse(uint64_t now){
 - if(!ready||!activeRig||!online_ready(now))return;
-+ if(!ready||!online_ready(now))return;
++ if(!ready||live_room_closed()||!online_ready(now))return;
   objective_tick(now);
   live_receive(now,activeRig);event_tick(now/1000000);
  #ifdef USM_R18_ORIGINAL_OBSERVATION
@@ -3411,8 +3615,9 @@
   objective_completed();objective_publish();
   if(!objective_ready())return;
  
-  for(int i=0;i<2;i++)playout_poll(&streams[i],now/1000000);
+- for(int i=0;i<2;i++)playout_poll(&streams[i],now/1000000);
 - if(!tx||now-tx<240000000||now-lastPulse<300000000)return;
++ for(int i=0;i<2;i++)playout_poll(&streams[i],now/1000000);matched_rig_update(now);
 + if((tx&&now>=tx&&now-tx<240000000)||(lastPulse&&now>=lastPulse&&now-lastPulse<300000000))return;
   Packet p;memset(&p,0,sizeof p);p.magic=0x334f5355;p.slot=slot;p.seq=++pulseSeq;p.index=6;
   memcpy(p.meta,activeRoom,16);
@@ -3424,10 +3629,7 @@
 +void live_presence_only(uint64_t now){
 + if(!live_start(now))return;
 + atomic_store(&local_connection_stage,1);
-+ if(activeRig){
-+  activeRig=0;tx=0;local_web=(WebPath){0};
-+  for(unsigned i=0;i<2;i++){streams[i].n=0;streams[i].playing=false;streams[i].pose_stale=true;}
-+ }
++ rig_transition(0);
 + if(!lastPulse||now<lastPulse||now-lastPulse>=300000000ull)live_pulse(now);
 +}
  bool livePose(unsigned mode,uint64_t rig,uint64_t now,const float r[16],const float w[66][16],float out[16],float bones[66][16],unsigned *sample){
@@ -3442,13 +3644,14 @@
 -
 +  if(!live_start(now))return false;
   if(!ready||!valid(r,5000))return false;
-  WebPath rope=local_web;local_web=(WebPath){0};activeRig=rig;
+- WebPath rope=local_web;local_web=(WebPath){0};activeRig=rig;
++ if(!rig)return false;WebPath rope=local_web;rig_transition(rig);local_web=(WebPath){0};
   if(!online_ready(now))return false;
 + atomic_store(&local_connection_stage,2);
   if(objective_opt_in){objective_city_seen=now;memcpy(objective_pos,r+12,sizeof objective_pos);objective_tick(now);live_receive(now,rig);objective_completed();objective_publish();if(!objective_ready())return false;}
   if(now-tx>=33000000){
    Packet packet;memset(&packet,0,sizeof packet);packet.magic=0x334f5355;packet.slot=slot;packet.seq=++seq;packet.rig=rig;
-@@ -271,6 +313,9 @@
+@@ -271,6 +334,9 @@
  #ifdef USM_R18_ORIGINAL_OBSERVATION
   r18_original_tick(now/1000000);
  #endif
@@ -3458,7 +3661,7 @@
   }
   if(++count%250==0)fprintf(stderr,"[PLAY] frames=%u mix=%u held=%u late=%u reorder=%u disconnect=%u delay=%.1f\n",count,streams[showing].blends,streams[showing].held,streams[showing].late,streams[showing].reorders,streams[showing].disconnects,streams[showing].delay);
   bool shown=present_pose(&streams[0],now/1000000,out,bones,sample);
-@@ -289,7 +334,9 @@
+@@ -289,7 +355,9 @@
    if(n>0&&!memcmp(&b,"DRP1",4)){if(objective_opt_in){drs_receive(&objectives,(const uint8_t*)&b,DRS_PACKET,now/1000000);objective_publish();}continue;}
    if(!objective_ready())continue;
    if((nearby?n!=DUO_PACKET_WIRE_SIZE:n<=0)||b.magic!=0x334f5355||(nearby?room_source(slot,b.slot)<0:b.slot!=1-slot)||b.index>
@@ -3469,7 +3672,7 @@
    (nearby?8u:7u)
  #else
    7u
-@@ -298,17 +345,22 @@
+@@ -298,17 +366,28 @@
    if(b.index==7){event_read(&b,now/1000000);continue;}
  #ifdef USM_R18_ORIGINAL_OBSERVATION
    if(b.index==8){r18_original_read(&b,now/1000000);continue;}
@@ -3489,14 +3692,21 @@
     continue;
    }
 -  if(b.rig!=rig){static bool once;if(!once)fprintf(stderr,"[LIVE] rig mismatch\n");once=true;continue;}
-+  if(!rig||b.rig!=rig){static bool once;if(!once)fprintf(stderr,"[LIVE] rig mismatch\n");once=true;continue;}
++  if(!rig||b.rig!=rig){
++   if(b.index<=5&&uso2_newer(b.seq,peer->last,peer->seen!=0)){
++    matched_rig_at[who]=0;streams[who].n=0;streams[who].playing=false;streams[who].pose_stale=true;
++    matched_rig_update(now);
++   }
++   static bool once;if(!once)fprintf(stderr,"[LIVE] rig mismatch\n");once=true;continue;
++  }
    USO2Frame f;
    if(b.format!=2||!uso2_decode(b.meta,sizeof b.meta,key,activeRoom,&f)||f.kind!=USO2_POSE||f.slot!=b.slot||f.seq!=b.seq)continue;
    float root[16]={0};root[15]=1;memcpy(root+12,f.pos,12);
-@@ -342,6 +394,7 @@
+@@ -342,6 +421,8 @@
    for(int j=0;j<66;j++){ok&=valid(peer->partial[j],5000);for(int a=12;a<15;a++)ok&=fabsf(peer->partial[j][a]-root[a])<16;}
    if(!ok)continue;
    if(!queue_pose(&streams[who],now/1000000,f.tick,b.seq,root,peer->partial))continue;
++  matched_rig_at[who]=now;matched_rig_update(now);
 +  if(duo_guide_pose_authenticated)duo_guide_pose_authenticated(who,now);
    if(!peer->seen||step>0){peer->seen=!peer->seen||step>=64?1:(peer->seen<<step)|1;peer->last=b.seq;}
    else peer->seen|=1ull<<(-step);
@@ -3918,9 +4128,110 @@
 + if(!d->pending_valid||(d->last_sent&&now-d->last_sent<UOS_RETRY_MS))return false;
 + *out=d->pending;d->last_sent=now?now:1;return true;
 +}
+--- /dev/null
++++ b/simulator-smoke/online-prep/duo-integration/peer_rig_family.h
+@@ -0,0 +1,98 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++#include <stddef.h>
++#include <string.h>
++#include <math.h>
++#ifdef __APPLE__
++#include <CommonCrypto/CommonDigest.h>
++#else
++#include <openssl/sha.h>
++#endif
++/* Owner stock PCM proof: exact full 66x16 float bind byte sequences and
++ * section-remap fingerprints for the four supported stock 66-bone families.
++ * Hashes only, no source mesh data. A family-specific tag maps injectively
++ * to one full validated digest; Classic/Wrestling never share a tag even
++ * with byte-identical binds. Unsupported mats/67 bones fail closed. */
++typedef struct{unsigned row;uint64_t tag;uint8_t digest[32];} PeerRigFamily;
++static const PeerRigFamily peer_rig_families[]={
++ {0,UINT64_C(0xf5c26219afdf64c1),{0x41,0x4e,0x1e,0x38,0x7a,0x12,0xa8,0x20,0x29,0xfb,0x2a,0xbe,0xc6,0x30,0x07,0x01,0xae,0x1f,0x31,0x6c,0xf5,0xce,0xb6,0x2c,0xe0,0x33,0xff,0x03,0x2f,0xd5,0x59,0x5f}},
++ {3,UINT64_C(0x37a9878267b72b63),{0x12,0x69,0x37,0x95,0x53,0x2a,0xa5,0x2e,0xa4,0x00,0xfd,0x2c,0xd1,0x57,0x7a,0x46,0x7d,0x05,0x8b,0x8f,0x1d,0x6c,0x87,0xfe,0x61,0x09,0x78,0xc0,0xfd,0x30,0x78,0x5f}},
++ {4,UINT64_C(0x0847cbe0bd39681a),{0x12,0x82,0x3e,0x86,0xad,0xbe,0x8e,0x47,0xb2,0x9f,0xe4,0xd8,0x9f,0x03,0x87,0x46,0xa9,0x4b,0x96,0x77,0xcb,0x96,0x53,0x3b,0x84,0xf4,0xf9,0xd4,0x38,0x87,0x04,0xeb}},
++ {5,UINT64_C(0x5ef846f756c53ac5),{0x12,0x69,0x37,0x95,0x53,0x2a,0xa5,0x2e,0xa4,0x00,0xfd,0x2c,0xd1,0x57,0x7a,0x46,0x7d,0x05,0x8b,0x8f,0x1d,0x6c,0x87,0xfe,0x61,0x09,0x78,0xc0,0xfd,0x30,0x78,0x5f}},
++};
++static inline const PeerRigFamily*peer_rig_family(unsigned row){
++ for(unsigned i=0;i<sizeof peer_rig_families/sizeof peer_rig_families[0];i++)if(peer_rig_families[i].row==row)return &peer_rig_families[i];return NULL;
++}
++static inline bool peer_rig_sha(const void*bytes,size_t n,uint8_t digest[32]){
++#ifdef __APPLE__
++ return CC_SHA256(bytes,(CC_LONG)n,digest)!=NULL;
++#else
++ return SHA256(bytes,n,digest)!=NULL;
++#endif
++}
++static inline bool peer_rig_verify(unsigned row,const void*bytes,size_t n,uint64_t*out){
++ const PeerRigFamily*f=peer_rig_family(row);if(out)*out=0;if(!f||!bytes||!out||n!=66u*64u)return false;
++ uint8_t digest[32];if(!peer_rig_sha(bytes,n,digest)||memcmp(digest,f->digest,sizeof digest))return false;*out=f->tag;return true;
++}
++/* Existing Classic device renderer used live bind matrices without static
++ * byte-hash equality. Loader representation could legitimately differ.
++ * The actual original Classic mesh+LOD tuple is checked by the caller;
++ * preserve compatibility only if both endpoints derive the SAME tag
++ * from the full runtime digest. Reserved C1 tag namespace cannot overlap
++ * any authored family tag, including Wrestling's identical file binds. */
++static inline bool peer_rig_verify_runtime(unsigned row,const void*bytes,size_t n,uint64_t*out){
++ if(peer_rig_verify(row,bytes,n,out))return true;
++ if(!out||!bytes||row!=3||n!=66u*64u)return false;
++ const uint8_t*p=bytes;
++ for(unsigned i=0;i<66;i++)for(unsigned j=0;j<16;j++){
++  float f;memcpy(&f,p+64u*i+4u*j,4);
++  if(!isfinite(f)||fabsf(f)>100.f)return false;
++  if(j%4==3&&fabsf(f-(j==15?1.f:0.f))>.002f)return false;
++ }
++ uint8_t digest[32],domain[48]={0},tag_bytes[32];
++ if(!peer_rig_sha(bytes,n,digest))return false;
++ memcpy(domain,"USM-CLASSIC-RIG",15);memcpy(domain+16,digest,32);
++ if(!peer_rig_sha(domain,sizeof domain,tag_bytes))return false;
++ uint64_t tag=UINT64_C(0xc100000000000000);for(unsigned i=0;i<7;i++)tag|=(uint64_t)tag_bytes[i]<<(8*i);
++ *out=tag;return true;
++}
++typedef struct{uint32_t mesh_id;unsigned unique;uint64_t hash[20];} PeerRigSections;
++static const PeerRigSections peer_rig_sections[]={
++ {0xa33ea207u,18,{UINT64_C(0x9a65aa00c545d0b9),UINT64_C(0xcf60f8d2ac759d07),UINT64_C(0xe48084b8d9f9c687),UINT64_C(0x03a85f136a639810),UINT64_C(0x34f603976890d7b1),UINT64_C(0xcad476f2df495c44),UINT64_C(0x78e776d129c794a8),UINT64_C(0x5abb4cb12f37d2be),UINT64_C(0xae6df23216d8d053),UINT64_C(0x95f75c90d7b96d06),UINT64_C(0x64165d40aef7c65b),UINT64_C(0xdad17e74081a0eb7),UINT64_C(0xa9abf4ed9730e5e7),UINT64_C(0x58f98cf1fc2fb4cd),UINT64_C(0x5f4e758238631920),UINT64_C(0x10e5d03d731c7bef),UINT64_C(0x3acda54cadecfc70),UINT64_C(0x26a7c1686bceb436)}},
++ {0xa33ea208u,14,{UINT64_C(0xfa0c2c98e740cab8),UINT64_C(0xe7c98baba3a24382),UINT64_C(0x42692c5ee8dc4137),UINT64_C(0xbaad4e33f9891f9c),UINT64_C(0x24c7fe76579b2fa1),UINT64_C(0xa9f6041286e04f5e),UINT64_C(0x71a8efb6a9ac7805),UINT64_C(0x46b79240e43c3af8),UINT64_C(0x55e6dcba959230e7),UINT64_C(0xced47fc8409c122a),UINT64_C(0xdd16200fab0e9265),UINT64_C(0x59df1090670a9150),UINT64_C(0x02771aff28a903ff),UINT64_C(0x9a65aa00c545d0b9)}},
++ {0xa33ea209u,10,{UINT64_C(0x12ebd3e05152ed53),UINT64_C(0xff5a757fcb902fac),UINT64_C(0xf3dc6fa8f18788e0),UINT64_C(0xb1707ee91526217c),UINT64_C(0xce9ef4726f60a90a),UINT64_C(0x9b744b26378868df),UINT64_C(0x0ea2a63dd9c43850),UINT64_C(0xb8117eb7d8799616),UINT64_C(0x4108456885027d7f),UINT64_C(0x6eeb59b199ec43dc)}},
++ {0xeef8a4b7u,10,{UINT64_C(0x0cb6efd1beaf2baf),UINT64_C(0xc72779e6fb5fcb02),UINT64_C(0x6a28044845943182),UINT64_C(0xa0de2c82c6bcc210),UINT64_C(0x662ee123665267c6),UINT64_C(0x5cb300a6ab2ee310),UINT64_C(0x1bc8b22105136aa4),UINT64_C(0xd9a0f7cd347459f1),UINT64_C(0x21afd256dc63a533),UINT64_C(0x9a65aa00c545d0b9)}},
++ {0xeef8a4b8u,15,{UINT64_C(0xeedd4a881a4b8b12),UINT64_C(0x305a3b2ea729ac9e),UINT64_C(0x2005d8bb0fb0f7c0),UINT64_C(0x698e97f870feca81),UINT64_C(0x5c27ece7f8b153f9),UINT64_C(0xb8f261292a7dcee6),UINT64_C(0x0c2897907b726aaa),UINT64_C(0xf9d919d8068fd230),UINT64_C(0x92e1db8459c21410),UINT64_C(0xc6be9c7929305c15),UINT64_C(0xaafd472c1af28188),UINT64_C(0x0f2cbfcd41eec036),UINT64_C(0x2fe467755e1022f9),UINT64_C(0x4481c45311cc0691),UINT64_C(0x9a65aa00c545d0b9)}},
++ {0xeef8a4b9u,6,{UINT64_C(0x258a7187e67b8b2f),UINT64_C(0xbf6de65acfdb588a),UINT64_C(0xe85cf70113a074b9),UINT64_C(0xde6ed7973ad9284e),UINT64_C(0xf74fbd9d7f442534),UINT64_C(0x264b3a15d5fe1cca)}},
++ {0x9ce9e726u,10,{UINT64_C(0x63e8d7f6672ea91e),UINT64_C(0x24bcb836c7299cfb),UINT64_C(0x794be8def4844d02),UINT64_C(0xb15aa33d9e939953),UINT64_C(0x42c6d49061de7f5b),UINT64_C(0x02d866b4d4e4cc83),UINT64_C(0xab88cbdfe510b402),UINT64_C(0x7e17825429045a00),UINT64_C(0x91fcf0904a0a7f25),UINT64_C(0xfc492fa2ac1a6579)}},
++ {0x9ce9e727u,13,{UINT64_C(0x2fad474a1697c760),UINT64_C(0x0707a38cacd21753),UINT64_C(0x8834a4e74c7f6fbd),UINT64_C(0x12e642accc7418a2),UINT64_C(0x2fb76fc7fe5fffba),UINT64_C(0x68fd4a7110b02ce8),UINT64_C(0x4f73bb8ead1d2f5e),UINT64_C(0x2e03234a5b2eed98),UINT64_C(0x100e8595ab383cc3),UINT64_C(0x288b87c5eaefec17),UINT64_C(0xdf8c3f2c3c940c36),UINT64_C(0x6ba1a04717a95168),UINT64_C(0xbe18f20990454867)}},
++ {0x9ce9e728u,8,{UINT64_C(0x96ff062e06921b10),UINT64_C(0x4b34cc0065510029),UINT64_C(0xd8ad721bf312beaf),UINT64_C(0xd39ee1097287b3c5),UINT64_C(0x9e2cf9b4304d4da4),UINT64_C(0xc426abf848466092),UINT64_C(0xcb0204902765276f),UINT64_C(0xb5615f73b9130823)}},
++ {0x30cc68e3u,13,{UINT64_C(0x6feb8d5125d00db9),UINT64_C(0xa044f150d5b795e5),UINT64_C(0xf1e3144ba83908bb),UINT64_C(0x05dc7deb942b435f),UINT64_C(0x721bc7e7ef603a7e),UINT64_C(0x6c104feb056584ef),UINT64_C(0x7102398525541ccb),UINT64_C(0x8029e83d4cc66341),UINT64_C(0x9f346553f7ef332a),UINT64_C(0x6adc20237d8d1351),UINT64_C(0xd12ff54433fa9727),UINT64_C(0x5134dbd7f2d8b82f),UINT64_C(0x9a65aa00c545d0b9)}},
++ {0x30cc68e4u,14,{UINT64_C(0x3894bce2c9b86ae0),UINT64_C(0xfc0800450cfdebf1),UINT64_C(0x48cd9eec6a90e8a6),UINT64_C(0xc1e76f9eb7fd5f8c),UINT64_C(0x3b8ca235637a61cd),UINT64_C(0x35a95fde464a1684),UINT64_C(0xd04e4a125dd679a6),UINT64_C(0x7daf289f09847b89),UINT64_C(0x70033354f4f9cf4d),UINT64_C(0xd0e1ffe6a01e2601),UINT64_C(0x6f50d8d68efb16a5),UINT64_C(0x799ac6fde188223b),UINT64_C(0x15b4f0b016acdc5c),UINT64_C(0x2a6a3acdab834371)}},
++ {0x30cc68e5u,10,{UINT64_C(0x09f4b2e73f71f71a),UINT64_C(0x37846429b6da5179),UINT64_C(0xc991298302b1e805),UINT64_C(0x4bf8291b4df9bae4),UINT64_C(0x867fa22b73b3d694),UINT64_C(0x15d3b6cd6321b701),UINT64_C(0x104db51273683022),UINT64_C(0x4a723d345cdcb12f),UINT64_C(0x38e96e3167da9090),UINT64_C(0x97fb854f30cb0572)}},
++};
++typedef struct{uint32_t id,mesh,bind;uint32_t mask;bool invalid;} PeerRigSectionProof;
++static inline const PeerRigSections*peer_rig_section_spec(uint32_t id){
++ for(unsigned i=0;i<sizeof peer_rig_sections/sizeof peer_rig_sections[0];i++)if(peer_rig_sections[i].mesh_id==id)return &peer_rig_sections[i];return NULL;
++}
++static inline bool peer_rig_sections_begin(PeerRigSectionProof*p,uint32_t id,uint32_t mesh,uint32_t bind){
++ if(!p||!mesh||!bind||!peer_rig_section_spec(id))return false;
++ if(p->id!=id||p->mesh!=mesh||p->bind!=bind)*p=(PeerRigSectionProof){.id=id,.mesh=mesh,.bind=bind};
++ return !p->invalid;
++}
++static inline uint64_t peer_rig_remap_hash(const uint16_t*ids,unsigned n){
++ if(!ids||!n||n>20)return 0;uint64_t h=UINT64_C(1469598103934665603);
++ h=(h^n)*UINT64_C(1099511628211);
++ for(unsigned i=0;i<n;i++){if(ids[i]>=66)return 0;h=(h^ids[i])*UINT64_C(1099511628211);}return h;
++}
++static inline bool peer_rig_sections_note(PeerRigSectionProof*p,uint32_t mesh,const uint16_t*ids,unsigned n){
++ if(!p||!mesh||mesh!=p->mesh||p->invalid)return false;
++ const PeerRigSections*s=peer_rig_section_spec(p->id);uint64_t h=peer_rig_remap_hash(ids,n);
++ if(h&&s)for(unsigned i=0;i<s->unique;i++)if(h==s->hash[i]){p->mask|=1u<<i;return true;}
++ p->invalid=true;return false;
++}
++static inline bool peer_rig_sections_complete(const PeerRigSectionProof*p){
++ if(!p||p->invalid)return false;const PeerRigSections*s=peer_rig_section_spec(p->id);
++ return s&&p->mask==((1u<<s->unique)-1u);
++}
 --- a/simulator-smoke/online-prep/native-wire/Nearby.inc
 +++ b/simulator-smoke/online-prep/native-wire/Nearby.inc
-@@ -1,31 +1,38 @@
+@@ -1,52 +1,84 @@
  #import <MultipeerConnectivity/MultipeerConnectivity.h>
  #include "room.h"
 -#ifdef USM_R18_ORIGINAL_OBSERVATION
@@ -3945,6 +4256,7 @@
 +@property(nonatomic) uint64_t launchSent;
 +@property(nonatomic) ULStage launchSentStage;
 +@property(nonatomic) NSUInteger retryGeneration;
++@property(nonatomic) uint64_t reconnectStart;
 +@property(nonatomic) BOOL reconnecting;
  @property(nonatomic,copy) NSString *code,*ticket,*error;
  @property(nonatomic,weak) UIViewController *ui;
@@ -3955,7 +4267,9 @@
  @end
  static RoamRoom *activeRoomUI;
  #include <stdatomic.h>
- static _Atomic int sharedDensity=-1;
+-static _Atomic int sharedDensity=-1;
++static _Atomic int sharedDensity=-1,roomHealth;
++int room_health(void){return atomic_load(&roomHealth);}
  int room_density(void){return atomic_load(&sharedDensity);}
  extern int local_density_index(void);
 -static MCSession *newSession(RoamRoom*r){
@@ -3967,7 +4281,39 @@
  }
  static BOOL transmit(MCSession*s,NSData*d,BOOL reliable){
   NSArray *peers=s.connectedPeers;
-@@ -41,12 +48,14 @@
+  return peers.count==1&&[s sendData:d toPeers:peers withMode:reliable?MCSessionSendDataReliable:MCSessionSendDataUnreliable error:nil];
+ }
+ static RoamRoom *currentRoom(void){@synchronized(RoamRoom.class){return activeRoomUI;}}
++static void setRoomHealth(RoamRoom*r,int health){@synchronized(RoamRoom.class){if(activeRoomUI==r)atomic_store(&roomHealth,health);}}
+ void room_stop(void){
+- RoamRoom*r;@synchronized(RoamRoom.class){r=activeRoomUI;activeRoomUI=nil;atomic_store(&sharedDensity,-1);}
++ RoamRoom*r;@synchronized(RoamRoom.class){r=activeRoomUI;activeRoomUI=nil;atomic_store(&sharedDensity,-1);atomic_store(&roomHealth,0);}
+  if(!r)return;
+- @synchronized(r){r.closed=YES;[r.queue removeAllObjects];r.ticket=nil;}
+- dispatch_async(dispatch_get_main_queue(),^{[r.ad stopAdvertisingPeer];[r.browser stopBrowsingForPeers];for(MCSession*s in r.links){s.delegate=nil;[s disconnect];}});
++ NSString*ticket;BOOL notify;
++ @synchronized(r){r.closed=YES;[r.queue removeAllObjects];ticket=r.ticket;notify=r.host&&r.offered&&ticket!=nil;r.ticket=nil;}
++ dispatch_async(dispatch_get_main_queue(),^{
++  [r.ad stopAdvertisingPeer];[r.browser stopBrowsingForPeers];
++  BOOL sent=NO;
++  /* A host closing after partial RUN or during gameplay should explicitly
++   * end the approved room rather than strand clients in reconnect forever.
++   * Best-effort reliable authenticated close; disconnect timeout is fallback. */
++  if(notify){
++   DuoInvite v={0};if(duo_invite_decode(ticket.UTF8String,&v)){
++    for(NSUInteger i=0;i<r.links.count;i++){
++     MCSession*s=r.links[i];MCPeerID*p=r.approvedPeers[sessionKey(s)];uint8_t control[UL_CTRL_BYTES];
++     if(p&&[s.connectedPeers containsObject:p]&&ul_control_encode(UL_ABORT_CMD,(unsigned)i+1,v.room,v.key,control))
++      sent|=transmit(s,[NSData dataWithBytes:control length:sizeof control],YES);
++    }
++   }
++   volatile uint8_t*w=(volatile uint8_t*)&v;for(size_t i=0;i<sizeof v;i++)w[i]=0;
++  }
++  for(MCSession*s in r.links)s.delegate=nil;
++  void(^closeLinks)(void)=^{for(MCSession*s in r.links)[s disconnect];};
++  if(sent)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,350*NSEC_PER_MSEC),dispatch_get_main_queue(),closeLinks);else closeLinks();
++ });
+ }
  unsigned room_event(void){RoamRoom*r=currentRoom();return (unsigned)(r.activity*10+r.capacity);}
  int room_take(const DuoConfig*c){
   RoamRoom*r=currentRoom();if(!r)return -1;
@@ -3984,7 +4330,7 @@
  }
  void room_forward(int sender,const void*p,size_t n){
   RoamRoom*r=currentRoom();if(!r||!r.host||!room_frame(0,sender,p,n))return;
-@@ -68,78 +77,184 @@
+@@ -68,78 +100,199 @@
  - (void)advertiser:(MCNearbyServiceAdvertiser*)a didNotStartAdvertisingPeer:(NSError*)e{dispatch_async(dispatch_get_main_queue(),^{self.error=@"Allow local network access in Settings.";});}
  - (void)browser:(MCNearbyServiceBrowser*)b didNotStartBrowsingForPeers:(NSError*)e{dispatch_async(dispatch_get_main_queue(),^{self.error=@"Local discovery unavailable.";});}
  - (void)browser:(MCNearbyServiceBrowser*)b lostPeer:(MCPeerID*)p{}
@@ -3998,8 +4344,18 @@
 +- (void)retryDiscovery:(NSUInteger)generation{
 + if(self.closed||!self.reconnecting||generation!=self.retryGeneration)return;
 + if([self allLinksConnected]){
-+  self.reconnecting=NO;
++  self.reconnecting=NO;self.reconnectStart=0;setRoomHealth(self,0);
 +  if(self.host){if(self.offered)[self.ad stopAdvertisingPeer];}else if(self.offered)[self.browser stopBrowsingForPeers];
++  return;
++ }
++ if(self.reconnectStart&&lobbyTime()-self.reconnectStart>=UL_RECONNECT_TTL_MS){
++  self.reconnecting=NO;self.retryGeneration++;
++  unsigned healthy=0;for(MCSession*s in self.links)if(s.connectedPeers.count==1)healthy++;
++  // Host with another live seat may keep playing. Client without host or
++  // host with no seats left gets terminal status, not endless retries.
++  int health=(int)ul_reconnect_timeout_health(self.host,healthy);setRoomHealth(self,health);
++  [self.ad stopAdvertisingPeer];[self.browser stopBrowsingForPeers];
++  if(!self.started)self.error=@"Room disconnected before launch. Rejoin.";
 +  return;
 + }
 + if(self.host){
@@ -4126,10 +4482,10 @@
 + if(approved){
 +  if(![p isEqual:approved]){[s disconnect];return;}
 +  if(state==MCSessionStateConnected&&[self allLinksConnected]){
-+   self.reconnecting=NO;self.retryGeneration++;self.launchSent=0;
++   self.reconnecting=NO;self.retryGeneration++;self.reconnectStart=0;self.launchSent=0;setRoomHealth(self,0);
 +   if(self.host){if(self.offered)[self.ad stopAdvertisingPeer];}else if(self.offered)[self.browser stopBrowsingForPeers];
 +  }else if(state==MCSessionStateNotConnected&&!self.reconnecting){
-+   self.reconnecting=YES;[self retryDiscovery:++self.retryGeneration];
++   self.reconnecting=YES;self.reconnectStart=lobbyTime();setRoomHealth(self,1);[self retryDiscovery:++self.retryGeneration];
 +  }
 +  return;
 + }
@@ -4144,7 +4500,9 @@
   dispatch_async(dispatch_get_main_queue(),^{
 - if(self.closed||self.started||![s.connectedPeers containsObject:p])return;
 - NSString*m=[[NSString alloc]initWithData:d encoding:NSASCIIStringEncoding];
-- if(self.host){
++ if(self.closed||![s.connectedPeers containsObject:p]||![p isEqual:self.invitedPeers[sessionKey(s)]])return;
++ NSUInteger index=[self.links indexOfObjectIdenticalTo:s];if(index==NSNotFound)return;
+  if(self.host){
 - if(!self.offered&&[m isEqual:@"YES"]){[self.acks addObject:s];[self offer];}
 - else if(self.offered&&[m isEqual:@"ACK"]){
 - [self.acks addObject:s];if(self.acks.count==self.capacity-1){
@@ -4157,9 +4515,6 @@
 - DuoInvite v={0};NSInteger density=[m characterAtIndex:1]-48;if(density<0||density>4)return;self.density=density;NSInteger mode=[m characterAtIndex:2]-48,num=[m characterAtIndex:3]-48;if(mode<0||mode>2||num<2||num>3||[m characterAtIndex:0]-48>=num)return;self.activity=mode;self.capacity=num;NSString*t=[m substringFromIndex:4];if(!duo_invite_decode(t.UTF8String,&v))return;
 - self.ticket=t;self.seat=[m characterAtIndex:0]-'0';self.offered=YES;[self.browser stopBrowsingForPeers];transmit(s,[@"ACK" dataUsingEncoding:NSASCIIStringEncoding],YES);
 - }}
-+ if(self.closed||![s.connectedPeers containsObject:p]||![p isEqual:self.invitedPeers[sessionKey(s)]])return;
-+ NSUInteger index=[self.links indexOfObjectIdenticalTo:s];if(index==NSNotFound)return;
-+ if(self.host){
 +  ULHost h=self.launchHost;unsigned seat=(unsigned)index+1;
 +  if(d.length==3&&[d isEqual:[@"YES" dataUsingEncoding:NSASCIIStringEncoding]]){
 +   (void)ul_yes(&h,seat);self.launchHost=h;return;
@@ -4185,6 +4540,11 @@
 +   return;
 +  }
 +  ULKind kind=[self readControl:d seat:c.seat],reply=ul_client_command(&c,kind);
++  if(kind==UL_ABORT_CMD&&c.stage==UL_FAILED){
++   self.launchClient=c;self.error=@"Host ended the room.";
++   @synchronized(self){self.closed=YES;[self.queue removeAllObjects];}setRoomHealth(self,3);
++   [self.browser stopBrowsingForPeers];s.delegate=nil;[s disconnect];return;
++  }
 +  if(!reply)return;self.launchClient=c;
 +  (void)[self sendControl:reply seat:c.seat session:s];self.launchSent=0;
 +  if(c.stage==UL_STARTED)[self markStarted];
@@ -4262,9 +4622,24 @@
   }else{
   int status=lobby_tick(self.token,now);
   if(status<0){[self finishWaiting:@"No connection. Check both phones are on the same Wi-Fi and retry."];return;}
+--- a/simulator-smoke/online-prep/native-wire/room.h
++++ b/simulator-smoke/online-prep/native-wire/room.h
+@@ -1,6 +1,12 @@
+ #pragma once
+ #include <string.h>
+ #include "duo_config.h"
++/* 0 healthy/waiting, 1 retrying, 2 partial room offline, 3 terminal host/room closed. */
++#if defined(__APPLE__)
++int room_health(void);
++#else
++static inline int room_health(void){return 0;}
++#endif
+ #if defined(__APPLE__) || defined(TRIO_TEST)
+ unsigned room_event(void);
+ int room_take(const DuoConfig *);
 --- /dev/null
 +++ b/simulator-smoke/online-prep/native-wire/room_launch.h
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,74 @@
 +#pragma once
 +#include <stdbool.h>
 +#include <stdint.h>
@@ -4277,8 +4652,8 @@
 +/* Versioned room startup. MCSession is encrypted and seats must be pinned
 + * to user-approved peers. After OFFER distributes the room key, each
 + * subsequent control is authenticated to exact room and target seat. */
-+typedef enum{UL_NONE,UL_WAIT,UL_OFFER,UL_GO,UL_RUN,UL_STARTED} ULStage;
-+typedef enum{UL_ACK=1,UL_GO_CMD,UL_GO_ACK,UL_RUN_CMD,UL_RUN_ACK} ULKind;
++typedef enum{UL_NONE,UL_WAIT,UL_OFFER,UL_GO,UL_RUN,UL_STARTED,UL_FAILED} ULStage;
++typedef enum{UL_ACK=1,UL_GO_CMD,UL_GO_ACK,UL_RUN_CMD,UL_RUN_ACK,UL_ABORT_CMD} ULKind;
 +typedef struct{uint8_t capacity,approved,yes,ack,go_ack,run_ack;ULStage stage;} ULHost;
 +typedef struct{uint8_t seat,capacity;ULStage stage;} ULClient;
 +static inline uint8_t ul_all(const ULHost*h){return (uint8_t)(((1u<<h->capacity)-1u)&~1u);}
@@ -4310,16 +4685,19 @@
 + return h->stage==UL_OFFER?(uint8_t)(all&~h->ack):h->stage==UL_GO?(uint8_t)(all&~h->go_ack):h->stage==UL_RUN?(uint8_t)(all&~h->run_ack):0;
 +}
 +static inline bool ul_client_offer(ULClient*c,unsigned seat,unsigned cap){
-+ if(!c||seat<1||cap<2||cap>3||seat>=cap)return false;
++ if(!c||c->stage==UL_FAILED||seat<1||cap<2||cap>3||seat>=cap)return false;
 + if(c->stage>=UL_OFFER)return c->seat==seat&&c->capacity==cap;
 + *c=(ULClient){.seat=(uint8_t)seat,.capacity=(uint8_t)cap,.stage=UL_OFFER};return true;
 +}
 +static inline ULKind ul_client_command(ULClient*c,ULKind cmd){
-+ if(!c)return 0;
++ if(!c||c->stage==UL_FAILED)return 0;
++ if(cmd==UL_ABORT_CMD&&c->stage>=UL_OFFER){c->stage=UL_FAILED;return 0;}
 + if(cmd==UL_GO_CMD&&c->stage>=UL_OFFER){if(c->stage<UL_GO)c->stage=UL_GO;return UL_GO_ACK;}
 + if(cmd==UL_RUN_CMD&&c->stage>=UL_GO){c->stage=UL_STARTED;return UL_RUN_ACK;}
 + return 0;
 +}
++#define UL_RECONNECT_TTL_MS 120000ull
++static inline unsigned ul_reconnect_timeout_health(bool host,unsigned healthy){return host&&healthy?2u:3u;}
 +#define UL_CTRL_BYTES 56u
 +static inline bool ul_mac(const uint8_t key[32],const uint8_t p[24],uint8_t out[32]){
 +#ifdef __APPLE__
@@ -4329,11 +4707,11 @@
 +#endif
 +}
 +static inline bool ul_control_encode(ULKind kind,unsigned seat,const uint8_t room[16],const uint8_t key[32],uint8_t out[UL_CTRL_BYTES]){
-+ if(kind<UL_ACK||kind>UL_RUN_ACK||seat<1||seat>2||!room||!key||!out)return false;
++ if(kind<UL_ACK||kind>UL_ABORT_CMD||seat<1||seat>2||!room||!key||!out)return false;
 + memset(out,0,UL_CTRL_BYTES);memcpy(out,"USML",4);out[4]=1;out[5]=(uint8_t)kind;out[6]=(uint8_t)seat;memcpy(out+8,room,16);return ul_mac(key,out,out+24);
 +}
 +static inline ULKind ul_control_decode(const uint8_t*p,size_t n,unsigned seat,const uint8_t room[16],const uint8_t key[32]){
-+ if(!p||n!=UL_CTRL_BYTES||seat<1||seat>2||memcmp(p,"USML",4)||p[4]!=1||p[5]<UL_ACK||p[5]>UL_RUN_ACK||p[6]!=seat||p[7]||memcmp(p+8,room,16))return 0;
++ if(!p||!room||!key||n!=UL_CTRL_BYTES||seat<1||seat>2||memcmp(p,"USML",4)||p[4]!=1||p[5]<UL_ACK||p[5]>UL_ABORT_CMD||p[6]!=seat||p[7]||memcmp(p+8,room,16))return 0;
 + uint8_t mac[32];if(!ul_mac(key,p,mac))return 0;unsigned diff=0;for(unsigned i=0;i<32;i++)diff|=mac[i]^p[24+i];return diff?0:(ULKind)p[5];
 +}
 --- /dev/null
@@ -4382,17 +4760,406 @@
 + }
 + puts("2/3-player secure launch: approval and all-seat barrier, out-of-order reject, lost GO/RUNACK retry, stable seats, per-byte HMAC tamper reject PASS");
 +}
+--- /dev/null
++++ b/simulator-smoke/online-prep/native-wire/test_room_launch_exit.c
+@@ -0,0 +1,50 @@
++#include "room_launch.h"
++#include <assert.h>
++#include <stdio.h>
++static void run(unsigned cap){
++ ULHost h;ULClient c[2]={{0}};assert(ul_host_init(&h,cap));
++ assert(!ul_host_ack(&h,1,UL_RUN_ACK));assert(!ul_approve(&h,0));assert(!ul_yes(&h,cap));
++ for(unsigned i=1;i<cap;i++){assert(ul_yes(&h,i));assert(h.stage==UL_WAIT);}
++ for(unsigned i=1;i<cap;i++){assert(ul_approve(&h,i));if(i<cap-1)assert(h.stage==UL_WAIT);}
++ assert(h.stage==UL_OFFER&&ul_missing(&h)==ul_all(&h));
++ for(unsigned i=1;i<cap;i++){
++  assert(ul_client_offer(c+i-1,i,cap));assert(!ul_client_command(c+i-1,UL_RUN_CMD));
++  assert(ul_host_ack(&h,i,UL_ACK));if(i<cap-1)assert(h.stage==UL_OFFER);
++ }
++ assert(h.stage==UL_GO);assert(!ul_host_ack(&h,1,UL_RUN_ACK));
++ for(unsigned i=1;i<cap;i++){
++  assert(ul_client_command(c+i-1,UL_GO_CMD)==UL_GO_ACK);
++  assert(ul_client_command(c+i-1,UL_GO_CMD)==UL_GO_ACK);
++  assert(c[i-1].stage==UL_GO);
++  assert(ul_host_ack(&h,i,UL_GO_ACK));if(i<cap-1)assert(h.stage==UL_GO);
++ }
++ assert(h.stage==UL_RUN);
++ // Drop last seat's initial RUN to test host stays waiting, then retransmit.
++ for(unsigned i=1;i<cap-1;i++){assert(ul_client_command(c+i-1,UL_RUN_CMD)==UL_RUN_ACK);assert(ul_host_ack(&h,i,UL_RUN_ACK));}
++ assert(h.stage==UL_RUN&&ul_missing(&h)==(1u<<(cap-1)));
++ assert(ul_client_command(c+cap-2,UL_RUN_CMD)==UL_RUN_ACK);
++ // Lost RUNACK: retry after client started and maintain exact seat.
++ assert(c[cap-2].stage==UL_STARTED&&h.stage==UL_RUN);
++ assert(ul_client_command(c+cap-2,UL_RUN_CMD)==UL_RUN_ACK);
++ assert(ul_host_ack(&h,cap-1,UL_RUN_ACK));assert(h.stage==UL_STARTED&&!ul_missing(&h));
++ assert(!ul_client_offer(c,2,cap));assert(ul_client_offer(c,1,cap));
++ assert(ul_host_ack(&h,1,UL_RUN_ACK)&&h.stage==UL_STARTED);
++}
++int main(void){
++ run(2);run(3);
++ ULClient client={0};assert(!ul_client_command(&client,UL_ABORT_CMD)&&client.stage==UL_NONE);
++ assert(ul_client_offer(&client,1,3));assert(ul_client_command(&client,UL_GO_CMD)==UL_GO_ACK);assert(ul_client_command(&client,UL_RUN_CMD)==UL_RUN_ACK&&client.stage==UL_STARTED);
++ assert(!ul_client_command(&client,UL_ABORT_CMD)&&client.stage==UL_FAILED);
++ assert(!ul_client_command(&client,UL_RUN_CMD)&&!ul_client_offer(&client,1,3)&&client.stage==UL_FAILED);
++ ULHost host;assert(ul_host_init(&host,3)&&!ul_host_ack(&host,1,UL_ABORT_CMD));
++ assert(ul_reconnect_timeout_health(true,1)==2&&ul_reconnect_timeout_health(true,0)==3&&ul_reconnect_timeout_health(false,0)==3);
++
++ uint8_t room[16]={1},key[32]={2},wrong[32]={3},p[UL_CTRL_BYTES];
++ for(unsigned kind=UL_ACK;kind<=UL_ABORT_CMD;kind++){
++  assert(ul_control_encode(kind,2,room,key,p));assert(ul_control_decode(p,sizeof p,2,room,key)==kind);
++  for(unsigned i=0;i<sizeof p;i++){p[i]^=1;assert(!ul_control_decode(p,sizeof p,2,room,key));p[i]^=1;}
++  assert(!ul_control_decode(p,sizeof p,1,room,key));assert(!ul_control_decode(p,sizeof p,2,room,wrong));
++  room[1]=7;assert(!ul_control_decode(p,sizeof p,2,room,key));room[1]=0;
++ }
++ puts("2/3-player secure launch: approval and all-seat barrier, out-of-order reject, lost GO/RUNACK retry, stable seats, authenticated host abort/irreversible client state, bounded reconnect outcomes, per-byte HMAC tamper reject PASS");
++}
+--- a/simulator-smoke/shell_fixture.m
++++ b/simulator-smoke/shell_fixture.m
+@@ -7,11 +7,55 @@
+ #include "mod_preset.h"
+ #include "quality_profile.h"
+ #include "pad.h"
++#include "physical_gamepad.h"
++#include "logic_bridge.h"
++#include "control_policy.h"
++#include "layout_profile.h"
++#include "design_model.h"
++#ifdef USM_UPDATE_ENABLED
++#include "update_store.h"
++#import "UpdateCoordinator.h"
++#endif
++#import "USMDuoLobby.h"
++#include "duo_config.h"
++#include <time.h>
+ 
+ /* Synthetic engine stub, actual production UIKit shell and input/view classes.
+  * Deliberately never invokes guest code or requires original assets. */
+ static BOOL fixtureStarted,pathsOK,renderOK,active,dimensionsOK;
+-static BOOL loading,modal,direct,start;
++static BOOL loading,modal,direct,start,mapSeen,profileSeen,profileBack,pauseResume;
++static unsigned stockState,stockRequest,stockCalls,profileCalls;static BOOL stockPending,updaterInitialized;
++static unsigned updaterSync,lobbyPumps;
++/* The shell's real view/controller code is compiled unchanged. Only the
++ * unavailable translated game, signed update and network providers are stubs.
++ * No network, asset download, signing credentials or original game execution. */
++#ifdef USM_UPDATE_ENABLED
++@implementation USMUpdateCoordinator
++-(instancetype)initWithController:(UIViewController*)controller support:(NSURL*)base{(void)controller;(void)base;if((self=[super init]))updaterInitialized=YES;return self;}
++-(void)syncTitle:(BOOL)visible{(void)visible;updaterSync++;}
++@end
++bool usm_update_title_visible(void){return false;}
++int32_t usm_patch_value(USMPatchSetting id,int32_t fallback){(void)id;return fallback;}
++const USMLayoutProfile*usm_patch_layout(void){return NULL;}
++const USMUIDesign*usm_patch_ui_design(void){return NULL;}
++const USMControlPolicy*usm_patch_control_policy(void){return NULL;}
++#endif
++void USMDuoLobbyPump(UIViewController *presenter,void(^ready)(NSUInteger role)){(void)presenter;(void)ready;lobbyPumps++;}
++bool duo_title_confirm_request(unsigned role){(void)role;return false;}
++void duo_config_clear(void){}
++void room_stop(void){} /* synthetic shell has no network provider */
++/* Stock fallback only; signed Lua is deliberately absent in this synthetic shell.
++ * Test policy is the same bounded built-in fallback, not an original game event. */
++bool usm_logic_live_context(int action,unsigned live,bool baseline,bool forced){(void)action;(void)live;(void)forced;return baseline;}
++USMQTEPolicy usm_logic_qte_policy(int meter){return meter<0||meter>1000?(USMQTEPolicy){-1,20,1200,48}:meter<500?(USMQTEPolicy){2,24,750,48}:(USMQTEPolicy){1,20,650,52};}
++bool usm_logic_qte_accept(USMQTEPolicy p,int d,int ms,bool inside){if(!inside||d<0||d>160||ms<0||ms>3000)return false;if(p.mode==-1||p.mode==0)return true;if(p.mode<0||p.mode>2||p.swipe_points<12||p.swipe_points>45)return false;return p.mode==2||(d>=p.swipe_points&&ms>=40&&ms<=1500);}
++bool usm_native_map_active(void){return mapSeen;}
++unsigned usm_wd_stock_menu_state(void){return stockPending?0:stockState;}
++bool usm_wd_stock_request(unsigned action){bool valid=!stockPending&&((stockState==1&&action==1)||(stockState==2&&(action==1||action==2))||(stockState==3&&(action==3||action==4)));if(valid){stockPending=YES;stockRequest=action;stockCalls++;}return valid;}
++bool usm_profile_back_available(void){return profileBack;}
++bool usm_profile_back_request(void){if(!profileBack)return false;profileCalls++;return true;}
++bool usm_pause_resume_available(void){return pauseResume;}
++
+ char g_lang_letter='e';
+ bool usm_direct_menu_active(void){return direct;}
+ bool usm_tutorial_pointer_active(void){return modal;}
+@@ -21,10 +65,33 @@
+ bool usm_press_start_request(void){if(!start)return false;start=false;return true;}
+ bool usm_mini_hint_active(void){return false;}
+ float usm_mini_hint_left(void){return 0;}
+-bool usm_profile_active(void){return false;}
++bool usm_profile_active(void){return profileSeen;}
+ bool usm_profile_keyboard_hit(float x,float y){(void)x;(void)y;return false;}
+ bool usm_profile_key_enqueue(uint32_t c){(void)c;return false;}
+ void usm_profile_clear_keys(void){}
++/* Actual production touch handlers invoked with fixture coordinates. These
++ * are not synthesized OS-delivered UITouch events or a claim of hardware input. */
++@interface USMFixtureTouch : NSObject
++@property(nonatomic) CGPoint point;
++@end
++@implementation USMFixtureTouch
++-(CGPoint)locationInView:(UIView*)view{(void)view;return self.point;}
++@end
++@interface USMTouchView (ShellFixtureGeometry)
++-(CGRect)nativeBoostBox;
++-(CGRect)escapeBox;
++-(BOOL)insideEscape:(CGPoint)p;
++@end
++static NSSet<UITouch*>*touchSet(USMFixtureTouch*t){return [NSSet setWithObject:(UITouch*)(id)t];}
++static USMFixtureTouch *beginTouch(USMTouchView*v,CGPoint p){USMFixtureTouch*t=[USMFixtureTouch new];t.point=p;[v touchesBegan:touchSet(t) withEvent:nil];return t;}
++static void moveTouch(USMTouchView*v,USMFixtureTouch*t,CGPoint p){t.point=p;[v touchesMoved:touchSet(t) withEvent:nil];}
++static void endTouch(USMTouchView*v,USMFixtureTouch*t){[v touchesEnded:touchSet(t) withEvent:nil];}
++static void tap(USMTouchView*v,CGPoint p){USMFixtureTouch*t=beginTouch(v,p);endTouch(v,t);}
++static uint64_t fixtureNow(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*1000000000ull+t.tv_nsec;}
++static USMPad guestFrame(void){usm_pad_guest_frame();return usm_pad_guest_snapshot(0,true);}
++#define PADBIT(n) (UINT64_C(1)<<(n))
++static BOOL noPad(USMPad p){return !p.buttons&&!p.lx&&!p.ly&&!p.rx&&!p.ry;}
++static void resetWorld(USMTouchView*v){loading=modal=direct=start=mapSeen=profileSeen=profileBack=pauseResume=NO;stockState=stockRequest=0;stockPending=NO;usm_pad_menu_set_open(false);usm_pad_context_movie(false);usm_pad_context_scene(false,false);[v resetInput];(void)v.visibleActionCount;usm_pad_set_haptics(false);}
+ static UIView *find(UIView *v,Class cls){
+  if(!v)return nil;if([v isKindOfClass:cls])return v;
+  for(UIView *c in v.subviews){UIView *r=find(c,cls);if(r)return r;}return nil;
+@@ -53,6 +120,12 @@
+  NSURL *url=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"shell-test.json"];
+  [[NSJSONSerialization dataWithJSONObject:r options:NSJSONWritingPrettyPrinted error:nil] writeToURL:url atomically:YES];
+ }
++static BOOL captureOverlay(USMTouchView *overlay,NSString *filename){
++ if(!overlay||overlay.hidden||CGRectIsEmpty(overlay.bounds))return NO;
++ [overlay.layer displayIfNeeded];UIGraphicsImageRenderer*rr=[[UIGraphicsImageRenderer alloc]initWithSize:overlay.bounds.size];
++ NSData*png=[rr PNGDataWithActions:^(UIGraphicsImageRendererContext *ctx){[[UIColor colorWithRed:.07 green:.1 blue:.18 alpha:1]setFill];UIRectFill(overlay.bounds);[overlay.layer renderInContext:ctx.CGContext];}];
++ NSURL*url=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:filename];return [png writeToURL:url atomically:YES];
++}
+ static BOOL protectedSession(UIViewController *vc,BOOL playing){
+  return UIApplication.sharedApplication.idleTimerDisabled==playing&&[vc prefersHomeIndicatorAutoHidden]==playing&&[vc preferredScreenEdgesDeferringSystemGestures]==(playing?UIRectEdgeBottom:UIRectEdgeNone);
+ }
+@@ -62,7 +135,7 @@
+ +(void)load{[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(launched:) name:UIApplicationDidFinishLaunchingNotification object:nil];}
+ +(void)launched:(NSNotification*)n {
+  (void)n;
+- dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(),^{
++ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+   id delegate=UIApplication.sharedApplication.delegate;
+   UIViewController *vc=[delegate window].rootViewController;
+   USMTouchView *overlay=(USMTouchView*)find(vc.view,USMTouchView.class);
+@@ -78,7 +151,7 @@
+   BOOL visible=!overlay.hidden&&!surface.hidden&&status.hidden;
+   BOOL iconsReady=overlay.loadedComicIconCount==10;
+   BOOL startedPolicy=protectedSession(vc,YES);
+-  [overlay layoutIfNeeded];
++  [overlay layoutIfNeeded];resetWorld(overlay);
+   BOOL contextOK=overlay.visibleActionCount==8;
+   direct=YES;usm_pad_context_scene(true,false);contextOK=contextOK&&overlay.visibleActionCount==0;
+   direct=NO;usm_pad_context_scene(false,false);usm_pad_context_movie(true);contextOK=contextOK&&overlay.visibleActionCount==1;
+@@ -88,24 +161,72 @@
+   loading=YES;contextOK=contextOK&&overlay.visibleActionCount==0;loading=NO;
+   start=YES;contextOK=contextOK&&overlay.visibleActionCount==0;start=NO;
+   contextOK=contextOK&&overlay.visibleActionCount==8;
+-  if(overlay&&!overlay.hidden){
+-   UIGraphicsImageRenderer *rr=[[UIGraphicsImageRenderer alloc]initWithSize:overlay.bounds.size];
+-   NSData *png=[rr PNGDataWithActions:^(UIGraphicsImageRendererContext *ctx){
+-    [[UIColor colorWithRed:.07 green:.1 blue:.18 alpha:1] setFill];UIRectFill(overlay.bounds);
+-    [overlay.layer renderInContext:ctx.CGContext];
+-   }];
+-   NSURL *url=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"touch-controls.png"];
+-   [png writeToURL:url atomically:YES];
+-  }
++  CGRect safe=UIEdgeInsetsInsetRect(overlay.bounds,overlay.safeAreaInsets);
++  BOOL boundsOK=safe.size.width>=380&&safe.size.height>=220;
++  usm_pad_observe_swing(0);BOOL contextual=overlay.visibleActionCount==5;
++  usm_pad_observe_combat(true);contextual=contextual&&overlay.visibleActionCount==8;
++  resetWorld(overlay);usm_pad_observe_swing(0);usm_pad_note_prompt(1u<<USM_PUNCH,fixtureNow());contextual=contextual&&overlay.visibleActionCount==6;
++
++  /* Real UIKit map element and native pad pulse; prove modal/loader precedence. */
++  resetWorld(overlay);mapSeen=YES;usm_pad_context_scene(true,false);
++  BOOL mapOK=overlay.visibleActionCount==1&&overlay.accessibilityElements.count==1;BOOL snapshots=captureOverlay(overlay,@"map-overlay.png");
++  UIAccessibilityElement *closeMap=(UIAccessibilityElement*)overlay.accessibilityElements.firstObject;
++  mapOK=mapOK&&[closeMap.accessibilityLabel isEqualToString:@"Close map"]&&CGRectContainsRect(safe,closeMap.accessibilityFrameInContainerSpace)&&[closeMap accessibilityActivate];
++  mapOK=mapOK&&guestFrame().buttons==PADBIT(4)&&!guestFrame().buttons;
++  tap(overlay,CGPointMake(CGRectGetMaxX(safe)-34,CGRectGetMinY(safe)+34));mapOK=mapOK&&guestFrame().buttons==PADBIT(4)&&!guestFrame().buttons;
++  modal=YES;mapOK=mapOK&&overlay.visibleActionCount==0&&overlay.accessibilityElements.count==0;modal=NO;
++  loading=YES;mapOK=mapOK&&overlay.visibleActionCount==0&&overlay.accessibilityElements.count==0;loading=NO;
++  mapSeen=NO;usm_pad_context_scene(false,false);mapOK=mapOK&&overlay.visibleActionCount==8;
++
++  /* Stock affordances use synthetic observed native state only. The actual
++   * game-thread wardrobe adapter is tested separately; no unlock is claimed. */
++  resetWorld(overlay);usm_pad_context_scene(true,false);direct=YES;stockState=1;
++  CGPoint backKey=CGPointMake(CGRectGetMinX(safe)+60,CGRectGetMinY(safe)+32),applyKey=CGPointMake(CGRectGetMaxX(safe)-66,CGRectGetMinY(safe)+32);
++  BOOL stockOK=overlay.visibleActionCount==1;unsigned oldCalls=stockCalls;
++  tap(overlay,applyKey);stockOK=stockOK&&stockCalls==oldCalls;usm_pad_reset();
++  tap(overlay,backKey);stockOK=stockOK&&stockRequest==1&&stockCalls==oldCalls+1;
++  stockPending=NO;stockState=2;stockOK=stockOK&&overlay.visibleActionCount==2;tap(overlay,applyKey);stockOK=stockOK&&stockRequest==2&&stockCalls==oldCalls+2;
++  stockPending=NO;stockState=3;stockOK=stockOK&&overlay.visibleActionCount==2;snapshots=captureOverlay(overlay,@"stock-hub-overlay.png")&&snapshots;tap(overlay,applyKey);stockOK=stockOK&&stockRequest==3&&stockCalls==oldCalls+3;
++  stockPending=NO;stockState=3;stockOK=stockOK&&overlay.visibleActionCount==2;tap(overlay,backKey);stockOK=stockOK&&stockRequest==4&&stockCalls==oldCalls+4;
++  stockPending=NO;stockState=2;loading=YES;stockOK=stockOK&&overlay.visibleActionCount==0;tap(overlay,applyKey);stockOK=stockOK&&stockCalls==oldCalls+4;loading=NO;
++  stockState=0;direct=YES;stockOK=stockOK&&overlay.visibleActionCount==0;direct=NO;
++
++  /* Actual UIKit movement contacts: no stale axis on handoff or pause. */
++  resetWorld(overlay);CGPoint left=CGPointMake(CGRectGetMinX(safe)+60,CGRectGetMinY(safe)+safe.size.height*.70),other=CGPointMake(left.x+80,left.y);
++  USMFixtureTouch *first=beginTouch(overlay,left);moveTouch(overlay,first,CGPointMake(left.x+24,left.y));BOOL handoff=usm_pad_snapshot().lx>0;
++  USMFixtureTouch *second=beginTouch(overlay,other);moveTouch(overlay,second,CGPointMake(other.x+10,other.y));endTouch(overlay,first);handoff=handoff&&usm_pad_snapshot().lx==0;
++  moveTouch(overlay,second,CGPointMake(other.x+28,other.y));handoff=handoff&&usm_pad_snapshot().lx>0;endTouch(overlay,second);handoff=handoff&&usm_pad_snapshot().lx==0;
++  resetWorld(overlay);first=beginTouch(overlay,left);moveTouch(overlay,first,CGPointMake(left.x+24,left.y));BOOL pauseTouch=usm_pad_snapshot().lx>0;
++  CGPoint pauseKey=CGPointMake(CGRectGetMidX(safe)+30,CGRectGetMinY(safe)+28);tap(overlay,pauseKey);USMPad pausePulse=guestFrame();pauseTouch=pauseTouch&&pausePulse.buttons==PADBIT(10)&&!pausePulse.lx&&!pausePulse.ly&&!pausePulse.rx&&!pausePulse.ry;
++  endTouch(overlay,first);pauseTouch=pauseTouch&&noPad(guestFrame());
++
++  /* Observed swing and escape fixtures drive actual overlay geometry and pad. */
++  resetWorld(overlay);usm_pad_observe_swing(1);usm_pad_button(900,USM_SWING,true);BOOL boost=guestFrame().buttons==PADBIT(7);(void)overlay.visibleActionCount;
++  CGRect boostRect=[overlay nativeBoostBox];boost=boost&&!CGRectIsEmpty(boostRect)&&CGRectContainsRect(safe,boostRect)&&boostRect.size.width>=44;
++  if(!CGRectIsEmpty(boostRect))tap(overlay,CGPointMake(CGRectGetMidX(boostRect),CGRectGetMidY(boostRect)));
++  boost=boost&&guestFrame().buttons==(PADBIT(1)|PADBIT(7));usm_pad_observe_swing(1);(void)overlay.visibleActionCount;snapshots=captureOverlay(overlay,@"boost-overlay.png")&&snapshots;usm_pad_observe_swing(0);(void)overlay.visibleActionCount;
++  boost=boost&&CGRectIsEmpty([overlay nativeBoostBox]);usm_pad_cancel(900);
++  resetWorld(overlay);usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.375f);BOOL escape=overlay.visibleActionCount==2;
++  CGRect esc=[overlay escapeBox];CGPoint ep=CGPointMake(CGRectGetMidX(esc),CGRectGetMidY(esc));escape=escape&&!CGRectIsEmpty(esc)&&CGRectContainsRect(safe,esc)&&[overlay insideEscape:ep];
++  if(!CGRectIsEmpty(esc))tap(overlay,ep);escape=escape&&((usm_pad_guest_snapshot(0,true).buttons&(PADBIT(6)|PADBIT(7)))==PADBIT(6));usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.375f);(void)overlay.visibleActionCount;snapshots=captureOverlay(overlay,@"escape-overlay.png")&&snapshots;
++  resetWorld(overlay);
++  snapshots=captureOverlay(overlay,@"touch-controls.png")&&snapshots;
++  id physical=[vc valueForKey:@"physicalController"];
++  BOOL controllerLifecycle=physical&&[[physical valueForKey:@"active"]boolValue];
++  usm_pad_gamepad_apply((USMGCState){0},true);
++  usm_pad_gamepad_apply((USMGCState){USM_GC_MASK(USM_GC_R2),.9f,0,.8f,0},true);
++  USMPad physicalBefore=guestFrame();controllerLifecycle=controllerLifecycle&&(physicalBefore.buttons&PADBIT(7))&&physicalBefore.lx>0&&physicalBefore.rx>0;
+   usm_pad_button(2,USM_SWING,true);
+   [delegate applicationWillResignActive:UIApplication.sharedApplication];
+-  BOOL paused=!active&&usm_pad_snapshot().buttons==0&&protectedSession(vc,NO);
++  BOOL paused=!active&&noPad(guestFrame())&&protectedSession(vc,NO);
++  controllerLifecycle=controllerLifecycle&&![[physical valueForKey:@"active"]boolValue]&&noPad(usm_pad_snapshot());
+   [delegate applicationDidBecomeActive:UIApplication.sharedApplication];
+   BOOL resumed=active&&protectedSession(vc,YES);
++  controllerLifecycle=controllerLifecycle&&[[physical valueForKey:@"active"]boolValue]&&noPad(guestFrame());
+   usm_ios_session_end("Synthetic session completed");
+   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/4),dispatch_get_main_queue(),^{
+    BOOL ended=!status.hidden&&overlay.hidden&&surface.hidden&&!active&&protectedSession(vc,NO);
+-   writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@(visible),@"eagl_present":@(renderOK),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"context_visibility":@(contextOK),@"active_system_policy":@(startedPolicy),@"scope":@"actual app shell, synthetic engine fixture only"});
++   writeResult(@{@"controls":@(controls),@"fixture_start":@((BOOL)(fixtureStarted&&pathsOK&&dimensionsOK)),@"preset":@(preset),@"surface":@(visible),@"eagl_present":@(renderOK),@"pause":@(paused),@"resume":@(resumed),@"end_session":@(ended),@"icons_loaded":@(iconsReady),@"context_visibility":@(contextOK),@"contextual_controls":@(contextual),@"layout_bounds":@(boundsOK),@"overlay_snapshots":@(snapshots),@"map_accessible_close":@(mapOK),@"stock_affordance":@(stockOK),@"joystick_handoff":@(handoff),@"immediate_pause_touch":@(pauseTouch),@"boost_touch":@(boost),@"escape_touch":@(escape),@"controller_reset":@(controllerLifecycle),@"updater_stub_initialized":@(updaterInitialized),@"active_system_policy":@(startedPolicy),@"scope":@"actual production UIKit shell and pad; synthetic engine, typed coordinate touches, update/network stubs; no original game or physical controller"});
+   });
+  });
+ }
 --- a/simulator-smoke/shell_test.sh
 +++ b/simulator-smoke/shell_test.sh
-@@ -14,7 +14,7 @@
- xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios18.0-simulator" -isysroot "$sdk" -fobjc-arc -O1 -Wno-deprecated-declarations \
- -I port-input -I port-runtime/ios -I port-runtime/mods -I port-runtime/integration \
- port-app/USMApp.m simulator-smoke/shell_fixture.m port-input/USMTouchView.m port-input/pad.c port-runtime/ios/USMGLSurface.m port-runtime/mods/mod_preset.c \
+@@ -3,61 +3,95 @@
+ cd "$(dirname "$0")/.."
+ out="$PWD/simulator-smoke/out/shell"
+ app="$out/USM.app"
++# Isolated test bundle only; never erase a simulator or touch any user install.
++mkdir -p "$out"
++rm -rf "$app"
++rm -f "$out"/{missing,fixture}.json "$out"/{missing,fixture}.png "$out"/*-overlay.png "$out/touch-controls.png"
+ mkdir -p "$app"
+ cp port-app/Info.plist "$app/Info.plist"
+- /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier org.usm.shelltest' -c 'Set :CFBundleSupportedPlatforms:0 iPhoneSimulator' "$app/Info.plist"
+-cc -std=c11 -Wall -Wextra -Werror -pthread port-input/pad.c port-input/tests/menu_touch.c -lm -o "$out/menu_touch_test"
+-"$out/menu_touch_test"
+-cc -std=c11 -Wall -Wextra -Werror port-input/tests/menu_geometry.c -lm -o "$out/menu_geometry_test"
+-"$out/menu_geometry_test"
++/usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier org.usm.shelltest' -c 'Set :CFBundleSupportedPlatforms:0 iPhoneSimulator' "$app/Info.plist"
++# Exact effective device sources, not the outdated base runtime. The explicit
++# override inputs work both before and after the device script applies them.
++pre=r11-overrides/pre/port-input
++post=r11-overrides/post/simulator-smoke/online-prep/duo-integration
++net=simulator-smoke/online-prep/native-wire
++for f in "$pre/pad.c" "$pre/USMTouchView.m" "$post/USMApp.m"; do test -f "$f";done
++# Actual native C regressions against the same effective pad, then real UIKit.
++for name in menu_touch physical_gamepad native_boost touch_ux;do
++ xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -I "$pre" -I port-input "$pre/pad.c" "port-input/tests/$name.c" -pthread -lm -o "$out/$name-test"
++ "$out/$name-test"
++done
++for name in menu_geometry boost_layout;do
++ xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -I "$pre" -I port-input "port-input/tests/$name.c" -lm -o "$out/$name-test"
++ "$out/$name-test"
++done
+ sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+-xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios18.0-simulator" -isysroot "$sdk" -fobjc-arc -O1 -Wno-deprecated-declarations \
+--I port-input -I port-runtime/ios -I port-runtime/mods -I port-runtime/integration \
+-port-app/USMApp.m simulator-smoke/shell_fixture.m port-input/USMTouchView.m port-input/pad.c port-runtime/ios/USMGLSurface.m port-runtime/mods/mod_preset.c \
 --framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework OpenGLES -o "$app/USM"
++flags=(-target "$(uname -m)-apple-ios18.0-simulator" -isysroot "$sdk" -DUSM_IOS=1 -DUSM_DUO_EXPERIMENTAL=1 -DUSM_R17_WARDROBE_OBSERVER=1 -DUSM_LOGIC_MODULES=1 -DUSM_UPDATE_ENABLED=1 -DUSM_STREAM_LARGE_PACKS=1 -O1 -Wno-deprecated-declarations -I "$pre" -I port-input -I port-runtime/ios -I port-runtime/mods -I port-runtime/integration -I port-runtime/update-native -I port-runtime/integration/r9-update -I port-runtime/integration/r10-logic -I "$net")
++# Compile real production app, GameController facade, GL surface, touch view,
++# pad and preset. Only the absent guest engine, native stock observations,
++# signed update and network providers are explicit synthetic fixture stubs.
++xcrun --sdk iphonesimulator clang "${flags[@]}" -fobjc-arc \
++ "$post/USMApp.m" simulator-smoke/shell_fixture.m "$pre/USMTouchView.m" "$pre/pad.c" port-runtime/ios/USMGLSurface.m port-runtime/mods/mod_preset.c \
 +-framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework OpenGLES -framework GameController -o "$app/USM"
  xcrun simctl list devices available -j > "$out/devices.json"
- sim=$(python3 - "$out/devices.json" <<'PY'
+-sim=$(python3 - "$out/devices.json" <<'PY'
+-import json,sys
+-d=[x for k,ls in json.load(open(sys.argv[1]))['devices'].items() if '.iOS-' in k for x in ls if x.get('isAvailable') and x['name'].startswith('iPhone')]
+-assert d;print(next((x['udid'] for x in d if x['state']=='Booted'),d[0]['udid']))
++sim=${USM_SHELL_SIM_UDID:-$(python3 - "$out/devices.json" <<'PY'
++import json,re,sys
++r=json.load(open(sys.argv[1]))['devices'];d=[]
++for k,ls in r.items():
++ m=re.search(r'\.iOS-(\d+)(?:-(\d+))?',k)
++ if not m or int(m[1])<18:continue
++ ver=(int(m[1]),int(m[2] or 0))
++ for x in ls:
++  if x.get('isAvailable') and x['name'].startswith('iPhone'):d.append((x['state']=='Booted',ver,x['name'],x['udid']))
++assert d,'No available iPhone simulator with iOS 18 or newer'
++print(max(d)[-1])
+ PY
+-)
++)}
+ xcrun simctl boot "$sim" || true
+ xcrun simctl bootstatus "$sim" -b
+ for mode in missing fixture; do
+-  if [[ "$mode" == fixture ]]; then
+-    mkdir -p "$app/game/Data" "$app/touch-icons"
+-    # Synthetic PNG fixtures; actual generated game artwork is kept in the private package.
+-    python3 - "$app/touch-icons" <<'PYPNG'
++ if [[ "$mode" == fixture ]]; then
++  mkdir -p "$app/game/Data" "$app/touch-icons"
++  # Synthetic PNG fixtures only; never copy original game artwork or audio.
++  python3 - "$app/touch-icons" <<'PYPNG'
+ import struct,zlib,sys
+ from pathlib import Path
+-def chunk(t,d):
+- return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
+-p=Path(sys.argv[1])
+-for i,name in enumerate(('jump','action','punch','kick','zip','swing','pause','map','center','options')):
+- raw=b''.join(b'\0'+bytes([210,30+i*20,80,255])*8 for _ in range(8))
++def chunk(t,d):return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
++p=Path(sys.argv[1]);names=('jump','action','punch','kick','zip','swing','pause','map','center','options','qte-hand','qte-burst','qte-pulse','qte-arrow','qte-trail','qte-target')
++for i,name in enumerate(names):
++ raw=b''.join(b'\0'+bytes([210,(30+i*20)%256,80,255])*8 for _ in range(8))
+  png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',8,8,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b'')
+  (p/(name+'.png')).write_bytes(png)
+ PYPNG
+-    printf 'SYNTHETIC TEST FIXTURE' > "$app/game/USM.exe"
+-  fi
+-  codesign --force --sign - "$app"
+-  xcrun simctl uninstall "$sim" org.usm.shelltest || true
+-  xcrun simctl install "$sim" "$app"
+-  xcrun simctl launch "$sim" org.usm.shelltest
+-  container=$(xcrun simctl get_app_container "$sim" org.usm.shelltest data)
+-  for i in {1..30}; do test -f "$container/Documents/shell-test.json" && break;sleep 1;done
+-  cp "$container/Documents/shell-test.json" "$out/$mode.json"
+-  if [[ -f "$container/Documents/touch-controls.png" ]];then cp "$container/Documents/touch-controls.png" "$out/touch-controls.png";fi
+-  xcrun simctl io "$sim" screenshot "$out/$mode.png"
+-  xcrun simctl terminate "$sim" org.usm.shelltest || true
++  printf 'SYNTHETIC TEST FIXTURE' > "$app/game/USM.exe"
++ fi
++ codesign --force --sign - "$app"
++ xcrun simctl terminate "$sim" org.usm.shelltest || true
++ xcrun simctl uninstall "$sim" org.usm.shelltest || true
++ xcrun simctl install "$sim" "$app"
++ xcrun simctl launch "$sim" org.usm.shelltest
++ container=$(xcrun simctl get_app_container "$sim" org.usm.shelltest data)
++ for i in {1..45}; do test -f "$container/Documents/shell-test.json" && break;sleep 1;done
++ test -f "$container/Documents/shell-test.json" || { echo "Shell fixture did not produce $mode.json (possible launch/crash/geometry failure)" >&2;exit 1; }
++ cp "$container/Documents/shell-test.json" "$out/$mode.json"
++ if [[ "$mode" == fixture ]];then
++  for image in touch-controls.png map-overlay.png stock-hub-overlay.png boost-overlay.png escape-overlay.png;do
++   test -s "$container/Documents/$image"; cp "$container/Documents/$image" "$out/$image"
++  done
++ fi
++ xcrun simctl io "$sim" screenshot "$out/$mode.png"
++ xcrun simctl terminate "$sim" org.usm.shelltest || true
+ done
+ python3 - "$out" <<'PY'
  import json,sys
+ from pathlib import Path
+-p=Path(sys.argv[1])
+-m=json.loads((p/'missing.json').read_text());f=json.loads((p/'fixture.json').read_text())
+-print(m,f)
+-assert all(m.get(k) is True for k in ('controls','missing_rejected','system_restored'))
+-assert all(f.get(k) is True for k in ('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility','active_system_policy'))
++p=Path(sys.argv[1]);m=json.loads((p/'missing.json').read_text());f=json.loads((p/'fixture.json').read_text())
++print(json.dumps({'missing':m,'fixture':f},indent=2))
++required_missing=('controls','missing_rejected','system_restored')
++required_fixture=('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility','contextual_controls','layout_bounds','overlay_snapshots','map_accessible_close','stock_affordance','joystick_handoff','immediate_pause_touch','boost_touch','escape_touch','controller_reset','updater_stub_initialized','active_system_policy')
++failed=[f'missing.{k}' for k in required_missing if m.get(k) is not True]+[f'fixture.{k}' for k in required_fixture if f.get(k) is not True]
++for image in ('touch-controls.png','map-overlay.png','stock-hub-overlay.png','boost-overlay.png','escape-overlay.png'):
++ if not (p/image).is_file() or (p/image).stat().st_size==0:failed.append(image)
++assert not failed,'shell fixture failures: '+', '.join(failed)
++print('PASS production UIKit shell and input handlers with synthetic engine; EAGL present recorded separately:',f.get('eagl_present'))
+ PY
 --- /dev/null
 +++ b/simulator-smoke/test_city_light_night.c
 @@ -0,0 +1,28 @@
@@ -4469,6 +5236,103 @@
 + assert(duo_title_confirm_decide(false,TITLE_DUO_PAGE,true,true)==DUO_TITLE_CONFIRM_CANCEL);
 + assert(duo_title_confirm_decide(true,TITLE_MAIN,true,true)==DUO_TITLE_CONFIRM_CANCEL);
 + puts("Duo title lifecycle: modal draw interruption preserves only live request, waits exact title, unrelated/active page rejected PASS");
++}
+--- /dev/null
++++ b/simulator-smoke/test_loading_title_geometry.c
+@@ -0,0 +1,43 @@
++/* Host math regression: actual R19/R21 projection with representative
++   iPhone landscape sizes and UIKit safe insets. Not an original game run. */
++#include "r11_hud_geometry.h"
++#include "wardrobe_state.h"
++#include <assert.h>
++#include <stdio.h>
++typedef struct{float w,h,side,bottom;} Device;
++static float px(float v,float s,float c){return c+(v-c)*s;}
++int main(void){
++ const Device sizes[]={{568,320,0,0},{667,375,0,0},{736,414,0,0},{812,375,44,21},
++ {844,390,47,21},{852,393,59,21},{896,414,44,21},{932,430,59,21},{956,440,62,21},
++ {1024,768,0,20}};
++ unsigned n=0;
++ for(unsigned i=0;i<sizeof sizes/sizeof *sizes;i++){
++  Device d=sizes[i];float aspect=d.w/d.h,hx=fminf(1,4.f/(3.f*aspect)),hy=fminf(1,aspect*3.f/4.f);
++  float ar=fmaxf(4.f/3.f,fminf(aspect,(d.w-2*d.side)/d.h));
++  float off=240.f*(ar-4.f/3.f),sr=640.f*d.side/d.w,sb=480.f*d.bottom/d.h;
++  USMR19Loading r;assert(usm_r19_loading_layout(hx,hy,off,sr,sb,&r));
++  float right=px(usm_r19_loading_x(&r,560),hx,320),bottom=px(usm_r19_loading_y(&r,436),hy,240);
++  assert(right<=640-sr-13.99f&&bottom<=480-sb-11.99f);
++  assert(right>px(560,hx,320)&&bottom>px(436,hy,240));
++  assert(fabsf((px(usm_r19_loading_x(&r,560),hx,320)-px(usm_r19_loading_x(&r,356),hx,320))/(204*hx)-1.25f)<.001f);
++  for(unsigned k=0;k<=100;k++){
++   float stock=356+204.f*(float)k/100.f,mapped=usm_r19_loading_x(&r,stock);
++   assert(mapped>=usm_r19_loading_x(&r,356)-.001f&&mapped<=r.rx+.001f);n++;
++  }
++  /* Use the actual measured-width cap employed by r11_loading_text_reflow. */
++  for(float w=8;w<=512;w+=8){
++   float f=fminf(r.f,204.f*r.f/w),x=r.rx-w*f;
++   assert(x>=usm_r19_loading_x(&r,356)-.001f&&fabsf(x+w*f-r.rx)<.001f);n++;
++  }
++ }
++ USMR19Loading r;assert(!usm_r19_loading_layout(NAN,1,0,0,0,&r));
++ assert(!usm_r19_loading_layout(1,1,0,-1,0,&r));
++ WDState s={0};wd_title_visible(&s,true,1000000000);
++ assert(fabsf(wd_angle(&s,2000000000)-.471238898f)<.00001f);
++ assert(wd_showcase_blend(0)==0&&wd_showcase_blend(6300000000ull)==1&&wd_showcase_blend(9000000000ull)==0);
++ assert(wd_target(&s,true));wd_tick(&s,1210000000);assert(fabsf(s.u-.5f)<.00001f);
++ WDLayout l=wd_layout(&s);assert(l.native_menu_alpha>0&&l.wardrobe_alpha>0);
++ wd_tick(&s,1420000000);l=wd_layout(&s);assert(s.u==1&&l.native_menu_alpha==0&&l.wardrobe_alpha==1);
++ assert(wd_target(&s,false));wd_tick(&s,1840000000);assert(s.u==0);
++ printf("Loading projection, edge, fill ratio, measured run (%u checks); actual title angle/pose/transition math PASS\n",n);
++}
+--- a/simulator-smoke/test_mode_vars.c
++++ b/simulator-smoke/test_mode_vars.c
+@@ -2,14 +2,39 @@
+ #include <assert.h>
+ #include <stdio.h>
+ #include <string.h>
+-static unsigned char data[4096];static int fail_at=-1,writes;
+-static bool span(void*x,uint32_t a,size_t n){(void)x;return a>=4&&a<sizeof data&&n<=sizeof data-a;}
+-static uint16_t r16(void*x,uint32_t a){(void)x;uint16_t v;memcpy(&v,data+a,2);return v;}
+-static uint32_t r32(void*x,uint32_t a){(void)x;uint32_t v;memcpy(&v,data+a,4);return v;}
+-static void w32(void*x,uint32_t a,uint32_t v){(void)x;if(writes++!=fail_at)memcpy(data+a,&v,4);}
++#define GV_SLOT 0x965eecu
++#define SV_SLOT 0x965ef0u
++#define ONE 0x3f800000u
++static unsigned char data[0x966000];static int fail_at=-1,writes;static bool code_unloaded;
++static bool span(void*x,uint32_t a,size_t n){(void)x;return a>=4&&a<sizeof data&&n<=sizeof data-a&&!(code_unloaded&&a<1024);}
++static uint16_t r16(void*x,uint32_t a){assert(span(x,a,2));uint16_t v;memcpy(&v,data+a,2);return v;}
++static uint32_t r32(void*x,uint32_t a){assert(span(x,a,4));uint32_t v;memcpy(&v,data+a,4);return v;}
++static void w32(void*x,uint32_t a,uint32_t v){assert(span(x,a,4));if(writes++!=fail_at)memcpy(data+a,&v,4);}
+ static void w16(uint32_t a,uint16_t v){memcpy(data+a,&v,2);}
+ static void pair(uint32_t p,uint32_t val,uint32_t t){w16(p,0x1d01);w16(p+2,val>>16);w16(p+4,val);w16(p+6,0x1c11);w16(p+8,t>>16);w16(p+10,t);}
+-int main(void){ModeVars v={0};ModeMem m={span,r16,r32,w32,NULL};uint32_t p=256,q=512,a=1024,b=2048;w16(p,0x1d06);w16(p+4,0x0205);w16(p+6,0x10);w16(p+0x14,0x0305);w16(p+0x16,0xc);pair(p+8,0,a);pair(p+0x18,0x3f800000,a);w16(q,0x1d06);w16(q+4,0x1d06);w16(q+0x20,0x0205);w16(q+0x22,0x28);w16(q+0x48,0x0305);w16(q+0x4a,0x24);
+- uint32_t field[]={b,b+0x18,b+0x1c};for(int i=0;i<3;i++){pair(q+0x24+12*i,i?0:0x3f800000,field[i]);pair(q+0x4c+12*i,i?0x3f800000:0,field[i]);}
+- assert(mode_vars_capture(&v,&m,p));assert(!mode_vars_can_enter(&v,&m));assert(mode_vars_capture(&v,&m,q));w32(NULL,b,0x3f800000);
+- assert(mode_vars_can_enter(&v,&m));fail_at=writes+2;assert(!mode_vars_enter(&v,&m));fail_at=-1;assert(mode_vars_can_enter(&v,&m));assert(mode_vars_enter(&v,&m));assert(r32(NULL,a)==0x3f800000&&r32(NULL,b)==0&&r32(NULL,field[1])==0x3f800000&&r32(NULL,field[2])==0x3f800000);w32(NULL,field[2],0);assert(mode_vars_restore(&v,&m));assert(mode_vars_can_enter(&v,&m));w16(q+0x6a+2,0xffff);assert(!mode_vars_can_enter(&v,&m));puts("Mode variable original operands, 4-value atomic game-thread transaction, fail rollback, restore and revalidation PASS");}
++static void code_gv(uint32_t p,uint32_t a){w16(p,0x1d06);w16(p+4,0x0205);w16(p+6,0x10);w16(p+0x14,0x0305);w16(p+0x16,0xc);pair(p+8,0,a);pair(p+0x18,ONE,a);}
++static void code_sv(uint32_t q,uint32_t b){w16(q,0x1d06);w16(q+4,0x1d06);w16(q+0x20,0x0205);w16(q+0x22,0x28);w16(q+0x48,0x0305);w16(q+0x4a,0x24);
++ uint32_t f[]={b,b+0x18,b+0x1c};for(int i=0;i<3;i++){pair(q+0x24+12*i,i?0:ONE,f[i]);pair(q+0x4c+12*i,i?ONE:0,f[i]);}}
++static void descriptors(uint32_t gv,uint32_t sv){w32(NULL,GV_SLOT,gv);w32(NULL,SV_SLOT,sv);w32(NULL,gv,0x17c0);w32(NULL,gv+4,4096);w32(NULL,sv,0x63c);w32(NULL,sv+4,12288);}
++int main(void){
++ ModeVars v={0};ModeMem m={span,r16,r32,w32,NULL};uint32_t p=256,q=512,a=4096+0x44,b=12288+0x1e4;
++ descriptors(2048,2080); code_gv(p,a);code_sv(q,b);
++ assert(mode_vars_capture(&v,&m,p));assert(!mode_vars_can_enter(&v,&m));
++ assert(mode_vars_capture(&v,&m,q));w32(NULL,b,ONE);
++ assert(mode_vars_can_enter(&v,&m));
++ code_gv(768,a);assert(mode_vars_capture(&v,&m,768));assert(mode_vars_can_enter(&v,&m));
++ code_gv(768,a+4);assert(!mode_vars_capture(&v,&m,768));assert(mode_vars_can_enter(&v,&m));
++ /* Original f_5b0640 destroys startup bytecode before title is active. */
++ code_unloaded=true; memset(data+p,0,768);
++ assert(mode_vars_can_enter(&v,&m));fail_at=writes+2;assert(!mode_vars_enter(&v,&m));fail_at=-1;
++ assert(mode_vars_can_enter(&v,&m));assert(mode_vars_enter(&v,&m));
++ assert(r32(NULL,a)==ONE&&r32(NULL,b)==0&&r32(NULL,b+0x18)==ONE&&r32(NULL,b+0x1c)==ONE);
++ w32(NULL,b+0x1c,0); assert(mode_vars_restore(&v,&m));assert(mode_vars_can_enter(&v,&m));
++ w32(NULL,2080,0x638);assert(!mode_vars_can_enter(&v,&m));w32(NULL,2080,0x63c);
++ descriptors(2112,2144);assert(!mode_vars_can_enter(&v,&m));
++ code_unloaded=false;code_gv(p,a);code_sv(q,b);assert(mode_vars_capture(&v,&m,p));assert(!mode_vars_can_enter(&v,&m));
++ assert(mode_vars_capture(&v,&m,q));code_unloaded=true;assert(mode_vars_can_enter(&v,&m));
++ assert(mode_vars_enter(&v,&m));descriptors(2176,2208);int before=writes;
++ assert(!mode_vars_restore(&v,&m));assert(writes==before);
++ puts("Mode variable original master lifetime, unloaded bytecode, repeated capture, malformed mapping, transaction rollback, restore and replacement PASS");
 +}
 --- /dev/null
 +++ b/simulator-smoke/test_neutral_night_gles.py

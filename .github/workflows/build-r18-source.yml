@@ -95,6 +95,14 @@ jobs:
           /tmp/usm-room-launch-r21
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/post/simulator-smoke/online-prep/duo-integration -Ir11-overrides/pre/ios-runtime-draft -Isimulator-smoke/online-prep/native-wire simulator-smoke/test_duo_title_lifecycle.c -o /tmp/usm-duo-title-r21
           /tmp/usm-duo-title-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_mode_vars.c port-runtime/integration/mode_vars.c -o /tmp/usm-mode-lifetime-r21
+          /tmp/usm-mode-lifetime-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/wardrobe port-runtime/wardrobe/test_wardrobe_renderer_loss.c port-runtime/wardrobe/wardrobe_bridge.c -pthread -lm -o /tmp/usm-wardrobe-loss-r21
+          /tmp/usm-wardrobe-loss-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/ios-runtime-draft -Iport-runtime/wardrobe simulator-smoke/test_loading_title_geometry.c -lm -o /tmp/usm-loading-r21
+          /tmp/usm-loading-r21
+          clang -std=c11 -Wall -Wextra -Werror -Wno-deprecated-declarations -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_room_launch_exit.c -o /tmp/usm-room-exit-r21
+          /tmp/usm-room-exit-r21
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK
         run: cd base && bash simulator-smoke/compile_r11_device.sh
@@ -104,6 +112,18 @@ jobs:
         run: |
           python3 -m pip install --break-system-packages 'PyYAML==6.0.3'
           cd base && bash simulator-smoke/verify_sdk_abi.sh simulator-smoke/out simulator-smoke/sdk-abi-output
+      - name: Run actual UIKit simulator shell with synthetic engine
+        id: UIKitShell
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          cd base
+          mkdir -p simulator-smoke/out/shell
+          set +e
+          bash simulator-smoke/shell_test.sh 2>&1 | tee simulator-smoke/out/shell/shell-run.log
+          status=${PIPESTATUS[0]}
+          echo "${status}" > simulator-smoke/out/shell/shell-exit-code.txt
+          exit "${status}"
       - name: Upload source-only runtime and SDK ABI metadata
         if: always()
         uses: actions/upload-artifact@v4
@@ -119,5 +139,10 @@ jobs:
             base/simulator-smoke/sdk-abi-output/*-version.txt
             base/simulator-smoke/sdk-abi-output/validation.txt
             base/simulator-smoke/sdk-abi-output/*-install-names.txt
+            base/simulator-smoke/out/shell/missing.json
+            base/simulator-smoke/out/shell/fixture.json
+            base/simulator-smoke/out/shell/*.png
+            base/simulator-smoke/out/shell/shell-run.log
+            base/simulator-smoke/out/shell/shell-exit-code.txt
           retention-days: 1
           if-no-files-found: warn
