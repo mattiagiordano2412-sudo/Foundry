@@ -109,7 +109,7 @@
 + {USM_REBEL_PREF_ROW,USM_REBEL_NATIVE_SIZE,{USM_REBEL_NATIVE_SEC0,USM_REBEL_NATIVE_SEC1,USM_REBEL_NATIVE_SEC2},USM_REBEL_NATIVE_TRIS,"REBEL_NATIVE.PCPACK",{0x87,0x37,0x50,0x36,0x4c,0x29,0x87,0x32,0x3e,0xc2,0x96,0xe8,0x96,0x0a,0x76,0x15,0x7c,0xee,0xbd,0x54,0x29,0xcb,0x3f,0xad,0x4d,0x55,0x47,0xda,0x22,0x68,0xde,0xc2}},
 + {USM_STEALTH_PREF_ROW,1372160u,{10,10,10},7108u,"STEALTH_NATIVE.PCPACK",{0xbe,0xd5,0x26,0x01,0x98,0xe2,0x70,0x3b,0x69,0x72,0x10,0x44,0xb7,0xe9,0xf4,0x76,0xab,0x50,0x34,0x3e,0xd7,0xc9,0xfa,0xdf,0xbe,0x38,0xa6,0xc8,0xc1,0x19,0x7c,0x55}},
 + {USM_FUTURE_PREF_ROW,1372160u,{10,10,10},7108u,"FUTURE_NATIVE.PCPACK",{0x4c,0x55,0x25,0xea,0xd0,0xc9,0x39,0x88,0xb9,0xb0,0xbd,0xb4,0x5a,0xc1,0xbd,0x0a,0xd4,0xaa,0x3f,0x1e,0x38,0xa3,0x51,0xcf,0x01,0x4a,0x48,0x4e,0xc3,0xdf,0x60,0x38}},
-+ {USM_SUPERIOR_PREF_ROW,1372160u,{10,10,10},7412u,"SUPERIOR_NATIVE.PCPACK",{0x77,0x68,0x64,0x6a,0x92,0xd5,0xee,0xbe,0xb9,0x4f,0xb0,0xd0,0x08,0x1b,0x01,0xc0,0x2d,0xd1,0x46,0x84,0xa9,0x7f,0x05,0xda,0x6e,0x2d,0x15,0xae,0xf8,0x18,0x04,0x75}}
++ {USM_SUPERIOR_PREF_ROW,1372160u,{10,10,10},7108u,"SUPERIOR_NATIVE.PCPACK",{0x90,0x71,0x23,0x3d,0x99,0x29,0x4d,0x93,0x38,0xd6,0xc9,0x84,0xa9,0xd3,0xe0,0x41,0xef,0xba,0x11,0xa6,0x5b,0x32,0x62,0xe7,0xbf,0xde,0x9f,0x34,0x29,0x8c,0xfb,0x44}}
 +};
 --- a/port-runtime/wardrobe/rebel_native_asset.h
 +++ b/port-runtime/wardrobe/rebel_native_asset.h
@@ -163,7 +163,7 @@
 + free_mode=true;
 + for(unsigned row=USM_REBEL_PREF_ROW;row<=USM_CUSTOM_PREF_MAX;row++){
 +  if(row==USM_HAM_PREF_ROW){assert(!usm_custom_native_ready(row));continue;}
-+  unsigned sections=row==USM_REBEL_PREF_ROW?13:10,triangles=row==USM_REBEL_PREF_ROW?10700:row==USM_SUPERIOR_PREF_ROW?7412:7108;
++  unsigned sections=row==USM_REBEL_PREF_ROW?13:10,triangles=row==USM_REBEL_PREF_ROW?10700:7108;
 +  assert(usm_custom_native_arm(row)&&usm_custom_native_read_row()==-1);
 +  assert(usm_resource_open("romfs:/Data/packs/pc/ULTIMATE_SPIDERMAN.PCPACK",O_RDONLY)==-2);
 +  assert(usm_resource_claimed(carrier));
@@ -497,7 +497,7 @@
 -static const char*names[WD_COUNT]={"CH_VWR_ULTIMATE_SPIDERMAN_VWR.PCPACK","CH_VWR_USM_BLACKSUIT.PCPACK","CH_VWR_USM_WRESTLING.PCPACK","CH_VWR_ARACHNO_MAN.PCPACK","CH_VWR_PETER_PARKER_VIEWER.PCPACK","CH_VWR_PETER_HOODED_VIEWER.PCPACK","CH_VWR_VENOM_VIEWER.PCPACK","PUNK.WD"};
 -static const uint32_t ids[WD_COUNT]={0x1189ab87,0xe9216c56,0x5abbff33,0x23c02ad7,0xa4797464,0x92cbc372,0x08909065};
 +static const char*names[WD_COUNT]={"CH_VWR_ULTIMATE_SPIDERMAN_VWR.PCPACK","CH_VWR_USM_BLACKSUIT.PCPACK","CH_VWR_USM_WRESTLING.PCPACK","CH_VWR_ARACHNO_MAN.PCPACK","CH_VWR_PETER_PARKER_VIEWER.PCPACK","CH_VWR_PETER_HOODED_VIEWER.PCPACK","CH_VWR_VENOM_VIEWER.PCPACK","PUNK.WD","STEALTH_VIEWER.PCPACK","SUPERIOR_VIEWER.PCPACK","FUTURE_VIEWER.PCPACK","HAM_VIEWER.PCPACK"};
-+static const uint32_t ids[WD_COUNT]={0x1189ab87,0xe9216c56,0x5abbff33,0x23c02ad7,0xa4797464,0x92cbc372,0x08909065,0,0x1189ab87,0x7f35c9ab,0x1189ab87,0};
++static const uint32_t ids[WD_COUNT]={0x1189ab87,0xe9216c56,0x5abbff33,0x23c02ad7,0xa4797464,0x92cbc372,0x08909065,0,0x1189ab87,0x1189ab87,0x1189ab87,0};
  #ifdef WD_HOST_GLES
  static const char*asset_root;
  void wd_test_asset_root(const char*r){asset_root=r;}
@@ -546,16 +546,6 @@
    else if(!pose_source||!pose_source(id,now,mats,m->mesh.bone_count,pose_ctx))goto end;
    skin=mats;
   }
---- a/port-runtime/wardrobe/wardrobe_mesh.c
-+++ b/port-runtime/wardrobe/wardrobe_mesh.c
-@@ -12,6 +12,7 @@
- typedef struct {uint32_t hash,size,records,materials,mesh,sections,bones,meshes;} WDProfile;
- static const WDProfile profiles[]={
-  {0x1189ab87,475136,8,5,0x240,10,66,3},
-+ {0x7f35c9ab,614400,8,5,0x240,10,66,3},
-  {0xe9216c56,507904,8,5,0x260,10,66,3},
-  {0x5abbff33,573440,8,5,0x230,13,66,3},
-  {0x23c02ad7,520192,8,5,0x230,18,66,3},
 --- a/port-runtime/wardrobe/wardrobe_native_ui.inc
 +++ b/port-runtime/wardrobe/wardrobe_native_ui.inc
 @@ -22,8 +22,8 @@

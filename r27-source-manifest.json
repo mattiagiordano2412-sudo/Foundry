@@ -20,7 +20,7 @@
   {
     "path": "port-runtime/wardrobe/custom_native_catalog.inc",
     "before": null,
-    "after": "2aaf33cf2e373037928ddd23f4944e3ecf72a4244f7a3d16b89122c011514cdf",
+    "after": "8a834ee0575d3cefc48a510fb0fbbb2022bfa1cec32d7b6fd78a01adb0bc139a",
     "bytes": 1250
   },
   {
@@ -32,8 +32,8 @@
   {
     "path": "port-runtime/wardrobe/test_custom_native_catalog.c",
     "before": null,
-    "after": "74be7047828db237cdfe4ed87f650f4f9a8a973cb3be67d421ee77c204005244",
-    "bytes": 2714
+    "after": "f22943b69950cb2db09cc0308869300e8f6bda2ad54d6a256a6b2e1962f09b06",
+    "bytes": 2682
   },
   {
     "path": "port-runtime/wardrobe/test_custom_preferences.c",
@@ -74,14 +74,8 @@
   {
     "path": "port-runtime/wardrobe/wardrobe_gl.c",
     "before": "3bcd7f00dcae1ea7c33a8c4c5d68022c1aa61d9265ee150f2e687d17d0c2b21d",
-    "after": "36e7e766cc484fd954d21cb80b0780d312c3fd6682bab6b9d9df178d5f2859fd",
+    "after": "06cd8e01829490777ba7964fff90cda3b4bfd7b7f28ee72f8bc2112388850f88",
     "bytes": 23100
-  },
-  {
-    "path": "port-runtime/wardrobe/wardrobe_mesh.c",
-    "before": "814310bf085c2c11db058fc5ef388d974dabebd3adf6109efa2e7134a68f140d",
-    "after": "c83fb553d14446ff6cf57a760cd15b4957067101c311582ac3905ae80a833108",
-    "bytes": 9390
   },
   {
     "path": "port-runtime/wardrobe/wardrobe_native_ui.inc",
