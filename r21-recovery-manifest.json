@@ -48,6 +48,12 @@
     "bytes": 2234
   },
   {
+    "path": "port-input/tests/dynamic_hud_placement.c",
+    "before": null,
+    "after": "3b43169e6d6cdb7d289c282a6c52660753623f1f5a02f97eab1e73d4939e7ef9",
+    "bytes": 2354
+  },
+  {
     "path": "port-input/tests/escape.c",
     "before": "59239c4e2bfbbb728ad3942a7b9a04cb9637e59b0687516287d257c5cc6b6b3c",
     "after": "3596e7e7346c4a4dbd2ba33e5b5658f91a90751494f448bc3c2f36d6b5f113e6",
@@ -70,6 +76,12 @@
     "before": "830f98238aab312f28af6cb2e49fb95eecb380e9331a77ac026da87b1fc55c53",
     "after": "56f3215c47edd1967ef3b7721cc23579d2eaa170a5c78412246737db6cc894b5",
     "bytes": 5755
+  },
+  {
+    "path": "port-input/tests/native_owner_transition.c",
+    "before": null,
+    "after": "8d94f802c56b9083374ac99a2ccf226290849c22e8919895226e5c00f1f4250f",
+    "bytes": 1115
   },
   {
     "path": "port-input/tests/physical_gamepad.c",
@@ -212,8 +224,8 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "881836850a93709ee72599ebc9f9fa7dbe40bda2a861a9addf7096cde2bc1774",
-    "after": "ea976e65bacc888b6e28c7db5eece7e2ae5f5952f7836ffec9c1df7114495aee",
-    "bytes": 10039
+    "after": "7e570c97a436efe5b097a454c4ab68a9f85d012981d5d7629461a01d8962b5ce",
+    "bytes": 10222
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m",
@@ -236,8 +248,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "5befb1f6a813d02ea55b589b5bc3da2df680cdfc1ce239c427adb95882abddd3",
-    "after": "5456db8adba2a44fe94135c12ea830c3254bbe10137a936ff812746acb68ae96",
-    "bytes": 159898
+    "after": "90aaf2b6cde1a4dc52a4643edb9efe8dfcfe0b57d381c68304f6cb0bfb9f9fd8",
+    "bytes": 160595
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/menu.c",
@@ -248,8 +260,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
     "before": "d89b887d0324e0bb55acda07a8449ce4f81fe8ca82fa440a2c0ba0c0c1e16d37",
-    "after": "2c600c8c9ad358faaa10792c2cb7e58a51e9918ca4be2258a4f2a8bcfe24b0d8",
-    "bytes": 80616
+    "after": "7db883a4b8fb4bb2b11c50cca5b996d0808c0eb5cdfe623ff0be900dcd273387",
+    "bytes": 81788
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/teammate_guide.h",
@@ -288,6 +300,12 @@
     "bytes": 1471
   },
   {
+    "path": "r11-overrides/pre/ios-runtime-draft/title_native_scope.h",
+    "before": null,
+    "after": "975a53d53dfe2fd8368d6c72745e29b513b4aa01f54451ad2230629cc5a152dd",
+    "bytes": 2508
+  },
+  {
     "path": "r11-overrides/pre/port-app/USMApp.m",
     "before": "86769a3720d118151ac20ba33d15c41e185ec67ba5ec54f8add99a0c9277bdf1",
     "after": "1e94800110b11143104686666bbf0b18db52702bcdefb132bf3124cee85a0414",
@@ -302,20 +320,20 @@
   {
     "path": "r11-overrides/pre/port-input/USMTouchView.m",
     "before": "42c1ddcb1b2b46e9c6b173fd79fa1d05df991da456e22275a9ea3d55a701525a",
-    "after": "7026ba553cad802adbfb2763a26ff79087b6599b3c720f769aa3a6a9b92ff258",
-    "bytes": 45831
+    "after": "1f8c81724aaf7685cf12fe833ad6d7c8f043c2e773c44cbcc99970dc00597063",
+    "bytes": 46685
   },
   {
     "path": "r11-overrides/pre/port-input/hud_placement.h",
     "before": null,
-    "after": "42afc97df4c1eb2076911c73d4b6a24768b91f584e0bb7927e1ed8d7ddf99563",
-    "bytes": 2828
+    "after": "c170b9e4b7a7ebf33e9e9a64c407d18f8101261caca5e41eeda2fdd56038ec23",
+    "bytes": 3136
   },
   {
     "path": "r11-overrides/pre/port-input/pad.c",
     "before": "8c1f399c00e1b6e143f177cba3247d47baefbf0a3d8861e9501a0cd80616b503",
-    "after": "20ceed1632b8251d12c82fda5e8735befeb520049e30396e8869c84cbf0fa848",
-    "bytes": 32326
+    "after": "515d3ceb3aa26f11b412ea6bffc3b9f987eeef78d8b14d51ba42f61e98cd4df4",
+    "bytes": 32583
   },
   {
     "path": "r11-overrides/pre/port-input/pad.h",
@@ -338,8 +356,8 @@
   {
     "path": "simulator-smoke/compile_r11_device.sh",
     "before": "acae309f394d29d6a2fbae0904fab8ea7e18375eaae8918ec93a4e0d10d8cb03",
-    "after": "b9f81204464462330b40272779d5c8f6d9ec1729dae072543f43fad285e26fc6",
-    "bytes": 14805
+    "after": "dc71831432beed7a0b49448fe91a8bd389197329347a5b245792f6d34582abfb",
+    "bytes": 14829
   },
   {
     "path": "simulator-smoke/online-prep/duo-integration/crime_marker_geometry.h",
@@ -428,8 +446,8 @@
   {
     "path": "simulator-smoke/online-prep/native-wire/Nearby.inc",
     "before": "fd1fbc4d3ce8486c97d315cd1d557831a1f10425441de569a18f6b0219524f45",
-    "after": "6bca1e421f8ba079bbb769f22f369bf86b75cf6105e7f72b4303add27e1d26f7",
-    "bytes": 19299
+    "after": "8c2d8ee71391db28aec7121d68b3dcf70ab5931d40e228a883726eceb4eeb4f0",
+    "bytes": 21169
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/USMDuoLobby.m",
@@ -440,8 +458,8 @@
   {
     "path": "simulator-smoke/online-prep/native-wire/room.h",
     "before": "a21645ca372bdaef78a3bf5142bd47104e5fece0c38f89b4bd51a6f6c07572b1",
-    "after": "190beddfa5508d2b6c790f91c4f1eea4725f0bde9f8c2017c4fc1fca6e82d068",
-    "bytes": 1538
+    "after": "b95daac7d198c1406ffb106504a4a99f801dcdb5e7259f93d222679bcabecfe4",
+    "bytes": 2287
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/room_launch.h",
@@ -460,6 +478,12 @@
     "before": null,
     "after": "06040108265bf2cdb15fd4cca2534c998ce3c83042521ec97bdf020f6540190d",
     "bytes": 3181
+  },
+  {
+    "path": "simulator-smoke/online-prep/native-wire/test_room_queue_policy.c",
+    "before": null,
+    "after": "5d581363ad10fc7fd6e0fb57fad290df552837c40a2968d22d84c480ac32e44d",
+    "bytes": 1670
   },
   {
     "path": "simulator-smoke/online-prep/native-wire/test_shared_sky_offer.c",
@@ -548,8 +572,8 @@
   {
     "path": "simulator-smoke/test_r21_integration_contract.py",
     "before": null,
-    "after": "9346367d8fdfa983a10f43e908defa5f439207a70c05bf22c9c26d814403d0b8",
-    "bytes": 4059
+    "after": "3c49033f54b363a56b4ac8b15b7dad8e53073c388e017348149a5f58bf919bc8",
+    "bytes": 4108
   },
   {
     "path": "simulator-smoke/test_session_paths_r21.c",
@@ -580,5 +604,11 @@
     "before": null,
     "after": "8d62b84802f7c7dc1deb8331a21bc1fc990f23fd783475880d4649007bb11c0f",
     "bytes": 2109
+  },
+  {
+    "path": "simulator-smoke/test_title_native_hitch.c",
+    "before": null,
+    "after": "a35e329df9504493dbd66d05f24db2b5730d91198aa0b76e7deb8a64bc33645f",
+    "bytes": 3100
   }
 ]

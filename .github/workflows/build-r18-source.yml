@@ -119,6 +119,12 @@ jobs:
           /tmp/usm-original-races-r21
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input port-input/tests/race_map_placement.c -lm -o /tmp/usm-race-map-r21
           /tmp/usm-race-map-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/ios-runtime-draft -Ir11-overrides/post/simulator-smoke/online-prep/duo-integration -Isimulator-smoke/online-prep/native-wire simulator-smoke/test_title_native_hitch.c -o /tmp/usm-title-hitch-r21
+          /tmp/usm-title-hitch-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ir11-overrides/pre/port-input -Iport-input port-input/tests/dynamic_hud_placement.c -lm -o /tmp/usm-dynamic-hud-r21
+          /tmp/usm-dynamic-hud-r21
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Isimulator-smoke/online-prep/native-wire simulator-smoke/online-prep/native-wire/test_room_queue_policy.c -o /tmp/usm-room-queue-r21
+          /tmp/usm-room-queue-r21
           python3 simulator-smoke/test_r21_integration_contract.py
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK
