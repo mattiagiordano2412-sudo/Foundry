@@ -1,0 +1,38 @@
+[
+  {
+    "path": "port-runtime/integration/city_neon_vivid.py",
+    "before": "c48677ab5780f492e79e967fcd5adbc6081f72fb4a609f18391c73b4f6d80263",
+    "after": "5e1f63f35f183acff25571d44ebdf165384530ad0d7027fddcd264457956d556",
+    "bytes": 6002
+  },
+  {
+    "path": "port-runtime/mods/test_city_ink.py",
+    "before": null,
+    "after": "a3af974a6e4e4d13747001115b098000a03bd0e8e0ff676c1c5d84157d5eb23d",
+    "bytes": 4633
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "ab7d69c53d7e1ea58d433a3d8597fd2aaaeb1a2cfcb40db234b9ae88505aad28",
+    "after": "25e7bf487b7d32387d490bc523ecfac3b96be5b9a4a3c3697a0568d00cfe94a5",
+    "bytes": 12311
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/texmod.c",
+    "before": "0ed7605d5fdd12c2a0862c8f6ed61af2c32cf92d8e036e89eb384a489cfe05c0",
+    "after": "d0c7c7d3df40b204ba1d458f7ce34251f1b14b253528f4301a6341a5759d1253",
+    "bytes": 28568
+  },
+  {
+    "path": "simulator-smoke/compile_r11_device.sh",
+    "before": "43526cfb971c0f803d1671234bca1734530835c7723c4baa72939f5d9d52b2ea",
+    "after": "8fc24b9323dc435051e9d4029b2d07118abfad7325a8d40c532d595a16416946",
+    "bytes": 20954
+  },
+  {
+    "path": "simulator-smoke/test_texmod_fast_paths.py",
+    "before": null,
+    "after": "dddedcd10137ce976bcc9a21f7aed0b0dfc18a8f8f79aa5d2cc1fc18bd44f3a2",
+    "bytes": 7089
+  }
+]

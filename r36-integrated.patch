@@ -1,0 +1,425 @@
+diff --git a/port-runtime/integration/city_neon_vivid.py b/port-runtime/integration/city_neon_vivid.py
+--- a/port-runtime/integration/city_neon_vivid.py
++++ b/port-runtime/integration/city_neon_vivid.py
+@@ -37,7 +37,7 @@
+  # Separate neutral exposure from creative grades. Uniform RGB gain preserves
+  # hue/black/alpha; headroom cap prevents clipping brightly colored signage.
+  anchor='"  float cityPacked = mod(u_fogc.w,12.0);'
+- neutral=' "  if (u_fog.z > 0.0 && ((u_fogc.w >= 24.0 && u_fogc.w < 32.0) || (u_fogc.w >= 72.0 && u_fogc.w < 80.0))) {\\n"\n "    vec3 neutralRGB = oCol.rgb;\\n"\n "    float neutralL = dot(neutralRGB,vec3(0.2126,0.7152,0.0722));\\n"\n "    float neutralPeak = max(neutralRGB.r,max(neutralRGB.g,neutralRGB.b));\\n"\n "    float neutralMin = min(neutralRGB.r,min(neutralRGB.g,neutralRGB.b));\\n"\n "    float neutralGain = 1.0 + 0.32*(1.0-smoothstep(0.12,0.58,neutralL));\\n"\n "    neutralGain = min(neutralGain,1.0/max(neutralPeak,0.0001));\\n"\n "    if (neutralMin >= 0.0 && neutralPeak <= 1.0) oCol.rgb = neutralRGB*neutralGain;\\n"\n "  }\\n"\n'
++ neutral=' "  if (u_fog.z > 0.0 && ((u_fogc.w >= 24.0 && u_fogc.w < 32.0) || (u_fogc.w >= 72.0 && u_fogc.w < 80.0))) {\\n"\n "    vec3 neutralRGB = oCol.rgb;\\n"\n "    float neutralL = dot(neutralRGB,vec3(0.2126,0.7152,0.0722));\\n"\n "    float neutralPeak = max(neutralRGB.r,max(neutralRGB.g,neutralRGB.b));\\n"\n "    float neutralMin = min(neutralRGB.r,min(neutralRGB.g,neutralRGB.b));\\n"\n "    float neutralGain = 1.0 + 0.45*(1.0-smoothstep(0.10,0.58,neutralL));\\n"\n "    neutralGain = min(neutralGain,1.0/max(neutralPeak,0.0001));\\n"\n "    if (neutralMin >= 0.0 && neutralPeak <= 1.0) oCol.rgb = neutralRGB*neutralGain;\\n"\n "  }\\n"\n'
+  assert s.count(anchor)==2
+  # Inject at both generated PS tails, before the native fog and alpha test.
+  # xF.x is the original projected w. No framebuffer reads or new uniforms.
+@@ -53,9 +53,7 @@
+              strstr(body.p,"q_ = t0 * v0 + r1;"))
+         sb(&body,"#define USM_REFLECTIVE_SURFACE 1\n");
+ """
+- # Preserve projected depth and share pre-flip clip XY in unused components.
+- # Perspective interpolation followed by XY/W avoids screen-size assumptions.
+- s=one(s,'xF = vec4(oPos.w, 0.0, 0.0, 0.0);','xF = vec4(oPos.w, oPos.xy, 0.0);')
++ # Native view depth only; lighting remains attached to world material as camera moves.
+  s=one(s,hook,tag+hook)
+  return s.replace(anchor,neutral+ink+anchor)
+ CITY_INK = '''  if (u_fog.z > 0.0 && u_fogc.w >= 36.0 && u_fogc.w < 80.0) {
+@@ -64,36 +62,31 @@
+     bool night = u_fogc.w >= 72.0;
+     bool dusk = u_fogc.w >= 48.0 && u_fogc.w < 60.0;
+     bool rain = u_fogc.w >= 60.0 && !night;
+-    vec2 frame = clamp(xF.yz/max(xF.x,0.001),-1.0,1.0);
+-    float side = smoothstep(-0.74,1.15,frame.y-0.60*frame.x);
+-    float edge = smoothstep(0.35,1.95,dot(frame,frame));
+-    float light = smoothstep(0.19,0.55,value);
+-    float bright = smoothstep(0.48,0.88,value);
+-    float ruby = max(paper.r-max(paper.g,paper.b),0.0);
+-    vec3 cool = night ? vec3(-0.22,0.11,0.54) : (dusk ? vec3(-0.23,0.04,0.55) : vec3(-0.31,0.01,0.29));
+-    vec3 sun = dusk ? vec3(0.74,0.28,-0.13) : (rain ? vec3(0.15,0.25,0.32) : vec3(0.48,0.31,0.10));
++    float light = smoothstep(0.15,0.68,value);
++    float line = smoothstep(0.025,0.13,value);
++    vec3 cool = night ? vec3(-0.02,0.16,0.35) : (dusk ? vec3(-0.09,0.035,0.24) : vec3(-0.14,0.055,0.16));
++    vec3 sun = dusk ? vec3(0.55,0.22,-0.06) : (rain ? vec3(0.07,0.13,0.15) : vec3(0.35,0.21,0.045));
+     vec3 tint = mix(cool,sun,light);
+-    tint += (night?0.12:-0.07) + bright*0.24 - edge*0.19;
+-    tint += (side-0.34)*(rain?0.22:0.44) + ruby*vec3(0.90,0.12,0.04);
++    // Retain original pigments; preserve native linework instead of flattening it with an overlay.
++    tint += (night?0.17:-0.025) + (paper-vec3(value))*(rain?0.12:0.23);
++    // Reuse authored bright warm pigments (windows / lamps); do not infer new light sources.
++    float warmLamp = light*smoothstep(0.055,0.22,paper.r-paper.b);
++    tint += night ? warmLamp*vec3(0.33,0.25,0.055) : vec3(0.0);
+ #ifdef USM_BAKED_SURFACE
+     float baked = dot(t2.rgb,vec3(0.25,0.50,0.25));
+     float plane = smoothstep(0.29,0.66,baked);
+-    tint += mix(vec3(-0.16,-0.10,0.02),vec3(0.26,0.18,0.08),plane);
++    tint += mix(vec3(-0.11,-0.065,-0.015),vec3(0.20,0.14,0.065),plane);
+ #elif defined(USM_REFLECTIVE_SURFACE)
+     float sheen = smoothstep(0.04,0.38,max(r1.r,max(r1.g,r1.b)));
+-    tint += sheen*vec3(0.18,0.32,0.46);
++    tint += sheen*vec3(0.14,0.22,0.27);
+ #endif
+-    vec3 chroma = (paper-vec3(value))*(rain?0.23:0.48);
+-    vec3 lit = paper + paper*(1.0-paper)*clamp(tint+chroma,-0.90,0.96);
++    vec3 lit = paper + line*paper*(1.0-paper)*clamp(tint,-0.65,0.78);
+     highp float depth = xF.x/max(u_fog.x,1.0);
+-    float air = smoothstep(0.02,0.78,depth);
+-    vec3 haze = night ? vec3(0.12,0.25,0.53) : (dusk ? vec3(0.68,0.36,0.48) : vec3(0.45,0.68,0.89));
+-    haze = mix(haze,u_fogc.rgb,0.26);
+-    vec3 beam = night ? vec3(0.065,0.13,0.22) : (dusk ? vec3(0.41,0.25,0.04) : vec3(0.26,0.18,0.07));
+-    haze += beam*side*side;
+-    lit = mix(lit,haze,air*(rain?0.38:0.29)*(1.0-0.72*bright));
+-    float pool = smoothstep(0.12,0.42,depth)*(1.0-air);
+-    lit += (1.0-lit)*pool*side*beam*(night?0.35:0.48);
++    float air = smoothstep(0.15,0.86,depth);
++    vec3 haze = night ? vec3(0.15,0.24,0.41) : (dusk ? vec3(0.62,0.40,0.46) : vec3(0.49,0.63,0.78));
++    haze = mix(haze,u_fogc.rgb,0.50);
++    // Native fog still handles the far clip; preserve foreground ink and avoid blue wash.
++    lit = mix(lit,haze,air*(rain?0.24:0.14)*(0.30+0.70*line)*(1.0-0.60*light));
+     oCol.rgb += lit-paper;
+   }'''
+ if __name__=='__main__':
+diff --git a/port-runtime/mods/test_city_ink.py b/port-runtime/mods/test_city_ink.py
+new file mode 100644
+--- /dev/null
++++ b/port-runtime/mods/test_city_ink.py
+@@ -0,0 +1,65 @@
++"""Render exact generated highp/mediump city shader tails in GLES3; no game data.
++Usage: python test_city_ink.py generated/ios-runtime-draft/d3d_cg.c
++"""
++import ast,ctypes as C,os,re,sys
++from pathlib import Path
++os.environ.setdefault("EGL_PLATFORM","surfaceless");os.environ.setdefault("LIBGL_ALWAYS_SOFTWARE","1")
++E=C.CDLL("libEGL.so.1");G=C.CDLL("libGLESv2.so.2")
++U=C.c_uint;I=C.c_int;P=C.c_void_p;F=C.c_float
++def func(lib,name,restype,*args):
++ f=getattr(lib,name);f.restype=restype;f.argtypes=args;return f
++gl=lambda n,r,*a:func(G,n,r,*a)
++display=func(E,"eglGetDisplay",P,P)(None)
++a,b=I(),I();assert func(E,"eglInitialize",U,P,C.POINTER(I),C.POINTER(I))(display,C.byref(a),C.byref(b))
++assert func(E,"eglBindAPI",U,U)(0x30a0)
++config=P();n=I();attrs=(I*13)(0x3033,1,0x3040,0x40,0x3024,8,0x3023,8,0x3022,8,0x3021,8,0x3038)
++assert func(E,"eglChooseConfig",U,P,C.POINTER(I),C.POINTER(P),I,C.POINTER(I))(display,attrs,C.byref(config),1,C.byref(n)) and n.value
++surface=func(E,"eglCreatePbufferSurface",P,P,P,C.POINTER(I))(display,config,(I*5)(0x3057,8,0x3056,8,0x3038))
++ctx=func(E,"eglCreateContext",P,P,P,P,C.POINTER(I))(display,config,None,(I*3)(0x3098,3,0x3038))
++assert surface and ctx and func(E,"eglMakeCurrent",U,P,P,P,P)(display,surface,surface,ctx)
++source=Path(sys.argv[1]).read_text()
++def tail(symbol):
++ body=re.search(r"static const char\* "+symbol+r"\s*=\s*((?:\"(?:\\.|[^\"\\])*\"\s*)+);",source).group(1)
++ return "".join(ast.literal_eval(s) for s in re.findall(r'\"(?:\\.|[^\"\\])*\"',body))
++vs="#version 300 es\nvoid main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0,1); }"
++def shader(code,kind):
++ s=gl("glCreateShader",U,U)(kind);p=C.c_char_p(code.encode());length=I(len(code))
++ gl("glShaderSource",None,U,I,C.POINTER(C.c_char_p),C.POINTER(I))(s,1,C.byref(p),C.byref(length));gl("glCompileShader",None,U)(s)
++ ok=I();gl("glGetShaderiv",None,U,U,C.POINTER(I))(s,0x8b81,C.byref(ok))
++ if not ok.value:
++  log=C.create_string_buffer(8192);gl("glGetShaderInfoLog",None,U,I,C.POINTER(I),P)(s,len(log),None,log);raise RuntimeError(log.value)
++ return s
++def program(symbol,material):
++ prec="mediump" if symbol.endswith("MED") else "highp"
++ mat="#define "+material+" 1\n" if material else ""
++ fs=f"#version 300 es\nprecision {prec} float;\n#define saturate(x) clamp(x,0.0,1.0)\n{mat}uniform highp vec4 xF;uniform highp vec4 u_fog;uniform vec4 u_fogc;uniform vec4 inputRGB;uniform vec4 t2;uniform vec4 r1;out vec4 oFragColor;void main(){{vec4 oCol=inputRGB;\n"+tail(symbol)
++ p=gl("glCreateProgram",U)()
++ for s in [shader(vs,0x8b31),shader(fs,0x8b30)]:gl("glAttachShader",None,U,U)(p,s)
++ gl("glLinkProgram",None,U)(p);ok=I();gl("glGetProgramiv",None,U,U,C.POINTER(I))(p,0x8b82,C.byref(ok));assert ok.value,(symbol,material)
++ return p
++vao=U();gl("glGenVertexArrays",None,I,C.POINTER(U))(1,C.byref(vao));gl("glBindVertexArray",None,U)(vao);gl("glViewport",None,I,I,I,I)(0,0,8,8)
++loc=gl("glGetUniformLocation",I,U,C.c_char_p)
++def draw(p,rgb,code=74,depth=1,xy=(0,0),fog_on=1,baked=.5,reflection=.3):
++ gl("glUseProgram",None,U)(p)
++ for name,v in {"inputRGB":(*rgb,0.7),"u_fog":(100,.01,fog_on,0),"u_fogc":(.2,.3,.4,code),"xF":(depth,*xy,0),"t2":(baked,baked,baked,1),"r1":(reflection,reflection,reflection,1)}.items():
++  gl("glUniform4f",None,I,F,F,F,F)(loc(p,name.encode()),*v)
++ gl("glDrawArrays",None,U,I,I)(4,0,3)
++ out=(C.c_ubyte*4)();gl("glReadPixels",None,I,I,I,I,U,U,P)(4,4,1,1,0x1908,0x1401,out);return tuple(out)
++def close(a,b,t=2):return all(abs(x-y)<=t for x,y in zip(a,b))
++for symbol in ["PS_END","PS_END_MED"]:
++ for material in ["","USM_BAKED_SURFACE","USM_REFLECTIVE_SURFACE"]:
++  p=program(symbol,material)
++  color=(.12,.15,.19);nograde=draw(p,color,code=2)
++  assert close(nograde,(31,38,48,178))
++  assert close(draw(p,color,fog_on=0),nograde)
++  assert draw(p,(0,0,0))[:3]==(0,0,0)
++  assert draw(p,(1,1,1))[:3]==(255,255,255)
++  night=draw(p,color);assert sum(night[:3])>sum(nograde[:3])*1.15
++  for code in (38,42,50,54,62,66,74,78):
++   edges=[draw(p,color,code=code,depth=25,xy=xy) for xy in [(-25,-25),(25,25),(-25,25),(25,-25),(0,0)]]
++   assert len(set(edges))==1,(symbol,material,code,edges)
++   far=draw(p,color,code=code,depth=200);assert close(far,(51,76,102,178))
++   assert all(x[3]==nograde[3] for x in edges)
++  if material=="USM_BAKED_SURFACE":assert sum(draw(p,color,baked=.8)[:3])>sum(draw(p,color,baked=.1)[:3])
++  if material=="USM_REFLECTIVE_SURFACE":assert sum(draw(p,color,reflection=.8)[:3])>sum(draw(p,color,reflection=.0)[:3])
++  print(symbol,material or "unclassified","near original",nograde,"night",night,"all 8 camera invariant/fog/alpha/material gates PASS")
+diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -356,8 +356,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/texmod.c",
+-    "sha256": "0ed7605d5fdd12c2a0862c8f6ed61af2c32cf92d8e036e89eb384a489cfe05c0",
+-    "bytes": 27736
++    "sha256": "d0c7c7d3df40b204ba1d458f7ce34251f1b14b253528f4301a6341a5759d1253",
++    "bytes": 28568
+   },
+   {
+     "phase": "pre",
+diff --git a/r11-overrides/pre/ios-runtime-draft/texmod.c b/r11-overrides/pre/ios-runtime-draft/texmod.c
+--- a/r11-overrides/pre/ios-runtime-draft/texmod.c
++++ b/r11-overrides/pre/ios-runtime-draft/texmod.c
+@@ -18,6 +18,8 @@
+ #include <sys/mman.h>
+ #include <sys/stat.h>
+ #include <sys/types.h>
++#include <pthread.h>
++#include <zlib.h>
+ #include "texmod.h"
+ #include "hd_sign_budget.h"
+ 
+@@ -40,29 +42,23 @@
+ #endif
+ 
+ /* ---- hash ---- */
+-static uint32_t g_crc[8][256];
+-static void crc_init(void) {
+-    if (g_crc[0][1]) return;
+-    for (uint32_t i = 0; i < 256; i++) {
+-        uint32_t c = i;
+-        for (int k = 0; k < 8; k++) c = (c >> 1) ^ ((c & 1) ? 0xEDB88320u : 0);
+-        g_crc[0][i] = c;
+-    }
+-    for (uint32_t i = 0; i < 256; i++)
+-        for (int t = 1; t < 8; t++) g_crc[t][i] = (g_crc[t - 1][i] >> 8) ^ g_crc[0][g_crc[t - 1][i] & 0xff];
+-}
+-static uint32_t crc_raw(uint32_t crc, const uint8_t* p, size_t n) {  /* slicing-by-8; no init/final xor here */
+-    while (n && ((uintptr_t)p & 3)) crc = (crc >> 8) ^ g_crc[0][(crc ^ *p++) & 0xff], n--;
+-    while (n >= 8) {
+-        uint32_t a, b;
+-        memcpy(&a, p, 4), memcpy(&b, p + 4, 4);
+-        a ^= crc;
+-        crc = g_crc[7][a & 0xff] ^ g_crc[6][(a >> 8) & 0xff] ^ g_crc[5][(a >> 16) & 0xff] ^ g_crc[4][a >> 24] ^
+-              g_crc[3][b & 0xff] ^ g_crc[2][(b >> 8) & 0xff] ^ g_crc[1][(b >> 16) & 0xff] ^ g_crc[0][b >> 24];
+-        p += 8, n -= 8;
+-    }
+-    while (n--) crc = (crc >> 8) ^ g_crc[0][(crc ^ *p++) & 0xff];
+-    return crc;
++/* zlib already ships with the runtime. Its CRC path uses optimized bulk
++ * implementations on supported CPUs; preserve Texmod's raw seed/xor exactly.
++ * Only legacy ZipCrypto needs the small byte table, initialized once. */
++static uint32_t g_crc[1][256];
++static pthread_once_t g_crc_once=PTHREAD_ONCE_INIT;
++static void crc_table_init(void){
++    for(uint32_t i=0;i<256;i++){
++        uint32_t c=i;
++        for(int k=0;k<8;k++)c=(c>>1)^((c&1)?0xEDB88320u:0);
++        g_crc[0][i]=c;
++    }
++}
++static void crc_init(void){pthread_once(&g_crc_once,crc_table_init);}
++static uint32_t crc_raw(uint32_t crc,const uint8_t*p,size_t n){
++    uLong z=(uLong)(crc^UINT32_MAX);
++    while(n){uInt chunk=n>UINT_MAX?UINT_MAX:(uInt)n;z=crc32(z,p,chunk);p+=chunk;n-=chunk;}
++    return (uint32_t)z^UINT32_MAX;
+ }
+ 
+ /* Texmod's GetBitsFromFormat (uMod_TextureFunction.h) */
+@@ -82,7 +78,6 @@
+     }
+ }
+ uint32_t texmod_hash(const void* bits, uint32_t fmt, uint32_t w, uint32_t h, uint32_t avail) {
+-    crc_init();
+     uint64_t n = (uint64_t)bits_of(fmt) * w * h / 8;
+     if (n > avail) n = avail;
+     return crc_raw(0xffffffffu, (const uint8_t*)bits, (size_t)n);
+@@ -160,22 +155,22 @@
+ static int zip_dir(const Pack* p, ZEnt** out, int* nout) {
+     if (p->len < 22) return -1;
+     size_t scan = p->len < 22 + 65535 ? p->len : 22 + 65535, eocd = 0;
+-    uint8_t* tail = malloc(scan);
+-    if(!tail)return -1;
+-    pk_read(p, p->len - scan, scan, tail);
++    /* Plain ZIP metadata is already resident in a read-only mapping. Only
++       XOR-obfuscated TPF metadata needs a writable decoded copy. */
++    uint8_t* tail_copy=NULL;const uint8_t* tail=p->map+(p->len-scan);
++    if(p->xored){tail_copy=malloc(scan);if(!tail_copy)return -1;pk_read(p,p->len-scan,scan,tail_copy);tail=tail_copy;}
+     int found = 0;
+     for (size_t i = scan - 22 + 1; i-- > 0;)
+         if (rd32(tail + i) == 0x06054b50u) { eocd = p->len - scan + i; found = 1; break; }
+-    if (!found) { free(tail); return -1; }
++    if (!found) { free(tail_copy); return -1; }
+     const uint8_t* e = tail + (eocd - (p->len - scan));
+     uint32_t n = rd16(e + 10), cdsize = rd32(e + 12), cdoff = rd32(e + 16);
+-    free(tail);
++    free(tail_copy);
+     if ((uint64_t)cdoff + cdsize > p->len) return -1;
+-    uint8_t* cd = malloc(cdsize ? cdsize : 1);
+-    if(!cd)return -1;
+-    pk_read(p,cdoff,cdsize,cd);
++    uint8_t* cd_copy=NULL;const uint8_t* cd=p->map+cdoff;
++    if(p->xored){cd_copy=malloc(cdsize?cdsize:1);if(!cd_copy)return -1;pk_read(p,cdoff,cdsize,cd_copy);cd=cd_copy;}
+     ZEnt* z = calloc(n ? n : 1, sizeof *z);
+-    if(!z){free(cd);return -1;}
++    if(!z){free(cd_copy);return -1;}
+     uint32_t pos = 0, k = 0;
+     while (k<n&&(uint64_t)pos+46<=cdsize&&rd32(cd+pos)==0x02014b50u) {
+         uint16_t nl = rd16(cd + pos + 28), el = rd16(cd + pos + 30), cl = rd16(cd + pos + 32);
+@@ -183,12 +178,12 @@
+         z[k].flags = rd16(cd + pos + 8), z[k].method = rd16(cd + pos + 10), z[k].crc = rd32(cd + pos + 16);
+         z[k].csize = rd32(cd + pos + 20), z[k].usize = rd32(cd + pos + 24), z[k].lho = rd32(cd + pos + 42);
+         z[k].name=malloc(nl+1u);
+-        if(!z[k].name){for(unsigned j=0;j<k;j++)free(z[j].name);free(z);free(cd);return -1;}
++        if(!z[k].name){for(unsigned j=0;j<k;j++)free(z[j].name);free(z);free(cd_copy);return -1;}
+         memcpy(z[k].name, cd + pos + 46, nl), z[k].name[nl] = 0;
+         for (char* c = z[k].name; *c; c++) if (*c == '\\') *c = '/';
+         pos += 46 + nl + el + cl, k++;
+     }
+-    free(cd);
++    free(cd_copy);
+     *out = z, *nout = (int)k;
+     return 0;
+ }
+@@ -201,6 +196,7 @@
+     z->k[2] = (z->k[2] >> 8) ^ g_crc[0][(z->k[2] ^ (z->k[1] >> 24)) & 0xff];
+ }
+ static void zk_init(ZKeys* z, const uint8_t* pw, size_t n) {
++    crc_init();
+     z->k[0] = 305419896u, z->k[1] = 591751049u, z->k[2] = 878082192u;
+     for (size_t i = 0; i < n; i++) zk_upd(z, pw[i]);
+ }
+@@ -213,6 +209,18 @@
+ }
+ 
+ extern int stbi_zlib_decode_noheader_buffer(char* obuffer, int olen, const char* ibuffer, int ilen);
++/* Native raw-DEFLATE fast path; output capacity is exactly the declared ZIP
++ * length (one byte of scratch for an empty entry). Keep the original STBI
++ * decoder as compatibility fallback, and always verify the same ZIP CRC. */
++static bool zip_inflate_fast(uint8_t*out,size_t n,const uint8_t*body,size_t bn){
++    if(n>UINT_MAX||bn>UINT_MAX)return false;
++    z_stream z={0};
++    if(inflateInit2(&z,-MAX_WBITS)!=Z_OK)return false;
++    z.next_in=(Bytef*)body;z.avail_in=(uInt)bn;
++    z.next_out=out;z.avail_out=(uInt)(n?n:1);
++    bool ok=inflate(&z,Z_FINISH)==Z_STREAM_END&&z.total_out==n;
++    return inflateEnd(&z)==Z_OK&&ok;
++}
+ 
+ /* the (decrypted, inflated) bytes of a zip entry; caller frees */
+ static uint8_t* zip_extract(const Pack* p, const Entry* e, size_t* outn) {
+@@ -249,9 +257,12 @@
+     } else if (e->method == 8) {
+         out = malloc(e->usize ? e->usize : 1);
+         if(out){
+-            int n=stbi_zlib_decode_noheader_buffer((char*)out,(int)e->usize,(const char*)body,(int)bn);
+-            if(n<0||(uint32_t)n!=e->usize){free(out);out=NULL;}
+-            else *outn=(size_t)n;
++            if(zip_inflate_fast(out,e->usize,body,bn))*outn=e->usize;
++            else{
++                int n=stbi_zlib_decode_noheader_buffer((char*)out,(int)e->usize,(const char*)body,(int)bn);
++                if(n<0||(uint32_t)n!=e->usize){free(out);out=NULL;}
++                else *outn=(size_t)n;
++            }
+         }
+     }
+     free(c);
+diff --git a/simulator-smoke/compile_r11_device.sh b/simulator-smoke/compile_r11_device.sh
+--- a/simulator-smoke/compile_r11_device.sh
++++ b/simulator-smoke/compile_r11_device.sh
+@@ -62,6 +62,7 @@
+ )
+ python3 r11-overrides/apply.py pre
+ python3 r11-overrides/apply.py post
++python3 simulator-smoke/test_texmod_fast_paths.py
+ # Guard the original mobile control contract on every exact source build
+ # (these are host tests, not physical-device gameplay).
+ export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+diff --git a/simulator-smoke/test_texmod_fast_paths.py b/simulator-smoke/test_texmod_fast_paths.py
+new file mode 100644
+--- /dev/null
++++ b/simulator-smoke/test_texmod_fast_paths.py
+@@ -0,0 +1,91 @@
++#!/usr/bin/env python3
++"""Compile actual texture CRC/ZIP paths with synthetic assets; no original game data needed."""
++from pathlib import Path
++import os,subprocess,tempfile,sys,zipfile
++root=Path(__file__).resolve().parents[1]
++# In source CI this runs after pinned upstream/adapt, or pass exact header for a host replay.
++header=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root/'ios-runtime-draft/stb_image.h'
++if not header.exists():header=root/'upstream/src/android/stb_image.h'
++if not header.exists():raise SystemExit('pinned stb_image.h unavailable: run after adapt or pass header path')
++s=(root/'r11-overrides/pre/ios-runtime-draft/texmod.c').read_text()
++crc=s[s.index('static uint32_t g_crc'):s.index("/* Texmod's GetBitsFromFormat")]
++types=s[s.index('typedef struct {\n    uint8_t* map;'):s.index('#ifdef USM_UPDATE_ENABLED\n#include "update_store.h"')]
++pw=s[s.index('static const uint8_t TPF_PW'):s.index('static int ends_with')]
++read=s[s.index('static int ends_with'):s.index('static bool add_entry')]
++zip_src=s[s.index('typedef struct { char* name;'):s.index('static int open_pack(')]
++pre=r'''
++#define _POSIX_C_SOURCE 200809L
++#include <assert.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++#include <limits.h>
++#include <pthread.h>
++#include <zlib.h>
++#define STB_IMAGE_IMPLEMENTATION
++#define STBI_NO_STDIO
++#define STBI_NO_GIF
++#define STBI_NO_PSD
++#define STBI_NO_PIC
++#define STBI_NO_PNM
++#define STBI_NO_HDR
++#define STBI_NO_TGA
++#define STBI_MAX_DIMENSIONS 8192
++#include "stb_image.h"
++/* Failure injection only into fast path admission. Legacy STBI is the exact
++ * pinned decoder and must still decode, length-check, CRC-check normally. */
++static bool fail_inflate_init;
++#undef inflateInit2
++#define inflateInit2(stream,bits) (fail_inflate_init?Z_MEM_ERROR:inflateInit2_((stream),(bits),ZLIB_VERSION,(int)sizeof(z_stream)))
++static size_t used,calls,fail_at;
++typedef struct{size_t bytes;} Block;
++static void*count_malloc(size_t n){if(fail_at&&++calls==fail_at)return NULL;Block*b=malloc(sizeof *b+n);if(!b)return NULL;b->bytes=n;used+=n;return b+1;}
++static void*count_calloc(size_t n,size_t size){void*p=count_malloc(n*size);if(p)memset(p,0,n*size);return p;}
++static void count_free(void*p){if(p){Block*b=(Block*)p-1;used-=b->bytes;free(b);}}
++#define malloc count_malloc
++#define calloc count_calloc
++#define free count_free
++'''
++post=r'''
++#undef malloc
++#undef calloc
++#undef free
++static uint32_t reference_crc(uint32_t c,const uint8_t*p,size_t n){while(n--){c^=*p++;for(int i=0;i<8;i++)c=(c>>1)^((c&1)?0xedb88320u:0);}return c;}
++static void*crc_worker(void*p){uintptr_t seed=(uintptr_t)p;uint8_t data[1024];for(unsigned i=0;i<sizeof data;i++)data[i]=(uint8_t)(i*17u+seed);crc_init();for(unsigned a=0;a<8;a++)for(unsigned n=0;n<512;n+=1+(n>>7))assert(crc_raw((uint32_t)(n*seed),data+a,n)==reference_crc((uint32_t)(n*seed),data+a,n));return NULL;}
++static void free_index(ZEnt*z,int nz){for(int i=0;i<nz;i++)count_free(z[i].name);count_free(z);}
++static Entry entry(ZEnt*z){return (Entry){.lho=z->lho,.csize=z->csize,.usize=z->usize,.crc=z->crc,.method=z->method,.flags=z->flags};}
++static void check_bytes(const char*name,const uint8_t*p,size_t n){if(!strcmp(name,"small.bin")){assert(n==5&&!memcmp(p,"HELLO",5));}else if(!strcmp(name,"empty.bin")){assert(n==0);}else if(!strcmp(name,"folder/entry.dds")){assert(n==262147);for(size_t i=0;i<n;i++)assert(p[i]==(uint8_t)((i*17u)^(i>>3)));}else{assert(!strcmp(name,"repeat.bin")&&n==350003);for(size_t i=0;i<n;i++)assert(p[i]==(uint8_t)(i%7));}}
++static void check_pack(Pack*p){ZEnt*z=NULL;int nz=0;assert(!zip_dir(p,&z,&nz)&&nz==4);size_t indexused=used;
++ for(int i=0;i<nz;i++){Entry e=entry(&z[i]);size_t n=0;uint8_t*out=zip_extract(p,&e,&n);assert(out&&n==e.usize);check_bytes(z[i].name,out,n);count_free(out);assert(used==indexused);
++  if(e.method==8){fail_inflate_init=true;out=zip_extract(p,&e,&n);assert(out&&n==e.usize);check_bytes(z[i].name,out,n);count_free(out);fail_inflate_init=false;assert(used==indexused);}
++  Entry bad=e;bad.crc^=1;assert(!zip_extract(p,&bad,&n));assert(used==indexused);bad=e;bad.lho=(uint32_t)(p->len-10);assert(!zip_extract(p,&bad,&n));bad=e;bad.usize=UINT32_MAX;assert(!zip_extract(p,&bad,&n));
++  if(e.method==8&&e.usize>100000&&e.csize>8){bad=e;bad.csize=e.csize/2;assert(!zip_extract(p,&bad,&n));}
++  for(unsigned j=1;j<=(p->xored?2u:1u);j++){fail_at=j;calls=0;assert(!zip_extract(p,&e,&n));assert(used==indexused);}fail_at=0;
++ }
++ free_index(z,nz);assert(!used);
++ for(unsigned j=1;j<=(p->xored?4u:2u);j++){fail_at=j;calls=0;assert(zip_dir(p,&z,&nz)!=0);assert(!used);}fail_at=0;
++}
++int main(int argc,char**argv){assert(argc==2);pthread_t ts[6];for(uintptr_t k=0;k<6;k++)assert(!pthread_create(&ts[k],NULL,crc_worker,(void*)(k+1)));for(unsigned k=0;k<6;k++)assert(!pthread_join(ts[k],NULL));assert(crc_raw(123,NULL,0)==123);
++ FILE*f=fopen(argv[1],"rb");assert(f&&!fseek(f,0,SEEK_END));long len=ftell(f);assert(len>22&&!fseek(f,0,SEEK_SET));uint8_t*bytes=malloc((size_t)len);assert(bytes&&fread(bytes,1,len,f)==(size_t)len&&!fclose(f));Pack p={.map=bytes,.len=(size_t)len};check_pack(&p);
++ // Same synthetic archive through the original TPF XOR path. Ordinary
++ // ZIP never allocates metadata scratch; TPF must still undo XOR privately.
++ uint8_t*x=malloc((size_t)len);assert(x);size_t whole=(size_t)len&~(size_t)3;for(size_t i=0;i<(size_t)len;i++)x[i]=bytes[i]^(i<whole&&i&1?0x3f:0xa4);Pack tpf={.map=x,.len=(size_t)len,.xored=1,.crypt=1};check_pack(&tpf);
++ // Independently exercise truncated and corrupt central metadata bounds.
++ ZEnt*z=NULL;int nz=0;Pack tiny=p;tiny.len=21;assert(zip_dir(&tiny,&z,&nz)!=0);uint8_t*bad=malloc((size_t)len);assert(bad);memcpy(bad,bytes,(size_t)len);size_t eocd=(size_t)len-22;assert(rd32(bad+eocd)==0x06054b50u);memset(bad+eocd+16,0xff,4);Pack broken={.map=bad,.len=(size_t)len};assert(zip_dir(&broken,&z,&nz)!=0&&!used);
++ free(bad);free(x);free(bytes);puts("Texture fast path: concurrent exact raw CRC, stored/DEFLATE/empty, forced original STBI fallback, Xored TPF, wrong CRC/truncation/bounds and allocation failure cleanup PASS");return 0;
++}
++'''
++with tempfile.TemporaryDirectory(prefix='usm-texture-fast-') as td:
++ p=Path(td);fixture=p/'synthetic.zip'
++ with zipfile.ZipFile(fixture,'w') as z:
++  z.writestr('small.bin',b'HELLO',compress_type=zipfile.ZIP_STORED)
++  z.writestr('empty.bin',b'',compress_type=zipfile.ZIP_DEFLATED)
++  z.writestr('folder\\entry.dds',bytes(((i*17)^(i>>3))&255 for i in range(262147)),compress_type=zipfile.ZIP_DEFLATED)
++  z.writestr('repeat.bin',bytes(i%7 for i in range(350003)),compress_type=zipfile.ZIP_DEFLATED)
++ source=p/'test.c';source.write_text(pre+crc+types+pw+read+zip_src+post);exe=p/'test'
++ flags=['-std=c11','-O1','-Wall','-Wextra','-Werror','-Wno-unused-function','-Wno-unused-parameter','-Wno-misleading-indentation','-Wno-sign-compare','-fsanitize=undefined','-pthread','-I'+str(header.parent)]
++ subprocess.run([os.environ.get('CC','cc')]+flags+[str(source),'-lm','-lz','-o',str(exe)],check=True)
++ subprocess.run([str(exe),str(fixture)],check=True)
