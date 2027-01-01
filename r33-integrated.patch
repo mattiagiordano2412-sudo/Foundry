@@ -225,7 +225,7 @@ diff --git a/port-runtime/wardrobe/wardrobe_gl.c b/port-runtime/wardrobe/wardrob
  #define PORTRAIT 256u
  typedef struct {GLuint fb,color,depth;unsigned w,h;} Target;
 -typedef struct {WardrobeMesh mesh;uint8_t *bytes;GLuint vao,vbo,ebo,tex[WARDROBE_MAX_SECTIONS];float *verts;Target portrait;bool loaded,framed;float center[3],height,radius;} Model;
-+typedef struct {WardrobeMesh mesh;uint8_t *bytes;GLuint vao,vbo,ebo,tex[WARDROBE_MAX_SECTIONS];float *verts;Target portrait,health;uint64_t health_retry_ns;bool loaded,framed,health_requested,health_ready;float center[3],height,radius;} Model;
++typedef struct {WardrobeMesh mesh;uint8_t *bytes;GLuint vao,vbo,ebo,tex[WARDROBE_MAX_SECTIONS];float *verts;Target portrait,health;uint64_t health_retry_ns;bool loaded,framed,framed_idle,health_requested,health_ready;float center[3],height,radius;} Model;
  typedef struct {GLint fb,readfb,rb,program,vao,buffer,active,tex0,vp[4],unpack,depthfunc;GLfloat clear[4],depthclear;GLboolean en[5],cm[4],dm;} Saved;
  static Model models[WD_COUNT];static Target preview;
  static GLuint prog;static GLint uAngle,uCenter,uHalf,uAspect,uTint,uTex,uInk,uRig,uPortrait;
@@ -234,14 +234,86 @@ diff --git a/port-runtime/wardrobe/wardrobe_gl.c b/port-runtime/wardrobe/wardrob
  static bool program(void){if(prog)return true;
   const char*vs="#version 300 es\nprecision highp float;layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec2 uv;out vec2 vUV;out vec3 vN;uniform float angle,halfHeight,aspect;uniform vec3 center;void main(){float c=cos(angle),s=sin(angle);mat3 R=mat3(c,0.,s,0.,1.,0.,-s,0.,c);vec3 q=R*(p-center);gl_Position=vec4(q.x/(halfHeight*aspect),q.y/halfHeight,-q.z/(halfHeight*5.),1.);vN=R*n;vUV=uv;}";
 - const char*fs="#version 300 es\nprecision mediump float;in vec2 vUV;in vec3 vN;uniform sampler2D diffuse;uniform vec4 tint;uniform float inkBody;uniform float rigId;uniform float portraitMode;out vec4 color;void main(){vec4 b=texture(diffuse,vUV);if(b.a<.08)discard;vec3 N=normalize(vN);float d=max(0.,dot(N,normalize(vec3(-.32,.68,1.))));float band=smoothstep(.35,.38,d)*.33+smoothstep(.72,.76,d)*.24;vec3 original=b.rgb*tint.rgb;vec3 comic=original*(.32+band);if(inkBody>.5){float rim=smoothstep(.70,.77,d);vec3 deep=vec3(.014,.019,.032);comic=mix(deep,original*.54,rim*.68);comic+=vec3(.028,.035,.047)*smoothstep(.37,.40,d);}else{comic=pow(max(comic,vec3(0.)),vec3(.88));if(rigId<.5){float k=max(max(b.r,b.g),b.b);float lit=.45+band;if(b.b>b.r*1.16&&b.b>b.g*1.10)comic=vec3(.045,.15,.46)*k*(.54+band);else if(b.r>b.b*1.22&&b.r>b.g*1.15)comic=vec3(.94,.070,.045)*k*lit;}}if(tint.r>.95&&min(min(b.r,b.g),b.b)>.52)comic=mix(comic,b.rgb,.75);float edge=1.-smoothstep(.10,.43,abs(N.z));comic=mix(comic,comic*.52,edge*.58*portraitMode);color=vec4(clamp(comic,0.,1.),b.a);}";
-+ const char*fs="#version 300 es\nprecision mediump float;in vec2 vUV;in vec3 vN;uniform sampler2D diffuse;uniform vec4 tint;uniform float inkBody;uniform float rigId;uniform float portraitMode;out vec4 color;void main(){vec4 b=texture(diffuse,vUV);if(b.a<.08)discard;vec3 N=normalize(vN);float d=max(0.,dot(N,normalize(vec3(-.32,.68,1.))));float band=smoothstep(.35,.38,d)*.33+smoothstep(.72,.76,d)*.24;vec3 original=b.rgb*tint.rgb;vec3 comic=original*(.32+band);if(inkBody>.5){float rim=smoothstep(.70,.77,d);vec3 deep=vec3(.014,.019,.032);comic=mix(deep,original*.54,rim*.68);comic+=vec3(.028,.035,.047)*smoothstep(.37,.40,d);}else{comic=pow(max(comic,vec3(0.)),vec3(.88));if(rigId<.5){float k=max(max(b.r,b.g),b.b);float lit=.45+band;if(b.b>b.r*1.16&&b.b>b.g*1.10)comic=vec3(.045,.15,.46)*k*(.54+band);else if(b.r>b.b*1.22&&b.r>b.g*1.15)comic=vec3(.94,.070,.045)*k*lit;}}if(tint.r>.95&&min(min(b.r,b.g),b.b)>.52)comic=mix(comic,b.rgb,.75);float edge=1.-smoothstep(.10,.43,abs(N.z));comic=mix(comic,comic*.52,edge*.58*portraitMode);if(portraitMode>1.5){vec3 light=original*(.57+.40*smoothstep(.18,.76,d));float rim=smoothstep(.70,.96,d);light=max(light,vec3(.035,.044,.060)*rim);comic=mix(comic,light,.82);}color=vec4(clamp(comic,0.,1.),b.a);}";
++ const char*fs="#version 300 es\nprecision mediump float;in vec2 vUV;in vec3 vN;uniform sampler2D diffuse;uniform vec4 tint;uniform float inkBody;uniform float rigId;uniform float portraitMode;out vec4 color;void main(){vec4 b=texture(diffuse,vUV);if(b.a<.08)discard;vec3 N=normalize(vN);float d=max(0.,dot(N,normalize(vec3(-.32,.68,1.))));float band=smoothstep(.35,.38,d)*.33+smoothstep(.72,.76,d)*.24;vec3 original=b.rgb*tint.rgb;vec3 comic=original*(.32+band);if(inkBody>.5){float rim=smoothstep(.70,.77,d);vec3 deep=vec3(.014,.019,.032);comic=mix(deep,original*.54,rim*.68);comic+=vec3(.028,.035,.047)*smoothstep(.37,.40,d);}else{comic=pow(max(comic,vec3(0.)),vec3(.88));if(rigId<.5){float k=max(max(b.r,b.g),b.b);float lit=.45+band;if(b.b>b.r*1.16&&b.b>b.g*1.10)comic=vec3(.045,.15,.46)*k*(.54+band);else if(b.r>b.b*1.22&&b.r>b.g*1.15)comic=vec3(.94,.070,.045)*k*lit;}}if(tint.r>.95&&min(min(b.r,b.g),b.b)>.52)comic=mix(comic,b.rgb,.75);float edge=1.-smoothstep(.10,.43,abs(N.z));comic=mix(comic,comic*.52,edge*.58*portraitMode);if(portraitMode>1.5){vec3 light=original*(.57+.40*smoothstep(.18,.76,d));float rim=smoothstep(.70,.96,d);light=max(light,vec3(.035,.044,.060)*rim);comic=mix(comic,light,.82);}/* Only the two symbiote models: the authored source purple body tint is\n replaced by neutral black with a restrained cool lighting ramp; white\n markings/eyes and red mouth textures retain their original color. */bool sym=(abs(rigId-1.)<.1||abs(rigId-6.)<.1);float hi=max(max(original.r,original.g),original.b),lo=min(min(original.r,original.g),original.b);bool purple=original.b>original.g*1.07&&original.b>original.r*1.015;bool pale=lo>.48&&hi-lo<.15;if(sym&&!pale&&(inkBody>.5||purple)&&hi<.84){bool heavy=abs(rigId-6.)<.1;vec3 L=normalize(vec3(-.44,.72,1.)),H=normalize(L+vec3(0.,0.,1.));float nd=max(0.,dot(N,L));float b0=smoothstep(.27,.34,nd),b1=smoothstep(.67,.75,nd);float shine=pow(max(0.,dot(N,H)),heavy?10.:16.);float back=smoothstep(.36,.86,1.-abs(N.z))*smoothstep(-.12,.42,dot(N,normalize(vec3(.82,.30,-.46))));vec3 ink=vec3(.006,.009,.014);vec3 sculpt=vec3(.054,.048,.075)*b0+vec3(.070,.064,.101)*b1;vec3 gloss=vec3(.25,.22,.33)*shine*(heavy?1.18:.82)+vec3(.088,.073,.135)*back;comic=ink+(sculpt+gloss)*(.74+.26*hi);}else if(sym&&pale){comic=mix(comic,original,.30);}color=vec4(clamp(comic,0.,1.),b.a);}";
   GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);return false;}prog=glCreateProgram();glAttachShader(prog,v);glAttachShader(prog,f);glLinkProgram(prog);glDeleteShader(v);glDeleteShader(f);GLint ok=0;glGetProgramiv(prog,GL_LINK_STATUS,&ok);if(!ok){glDeleteProgram(prog);prog=0;return false;}uAngle=glGetUniformLocation(prog,"angle");uCenter=glGetUniformLocation(prog,"center");uHalf=glGetUniformLocation(prog,"halfHeight");uAspect=glGetUniformLocation(prog,"aspect");uTint=glGetUniformLocation(prog,"tint");uTex=glGetUniformLocation(prog,"diffuse");uInk=glGetUniformLocation(prog,"inkBody");uRig=glGetUniformLocation(prog,"rigId");uPortrait=glGetUniformLocation(prog,"portraitMode");bool valid=uAngle>=0&&uCenter>=0&&uHalf>=0&&uAspect>=0&&uTint>=0&&uTex>=0&&uInk>=0&&uRig>=0&&uPortrait>=0;if(!valid){glDeleteProgram(prog);prog=0;}return valid;}
 -static void model_free(Model*m){target_free(&m->portrait);if(m->vao)glDeleteVertexArrays(1,&m->vao);if(m->vbo)glDeleteBuffers(1,&m->vbo);if(m->ebo)glDeleteBuffers(1,&m->ebo);glDeleteTextures(WARDROBE_MAX_SECTIONS,m->tex);wardrobe_free(&m->mesh);free(m->verts);free(m->bytes);memset(m,0,sizeof *m);}
 +static void model_free(Model*m){target_free(&m->portrait);target_free(&m->health);if(m->vao)glDeleteVertexArrays(1,&m->vao);if(m->vbo)glDeleteBuffers(1,&m->vbo);if(m->ebo)glDeleteBuffers(1,&m->ebo);glDeleteTextures(WARDROBE_MAX_SECTIONS,m->tex);wardrobe_free(&m->mesh);free(m->verts);free(m->bytes);memset(m,0,sizeof *m);}
  /* User-supplied Ham geometry has its own verified mapped source pivots.
   * Do not compare it to Classic's human bind or replay human idle. Exact
   * bundled passive model data and bind hashes fail closed. */
-@@ -171,7 +171,7 @@
+@@ -158,7 +158,71 @@
+  return true;
+ }
+ static bool idle_norm(float*a){float n=hypotf(hypotf(a[0],a[1]),a[2]);if(!isfinite(n)||n<.1f)return false;for(unsigned k=0;k<3;k++)a[k]/=n;return true;}
++/* Private actual original Venom idle cycle from the owner game: exact
++ * 60-bone native actor, fixed original 1.333s repeat, rigidly resampled
++ * from the genuine captured cycle, independent of Classic's skeleton. */
++#define VENOM_IDLE_N 40u
++#define VENOM_IDLE_BONES 60u
++#define VENOM_IDLE_PERIOD_NS UINT64_C(1333000000)
++#define VENOM_IDLE_FRAME_BYTES (4u+VENOM_IDLE_BONES*64u)
++#define VENOM_IDLE_BYTES (24u+VENOM_IDLE_BONES*64u+VENOM_IDLE_N*VENOM_IDLE_FRAME_BYTES)
++static struct {bool attempted,valid;float (*frame)[VENOM_IDLE_BONES][16];} venom_idle;
++static void venom_idle_clear(void){free(venom_idle.frame);memset(&venom_idle,0,sizeof venom_idle);}
++static bool venom_idle_load(const WardrobeMesh*m){
++ if(!m||m->bone_count!=VENOM_IDLE_BONES)return false;
++ if(venom_idle.attempted)return venom_idle.valid;
++ venom_idle.attempted=true;char path[512];
++#ifdef WD_HOST_GLES
++ if(!asset_root||snprintf(path,sizeof path,"%s/VENOM_IDLE.WDI",asset_root)>=(int)sizeof path)return false;
++#else
++ snprintf(path,sizeof path,"%s","romfs:/Data/packs/pc/VENOM_IDLE.WDI");
++#endif
++ FILE*f=wardrobe_open(path);if(!f)return false;uint8_t*raw=malloc(VENOM_IDLE_BYTES);
++ bool ok=raw&&fread(raw,1,VENOM_IDLE_BYTES,f)==VENOM_IDLE_BYTES&&fgetc(f)==EOF&&!ferror(f);fclose(f);
++ if(!ok||memcmp(raw,"WDI1",4)||wdr_u32(raw+4)!=1||wdr_u32(raw+8)!=VENOM_IDLE_BONES||wdr_u32(raw+12)!=VENOM_IDLE_N||wdr_u32(raw+16)!=0x4dbec4d5u||wdr_u32(raw+20)!=1333||memcmp(raw+24,m->bind,VENOM_IDLE_BONES*64u))goto fail;
++#if defined(__APPLE__) || (defined(WD_HOST_GLES)&&defined(WD_HAM_VERIFY_HOST_CRYPTO))
++ static const uint8_t expected[32]={0x60,0x20,0x0e,0x7e,0x4c,0x36,0xa5,0xc8,0x8a,0x2a,0x1a,0xc1,0xcc,0x8e,0xfd,0x86,0x5e,0x34,0x8d,0xe8,0x21,0xda,0x01,0xdf,0x30,0x09,0xa7,0x2f,0x0f,0x55,0xd3,0xce};
++ uint8_t digest[32];
++ #if defined(__APPLE__)
++ if(!CC_SHA256(raw,(CC_LONG)VENOM_IDLE_BYTES,digest))goto fail;
++ #else
++ if(!SHA256(raw,VENOM_IDLE_BYTES,digest))goto fail;
++ #endif
++ if(memcmp(digest,expected,32))goto fail;
++#else
++ goto fail;
++#endif
++ venom_idle.frame=malloc(VENOM_IDLE_N*sizeof *venom_idle.frame);if(!venom_idle.frame)goto fail;
++ const uint8_t*q=raw+24+VENOM_IDLE_BONES*64u;
++ for(unsigned i=0;i<VENOM_IDLE_N;i++,q+=VENOM_IDLE_FRAME_BYTES){
++  float t=wdr_f32(q),expect=1.333f*i/VENOM_IDLE_N;if(!isfinite(t)||fabsf(t-expect)>.00001f)goto fail;
++  for(unsigned b=0;b<VENOM_IDLE_BONES;b++){float*z=venom_idle.frame[i][b];for(unsigned k=0;k<16;k++)z[k]=wdr_f32(q+4+b*64+k*4);if(!idle_matrix(z))goto fail;}
++ }
++ /* Genuine selected native cycle had a measured small seam and <.079
++  * adjacent RMS. Keep an independent runtime bound for corrupted input. */
++ for(unsigned i=0;i<VENOM_IDLE_N;i++){
++  unsigned j=(i+1)%VENOM_IDLE_N;float sum=0;
++  for(unsigned b=0;b<VENOM_IDLE_BONES;b++)for(unsigned k=0;k<16;k++){float d=venom_idle.frame[i][b][k]-venom_idle.frame[j][b][k];sum+=d*d;}
++  if(sqrtf(sum/(VENOM_IDLE_BONES*16.f))>.12f)goto fail;
++ }
++ free(raw);venom_idle.valid=true;return true;
++ fail:free(raw);free(venom_idle.frame);venom_idle.frame=NULL;return false;
++}
++static bool venom_idle_read(const WardrobeMesh*m,uint64_t now,float(*out)[16]){
++ if(!venom_idle_load(m))return false;
++ double frame=(double)(now%VENOM_IDLE_PERIOD_NS)*VENOM_IDLE_N/(double)VENOM_IDLE_PERIOD_NS;
++ unsigned i=(unsigned)frame,j=(i+1)%VENOM_IDLE_N;float u=(float)(frame-i);
++ if(i>=VENOM_IDLE_N||!isfinite(u)||u<0||u>1)return false;
++ for(unsigned b=0;b<VENOM_IDLE_BONES;b++){
++  const float*x=venom_idle.frame[i][b],*y=venom_idle.frame[j][b];for(unsigned k=0;k<16;k++)out[b][k]=x[k]+u*(y[k]-x[k]);
++  /* The offline source was rigidly resampled. Interpolate only the
++     adjacent shallow frame deltas and restore rigid row axes. */
++  if(u>0&&u<1){float*r=out[b],*s=r+4,*t=r+8;if(!idle_norm(r))return false;float d=0;for(unsigned k=0;k<3;k++)d+=r[k]*s[k];for(unsigned k=0;k<3;k++)s[k]-=r[k]*d;if(!idle_norm(s))return false;t[0]=r[1]*s[2]-r[2]*s[1];t[1]=r[2]*s[0]-r[0]*s[2];t[2]=r[0]*s[1]-r[1]*s[0];}
++ }
++ return true;
++}
+ static bool idle_read(unsigned id,const WardrobeMesh*m,uint64_t now,float(*out)[16]){
++ if(id==WD_VENOM)return venom_idle_read(m,now,out);
+  if(!idle_compatible(id,m))return false;
+  float a=(float)((now%UINT64_C(1400000000))/1e9);unsigned i=0;while(i+1<IDLE_N&&original_idle.time[i+1]<=a)i++;
+  unsigned j=(i+1)%IDLE_N;float next=j?original_idle.time[j]:1.4f,u=(a-original_idle.time[i])/(next-original_idle.time[i]);if(!isfinite(u)||u<0||u>1)return false;
+@@ -171,7 +235,7 @@
   }
   return true;
  }
@@ -250,14 +322,21 @@ diff --git a/port-runtime/wardrobe/wardrobe_gl.c b/port-runtime/wardrobe/wardrob
     renderer's own GL work; do not make a single earlier error permanent. */
   unsigned drain=0;while(glGetError()!=0)if(++drain>=8)return false;
   Saved s;save(&s);bool ok=false;if(glGetError()!=0)goto end;
-@@ -184,11 +184,15 @@
+@@ -179,16 +243,20 @@
+  if(!rest&&(id!=WD_PUNK||m->mesh.bone_count==66)){
+   /* WDR1 custom preview uses the same original Classic skeleton and bounded
+      authored wardrobe-only animation; no guest animation or equip calls. */
+-  if(id==WD_PUNK||id>=WD_STEALTH||pose_source==wd_art_pose){using_idle=idle_read(id,&m->mesh,now,mats);if(!using_idle&&!wd_art_pose(id,now,mats,m->mesh.bone_count,m->mesh.bind))goto end;}
++  if(id==WD_PUNK||id>=WD_STEALTH||pose_source==wd_art_pose){using_idle=(!portrait||id!=WD_VENOM)&&idle_read(id,&m->mesh,now,mats);if(!using_idle&&!wd_art_pose(id,now,mats,m->mesh.bone_count,m->mesh.bind))goto end;}
+   else if(!pose_source||!pose_source(id,now,mats,m->mesh.bone_count,pose_ctx))goto end;
    skin=mats;
   }
   if(!wardrobe_skin(&m->mesh,skin,m->mesh.bone_count,m->verts,(size_t)m->mesh.vertex_count*8))goto end;
 - Target*t=portrait?&m->portrait:&preview;if(!target_make(t,w,h))goto end;
-+ Target*t=portrait==2?&m->health:portrait?&m->portrait:&preview;if(!target_make(t,w,h))goto end;
-  if(!m->framed){float lo[3]={1e8f,1e8f,1e8f},hi[3]={-1e8f,-1e8f,-1e8f};for(unsigned i=0;i<m->mesh.vertex_count;i++)for(unsigned j=0;j<3;j++){float x=m->verts[i*8+j];lo[j]=fminf(lo[j],x);hi[j]=fmaxf(hi[j],x);}for(unsigned j=0;j<3;j++)m->center[j]=.5f*(lo[j]+hi[j]);m->height=hi[1]-lo[1];m->radius=0;for(unsigned i=0;i<m->mesh.vertex_count;i++){float x=m->verts[i*8]-m->center[0],z=m->verts[i*8+2]-m->center[2];m->radius=fmaxf(m->radius,hypotf(x,z));}if(!isfinite(m->height)||m->height<.25f||m->height>10.f||!isfinite(m->radius)||m->radius>10.f)goto end;m->framed=true;}
+- if(!m->framed){float lo[3]={1e8f,1e8f,1e8f},hi[3]={-1e8f,-1e8f,-1e8f};for(unsigned i=0;i<m->mesh.vertex_count;i++)for(unsigned j=0;j<3;j++){float x=m->verts[i*8+j];lo[j]=fminf(lo[j],x);hi[j]=fmaxf(hi[j],x);}for(unsigned j=0;j<3;j++)m->center[j]=.5f*(lo[j]+hi[j]);m->height=hi[1]-lo[1];m->radius=0;for(unsigned i=0;i<m->mesh.vertex_count;i++){float x=m->verts[i*8]-m->center[0],z=m->verts[i*8+2]-m->center[2];m->radius=fmaxf(m->radius,hypotf(x,z));}if(!isfinite(m->height)||m->height<.25f||m->height>10.f||!isfinite(m->radius)||m->radius>10.f)goto end;m->framed=true;}
 - float center[3];memcpy(center,m->center,sizeof center);float aspect=target_aspect,half=fmaxf(m->height*.60f,m->radius/aspect*(using_idle?1.26f:1.12f));if(portrait){WDShowcaseProfile p=wd_showcase_profile(id);center[1]+=m->height*p.center;half=m->height*p.half;}if(!isfinite(half)||half<.001f)goto end;
++ Target*t=portrait==2?&m->health:portrait?&m->portrait:&preview;if(!target_make(t,w,h))goto end;
++ if(!m->framed||(id==WD_VENOM&&m->framed_idle!=using_idle)){float lo[3]={1e8f,1e8f,1e8f},hi[3]={-1e8f,-1e8f,-1e8f};for(unsigned i=0;i<m->mesh.vertex_count;i++)for(unsigned j=0;j<3;j++){float x=m->verts[i*8+j];lo[j]=fminf(lo[j],x);hi[j]=fmaxf(hi[j],x);}for(unsigned j=0;j<3;j++)m->center[j]=.5f*(lo[j]+hi[j]);m->height=hi[1]-lo[1];m->radius=0;for(unsigned i=0;i<m->mesh.vertex_count;i++){float x=m->verts[i*8]-m->center[0],z=m->verts[i*8+2]-m->center[2];m->radius=fmaxf(m->radius,hypotf(x,z));}if(!isfinite(m->height)||m->height<.25f||m->height>10.f||!isfinite(m->radius)||m->radius>10.f)goto end;m->framed=true;m->framed_idle=using_idle;}
 + float center[3];memcpy(center,m->center,sizeof center);float aspect=target_aspect,half=fmaxf(m->height*.60f,m->radius/aspect*(using_idle?1.26f:1.12f));if(portrait==2){
 +  /* Actual head/ears/mask, square framing independent of wardrobe cards. */
 +  static const float face[WD_COUNT][2]={{.375f,.165f},{.375f,.165f},{.375f,.165f},{.375f,.165f},{.395f,.145f},{.39f,.165f},{.365f,.175f},{.365f,.195f},{.375f,.165f},{.375f,.165f},{.375f,.165f},{.235f,.335f}};
@@ -269,10 +348,11 @@ diff --git a/port-runtime/wardrobe/wardrobe_gl.c b/port-runtime/wardrobe/wardrob
   for(unsigned i=0;i<m->mesh.section_count;i++){WardrobeSection*q=&m->mesh.section[i];GLuint tx=texture(m,q->texture_hash);if(!tx)goto end;glBindTexture(GL_TEXTURE_2D,tx);glUniform4fv(uTint,1,q->tint);/* Wardrobe-only authored comic treatment of native dark material variants: never changes gameplay assets. */glUniform1f(uInk,((id==WD_BLACK||id==WD_VENOM)&&q->tint[0]>.58f&&q->tint[0]<.61f)?1.f:0.f);glDrawElements(GL_TRIANGLES,q->index_count,GL_UNSIGNED_INT,(const void*)(uintptr_t)(q->first_index*4u));}
   if(glGetError()!=0)goto end;*out=t->color;ok=true;
   end:restore(&s);return ok;}
-@@ -230,6 +234,23 @@
+@@ -230,8 +298,26 @@
   if(!ok)prep_failed(prep_clock);return ok;
  }
  GLuint usm_wardrobe_portrait_texture(unsigned id){return ready&&id<WD_COUNT&&(previews&(1u<<id))?models[id].portrait.color:0;}
+-void usm_wardrobe_gl_destroy(void){original_idle_clear();for(unsigned i=0;i<WD_COUNT;i++)model_free(&models[i]);target_free(&preview);if(prog)glDeleteProgram(prog);prog=0;prep_reset();pose_source=NULL;pose_ctx=NULL;}
 +/* Guarded actual equipped hero is provided by the native frame marker.
 + * HUD portrait textures have an independent lifetime/crop; title prewarm
 + * and card visibility cannot suppress a valid equipped costume's face. */
@@ -290,9 +370,12 @@ diff --git a/port-runtime/wardrobe/wardrobe_gl.c b/port-runtime/wardrobe/wardrob
 + if(!draw(id,yaw[id],2,PORTRAIT,PORTRAIT,1.f,0,false,&t)||!t){target_free(&m->health);m->health_ready=false;m->health_requested=true;m->health_retry_ns=now+1000000000ull;return 0;}
 + m->health_ready=true;return t;
 +}
- void usm_wardrobe_gl_destroy(void){original_idle_clear();for(unsigned i=0;i<WD_COUNT;i++)model_free(&models[i]);target_free(&preview);if(prog)glDeleteProgram(prog);prog=0;prep_reset();pose_source=NULL;pose_ctx=NULL;}
++void usm_wardrobe_gl_destroy(void){original_idle_clear();venom_idle_clear();for(unsigned i=0;i<WD_COUNT;i++)model_free(&models[i]);target_free(&preview);if(prog)glDeleteProgram(prog);prog=0;prep_reset();pose_source=NULL;pose_ctx=NULL;}
  #ifdef WD_HOST_GLES
++bool wd_test_venom_idle_ready(void){return venom_idle.valid;}
  bool wd_test_draw_art(unsigned id,float a,bool portrait,unsigned w,unsigned h,uint64_t time,GLuint*out){return draw(id,a,portrait,w,h,(float)w/h,time,false,out);}
+ bool wd_test_draw_rest(unsigned id,float a,bool portrait,unsigned w,unsigned h,GLuint*out){return draw(id,a,portrait,w,h,(float)w/h,0,true,out);}
+ #endif
 diff --git a/port-runtime/wardrobe/wardrobe_gl.h b/port-runtime/wardrobe/wardrobe_gl.h
 --- a/port-runtime/wardrobe/wardrobe_gl.h
 +++ b/port-runtime/wardrobe/wardrobe_gl.h
