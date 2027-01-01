@@ -1,3 +1,53 @@
+--- a/port-runtime/audio/USMAudio.h
++++ b/port-runtime/audio/USMAudio.h
+@@ -19,6 +19,10 @@
+ void usm_audio_pause(USMAudio *);
+ bool usm_audio_write(USMAudio *,const int16_t *,int64_t);
+ void usm_audio_close(USMAudio *);
++/* A failed system disposal must keep the callback context alive and block
++ * in-process restart. Existing V1 ABI remains unchanged. */
++bool usm_audio_close_checked(USMAudio *);
++bool usm_audio_retirement_healthy(void);
+ typedef struct {
+     uint32_t abi_version, size;
+     uint32_t sample_rate_hz, channels, frames_per_write;
+--- a/port-runtime/audio/USMAudio.m
++++ b/port-runtime/audio/USMAudio.m
+@@ -7,6 +7,8 @@
+ #include "pcm_ring.h"
+ #define OUT_BUFFERS 3
+ _Static_assert(USM_GRAIN==USM_AUDIO_GRAIN_FRAMES,"audio grain ABI");
++static atomic_bool retirement_fault;
++bool usm_audio_retirement_healthy(void){return !atomic_load(&retirement_fault);}
+ struct USMAudio { USMPcmRing ring; AudioQueueRef queue; AudioQueueBufferRef buffers[OUT_BUFFERS]; atomic_bool running; atomic_bool failed; };
+ static void played(void*ref,AudioQueueRef q,AudioQueueBufferRef b){USMAudio*a=ref;if(!atomic_load_explicit(&a->running,memory_order_acquire))return;
+  usm_pcm_read(&a->ring,b->mAudioData);b->mAudioDataByteSize=USM_GRAIN*2*sizeof(int16_t);
+@@ -19,7 +21,7 @@
+  if(AudioQueueNewOutput(&fmt,played,a,NULL,NULL,0,&a->queue)!=noErr)goto fail;
+  for(int i=0;i<OUT_BUFFERS;i++)if(AudioQueueAllocateBuffer(a->queue,USM_GRAIN*2*sizeof(int16_t),&a->buffers[i])!=noErr)goto fail;
+  return a;
+- fail:if(a->queue)AudioQueueDispose(a->queue,true);usm_pcm_destroy(&a->ring);free(a);return NULL;
++ fail:if(a->queue&&AudioQueueDispose(a->queue,true)!=noErr){atomic_store(&retirement_fault,true);usm_pcm_close(&a->ring);return NULL;}usm_pcm_destroy(&a->ring);free(a);return NULL;
+ }}
+ bool usm_audio_start(USMAudio*a){if(!a||atomic_load(&a->failed))return false;if(atomic_load(&a->running))return true;
+  usm_pcm_set_active(&a->ring,true);atomic_store_explicit(&a->running,true,memory_order_release);
+@@ -29,7 +31,15 @@
+ }
+ void usm_audio_pause(USMAudio*a){if(!a)return;atomic_store_explicit(&a->running,false,memory_order_release);usm_pcm_set_active(&a->ring,false);if(AudioQueueStop(a->queue,true)!=noErr)atomic_store(&a->failed,true);}
+ bool usm_audio_write(USMAudio*a,const int16_t*s,int64_t ns){return a&&atomic_load(&a->running)&&!atomic_load(&a->failed)&&usm_pcm_write(&a->ring,s,ns);}
+-void usm_audio_close(USMAudio*a){if(!a)return;usm_audio_pause(a);usm_pcm_close(&a->ring);AudioQueueDispose(a->queue,true);usm_pcm_destroy(&a->ring);free(a);}
++bool usm_audio_close_checked(USMAudio*a){
++ if(!a)return true;
++ /* The mixer/movie producer must already have stopped submitting. The
++  * synchronous dispose is the proof that no system callback retains a. */
++ usm_audio_pause(a);usm_pcm_close(&a->ring);
++ if(AudioQueueDispose(a->queue,true)!=noErr){atomic_store(&retirement_fault,true);return false;}
++ a->queue=NULL;usm_pcm_destroy(&a->ring);free(a);return true;
++}
++void usm_audio_close(USMAudio*a){(void)usm_audio_close_checked(a);}
+ 
+ static const USMAudioServiceV1 service={USM_AUDIO_ABI_V1,sizeof(USMAudioServiceV1),USM_AUDIO_RATE_HZ,USM_AUDIO_CHANNELS,USM_AUDIO_GRAIN_FRAMES,usm_audio_open,usm_audio_start,usm_audio_pause,usm_audio_write,usm_audio_close};
+ const USMAudioServiceV1 *usm_audio_service_v1(void){return &service;}
 --- a/port-runtime/egl/ios_egl.m
 +++ b/port-runtime/egl/ios_egl.m
 @@ -3,6 +3,8 @@
@@ -340,6 +390,18 @@
 +bool usm_ios_egl_close_session(void);
 +#endif
 --- /dev/null
++++ b/port-runtime/integration/mixer_session.h
+@@ -0,0 +1,9 @@
++#ifndef USM_MIXER_SESSION_H
++#define USM_MIXER_SESSION_H
++#include <stdbool.h>
++#include <stdint.h>
++bool usm_mixer_session_prepare(uint64_t generation);
++/* Supervisor only: after every guest sound producer has stopped. */
++bool usm_mixer_session_drain(uint64_t generation);
++bool usm_mixer_session_retire(uint64_t generation);
++#endif
+--- /dev/null
 +++ b/port-runtime/integration/renderer_session.h
 @@ -0,0 +1,13 @@
 +#ifndef USM_RENDERER_SESSION_H
@@ -567,11 +629,23 @@
      "path": "simulator-smoke/online-prep/duo-integration/draw.c",
 -    "sha256": "b7861f03bbaf3a46c189612a4aae9d97b440720cdb9911e5e40157f1b513f16a",
 -    "bytes": 206900
-+    "sha256": "48255ce51a12d349c0ecb652d17e327576598ce851c30458e0c6258aa7c2f1fa",
-+    "bytes": 212468
++    "sha256": "321fc73588bcf688f8b222b75b0b298db28e05712575de21ddcc2704edf2569d",
++    "bytes": 212522
    },
    {
      "phase": "pre",
+@@ -334,5 +334,11 @@
+     "path": "ios-runtime-draft/title_native_scope.h",
+     "sha256": "975a53d53dfe2fd8368d6c72745e29b513b4aa01f54451ad2230629cc5a152dd",
+     "bytes": 2508
++  },
++  {
++    "phase": "pre",
++    "path": "ios-runtime-draft/sound.c",
++    "sha256": "7624476893b7571ca1590298ce7c8c070a23a25cc74cb1ba125d280c423a3c44",
++    "bytes": 21780
+   }
+ ]
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
 @@ -7,6 +7,7 @@
@@ -803,7 +877,7 @@
      uint64_t real_delta_us = s_last_real_us ? (t - s_last_real_us) : 33333ull;
      s_last_real_us = t;
      (void)real_delta_us;
-@@ -1422,16 +1428,16 @@
+@@ -1422,17 +1428,18 @@
  /* ---- textures: level 0 goes up on unlock, smaller levels come from glGenerateMipmap ---- */
  /* Keep the last successful conversion capacity after a failed growth.
     Callers must abandon that upload rather than decode into NULL. */
@@ -821,14 +895,17 @@
 -        cap = n;
 -    }
 -    return b;
+-}
 +        scratch_bytes = next;
 +        scratch_capacity = n;
 +    }
 +    return scratch_bytes;
- }
++}
++static void scratch_release(void){free(scratch_bytes);scratch_bytes=NULL;scratch_capacity=0;}
  static void texture_scratch_failed(uint32_t f,uint32_t w,uint32_t h) {
      static unsigned reports;
-@@ -2009,9 +2015,9 @@
+     if (reports < 16) { ++reports; vlog("gl: texture conversion allocation failed format=%u size=%ux%u; previous storage retained\n",f,w,h); }
+@@ -2009,9 +2016,9 @@
      uint32_t obj, mask;
      uint8_t usage[16], index[16];
  } Inputs;
@@ -840,7 +917,7 @@
      if (e->obj != vs) {
          memset(e, 0, sizeof *e);
          e->obj = vs;
-@@ -2209,24 +2215,24 @@
+@@ -2209,24 +2216,24 @@
      }
      return on;
  }
@@ -872,7 +949,7 @@
      }
  }
  static void cache_save(GLuint pr, const char* path) {
-@@ -2600,6 +2606,7 @@
+@@ -2600,6 +2607,7 @@
      return 0;
  }
  
@@ -880,7 +957,7 @@
  __attribute__((hot)) static void draw_(const DrawCmd* d, uint32_t cmd_size) {
      GLenum mode;
      int count = count_of(d->prim, d->n, &mode);
-@@ -2610,7 +2617,6 @@
+@@ -2610,7 +2618,6 @@
      uint64_t t0 = ++dt_n & 7 || !log_on() ? 0 : now_us();
      if (g_gc_off) gc_reset();
      if(g_main_vao) GC(GC_VAO,g_main_vao,0,0,0,glBindVertexArray(g_main_vao));
@@ -888,7 +965,7 @@
      uint32_t slot=((st.vs>>4)*2654435761u^(st.decl>>4)*40503u^st.fvf*9973u)&63u;
      Layout *L=&layouts[slot];
      if(!layout_valid[slot]||g_gc_off||L->decl!=st.decl||L->fvf!=st.fvf||L->vs0!=st.vs||L->gen!=g_layout_gen){layout_make(L);layout_valid[slot]=true;}
-@@ -2879,6 +2885,18 @@
+@@ -2879,6 +2886,18 @@
  static USMSem g_sem_done, g_sem_job;
  static pthread_t g_render;
  static int g_render_started = 0;
@@ -907,7 +984,7 @@
  static D3DState g_sent;  /* what the render thread's copy holds, as of the last command recorded */
  static uint32_t g_rl_frame;  /* frames presented (early cull, below) */
  uint32_t g_cmd_by[8];  /* command bytes recorded per type since the last report (d3d9_null.c) */
-@@ -3036,16 +3054,17 @@
+@@ -3036,16 +3055,17 @@
      uint32_t last = 0, quiet = 0;
      for (;;) {
          svcSleepThread(1000000000ull);
@@ -927,7 +1004,7 @@
                  vlog("watchdog: quit detected with stalled render -> exiting cleanly\n");
                  options_menu_cleanup();
                  svcExitProcess();
-@@ -3058,18 +3077,44 @@
+@@ -3058,18 +3078,44 @@
      return NULL;
  }
  extern void usm_prefer_big_cores(const char* who);  /* cpu_affinity.c */
@@ -972,7 +1049,7 @@
  }
  /* hand the filled buffer over once the render thread is done with the other one */
  static void flush(void) {
-@@ -3237,7 +3282,10 @@
+@@ -3237,7 +3283,10 @@
          }
          g_render_started = 1;
          pthread_t w;
@@ -984,7 +1061,7 @@
      }
      uint32_t* q = push(C_INIT, 8);
      q[0] = bw, q[1] = bh;
-@@ -3430,26 +3478,26 @@
+@@ -3430,26 +3479,26 @@
  /* ---- draw distance: an indexed draw from static buffers (the city, props) whose bounding sphere lies wholly beyond
     far_dist() is not recorded. Depth is the shader's own clip w row (cg_wrow); spheres are cached per mesh range ---- */
  extern uint32_t g_culled;  /* d3d9_null.c: the report */
@@ -1022,7 +1099,7 @@
      }
      return 0;
  }
-@@ -3688,6 +3736,7 @@
+@@ -3688,6 +3737,7 @@
  
  uint64_t g_rt[4];  /* gl_draw's sections, the report; every 8th draw, counted 8 times */
  #define RT(i) do { if (t0) { uint64_t n_ = now_us(); g_rt[i] += 8 * (n_ - t0); t0 = n_; } } while (0)
@@ -1030,7 +1107,7 @@
  void gl_draw(uint32_t prim, uint32_t n, const uint8_t* up, uint32_t up_stride, const void* idx, int idx32, int32_t base,
               uint32_t minv, uint32_t numv) {
      GLenum mode;
-@@ -3708,7 +3757,6 @@
+@@ -3708,7 +3758,6 @@
      if (g_main->rs[28] && g_main->rs[14] && g_main->vs && !usm_stencil_clips(g_main->rs[52],g_main->rs[56]) && main_view(g_main) &&
          (!g_main->rs[174] || (sc[0] <= 0 && sc[1] <= 0 && sc[2] >= (int32_t)g_main->viewport[2] && sc[3] >= (int32_t)g_main->viewport[3])))
          {g_world_draws++;if(crime_draw){extern void usm_original_crime_clip(const float*);usm_original_crime_clip(crime_vsc);}}
@@ -1038,7 +1115,7 @@
      const D3DState* m = g_main;
      if (g_gc_off || lay.decl != m->decl || lay.fvf != m->fvf || lay.gen != g_layout_gen) {
          lay.decl = m->decl, lay.fvf = m->fvf, lay.gen = g_layout_gen, lay.used = 0, lay.ne = elems_of(m, lay.e);
-@@ -3822,3 +3870,32 @@
+@@ -3822,3 +3871,32 @@
      g_draws++, g_drawn_n++;
      if (t) g_draw_us += 8 * (now_us() - t);
  }
@@ -1057,7 +1134,7 @@
 + for(int i=0;i<1024;i++){free(g_progs[i].sh);g_progs[i]=(Prog){0};}
 + for(int i=0;i<256;i++)while(prog_overflow[i]){ProgOverflow*q=prog_overflow[i];prog_overflow[i]=q->next;free(q->p.sh);free(q);}
 + for(int i=0;i<2;i++){free(g_ar[i].p);g_ar[i]=(Arena){0};}
-+ free(scratch_bytes);scratch_bytes=NULL;scratch_capacity=0;
++ scratch_release();
 + memset(layouts,0,sizeof layouts);memset(layout_valid,0,sizeof layout_valid);memset(input_cache_session,0,sizeof input_cache_session);
 + memset(row_keys,0,sizeof row_keys);memset(shader_rows,0,sizeof shader_rows);memset(xy_keys,0,sizeof xy_keys);memset(xy_rows_x,0,sizeof xy_rows_x);memset(xy_rows_y,0,sizeof xy_rows_y);
 + memset(&lay,0,sizeof lay);memset(g_sph,0,sizeof g_sph);
@@ -1189,6 +1266,438 @@
      vlog("PostQuitMessage(%d) called: exiting cleanly\n", (int)ARG(0));
      void reg_flush(void);
      reg_flush();
+--- /dev/null
++++ b/r11-overrides/pre/ios-runtime-draft/sound.c
+@@ -0,0 +1,429 @@
++/* DirectSound 8 on SceAudio: every secondary buffer is guest memory the game Locks and fills; a mixer thread plays
++   them (8/16-bit, mono/stereo, any rate, volume, pan, frequency, looping) into one 48 kHz stereo port and moves
++   their play cursors, which the game polls to stream. The game uses the 3D interfaces without checking that it got
++   them, so the listener, 3D buffers and notify exist: they keep what the game sets and hand it back, but don't
++   position anything yet. */
++#include <math.h>
++#include <pthread.h>
++#include "android_compat.h"
++#include "USMAudio.h"
++#include "mixer_session.h"
++#include <stdatomic.h>
++#include <unistd.h>
++#include "android_platform.h"
++
++
++#include <stdlib.h>
++
++#include "com.h"
++
++#define RATE 48000
++#define GRAIN 512  /* samples per mixer step: ~10.7 ms */
++#define MAX_BUFS 256
++
++typedef struct Buf {
++    struct Buf* session_next;
++    uint8_t* data;
++    uint32_t bytes, freq, base_freq, channels, bits;
++    double pos;           /* play position in frames */
++    int playing, looping;
++    float gl, gr;         /* volume * pan */
++    int32_t vol, pan;
++    uint32_t obj;
++    uint32_t obj3d;       /* its IDirectSound3DBuffer, made on first QueryInterface */
++    int* dref;            /* buffers sharing data (DuplicateSoundBuffer): the last Release frees it */
++    /* streams (music, voice: refilled while they play): bytes written and not yet played. At a low frame rate the
++       game refills late; rather than wrap around and replay the old half (a repeating line), the mixer waits */
++    int stream;
++    int64_t fresh;
++} Buf;
++static Buf* g_bufs[MAX_BUFS];
++static uint32_t g_waits;  /* mixer steps a stream had to wait for the game (the log) */
++static pthread_mutex_t g_mix = PTHREAD_MUTEX_INITIALIZER;
++static uint32_t vt_ds, vt_buf, vt_listener, vt_3dbuf, vt_notify;
++static uint32_t g_listener;
++static _Atomic uint64_t mixer_generation;
++static _Atomic int mixer_phase;
++static pthread_t session_mixer;
++static bool mixer_joinable,mixer_closed;
++static USMAudio *mixer_quarantine;
++static Buf* session_buffers;
++bool usm_mixer_session_prepare(uint64_t generation){
++ if(!generation||atomic_load(&mixer_generation)||vt_ds||session_buffers||mixer_joinable||!usm_audio_retirement_healthy())return false;
++ atomic_store(&mixer_phase,0);mixer_closed=true;mixer_quarantine=NULL;atomic_store(&mixer_generation,generation);return true;
++}
++static bool mixer_close_stream(USMAudio*stream){
++ if(!atomic_load(&mixer_generation)){usm_audio_v1_close(stream);return true;}
++ if(usm_audio_close_checked(stream))return true;
++ mixer_quarantine=stream;mixer_closed=false;return false;
++}
++
++static Buf* buf(Ctx* c) { return H(LD32(ARG(0) + 8)); }
++static uint32_t frame_bytes(Buf* b) { return b->channels * b->bits / 8; }
++
++static void gains(Buf* b) {
++    float v = b->vol <= -10000 ? 0.f : powf(10.f, (float)b->vol / 2000.f);
++    float l = b->pan > 0 ? powf(10.f, (float)-b->pan / 2000.f) : 1.f;
++    float r = b->pan < 0 ? powf(10.f, (float)b->pan / 2000.f) : 1.f;
++    b->gl = v * l, b->gr = v * r;
++}
++
++/* ---- the mixer ---- */
++/* AAudio output (API 26+): a blocking-write stream, 48 kHz stereo 16-bit, one GRAIN of frames per write. The write
++   blocks until the device has room, which paces the mixer as audoutWaitPlayFinish did on the Switch. */
++static int16_t g_aud_mem[GRAIN * 2];
++
++static USMAudio* open_stream(void){return usm_audio_v1_open();}
++
++static void* mixer_thread(void* arg) {
++    (void)arg;
++    USMAudio* stream = NULL;
++    int running = 0;
++    static float acc[GRAIN * 2];
++
++    while(!atomic_load(&mixer_generation)||!atomic_load(&mixer_phase)) {
++        if (!stream) {
++            stream = open_stream();
++            if (!stream) { usleep(250 * 1000); continue; }
++            running = 0;
++        }
++        if (usm_android_paused()) {  /* in the background: hold the device, mix nothing (the game is frozen too) */
++            if (running) usm_audio_v1_pause(stream), running = 0;
++            usleep(20 * 1000);
++            continue;
++        }
++        if (!running) {
++            if(!usm_audio_v1_start(stream)){if(!mixer_close_stream(stream))return NULL;stream=NULL;continue;}
++            running = 1;
++        }
++
++        memset(acc, 0, sizeof acc);
++        uint32_t dry_log=0;
++        pthread_mutex_lock(&g_mix);
++        for (int i = 0; i < MAX_BUFS; i++) {
++            Buf* b = g_bufs[i];
++            if (!b || !b->playing || !b->data) continue;
++            uint32_t fb = frame_bytes(b);
++            if(!fb||!b->bytes||b->bytes<fb){ b->playing=0;b->pos=0;continue; }
++            uint32_t frames=b->bytes/fb;
++            if(!isfinite(b->pos)||b->pos<0||b->pos>=frames){
++                if(b->looping&&isfinite(b->pos)&&b->pos>=0)b->pos=fmod(b->pos,frames);
++                else {b->playing=0;b->pos=0;continue;}
++            }
++            double step = (double)b->freq / RATE;
++            // A muted voice still advances the exact same playback cursor/stream budget.
++            int audible=b->gl!=0.f||b->gr!=0.f;
++            for (int s = 0; s < GRAIN && b->playing; s++) {
++                if (b->stream && b->fresh <= 0) {  /* nothing new to play yet: silence, the position waits */
++                    if (!(g_waits++ & 1023)) dry_log=g_waits;
++                    break;
++                }
++                uint32_t f = (uint32_t)b->pos;
++                if(audible){
++                const uint8_t* p = b->data + f * fb;
++                float l, r;
++                if (b->bits == 16) {
++                    l = ((const int16_t*)p)[0] / 32768.f;
++                    r = b->channels == 2 ? ((const int16_t*)p)[1] / 32768.f : l;
++                } else {
++                    l = (p[0] - 128) / 128.f;
++                    r = b->channels == 2 ? (p[1] - 128) / 128.f : l;
++                }
++                acc[2 * s] += l * b->gl, acc[2 * s + 1] += r * b->gr;
++                }
++                uint32_t before = (uint32_t)b->pos;
++                b->pos += step;
++                if (b->stream) b->fresh -= (int64_t)((uint32_t)b->pos - before) * fb;
++                if (b->pos >= frames) {
++                    if (b->looping) { b->pos -= frames; if(b->pos>=frames)b->pos=fmod(b->pos,frames); }
++                    else b->playing = 0, b->pos = 0;
++                }
++            }
++        }
++        pthread_mutex_unlock(&g_mix);
++        if(dry_log)vlog("sound: stream ran dry (%u times), waiting for the game\n",dry_log);
++        for (int s = 0; s < GRAIN * 2; s++) {
++            float v = acc[s] * 32767.f;
++            g_aud_mem[s] = (int16_t)(v > 32767.f ? 32767 : v < -32768.f ? -32768 : v);
++        }
++        int w = usm_audio_v1_write(stream,g_aud_mem,200 * 1000 * 1000ll)?GRAIN:-1;
++        if (w < 0) {  /* the device went away (headphones, Bluetooth): open it again */
++            vlog("iOS audio write failed, reopening\n");
++            if(!mixer_close_stream(stream))return NULL;
++            stream = NULL;
++            usleep(100 * 1000);
++        }
++    }
++    if(stream&&!mixer_close_stream(stream))return NULL;
++    return NULL;
++}
++bool usm_mixer_session_drain(uint64_t generation){
++ if(!generation||generation!=atomic_load(&mixer_generation)||(mixer_joinable&&pthread_equal(pthread_self(),session_mixer)))return false;
++ int expected=0;if(!atomic_compare_exchange_strong(&mixer_phase,&expected,1))return expected==2;
++ if(mixer_joinable&&pthread_join(session_mixer,NULL))return false;
++ mixer_joinable=false;
++ if(!mixer_closed||mixer_quarantine||!usm_audio_retirement_healthy())return false;
++ atomic_store(&mixer_phase,2);return true;
++}
++
++/* ---- IDirectSoundBuffer8 ---- */
++static void b_Lock(Ctx* c) {  /* (offset, bytes, p1, n1, p2, n2, flags) */
++    Buf* b = buf(c);
++    if (!b->data || !b->bytes) { c->eax = 0x88780032u; return; }  /* DSERR_INVALIDCALL: the primary buffer */
++    uint32_t off = ARG(1), n = ARG(2), fl = ARG(7);
++    if (fl & 2) off = 0, n = b->bytes;  /* DSBLOCK_ENTIREBUFFER */
++    if (fl & 1) off = ((uint32_t)b->pos * frame_bytes(b) + 1024) % b->bytes;  /* DSBLOCK_FROMWRITECURSOR */
++    if (n > b->bytes) n = b->bytes;
++    off %= b->bytes ? b->bytes : 1;
++    uint32_t first = off + n <= b->bytes ? n : b->bytes - off;
++    ST32(ARG(3), G(b->data + off)), ST32(ARG(4), first);
++    if (ARG(5)) ST32(ARG(5), first < n ? G(b->data) : 0);
++    if (ARG(6)) ST32(ARG(6), n - first);
++    c->eax = 0;
++}
++static void b_Unlock(Ctx* c) {  /* (p1, n1, p2, n2) */
++    Buf* b = buf(c);
++    pthread_mutex_lock(&g_mix);
++    unsigned new_stream_bytes=0;
++    if (b->playing && b->looping && !b->stream) { b->stream=1;new_stream_bytes=b->bytes; }
++    b->fresh += (int64_t)ARG(2) + ARG(4);
++    if (b->fresh > b->bytes) b->fresh = b->bytes;
++    pthread_mutex_unlock(&g_mix);
++    if(new_stream_bytes)vlog("sound: a %u-byte buffer is a stream (refilled while it plays)\n",new_stream_bytes);
++    c->eax = 0;
++}
++static void b_Play(Ctx* c) {  /* (reserved, priority, flags) */
++    Buf* b = buf(c);
++    pthread_mutex_lock(&g_mix);
++    b->looping = ARG(3) & 1, b->playing = 1;
++    pthread_mutex_unlock(&g_mix);
++    c->eax = 0;
++}
++static void b_Stop(Ctx* c) { buf(c)->playing = 0; c->eax = 0; }
++static void b_GetStatus(Ctx* c) { Buf* b = buf(c); ST32(ARG(1), b->playing ? (b->looping ? 5 : 1) : 0); c->eax = 0; }
++static void b_GetCurrentPosition(Ctx* c) {  /* (play, write) */
++    Buf* b = buf(c);
++    uint32_t p = (uint32_t)b->pos * frame_bytes(b);
++    if (ARG(1)) ST32(ARG(1), p);
++    if (ARG(2)) ST32(ARG(2), b->bytes ? (p + GRAIN * frame_bytes(b)) % b->bytes : 0);
++    c->eax = 0;
++}
++static void b_SetCurrentPosition(Ctx* c) {  /* a restart: everything in the buffer counts as new again */
++    Buf* b = buf(c);
++    pthread_mutex_lock(&g_mix);
++    b->pos = (double)(ARG(1) / frame_bytes(b)), b->fresh = b->bytes;
++    pthread_mutex_unlock(&g_mix);
++    c->eax = 0;
++}
++static void b_SetVolume(Ctx* c) { Buf* b=buf(c);int32_t v=(int32_t)ARG(1);pthread_mutex_lock(&g_mix);if(b->vol!=v){b->vol=v;gains(b);}pthread_mutex_unlock(&g_mix);c->eax=0; }
++static void b_GetVolume(Ctx* c) { ST32(ARG(1), (uint32_t)buf(c)->vol); c->eax = 0; }
++static void b_SetPan(Ctx* c) { Buf* b=buf(c);int32_t v=(int32_t)ARG(1);pthread_mutex_lock(&g_mix);if(b->pan!=v){b->pan=v;gains(b);}pthread_mutex_unlock(&g_mix);c->eax=0; }
++static void b_GetPan(Ctx* c) { ST32(ARG(1), (uint32_t)buf(c)->pan); c->eax = 0; }
++static void b_SetFrequency(Ctx* c) { Buf* b = buf(c); b->freq = ARG(1) ? ARG(1) : b->base_freq; c->eax = 0; }
++static void b_GetFrequency(Ctx* c) { ST32(ARG(1), buf(c)->freq); c->eax = 0; }
++static void b_GetFormat(Ctx* c) {  /* (wfx, size, written) */
++    Buf* b = buf(c);
++    uint16_t w[9] = {1, (uint16_t)b->channels, (uint16_t)b->base_freq, (uint16_t)(b->base_freq >> 16), 0, 0,
++                     (uint16_t)frame_bytes(b), (uint16_t)b->bits, 0};
++    uint32_t avg = b->base_freq * frame_bytes(b);
++    w[4] = (uint16_t)avg, w[5] = (uint16_t)(avg >> 16);
++    if (ARG(1)) memcpy(H(ARG(1)), w, ARG(2) < 18 ? ARG(2) : 18);
++    if (ARG(3)) ST32(ARG(3), 18);
++    c->eax = 0;
++}
++static void b_GetCaps(Ctx* c) { ST32(ARG(1) + 4, 0xe0), ST32(ARG(1) + 8, buf(c)->bytes); c->eax = 0; }
++
++/* ---- IDirectSound3DListener, IDirectSound3DBuffer: the DS3DLISTENER / DS3DBUFFER (64 bytes) at object + 16 ---- */
++#define P3D(c) (ARG(0) + 16)
++static uint32_t new_3d(uint32_t vt, const uint32_t* init) {
++    uint32_t o = com_new(vt, 16 + 64);
++    memcpy(H(o + 16), init, 64);
++    return o;
++}
++#define F32(name, off)                                                    \
++    static void Set##name(Ctx* c) { ST32(P3D(c) + off, ARG(1)); c->eax = 0; } \
++    static void Get##name(Ctx* c) { ST32(ARG(1), LD32(P3D(c) + off)); c->eax = 0; }
++#define VEC(name, off)                                                                                       \
++    static void Set##name(Ctx* c) { ST32(P3D(c) + off, ARG(1)), ST32(P3D(c) + off + 4, ARG(2)), ST32(P3D(c) + off + 8, ARG(3)); c->eax = 0; } \
++    static void Get##name(Ctx* c) { memcpy(H(ARG(1)), H(P3D(c) + off), 12); c->eax = 0; }
++static void SetAll(Ctx* c) { memcpy(H(P3D(c) + 4), H(ARG(1) + 4), 60); c->eax = 0; }
++static void GetAll(Ctx* c) { memcpy(H(ARG(1)), H(P3D(c)), 64); c->eax = 0; }
++static void Commit(Ctx* c) { c->eax = 0; }
++/* DS3DLISTENER: size, position 4, velocity 16, front 28, top 40, distance 52, rolloff 56, doppler 60 */
++VEC(LPosition, 4) VEC(LVelocity, 16) F32(DistanceFactor, 52) F32(RolloffFactor, 56) F32(DopplerFactor, 60)
++static void SetOrientation(Ctx* c) { memcpy(H(P3D(c) + 28), H(c->esp + 4), 24); c->eax = 0; }  /* 6 floats */
++static void GetOrientation(Ctx* c) { memcpy(H(ARG(1)), H(P3D(c) + 28), 12), memcpy(H(ARG(2)), H(P3D(c) + 40), 12); c->eax = 0; }
++/* DS3DBUFFER: size, position 4, velocity 16, inside 28, outside 32, cone 36, outside volume 48, min 52, max 56, mode 60 */
++VEC(BPosition, 4) VEC(BVelocity, 16) VEC(ConeOrientation, 36) F32(ConeOutsideVolume, 48) F32(MinDistance, 52)
++F32(MaxDistance, 56) F32(Mode, 60)
++static void SetConeAngles(Ctx* c) { ST32(P3D(c) + 28, ARG(1)), ST32(P3D(c) + 32, ARG(2)); c->eax = 0; }
++static void GetConeAngles(Ctx* c) {
++    if (ARG(1)) ST32(ARG(1), LD32(P3D(c) + 28));
++    if (ARG(2)) ST32(ARG(2), LD32(P3D(c) + 32));
++    c->eax = 0;
++}
++static const ShimDef listener_impl[] = {
++    {"GetAllParameters", GetAll}, {"SetAllParameters", SetAll}, {"GetPosition", GetLPosition},
++    {"SetPosition", SetLPosition}, {"GetVelocity", GetLVelocity}, {"SetVelocity", SetLVelocity},
++    {"GetOrientation", GetOrientation}, {"SetOrientation", SetOrientation}, {"GetDistanceFactor", GetDistanceFactor},
++    {"SetDistanceFactor", SetDistanceFactor}, {"GetRolloffFactor", GetRolloffFactor},
++    {"SetRolloffFactor", SetRolloffFactor}, {"GetDopplerFactor", GetDopplerFactor},
++    {"SetDopplerFactor", SetDopplerFactor}, {"CommitDeferredSettings", Commit}, {NULL, NULL},
++};
++static const ShimDef buf3d_impl[] = {
++    {"GetAllParameters", GetAll}, {"SetAllParameters", SetAll}, {"GetPosition", GetBPosition},
++    {"SetPosition", SetBPosition}, {"GetVelocity", GetBVelocity}, {"SetVelocity", SetBVelocity},
++    {"GetConeAngles", GetConeAngles}, {"SetConeAngles", SetConeAngles}, {"GetConeOrientation", GetConeOrientation},
++    {"SetConeOrientation", SetConeOrientation}, {"GetConeOutsideVolume", GetConeOutsideVolume},
++    {"SetConeOutsideVolume", SetConeOutsideVolume}, {"GetMinDistance", GetMinDistance},
++    {"SetMinDistance", SetMinDistance}, {"GetMaxDistance", GetMaxDistance}, {"SetMaxDistance", SetMaxDistance},
++    {"GetMode", GetMode}, {"SetMode", SetMode}, {NULL, NULL},
++};
++static const ShimDef notify_impl[] = {{"SetNotificationPositions", Commit}, {NULL, NULL}};
++
++static uint32_t bits_of(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
++
++/* IDirectSoundBuffer(8) is this object; the listener (primary buffer), 3D buffer and notify are their own */
++static void b_QueryInterface(Ctx* c) {
++    uint32_t iid = LD32(ARG(1)), o = 0;
++    Buf* b = buf(c);
++    if (iid == 0x6825a449u || iid == 0x279afa85u || iid == 0) {
++        o = ARG(0);
++    } else if (iid == 0x279afa84u) {  /* IDirectSound3DListener */
++        if (!g_listener) {
++            uint32_t l[16] = {64, 0, 0, 0, 0, 0, 0, 0, 0, bits_of(1.f), 0, bits_of(1.f), 0,
++                              bits_of(1.f), bits_of(1.f), bits_of(1.f)};
++            g_listener = new_3d(vt_listener, l);
++        }
++        o = g_listener;
++    } else if (iid == 0x279afa86u) {  /* IDirectSound3DBuffer */
++        if (!b->obj3d) {
++            uint32_t d[16] = {64, 0, 0, 0, 0, 0, 0, 360, 360, 0, 0, bits_of(1.f), 0, bits_of(1.f),
++                              bits_of(1e9f), 0};
++            b->obj3d = new_3d(vt_3dbuf, d);
++        }
++        o = b->obj3d;
++    } else if (iid == 0xb0210783u) {  /* IDirectSoundNotify */
++        o = com_new(vt_notify, 16);
++    }
++    if (!o) {
++        vlog("IDirectSoundBuffer8::QueryInterface: no interface %08x\n", iid);
++        ST32(ARG(2), 0);
++        c->eax = 0x80004002u;
++        return;
++    }
++    ST32(ARG(2), o);
++    c->eax = 0;
++}
++static void b_SetFormat(Ctx* c) { c->eax = 0; }
++static void b_GetObjectInPath(Ctx* c) { ST32(ARG(4), 0); c->eax = 0x80004001u; }  /* no effects (DMOs) */
++static void b_Release(Ctx* c);
++static const ShimDef buf_impl[] = {
++    {"Release", b_Release}, {"Lock", b_Lock}, {"Unlock", b_Unlock}, {"Play", b_Play}, {"Stop", b_Stop}, {"GetStatus", b_GetStatus},
++    {"GetCurrentPosition", b_GetCurrentPosition}, {"SetCurrentPosition", b_SetCurrentPosition},
++    {"SetVolume", b_SetVolume}, {"GetVolume", b_GetVolume}, {"SetPan", b_SetPan}, {"GetPan", b_GetPan},
++    {"SetFrequency", b_SetFrequency}, {"GetFrequency", b_GetFrequency}, {"GetFormat", b_GetFormat},
++    {"GetCaps", b_GetCaps}, {"QueryInterface", b_QueryInterface}, {"SetFormat", b_SetFormat},
++    {"GetObjectInPath", b_GetObjectInPath}, {NULL, NULL},
++};
++
++/* the game makes a buffer per voice line and stream and releases it after: at 0 the mixer forgets it and its data goes
++   (the 16-byte object and the Buf stay, so a stale pointer finds an empty buffer) */
++static void b_Release(Ctx* c) {
++    uint32_t* rc = H(ARG(0) + 4);
++    if (!*rc) { c->eax = 0; return; }
++    c->eax = __atomic_sub_fetch(rc, 1, __ATOMIC_SEQ_CST);
++    if (c->eax) return;
++    Buf* b = buf(c);
++    pthread_mutex_lock(&g_mix);
++    for (int i = 0; i < MAX_BUFS; i++)
++        if (g_bufs[i] == b) g_bufs[i] = NULL;
++    b->playing = 0;
++    int last = b->dref && !--*b->dref;  /* under the lock: buffers sharing data may be released from two threads */
++    uint8_t* data = b->data;
++    int* dref = b->dref;
++    b->data = NULL, b->dref = NULL, b->bytes = 0;
++    pthread_mutex_unlock(&g_mix);
++    if (last) free(data), free(dref);
++}
++
++static uint32_t new_buf(uint8_t* data, int* dref, uint32_t bytes, uint32_t freq, uint32_t ch, uint32_t bits) {
++    Buf* b = guest_alloc(sizeof(Buf));
++    pthread_mutex_lock(&g_mix);
++    if(atomic_load(&mixer_generation)){b->session_next=session_buffers;session_buffers=b;}
++    b->dref = dref;
++    if (dref) ++*dref;
++    pthread_mutex_unlock(&g_mix);
++    b->data = data, b->bytes = bytes, b->freq = b->base_freq = freq ? freq : 22050;
++    b->channels = ch ? ch : 1, b->bits = bits == 8 ? 8 : 16;
++    gains(b);
++    b->obj = com_new(vt_buf, 16);
++    ST32(b->obj + 8, G(b));
++    pthread_mutex_lock(&g_mix);
++    for (int i = 0; i < MAX_BUFS; i++)
++        if (!g_bufs[i] || (!g_bufs[i]->playing && LD32(g_bufs[i]->obj + 4) == 0)) { g_bufs[i] = b; break; }
++    pthread_mutex_unlock(&g_mix);
++    return b->obj;
++}
++
++/* ---- IDirectSound8 ---- */
++static void ds_CreateSoundBuffer(Ctx* c) {  /* (desc, ppBuf, outer); DSBUFFERDESC {size, flags, bytes, reserved, wfx} */
++    uint32_t d = ARG(1), flags = LD32(d + 4), bytes = LD32(d + 8), wfx = LD32(d + 16);
++    uint32_t freq = 22050, ch = 2, bits = 16;
++    if (wfx) ch = LD16(wfx + 2), freq = LD32(wfx + 4), bits = LD16(wfx + 14);
++    if (flags & 1) bytes = 4096;  /* DSBCAPS_PRIMARYBUFFER: never mixed, only configured */
++    uint32_t o = new_buf((atomic_load(&mixer_generation)&&(flags&1))?NULL:guest_alloc(bytes ? bytes : 16), calloc(1, sizeof(int)), bytes, freq, ch, bits);
++    if (flags & 1) ((Buf*)H(LD32(o + 8)))->data = NULL;  /* the mixer skips it, Play or not */
++    ST32(ARG(2), o);
++    c->eax = 0;
++}
++static void ds_DuplicateSoundBuffer(Ctx* c) {  /* (original, ppDup): shares the sample data */
++    Buf* s = H(LD32(ARG(1) + 8));
++    uint32_t o = new_buf(s->data, s->dref, s->bytes, s->base_freq, s->channels, s->bits);
++    ST32(ARG(2), o);
++    c->eax = 0;
++}
++static void ds_GetCaps(Ctx* c) { ST32(ARG(1) + 4, 0xf5f); c->eax = 0; }
++static void ds_GetSpeakerConfig(Ctx* c) { ST32(ARG(1), 4); c->eax = 0; }  /* DSSPEAKER_STEREO */
++static void ds_Ok(Ctx* c) { c->eax = 0; }
++static const ShimDef ds_impl[] = {{"CreateSoundBuffer", ds_CreateSoundBuffer},
++                                  {"DuplicateSoundBuffer", ds_DuplicateSoundBuffer}, {"GetCaps", ds_GetCaps},
++                                  {"GetSpeakerConfig", ds_GetSpeakerConfig}, {"SetCooperativeLevel", ds_Ok},
++                                  {"SetSpeakerConfig", ds_Ok}, {"Compact", ds_Ok}, {"Initialize", ds_Ok},
++                                  {NULL, NULL}};
++
++static void DirectSoundCreate8_(Ctx* c) {  /* (guid, ppDS, outer) */
++    if (!vt_ds) {
++        vt_ds = com_vtable("IDirectSound8", ds_impl);
++        vt_buf = com_vtable("IDirectSoundBuffer8", buf_impl);
++        vt_listener = com_vtable("IDirectSound3DListener", listener_impl);
++        vt_3dbuf = com_vtable("IDirectSound3DBuffer", buf3d_impl);
++        vt_notify = com_vtable("IDirectSoundNotify", notify_impl);
++        pthread_t tid;
++        int err=pthread_create(&tid,NULL,mixer_thread,NULL);
++        if(atomic_load(&mixer_generation)){
++            if(!err){session_mixer=tid;mixer_joinable=true;}
++            else {mixer_closed=false;fatal("Cannot create native mixer owner.");return;}
++        }else if(!err)pthread_detach(tid);
++    }
++    ST32(ARG(1), com_new(vt_ds, 16));
++    vlog("DirectSoundCreate8\n");
++    c->eax = 0;
++}
++
++const ShimDef shims_dsound[] = {{"DirectSoundCreate8", DirectSoundCreate8_}, {"DirectSoundCreate", DirectSoundCreate8_},
++                                {NULL, NULL}};
++
++
++bool usm_mixer_session_retire(uint64_t generation){
++ if(!generation||generation!=atomic_load(&mixer_generation)||atomic_load(&mixer_phase)!=2||mixer_joinable||!mixer_closed||mixer_quarantine)return false;
++ pthread_mutex_lock(&g_mix);
++ for(unsigned i=0;i<MAX_BUFS;i++)if(g_bufs[i]){pthread_mutex_unlock(&g_mix);return false;}
++ /* Preserve released metadata while borrowers exist. Retire only after
++    every original Release has relinquished its sample and refcount. */
++ for(Buf*b=session_buffers;b;b=b->session_next)if(b->data||b->dref||b->playing){pthread_mutex_unlock(&g_mix);return false;}
++ while(session_buffers){Buf*b=session_buffers;session_buffers=b->session_next;free(b);}
++ vt_ds=vt_buf=vt_listener=vt_3dbuf=vt_notify=g_listener=0;g_waits=0;
++ memset(g_aud_mem,0,sizeof g_aud_mem);pthread_mutex_unlock(&g_mix);
++ atomic_store(&mixer_generation,0);return true;
++}
 --- a/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
 +++ b/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
 @@ -22,6 +22,8 @@
@@ -1448,3 +1957,38 @@
 + assert(usm_crt_owner_close(e,true,total,check,release,&total));assert(total==0);assert(!usm_crt_owner_open(e));
 + }
 + puts("PASS 6 process-owned CRT ledger generations with per-lease retirement and no old generation reuse");return 0;}
+--- a/simulator-smoke/test_texture_scratch_oom.py
++++ b/simulator-smoke/test_texture_scratch_oom.py
+@@ -50,6 +50,14 @@
+ MAIN=r'''
+ int main(int argc,char**argv){
+  assert(argc==3);unsigned kind=(unsigned)atoi(argv[1]),mode=(unsigned)atoi(argv[2]);
++#ifdef TEST_SCRATCH_RELEASE
++ if(mode==2){
++  assert(scratch(64));scratch_release();assert(!scratch_bytes&&!scratch_capacity);
++  fail=1;assert(!scratch(64)&&!scratch_bytes&&!scratch_capacity);
++  fail=0;assert(scratch(128)&&scratch_capacity==128);scratch_release();assert(!scratch_bytes&&!scratch_capacity);
++  puts("session scratch retirement and failed reallocation PASS");return 0;
++ }
++#endif
+  uint8_t pixels[64*64*4];for(unsigned i=0;i<sizeof pixels;i++)pixels[i]=(uint8_t)(i*13u+7u);
+  uint32_t formats[]={FMT_DXT1,FMT_DXT1,0x33545844u,0x35545844u,21,22,24,25,26,30,28,50,51,FMT_DXT1,FMT_DXT1,23};
+  assert(kind<sizeof formats/sizeof *formats);
+@@ -86,12 +94,17 @@
+     return s[start:i]+'\n'
+ def extract(s):
+     names=['scratch','texture_scratch_failed','dxt1_opaque','dxt1_to_565','dxt_decode_any','dxt1_decode','upload_dxt_small','full_size_mips','upload_']
++    if 'static uint8_t* scratch_bytes;' in s:
++        declarations='\n'.join(re.search(r'^static[^\n]*\b'+name+r';$',s,re.M).group(0) for name in ('scratch_bytes','scratch_capacity'))+'\n'
++        return '#define TEST_SCRATCH_RELEASE 1\n'+declarations+''.join(function(s,n) for n in names)+function(s,'scratch_release')
+     return ''.join(function(s,n) for n in names if n!='texture_scratch_failed' or n in s)
+ with tempfile.TemporaryDirectory() as tmp:
+     t=Path(tmp);normal=[]
+     for i,p in enumerate(SOURCES):
+         s=(ROOT/p).read_text();f=t/f'{i}.c';f.write_text(PRE+extract(s)+MAIN);exe=t/f'{i}'
+         subprocess.run([os.environ.get('CC','cc'),'-std=c11','-O1','-g','-fsanitize=undefined','-fno-sanitize-recover=all',str(f),'-o',str(exe)],check=True)
++        if 'static uint8_t* scratch_bytes;' in s:
++            subprocess.check_call([exe,'0','2'])
+         for k in range(16):
+             expected=subprocess.check_output([exe,str(k),'0'])
+             actual=subprocess.check_output([exe,str(k),'1'])

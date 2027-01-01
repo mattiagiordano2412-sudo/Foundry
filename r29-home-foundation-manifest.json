@@ -1,5 +1,17 @@
 [
   {
+    "path": "port-runtime/audio/USMAudio.h",
+    "before": "d5bc283793f31231e98bd73e231f3f024930afb05e2722b251c1326d5fd399f7",
+    "after": "617c23f858d36890263437169aaf95eb91813ac92622031bada23987cd3f7987",
+    "bytes": 2523
+  },
+  {
+    "path": "port-runtime/audio/USMAudio.m",
+    "before": "fb0784b3b52f1b7c6bbef950df50d641491f4776483a293485c3340f1c94419b",
+    "after": "975227e5d703ee99f644c338067010b16facfb6c8377c36279c1f81879d845d4",
+    "bytes": 3780
+  },
+  {
     "path": "port-runtime/egl/ios_egl.m",
     "before": "4348a6b1f4ff522f736bba0469b83a916d9045eda1d147de95ace8fdc3fc762d",
     "after": "cbce40f641d1230a2c05eb2e08048f048d10194d8a4e5fe51279104a9db6cdab",
@@ -54,6 +66,12 @@
     "bytes": 282
   },
   {
+    "path": "port-runtime/integration/mixer_session.h",
+    "before": null,
+    "after": "aa75fbbcdcbee8cee6ecb2d184283d5986eb03c37a1163ca93cd104fedc93149",
+    "bytes": 329
+  },
+  {
     "path": "port-runtime/integration/renderer_session.h",
     "before": null,
     "after": "3bee67e09867b03efa95fd4f80f6289a7160297baee76b02d54cd58139029005",
@@ -98,8 +116,8 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "656d7743db4baf647501c49f055e4de28d261cecb3b87751a1a280ceb4f6574f",
-    "after": "209b341cf2f807c98be34f2ec3aca008514dfd7e3303526dd35a14598bc4443b",
-    "bytes": 10224
+    "after": "a12c7b8d974fb004fc1c775a1a45f8fefd8dfb22e3b8bb48aff358c403a2f331",
+    "bytes": 10395
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m",
@@ -110,14 +128,20 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
     "before": "b7861f03bbaf3a46c189612a4aae9d97b440720cdb9911e5e40157f1b513f16a",
-    "after": "48255ce51a12d349c0ecb652d17e327576598ce851c30458e0c6258aa7c2f1fa",
-    "bytes": 212468
+    "after": "321fc73588bcf688f8b222b75b0b298db28e05712575de21ddcc2704edf2569d",
+    "bytes": 212522
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/shims_user32.c",
     "before": "cbc678e3e372d590198794835613de1b7502711578ed1e15e15e65d4d1428515",
     "after": "6d14d0afb01ddcdeb4b7c45769fd0c20e2080a96ae8a7a0d9375600b64deca77",
     "bytes": 13840
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/sound.c",
+    "before": null,
+    "after": "7624476893b7571ca1590298ce7c8c070a23a25cc74cb1ba125d280c423a3c44",
+    "bytes": 21780
   },
   {
     "path": "r11-overrides/pre/port-runtime/ios/USMGLSurface.m",
@@ -190,5 +214,11 @@
     "before": null,
     "after": "26e3de206cdada9797bdcaa0edb37a858b525732ceda1ebfd8403205f592d7d8",
     "bytes": 855
+  },
+  {
+    "path": "simulator-smoke/test_texture_scratch_oom.py",
+    "before": "432c00e5e6a5ebf4ef7feafbc1c9121138c8748bb954c3fe88d0005a417a106b",
+    "after": "c599acd9ed44a4294d250a3bc06e0b883150b86c0fa5d90fdb5a9b4b711a4497",
+    "bytes": 6904
   }
 ]
