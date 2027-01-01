@@ -54,6 +54,12 @@
     "bytes": 282
   },
   {
+    "path": "port-runtime/integration/renderer_session.h",
+    "before": null,
+    "after": "3bee67e09867b03efa95fd4f80f6289a7160297baee76b02d54cd58139029005",
+    "bytes": 645
+  },
+  {
     "path": "port-runtime/integration/session_alloc_domain.c",
     "before": null,
     "after": "76b9cac262da022ce550f8669d3afa10611ef4b8a4d97d80cf800f7e285fd5c2",
@@ -86,7 +92,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "656d7743db4baf647501c49f055e4de28d261cecb3b87751a1a280ceb4f6574f",
-    "after": "2b8398ae33f71ca3185f8dc636c2da09594a476bbe02085eac20e4effdbcbedf",
+    "after": "d03112a4aaf0a2dd42520ad2fba6507efb2ad1c905a38059306337ac120aa4a7",
     "bytes": 10224
   },
   {
@@ -94,6 +100,12 @@
     "before": "2af48196038e8a57fe1e5b55e84007c89e155c44cc1ec83577fac3ddcc8bb4b7",
     "after": "01843e4df898c0145dac86fe922758a3645e5c99db4856ec2009fbe82c420381",
     "bytes": 22840
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
+    "before": "b7861f03bbaf3a46c189612a4aae9d97b440720cdb9911e5e40157f1b513f16a",
+    "after": "b80d7302e215566cbacd238eb809f7b2d171bd5144ebc18e5768ca5216bca3c3",
+    "bytes": 212468
   },
   {
     "path": "r11-overrides/pre/port-runtime/ios/USMGLSurface.m",

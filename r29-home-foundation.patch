@@ -340,6 +340,22 @@
 +bool usm_ios_egl_close_session(void);
 +#endif
 --- /dev/null
++++ b/port-runtime/integration/renderer_session.h
+@@ -0,0 +1,13 @@
++#ifndef USM_RENDERER_SESSION_H
++#define USM_RENDERER_SESSION_H
++#include <stdbool.h>
++#include <stdint.h>
++/* These operations belong to the native session supervisor, not UIKit. */
++bool usm_renderer_session_prepare(uint64_t generation);
++/* Must be called after *all* native command submitters have joined. The
++ * method drains already submitted work and joins watchdog and EGL owner.
++ * It does not imply the remaining CPU caches/device resources are retired. */
++bool usm_renderer_session_drain(uint64_t generation);
++/* Call after D3D and auxiliary GPU-resource owners have retired. */
++bool usm_renderer_session_retire(uint64_t generation);
++#endif
+--- /dev/null
 +++ b/port-runtime/integration/session_alloc_domain.c
 @@ -0,0 +1,74 @@
 +#include "session_alloc_domain.h"
@@ -522,6 +538,17 @@
    },
    {
      "phase": "post",
+@@ -272,8 +272,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/draw.c",
+-    "sha256": "b7861f03bbaf3a46c189612a4aae9d97b440720cdb9911e5e40157f1b513f16a",
+-    "bytes": 206900
++    "sha256": "b80d7302e215566cbacd238eb809f7b2d171bd5144ebc18e5768ca5216bca3c3",
++    "bytes": 212468
+   },
+   {
+     "phase": "pre",
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
 @@ -7,6 +7,7 @@
@@ -669,6 +696,352 @@
  static void USMEngineEnded(const char*reason){
   NSString *message=reason?[NSString stringWithUTF8String:reason]:@"Sessione terminata.";
   dispatch_async(dispatch_get_main_queue(),^{[activeController endSession:message];});
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
+@@ -35,6 +35,9 @@
+ #include "options_menu.h"
+ #include "usm_android.h"
+ #include "android_platform.h"
++#include "renderer_session.h"
++#include "ios_egl_session.h"
++static _Atomic uint64_t render_session_generation;
+ #include <android/native_window.h>
+ #include <unistd.h>
+ #include <time.h>
+@@ -263,15 +266,15 @@
+     }
+ }
+ 
++static int context_initialized;
+ static void init_(uint32_t bw, uint32_t bh) {
+-    static int done;
+     g_bw = bw ? bw : W, g_bh = bh ? bh : HGT;
+     float sx = (float)SWITCH_SCREEN_W / g_bw, sy = (float)SWITCH_SCREEN_H / g_bh;
+     g_scale = sx < sy ? sx : sy;
+     g_ox = (SWITCH_SCREEN_W - g_bw * g_scale) / 2, g_oy = (SWITCH_SCREEN_H - g_bh * g_scale) / 2;
+     bb_w = g_bw, bb_h = g_bh, bb_scale = g_scale, bb_ox = g_ox, bb_oy = g_oy;
+     vlog("gl: backbuffer %ux%u at %.3fx, offset %.0f,%.0f\n", g_bw, g_bh, g_scale, g_ox, g_oy);
+-    if (done) return;
++    if (context_initialized) return;
+ 
+     s_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+     if (s_display == EGL_NO_DISPLAY) fatal("Display grafico non disponibile.");
+@@ -367,7 +370,7 @@
+     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+     glClearColor(0, 0, 0, 1);
+     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+-    done=1;
++    context_initialized=1;
+ }
+ 
+ static int to_backbuffer(void) { return !st.rt[0] || st.rt[0] == g_backbuffer; }
+@@ -793,8 +796,9 @@
+     GLuint p=0;GLint ok=0;if(v&&f&&(p=glCreateProgram())){glAttachShader(p,v);glAttachShader(p,f);glLinkProgram(p);glGetProgramiv(p,GL_LINK_STATUS,&ok);}
+     if(v)glDeleteShader(v);if(f)glDeleteShader(f);if(!ok){if(p){char log[512]={0};glGetProgramInfoLog(p,sizeof log,NULL,log);vlog("gl quad link error: %s\n",log);glDeleteProgram(p);}return 0;}return p;
+ }
++static int post_attempted;
+ static void init_post_shaders(void) {
+-    static int attempted;if(attempted)return;attempted=1;
++    if(post_attempted)return;post_attempted=1;
+ 
+     static const char* vs =
+         "#version 300 es\n"
+@@ -1059,6 +1063,7 @@
+         ios_perf_logged=t;
+     }
+ }
++static uint64_t s_last_real_us;
+ static void present_(bool world_recorded) {
+     render_wait_active();
+     egl_sync_window(0);
+@@ -1067,15 +1072,16 @@
+     if (g_fb) glBindFramebuffer(GL_FRAMEBUFFER, g_fb = 0);
+     dump_frame();
+ 
+-    /* Clean quit check: if in-game quit flag is set, cleanly exit immediately */
+-    if (rc_guest && LD8(0x95c178) != 0) {
++    /* The original single-session path is unchanged. For a registered
++       session, only the game producer owns normal termination: rendering
++       must return the last submitted frame token. */
++    if (!atomic_load(&render_session_generation) && rc_guest && LD8(0x95c178) != 0) {
+         vlog("present_: in-game quit flag set (0x95c178=1) -> exiting cleanly\n");
+         options_menu_cleanup();
+         svcExitProcess();
+     }
+ 
+     uint64_t t = armTicksToNs(armGetSystemTick()) / 1000ull;
+-    static uint64_t s_last_real_us = 0;
+     uint64_t real_delta_us = s_last_real_us ? (t - s_last_real_us) : 33333ull;
+     s_last_real_us = t;
+     (void)real_delta_us;
+@@ -1422,16 +1428,16 @@
+ /* ---- textures: level 0 goes up on unlock, smaller levels come from glGenerateMipmap ---- */
+ /* Keep the last successful conversion capacity after a failed growth.
+    Callers must abandon that upload rather than decode into NULL. */
++static uint8_t* scratch_bytes;
++static uint32_t scratch_capacity;
+ static uint8_t* scratch(uint32_t n) {
+-    static uint8_t* b;
+-    static uint32_t cap;
+-    if (n > cap) {
+-        uint8_t* next = realloc(b, n);
++    if (n > scratch_capacity) {
++        uint8_t* next = realloc(scratch_bytes, n);
+         if (!next) return NULL;
+-        b = next;
+-        cap = n;
+-    }
+-    return b;
++        scratch_bytes = next;
++        scratch_capacity = n;
++    }
++    return scratch_bytes;
+ }
+ static void texture_scratch_failed(uint32_t f,uint32_t w,uint32_t h) {
+     static unsigned reports;
+@@ -2009,9 +2015,9 @@
+     uint32_t obj, mask;
+     uint8_t usage[16], index[16];
+ } Inputs;
++static Inputs input_cache_session[256];
+ static const Inputs* inputs_of(uint32_t vs) {
+-    static Inputs c[256];
+-    Inputs* e = &c[(vs >> 4) & 255];
++    Inputs* e = &input_cache_session[(vs >> 4) & 255];
+     if (e->obj != vs) {
+         memset(e, 0, sizeof *e);
+         e->obj = vs;
+@@ -2209,24 +2215,24 @@
+     }
+     return on;
+ }
++static int warm_bin_done,warm_bin_linked,warm_bin_failed;
++static uint64_t warm_bin_spent;
+ void gl_warm_step(int budget_us) {
+-    static int done, linked, failed;
+     int cursor=0;
+-    static uint64_t spent;
+-    if (done || !warm_on()) return;
++    if (warm_bin_done || !warm_on()) return;
+     if (g_ncache < 0) cache_preload();
+     uint64_t t0 = now_us();
+     while (cursor < g_ncache) {
+         CacheEnt* c = &g_cache[cursor++];
+         if (c->pr || !c->d) continue;
+         c->pr = binary_program(c);
+-        if (c->pr) linked++; else failed++, free(c->d), c->d = NULL, c->n = 0;
++        if (c->pr) warm_bin_linked++; else warm_bin_failed++, free(c->d), c->d = NULL, c->n = 0;
+         if ((int)(now_us() - t0) >= budget_us) break;
+     }
+-    spent += now_us() - t0;
++    warm_bin_spent += now_us() - t0;
+     if (cursor >= g_ncache) {
+-        done = 1;
+-        vlog("gl: shader warm-up done: %d programs linked, %d stale (will recompile), %.1f ms in total\n", linked, failed, spent / 1000.0);
++        warm_bin_done = 1;
++        vlog("gl: shader warm-up done: %d programs linked, %d stale (will recompile), %.1f ms in total\n", warm_bin_linked, warm_bin_failed, warm_bin_spent / 1000.0);
+     }
+ }
+ static void cache_save(GLuint pr, const char* path) {
+@@ -2600,6 +2606,7 @@
+     return 0;
+ }
+ 
++static Layout layouts[64];static bool layout_valid[64];
+ __attribute__((hot)) static void draw_(const DrawCmd* d, uint32_t cmd_size) {
+     GLenum mode;
+     int count = count_of(d->prim, d->n, &mode);
+@@ -2610,7 +2617,6 @@
+     uint64_t t0 = ++dt_n & 7 || !log_on() ? 0 : now_us();
+     if (g_gc_off) gc_reset();
+     if(g_main_vao) GC(GC_VAO,g_main_vao,0,0,0,glBindVertexArray(g_main_vao));
+-    static Layout layouts[64];static bool layout_valid[64];
+     uint32_t slot=((st.vs>>4)*2654435761u^(st.decl>>4)*40503u^st.fvf*9973u)&63u;
+     Layout *L=&layouts[slot];
+     if(!layout_valid[slot]||g_gc_off||L->decl!=st.decl||L->fvf!=st.fvf||L->vs0!=st.vs||L->gen!=g_layout_gen){layout_make(L);layout_valid[slot]=true;}
+@@ -2879,6 +2885,18 @@
+ static USMSem g_sem_done, g_sem_job;
+ static pthread_t g_render;
+ static int g_render_started = 0;
++/* Lifecycle is armed only by a real native session owner. V1 retains its
++ * detached watchdog and original terminal behavior. */
++static _Atomic int session_drain_phase,session_stop_watch,session_stop_render;
++static pthread_t session_watch;
++static bool session_watch_started,session_egl_closed;
++static uint32_t session_completed;
++bool usm_renderer_session_prepare(uint64_t generation){
++ if(!generation||g_render_started||atomic_load(&render_session_generation))return false;
++ atomic_store(&session_drain_phase,0);atomic_store(&session_stop_watch,0);atomic_store(&session_stop_render,0);
++ session_watch_started=false;session_egl_closed=false;session_completed=0;
++ atomic_store(&render_session_generation,generation);return true;
++}
+ static D3DState g_sent;  /* what the render thread's copy holds, as of the last command recorded */
+ static uint32_t g_rl_frame;  /* frames presented (early cull, below) */
+ uint32_t g_cmd_by[8];  /* command bytes recorded per type since the last report (d3d9_null.c) */
+@@ -3036,16 +3054,17 @@
+     uint32_t last = 0, quiet = 0;
+     for (;;) {
+         svcSleepThread(1000000000ull);
++        if(atomic_load(&session_stop_watch))break;
+         if (usm_android_paused()) { last=g_presents;quiet=0;continue; }
+         /* Check if in-game quit flag was set by game menu */
+-        if (rc_guest && LD8(0x95c178) != 0) {
++        if (!atomic_load(&render_session_generation) && rc_guest && LD8(0x95c178) != 0) {
+             vlog("watchdog: detected in-game quit flag set (0x95c178=1) -> exiting cleanly\n");
+             options_menu_cleanup();
+             svcExitProcess();
+         }
+         if (g_presents != last) { last = g_presents, quiet = 0; continue; }
+         if (++quiet >= 3) {
+-            if (rc_guest && LD8(0x95c178) != 0) {
++            if (!atomic_load(&render_session_generation) && rc_guest && LD8(0x95c178) != 0) {
+                 vlog("watchdog: quit detected with stalled render -> exiting cleanly\n");
+                 options_menu_cleanup();
+                 svcExitProcess();
+@@ -3058,18 +3077,44 @@
+     return NULL;
+ }
+ extern void usm_prefer_big_cores(const char* who);  /* cpu_affinity.c */
++static void session_close_egl(void*unused){
++    (void)unused;
++    if(!atomic_load(&render_session_generation))return;
++    /* On the owner, Never lie about a failed context release. */
++    session_egl_closed=usm_ios_egl_close_session();
++}
+ static void* render_main(void* arg) {
+     (void)arg;
+     usm_prefer_big_cores("render");
+     g_render_tid = gettid();
++    pthread_cleanup_push(session_close_egl,NULL);
+     for (;;) {
+         usm_sem_wait(&g_sem_job);
++        if(atomic_load(&session_stop_render)&&session_completed==atomic_load(&g_jobs))break;
+         uint64_t t = now_us();
+         run(g_job);
+         g_render_us += now_us() - t;
++        if(atomic_load(&render_session_generation))++session_completed;
+         usm_sem_post(&g_sem_done);
+     }
++    pthread_cleanup_pop(1);
+     return NULL;
++}
++bool usm_renderer_session_drain(uint64_t generation){
++    if(!generation||generation!=atomic_load(&render_session_generation))return false;
++    if(g_render_started&&(pthread_equal(pthread_self(),g_render)||(session_watch_started&&pthread_equal(pthread_self(),session_watch))))return false;
++    int expected=0;
++    if(!atomic_compare_exchange_strong(&session_drain_phase,&expected,1))return expected==2;
++    if(g_render_started){
++        atomic_store(&session_stop_watch,1);
++        if(session_watch_started&&pthread_join(session_watch,NULL))return false;
++        session_watch_started=false;
++        atomic_store(&session_stop_render,1);usm_sem_post(&g_sem_job);
++        if(pthread_join(g_render,NULL))return false;
++        if(!session_egl_closed||session_completed!=atomic_load(&g_jobs))return false;
++        g_job=NULL;usm_sem_destroy(&g_sem_job);usm_sem_destroy(&g_sem_done);
++    }else if(atomic_load(&g_jobs))return false;
++    atomic_store(&session_drain_phase,2);return true;
+ }
+ /* hand the filled buffer over once the render thread is done with the other one */
+ static void flush(void) {
+@@ -3237,7 +3282,10 @@
+         }
+         g_render_started = 1;
+         pthread_t w;
+-        if (!pthread_create(&w,NULL,watchdog,NULL)) pthread_detach(w);
++        if (!pthread_create(&w,NULL,watchdog,NULL)) {
++            if(atomic_load(&render_session_generation)){session_watch=w;session_watch_started=true;}
++            else pthread_detach(w);
++        }
+     }
+     uint32_t* q = push(C_INIT, 8);
+     q[0] = bw, q[1] = bh;
+@@ -3430,26 +3478,26 @@
+ /* ---- draw distance: an indexed draw from static buffers (the city, props) whose bounding sphere lies wholly beyond
+    far_dist() is not recorded. Depth is the shader's own clip w row (cg_wrow); spheres are cached per mesh range ---- */
+ extern uint32_t g_culled;  /* d3d9_null.c: the report */
++static uint32_t row_keys[512];
++static int16_t shader_rows[512];
+ static int vs_wrow(uint32_t vs) {
+-    static uint32_t key[512];
+-    static int16_t row[512];
+     for (uint32_t i = (vs >> 4) & 511, n = 0; n < 512; i = (i + 1) & 511, n++) {
+-        if (key[i] == vs) return row[i];
+-        if (!key[i]) return key[i] = vs, row[i] = (int16_t)cg_wrow(obj_copy(vs, NULL));
++        if (row_keys[i] == vs) return shader_rows[i];
++        if (!row_keys[i]) return row_keys[i] = vs, shader_rows[i] = (int16_t)cg_wrow(obj_copy(vs, NULL));
+     }
+     return -1;
+ }
+ /* v9: the shader's clip x and y rows too (cg_posrows), for the frustum test below; 0 = this shader is not tested */
++static uint32_t xy_keys[512];
++static int16_t xy_rows_x[512],xy_rows_y[512];
+ static int vs_rows(uint32_t vs, int wrow, int* xr, int* yr) {
+-    static uint32_t key[512];
+-    static int16_t X[512], Y[512];
+     for (uint32_t i = (vs >> 4) & 511, n = 0; n < 512; i = (i + 1) & 511, n++) {
+-        if (!key[i]) {
++        if (!xy_keys[i]) {
+             int r[3];
+-            key[i] = vs, X[i] = Y[i] = -1;
+-            if (cg_posrows(obj_copy(vs, NULL), r) && r[2] == wrow && r[0] < 253 && r[1] < 253) X[i] = (int16_t)r[0], Y[i] = (int16_t)r[1];
+-        }
+-        if (key[i] == vs) return *xr = X[i], *yr = Y[i], X[i] >= 0;
++            xy_keys[i] = vs, xy_rows_x[i] = xy_rows_y[i] = -1;
++            if (cg_posrows(obj_copy(vs, NULL), r) && r[2] == wrow && r[0] < 253 && r[1] < 253) xy_rows_x[i] = (int16_t)r[0], xy_rows_y[i] = (int16_t)r[1];
++        }
++        if (xy_keys[i] == vs) return *xr = xy_rows_x[i], *yr = xy_rows_y[i], xy_rows_x[i] >= 0;
+     }
+     return 0;
+ }
+@@ -3688,6 +3736,7 @@
+ 
+ uint64_t g_rt[4];  /* gl_draw's sections, the report; every 8th draw, counted 8 times */
+ #define RT(i) do { if (t0) { uint64_t n_ = now_us(); g_rt[i] += 8 * (n_ - t0); t0 = n_; } } while (0)
++static struct { uint32_t decl, fvf, gen, used; int ne; Elem e[32]; } lay;
+ void gl_draw(uint32_t prim, uint32_t n, const uint8_t* up, uint32_t up_stride, const void* idx, int idx32, int32_t base,
+              uint32_t minv, uint32_t numv) {
+     GLenum mode;
+@@ -3708,7 +3757,6 @@
+     if (g_main->rs[28] && g_main->rs[14] && g_main->vs && !usm_stencil_clips(g_main->rs[52],g_main->rs[56]) && main_view(g_main) &&
+         (!g_main->rs[174] || (sc[0] <= 0 && sc[1] <= 0 && sc[2] >= (int32_t)g_main->viewport[2] && sc[3] >= (int32_t)g_main->viewport[3])))
+         {g_world_draws++;if(crime_draw){extern void usm_original_crime_clip(const float*);usm_original_crime_clip(crime_vsc);}}
+-    static struct { uint32_t decl, fvf, gen, used; int ne; Elem e[32]; } lay;  /* recording: one thread at a time */
+     const D3DState* m = g_main;
+     if (g_gc_off || lay.decl != m->decl || lay.fvf != m->fvf || lay.gen != g_layout_gen) {
+         lay.decl = m->decl, lay.fvf = m->fvf, lay.gen = g_layout_gen, lay.used = 0, lay.ne = elems_of(m, lay.e);
+@@ -3822,3 +3870,32 @@
+     g_draws++, g_drawn_n++;
+     if (t) g_draw_us += 8 * (now_us() - t);
+ }
++
++/* Owner-only terminal retirement after renderer drain and D3D resource
++ * retirement. GL names are invalid after the checked owner close; never
++ * issue GL calls from this supervisor thread or reinterpret stale names. */
++bool usm_renderer_session_retire(uint64_t generation){
++ if(!generation||generation!=atomic_load(&render_session_generation)||atomic_load(&session_drain_phase)!=2||g_job||session_completed!=atomic_load(&g_jobs))return false;
++ if(g_render_started&&!session_egl_closed)return false;
++ if(g_report){FILE*f=g_report;g_report=NULL;if(fclose(f))return false;}
++ for(int i=0;i<g_ncache;i++)free(g_cache[i].d);
++ free(g_cache);g_cache=NULL;g_ncache=-1;
++ for(int i=0;i<warm_n;i++){free(warm_src[i].vs);free(warm_src[i].ps);warm_src[i]=(WarmSource){0};}
++ warm_context=EGL_NO_CONTEXT;warm_next=0;warm_n=-1;warm_bin_done=warm_bin_linked=warm_bin_failed=0;warm_bin_spent=0;
++ for(int i=0;i<1024;i++){free(g_progs[i].sh);g_progs[i]=(Prog){0};}
++ for(int i=0;i<256;i++)while(prog_overflow[i]){ProgOverflow*q=prog_overflow[i];prog_overflow[i]=q->next;free(q->p.sh);free(q);}
++ for(int i=0;i<2;i++){free(g_ar[i].p);g_ar[i]=(Arena){0};}
++ free(scratch_bytes);scratch_bytes=NULL;scratch_capacity=0;
++ memset(layouts,0,sizeof layouts);memset(layout_valid,0,sizeof layout_valid);memset(input_cache_session,0,sizeof input_cache_session);
++ memset(row_keys,0,sizeof row_keys);memset(shader_rows,0,sizeof shader_rows);memset(xy_keys,0,sizeof xy_keys);memset(xy_rows_x,0,sizeof xy_rows_x);memset(xy_rows_y,0,sizeof xy_rows_y);
++ memset(&lay,0,sizeof lay);memset(g_sph,0,sizeof g_sph);
++ s_display=EGL_NO_DISPLAY;s_surface=EGL_NO_SURFACE;s_context=EGL_NO_CONTEXT;s_config=0;s_win_cur=NULL;s_win_gen=0;s_cur_interval=-1;
++ context_initialized=post_attempted=0;g_main_vao=g_fb=g_white=g_black=g_glyphs=g_client_vbo=g_client_ibo=0;s_prev_fence=NULL;
++ s_post_prog=s_framegen_prog=0;s_frame_textures[0]=s_frame_textures[1]=0;s_frame_textures_ready=s_cur_frame_idx=0;
++ g_arrays=0;g_last_rt=NULL;g_fc_init=0;g_movie_bgra_context=EGL_NO_CONTEXT;g_movie_bgra_internal=-1;
++ g_rst=(D3DState){0};gc_reset();g_sent=(D3DState){0};g_uniform_epoch=(USMUniformEpoch){1,1};
++ g_cmd_bytes=0;g_cur=0;g_tm_on=-1;atomic_store(&g_hd_sign_reserved,0);g_rl_frame=0;
++ s_base_w=s_base_h=0;native_ui_hold=0;native_menu_size_failed=false;s_last_real_us=0;
++ g_render_started=0;g_recorder=0;atomic_store(&g_jobs,0);atomic_store(&g_presents,0);atomic_store(&g_in_flush,0);atomic_store(&g_rcmd,-1);
++ atomic_store(&render_session_generation,0);return true;
++}
 --- a/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
 +++ b/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
 @@ -22,6 +22,8 @@
