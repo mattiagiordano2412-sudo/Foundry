@@ -1,0 +1,68 @@
+[
+  {
+    "path": "port-runtime/integration/cinematic_camera.py",
+    "before": "b558251f7c23cc5f7a77d3aee6964454ae207dc0fd2b91acb7b0db250a5b4354",
+    "after": "14ac8117ecdd06bc5659fe8e7dfeaf03ca91317d239d32314f6791b78276a788",
+    "bytes": 11824
+  },
+  {
+    "path": "port-runtime/integration/framing_math.h",
+    "before": "8464294301b3773d6c10347c18d30ad8b80765c4983320ed4391eb2404442bb8",
+    "after": "fc35c21906ee1c663eddd417f2388d44aa519df7110c8a6d1996595cf6cc5a93",
+    "bytes": 3992
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/widescreen.c",
+    "before": "2d870bdb884410ca7b3003a15c6f3ff86d8f5759ae5de844a572e9f190e4a8a9",
+    "after": "c7c6402056f2c6888abba0a1a371f883dd2bd031e525b302e513bc151fcdbb3b",
+    "bytes": 20119
+  },
+  {
+    "path": "simulator-smoke/camera_projection_fixture/android_heap.h",
+    "before": null,
+    "after": "6009a672f244181315ba2c06ff43dc9f09c3e6d2b9968fdeac7f86f4070941c8",
+    "bytes": 49
+  },
+  {
+    "path": "simulator-smoke/camera_projection_fixture/freeroam_session_mode.h",
+    "before": null,
+    "after": "1a2a98b24cfac0d250b790e58dfee88c2bafa3b71506bb3a31a580a679d22594",
+    "bytes": 67
+  },
+  {
+    "path": "simulator-smoke/camera_projection_fixture/options_menu.h",
+    "before": null,
+    "after": "0eea0bad1e96fdb2df787fef6144d92c0d1906883b10bba983feeaf42a26399e",
+    "bytes": 49
+  },
+  {
+    "path": "simulator-smoke/camera_projection_fixture/pad.h",
+    "before": null,
+    "after": "7c8367d1d7e7d52bf0ed7b07bba872c2c7011b715066eda35ae7fb9b99666b50",
+    "bytes": 287
+  },
+  {
+    "path": "simulator-smoke/camera_projection_fixture/test.c",
+    "before": null,
+    "after": "0f708b023df2e26caa688ed0001126593926c95caa8d15111d2214f5025347fc",
+    "bytes": 5412
+  },
+  {
+    "path": "simulator-smoke/camera_projection_fixture/usm_android.h",
+    "before": null,
+    "after": "4fa61d90461c283f0c0326c4099831852b65838bf7efd1b8f05d99ef8fe94d5e",
+    "bytes": 628
+  },
+  {
+    "path": "simulator-smoke/test_camera_projection.sh",
+    "before": null,
+    "after": "f8ecf86472bbc2e60813429f59c35d98ee1bb7a4a40adb8a98f8cb564817ce54",
+    "bytes": 373
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "a23aee591899a8506a77b4bd4f762c075eea396cab54d96708edcc75aa8f8936",
+    "after": "25450dabe24b07bcee5fde4ee614c2cd82658da39b665532e2a964bb716c74ed",
+    "bytes": 12310
+  }
+]

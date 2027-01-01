@@ -1,0 +1,293 @@
+diff --git a/port-runtime/integration/cinematic_camera.py b/port-runtime/integration/cinematic_camera.py
+--- a/port-runtime/integration/cinematic_camera.py
++++ b/port-runtime/integration/cinematic_camera.py
+@@ -112,6 +112,26 @@
+       if(large)blend*=.25f;
+       blend*=s*s*(3.f-2.f*s);}}}}
+     float replacement=2.f*atanf(stock_tan+(desired_tan-stock_tan)*blend);""")
++ exact('static USMFramingRamp framing_ramp;', 'static USMProjectionRamps framing_ramps;')
++ exact('if(d<=1.0005f||(scene&&!on_backbuffer(scene))){fo_53a930(c);return;}\n    uint32_t ra=LD32(c->esp);', """uint32_t ra=LD32(c->esp);
++    if(d<=1.0005f||(scene&&!on_backbuffer(scene))){
++      if(usm_projection_lane(ra)>=0)usm_projection_step(&framing_ramps,ra,2,options_get_free_framing(),usm_now_ns(),0,0,0,0);
++      fo_53a930(c);return;
++    }""")
++ exact("""    /* Only reset/update the ramp on original world projection callsites; GUI/other
++       projections can occur between frames and must never carry a zoom. */
++    bool worldcall=ra==0x53d762u||ra==0x53dadfu||ra==0x540414u||ra==0x54b3bau;
++    float scale=worldcall?usm_framing_step(&framing_ramp,gate==0,options_get_free_framing(),usm_now_ns()):1.f;
++    float pct=options_get_free_framing();""", """    /* Every pass validates independently; retain no cinematic FOV on an
++       ineligible pass and never let it erase another pass's transition. */
++    int pct=options_get_free_framing();
++    uint32_t hero=0,terminal=0,camera=0,kind=0;unsigned state;
++    if(gate==0){
++      if(cinematic_view(true,&hero,&terminal,&state)){
++        camera=LD32(0x959a70u);kind=LD32(LD32(hero+0x8cu)+0x420u);
++      }else gate=10;
++    }
++    float scale=usm_projection_step(&framing_ramps,ra,gate,pct,usm_now_ns(),hero,camera,terminal,kind);""")
+  return s
+ if __name__=='__main__':
+  import sys
+diff --git a/port-runtime/integration/framing_math.h b/port-runtime/integration/framing_math.h
+--- a/port-runtime/integration/framing_math.h
++++ b/port-runtime/integration/framing_math.h
+@@ -19,6 +19,28 @@
+     float p=fminf((float)(t-s->since)/300000000.f,1.f);
+     float smooth=p*p*(3.f-2.f*p);
+     return 1.f+(percent-100)*.01f*smooth;
++}
++
++
++/* Each original projection callsite owns its own optical transition.
++ * A preliminary view with an alternate render target or native zoom must
++ * never continually restart the visible world camera's 300ms ramp.
++ * World/actor/lock/camera gate failures remain hard resets for every lane. */
++typedef struct {USMFramingRamp lanes[4];uint32_t hero,camera,terminal,kind;} USMProjectionRamps;
++static inline int usm_projection_lane(uint32_t ra){
++ switch(ra){case 0x53d762u:return 0;case 0x53dadfu:return 1;case 0x540414u:return 2;case 0x54b3bau:return 3;default:return -1;}
++}
++static inline void usm_projection_reset(USMProjectionRamps*s){*s=(USMProjectionRamps){0};}
++static inline float usm_projection_step(USMProjectionRamps*s,uint32_t ra,int gate,int percent,uint64_t t,
++                                      uint32_t hero,uint32_t camera,uint32_t terminal,uint32_t kind){
++ int lane=usm_projection_lane(ra);if(lane<0)return 1.f;
++ if(usm_framing_param(percent)==100||!t||gate==3||gate>=5){usm_projection_reset(s);return 1.f;}
++ if(gate!=0){s->lanes[lane]=(USMFramingRamp){0};return 1.f;}
++ if(!hero||!camera||!terminal||(kind!=1u&&kind!=2u)){usm_projection_reset(s);return 1.f;}
++ if(s->hero!=hero||s->camera!=camera||s->terminal!=terminal||s->kind!=kind){
++  usm_projection_reset(s);s->hero=hero;s->camera=camera;s->terminal=terminal;s->kind=kind;
++ }
++ return usm_framing_step(&s->lanes[lane],true,percent,t);
+ }
+ 
+ /* Ease transitions between already-authorized native gameplay camera
+diff --git a/r11-overrides/pre/ios-runtime-draft/widescreen.c b/r11-overrides/pre/ios-runtime-draft/widescreen.c
+--- a/r11-overrides/pre/ios-runtime-draft/widescreen.c
++++ b/r11-overrides/pre/ios-runtime-draft/widescreen.c
+@@ -185,22 +185,30 @@
+     if(!framing_not_fixed(sub))return 10; uint32_t ch,ct;unsigned cs;if(!cinematic_view(true,&ch,&ct,&cs)||ch!=hero)return 10;
+     return 0;
+ }
+-static USMFramingRamp framing_ramp;
++static USMProjectionRamps framing_ramps;
+ 
+ void f_53a930(Ctx* c) {
+     float d=g_aspect_diff;
+     uint32_t scene=LD32(NGL_CUR_SCENE);
+     /* Preserve prior widescreen path exactly for offscreen or narrow targets. */
+-    if(d<=1.0005f||(scene&&!on_backbuffer(scene))){fo_53a930(c);return;}
+     uint32_t ra=LD32(c->esp);
++    if(d<=1.0005f||(scene&&!on_backbuffer(scene))){
++      if(usm_projection_lane(ra)>=0)usm_projection_step(&framing_ramps,ra,2,options_get_free_framing(),usm_now_ns(),0,0,0,0);
++      fo_53a930(c);return;
++    }
+     float aspect=LDF32(PROJ_ASPECT),fov=LDF32(PROJ_FOV),zoom=LDF32(PROJ_ZOOM);
+     float eff=LD8(IGNORE_ZOOM)?fov:fov*zoom;
+     int gate=framing_gate(ra,scene,fov,zoom);
+-    /* Only reset/update the ramp on original world projection callsites; GUI/other
+-       projections can occur between frames and must never carry a zoom. */
+-    bool worldcall=ra==0x53d762u||ra==0x53dadfu||ra==0x540414u||ra==0x54b3bau;
+-    float scale=worldcall?usm_framing_step(&framing_ramp,gate==0,options_get_free_framing(),usm_now_ns()):1.f;
+-    float pct=options_get_free_framing();
++    /* Every pass validates independently; retain no cinematic FOV on an
++       ineligible pass and never let it erase another pass's transition. */
++    int pct=options_get_free_framing();
++    uint32_t hero=0,terminal=0,camera=0,kind=0;unsigned state;
++    if(gate==0){
++      if(cinematic_view(true,&hero,&terminal,&state)){
++        camera=LD32(0x959a70u);kind=LD32(LD32(hero+0x8cu)+0x420u);
++      }else gate=10;
++    }
++    float scale=usm_projection_step(&framing_ramps,ra,gate,pct,usm_now_ns(),hero,camera,terminal,kind);
+     float stock_tan=tanf(eff*.5f)*d;
+     float blend=pct>100.f?fminf(1.f,fmaxf(0.f,(scale-1.f)/((pct-100.f)*.01f))):0.f;
+     float desired_tan=tanf(29.f*0.0174532925199433f)*(4.f/3.f)*d;
+@@ -295,5 +303,5 @@
+ }
+ 
+ void usm_camera_session_reset(void){
+- memset(&cinematic_motion,0,sizeof cinematic_motion);memset(&cinematic_target_ramp,0,sizeof cinematic_target_ramp);cinematic_align_hero=0;cinematic_align_last=0;
+-}
++ memset(&cinematic_motion,0,sizeof cinematic_motion);memset(&cinematic_target_ramp,0,sizeof cinematic_target_ramp);cinematic_align_hero=0;cinematic_align_last=0;usm_projection_reset(&framing_ramps);
++}
+diff --git a/simulator-smoke/camera_projection_fixture/android_heap.h b/simulator-smoke/camera_projection_fixture/android_heap.h
+new file mode 100644
+--- /dev/null
++++ b/simulator-smoke/camera_projection_fixture/android_heap.h
+@@ -0,0 +1,2 @@
++#pragma once
++int usm_heap_contains(const void*);
+diff --git a/simulator-smoke/camera_projection_fixture/freeroam_session_mode.h b/simulator-smoke/camera_projection_fixture/freeroam_session_mode.h
+new file mode 100644
+--- /dev/null
++++ b/simulator-smoke/camera_projection_fixture/freeroam_session_mode.h
+@@ -0,0 +1,3 @@
++#pragma once
++#include <stdbool.h>
++bool usm_free_mode_active(void);
+diff --git a/simulator-smoke/camera_projection_fixture/options_menu.h b/simulator-smoke/camera_projection_fixture/options_menu.h
+new file mode 100644
+--- /dev/null
++++ b/simulator-smoke/camera_projection_fixture/options_menu.h
+@@ -0,0 +1,2 @@
++#pragma once
++int options_get_free_framing(void);
+diff --git a/simulator-smoke/camera_projection_fixture/pad.h b/simulator-smoke/camera_projection_fixture/pad.h
+new file mode 100644
+--- /dev/null
++++ b/simulator-smoke/camera_projection_fixture/pad.h
+@@ -0,0 +1,5 @@
++#pragma once
++#include <stdbool.h>
++enum {USM_TOUCH_WORLD=0};
++typedef struct {int lx,ly;} USMPad;
++int usm_pad_hero_slot_get(void);int usm_pad_context_mode(void);bool usm_pad_menu_is_open(void);bool usm_pad_actual_combat(void);bool usm_pad_actual_swing(void);USMPad usm_pad_snapshot(void);
+diff --git a/simulator-smoke/camera_projection_fixture/test.c b/simulator-smoke/camera_projection_fixture/test.c
+new file mode 100644
+--- /dev/null
++++ b/simulator-smoke/camera_projection_fixture/test.c
+@@ -0,0 +1,97 @@
++#include "usm_android.h"
++#include "pad.h"
++#include "quality_profile.h"
++#include <assert.h>
++#include <math.h>
++#include <stdio.h>
++unsigned char guest[0x1000000];
++static uint64_t now;
++static float observed;
++static int pref=110, context=0, hero_slot=0;
++static bool menu=false,freeroam=true,orbit=false;
++float g_aspect_diff=1.5f;
++uint64_t usm_now_ns(void){return now;}
++int usm_heap_contains(const void*p){return (const unsigned char*)p>=guest&&(const unsigned char*)p<guest+sizeof guest;}
++int options_get_free_framing(void){return pref;}
++int usm_pad_hero_slot_get(void){return hero_slot;}
++int usm_pad_context_mode(void){return context;}
++bool usm_pad_menu_is_open(void){return menu;}
++bool usm_pad_actual_combat(void){return false;}
++bool usm_pad_actual_swing(void){return false;}
++USMPad usm_pad_snapshot(void){return (USMPad){0};}
++bool usm_free_mode_active(void){return freeroam;}
++bool usm_loading_active(void){return false;}
++bool usm_tutorial_pointer_active(void){return false;}
++bool usm_direct_menu_active(void){return false;}
++bool usm_orbit_hold_live(void){return orbit;}
++void fo_53a930(Ctx*c){(void)c;observed=LDF32(0x95fc5c);}
++void fo_521aa0(Ctx*c){(void)c;}
++void f_53a930(Ctx*c);
++void usm_camera_session_reset(void);
++void usm_cinematic_targets(uint32_t,uint32_t,unsigned,float*,float*);
++void usm_cinematic_align(uint32_t,uint32_t,uint32_t,unsigned);
++enum {MGR=0x10000,WORLD=0x11000,HERO=0x12000,CTL=0x13000,ROOT=0x14000,LOCK=0x15000,CAM=0x16000,NODE=0x17000,FIX=0x18000,COLL=0x19000,TERM=0x20000,HM=0x21000,CM=0x22000,SCENE=0x23000,RT=0x24000,SP=0x25000,INPUT=0x26000,OUT=0x27000};
++static void init(void){
++ memset(guest,0,sizeof guest);now=1000000000;pref=110;context=0;menu=false;freeroam=true;orbit=false;
++ ST32(0x968518,MGR);ST32(0x95c770,WORLD);ST32(WORLD+0x230,HERO);ST32(HERO,0x8846d0);ST32(HERO+0x8c,CTL);ST32(CTL,0x87ead8);ST32(CTL+0x420,1);ST32(CTL+0xc,1);
++ ST32(0x9682e0,ROOT);ST32(ROOT+0xc0,LOCK);
++ ST32(0x959a70,CAM);ST32(CAM,0x8820e0);ST32(CAM+0x1a0,NODE);guest[CAM+0x1ce]=1;
++ ST32(NODE,0x881e9c);ST32(NODE+8,FIX);ST32(FIX,0x881fc0);ST32(FIX+8,COLL);ST32(COLL,0x881ff8);ST32(COLL+8,TERM);ST32(TERM,0x882408);ST32(TERM+4,CAM);
++ ST32(0x881e9c+0x1c,0x4b92b0);ST32(0x881e9c+0x20,0x4b92d0);ST32(0x881fc0+0x1c,0x4b93d0);ST32(0x881fc0+0x20,0x4b94a0);
++ ST32(0x881ff8+0x10,0x4b6ef0);ST32(0x881ff8+0x1c,0x4b92b0);ST32(0x881ff8+0x20,0x4b92d0);ST32(0x882408+0x1c,0x4b92b0);ST32(0x882408+0x20,0x4ba4d0);
++ ST32(HERO+0x14,HM);ST32(CAM+0x14,CM);STF32(CM+0x38,3.f);
++ ST32(0x971f00,SCENE);ST32(SCENE+0x334,RT);ST32(RT+0x34,4);
++ STF32(INPUT+0x1c,2);STF32(INPUT+0x20,4);STF32(INPUT+0x34,1);ST32(INPUT+0x54,HERO);
++ usm_camera_session_reset();
++}
++static float project(uint32_t addr,float zoom){
++ Ctx c={.esp=SP};ST32(SP,addr);STF32(0x921e20,4.f/3.f);STF32(0x95fc5c,1.570796327f);STF32(0x921e24,zoom);
++ f_53a930(&c);
++ assert(LDF32(0x95fc5c)==1.570796327f&&LDF32(0x921e24)==zoom);
++ return observed;
++}
++static float stock(float zoom){return 2.f*atanf(tanf(1.570796327f*zoom*.5f)*g_aspect_diff);}
++static float desired(void){return 2.f*atanf(tanf(29.f*.0174532925199433f)*(4.f/3.f)*g_aspect_diff);}
++static bool near(float a,float b){return fabsf(a-b)<.00001f;}
++int main(void){
++ for(int mode=1;mode<=3;mode++){
++  unsigned hz=usm_fps_mode_native(mode)?60:30;
++  assert(usm_fps_mode_cap(mode)==(mode==1?30:60));
++  init();uint64_t start=now;float f=0;
++  for(unsigned i=0;i<=hz;i++){
++   now=start+1000000000ull*i/hz;
++   assert(near(project(0x540414,.8f),stock(.8f))); // legitimate alternate native zoom
++   f=project(0x54b3ba,1.f);
++  }
++  printf("Mode %d (cap %d, engine %u Hz) interleaved preliminary/final FOV %.6f target %.6f stock %.6f\n",mode,usm_fps_mode_cap(mode),hz,f,desired(),stock(1.f));
++  fflush(stdout);
++#ifdef EXPECT_LEGACY
++  assert(near(f,stock(1.f)));continue;
++#else
++  assert(near(f,desired()));
++  // Offscreen preliminary pass must retain original projection and may not disturb final.
++  ST32(RT+0x34,0);assert(near(project(0x540414,1),1.570796327f));ST32(RT+0x34,4);
++  assert(near(project(0x54b3ba,1.f),desired()));
++  // unsafe final pass is stock and never carries an old cinematic value.
++  assert(near(project(0x54b3ba,.8f),stock(.8f)));
++  assert(near(project(0x54b3ba,1.f),stock(1.f)));
++  now+=400000000;assert(near(project(0x54b3ba,1.f),desired()));
++  menu=true;assert(near(project(0x540414,1),stock(1)));menu=false;
++  assert(near(project(0x54b3ba,1),stock(1)));
++  now+=400000000;assert(near(project(0x54b3ba,1.f),desired()));
++  pref=100;assert(near(project(0x54b3ba,1),stock(1)));pref=110;
++  assert(near(project(0x54b3ba,1),stock(1)));
++  now+=400000000;assert(near(project(0x54b3ba,1.f),desired()));
++  usm_camera_session_reset();assert(near(project(0x54b3ba,1.f),stock(1.f)));
++  now+=400000000;assert(near(project(0x54b3ba,1.f),desired()));
++  ST32(CTL+0xc,3);assert(near(project(0x54b3ba,1.f),desired()));
++  ST32(CTL+0xc,5);assert(near(project(0x54b3ba,1.f),stock(1.f)));
++  ST32(CTL+0xc,3);assert(near(project(0x54b3ba,1.f),stock(1.f)));
++  // A deliberate orbit preserves stock manual pitch, and alignment does not rotate it.
++  orbit=true;float lo=-.3f,hi=.7f;usm_cinematic_targets(TERM,INPUT,3,&lo,&hi);assert(lo==-.3f&&hi==.7f);
++  for(unsigned i=0;i<9;i++)STF32(OUT+4*i,i+1);unsigned char snapshot[36];memcpy(snapshot,guest+OUT,36);
++  usm_cinematic_align(TERM,INPUT,OUT,3);assert(!memcmp(snapshot,guest+OUT,36));
++#endif
++ }
++ puts("Exact widescreen f_53a930, camera ownership, context and session reset PASS");
++}
+diff --git a/simulator-smoke/camera_projection_fixture/usm_android.h b/simulator-smoke/camera_projection_fixture/usm_android.h
+new file mode 100644
+--- /dev/null
++++ b/simulator-smoke/camera_projection_fixture/usm_android.h
+@@ -0,0 +1,16 @@
++#pragma once
++#include <stdint.h>
++#include <stdbool.h>
++#include <string.h>
++typedef struct {uint32_t esp;} Ctx;
++extern unsigned char guest[];
++static inline uint32_t LD32(uint32_t a){uint32_t x;memcpy(&x,guest+a,4);return x;}
++static inline uint8_t LD8(uint32_t a){return guest[a];}
++static inline float LDF32(uint32_t a){float x;memcpy(&x,guest+a,4);return x;}
++static inline void ST32(uint32_t a,uint32_t x){memcpy(guest+a,&x,4);}
++static inline void STF32(uint32_t a,float x){memcpy(guest+a,&x,4);}
++#define H(a) (guest+(a))
++#define ARG(n) LD32(c->esp+4*(n))
++#define USM_DIR ""
++#define vlog(...) ((void)0)
++uint64_t usm_now_ns(void);
+diff --git a/simulator-smoke/test_camera_projection.sh b/simulator-smoke/test_camera_projection.sh
+new file mode 100644
+--- /dev/null
++++ b/simulator-smoke/test_camera_projection.sh
+@@ -0,0 +1,10 @@
++#!/bin/sh
++set -eu
++cd "$(dirname "$0")/.."
++tmp="$(mktemp -d)"
++trap 'rm -rf "$tmp"' EXIT
++cc -std=gnu11 -O1 -fsanitize=undefined -fno-sanitize-recover=all \
++ -Isimulator-smoke/camera_projection_fixture -Iport-runtime/integration \
++ simulator-smoke/camera_projection_fixture/test.c \
++ r11-overrides/pre/ios-runtime-draft/widescreen.c -lm -o "$tmp/projection"
++"$tmp/projection"
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -404,7 +404,7 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/widescreen.c",
+-    "sha256": "2d870bdb884410ca7b3003a15c6f3ff86d8f5759ae5de844a572e9f190e4a8a9",
+-    "bytes": 19809
++    "sha256": "c7c6402056f2c6888abba0a1a371f883dd2bd031e525b302e513bc151fcdbb3b",
++    "bytes": 20119
+   }
+ ]
