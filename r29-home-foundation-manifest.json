@@ -1,5 +1,11 @@
 [
   {
+    "path": "port-runtime/egl/ios_egl.m",
+    "before": "4348a6b1f4ff522f736bba0469b83a916d9045eda1d147de95ace8fdc3fc762d",
+    "after": "cbce40f641d1230a2c05eb2e08048f048d10194d8a4e5fe51279104a9db6cdab",
+    "bytes": 4030
+  },
+  {
     "path": "port-runtime/integration/adapt.py",
     "before": "5e712e66cc4d790faadee482e033f19054744a513fe642c767c46b42b54b67e5",
     "after": "247d3081306d6d9910f6c105bc4202d20885f2922cbe66c019c350c6acfb0344",
@@ -18,6 +24,18 @@
     "bytes": 1715
   },
   {
+    "path": "port-runtime/integration/engine_session_bridge.c",
+    "before": null,
+    "after": "602884710ad7741f5995c8a4272993b4c5090ba4d3913d79bd0f39665a79bfcf",
+    "bytes": 1580
+  },
+  {
+    "path": "port-runtime/integration/engine_session_bridge.h",
+    "before": null,
+    "after": "4528b5e4fcbf7a4cbbf1bbd12742ba6df243dcf3f3fd2677b008b40485b066d2",
+    "bytes": 896
+  },
+  {
     "path": "port-runtime/integration/exit_registry.c",
     "before": null,
     "after": "86896b9c7d77e78bfe2c63999a5292439399ba7e78e1ca7ddec1d53f8929ff81",
@@ -28,6 +46,12 @@
     "before": null,
     "after": "4f84b4cacb5d551c5423efb20e1d1cfa073b2b12840038e24e8abf443f91520a",
     "bytes": 908
+  },
+  {
+    "path": "port-runtime/integration/ios_egl_session.h",
+    "before": null,
+    "after": "be761af984f184da430f8df4783c8d3b581ea1314af692182447c476ebb4fcc2",
+    "bytes": 282
   },
   {
     "path": "port-runtime/integration/session_alloc_domain.c",
@@ -62,8 +86,14 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "656d7743db4baf647501c49f055e4de28d261cecb3b87751a1a280ceb4f6574f",
-    "after": "918634c05f31d27e64a136025182d3ff204962eb2d322430fb5cef6c94c94ff2",
+    "after": "2b8398ae33f71ca3185f8dc636c2da09594a476bbe02085eac20e4effdbcbedf",
     "bytes": 10224
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m",
+    "before": "2af48196038e8a57fe1e5b55e84007c89e155c44cc1ec83577fac3ddcc8bb4b7",
+    "after": "01843e4df898c0145dac86fe922758a3645e5c99db4856ec2009fbe82c420381",
+    "bytes": 22840
   },
   {
     "path": "r11-overrides/pre/port-runtime/ios/USMGLSurface.m",
@@ -74,32 +104,44 @@
   {
     "path": "simulator-smoke/compile_r11_device.sh",
     "before": "dd34c9396aa5aadc110bb5ec8d7e9e30079eeabe2919bdea59b131c1e3a08037",
-    "after": "e83ae78aadde47f2da17ff8bac7351ffe2dcf98aa4aa68884a7cfd0fd71f9ad3",
-    "bytes": 19702
+    "after": "4fa55c9cbe009318122d8ef52d0da7dff67099847d901152bf26087d669c4f2a",
+    "bytes": 20156
   },
   {
     "path": "simulator-smoke/compile_r5_runtime.sh",
     "before": "a1449a6a57f4d1b1e176fa6dcf90ac4a9e7826ea37de29f0fbfe4b4e01fd1806",
-    "after": "b843d00d57061e00c6823b14dfc9bae5af0ad4652dbfeedbd417b0ab91bf9e06",
-    "bytes": 5623
+    "after": "91d8f2efe04e3e2475aaf3ee24681b61e2a6fc858f2c3c58f69b954481842718",
+    "bytes": 5672
   },
   {
     "path": "simulator-smoke/compile_r6_runtime.sh",
     "before": "dc9f2be0d36c52e8a2ef713a00faac77eae3a34e96fc8a62e2d913d8bdf74cd9",
-    "after": "961ddf4d41e5db0d7c45c3f3491ba87fb786f10e5979dff3ba57199b8c28773b",
-    "bytes": 18386
+    "after": "0a09eb95bf4830e7e9f55072e0f0a0122f8a141ce44848fb59365a7912e47ab4",
+    "bytes": 18435
   },
   {
     "path": "simulator-smoke/compile_runtime.sh",
     "before": "157edbf71288d9891ac95e8753d0651297a06423ec7d1f9809e0a9b4ae8375ce",
-    "after": "1beb4ecb7aafe9f6f5102b3c76013ab0011e7f5bada44d7c72f847fdd989b862",
-    "bytes": 6248
+    "after": "a4f57aa19e848fb5a50365a47bb267bd5571f57e68ef1c0e53e650ae4232fc9e",
+    "bytes": 6297
+  },
+  {
+    "path": "simulator-smoke/shell_test.sh",
+    "before": "d1727c281b8fec67ccf08d235bf508d56158aadbcbf8508691a484a2e24630fa",
+    "after": "fb62241b32f06483d1c9d7b70fcfbfff1052eac83921575fb2f651c8255d8d4f",
+    "bytes": 10996
   },
   {
     "path": "simulator-smoke/test_engine_lifecycle_v2.c",
     "before": null,
     "after": "edaa877e1d377bab9d1926a55ac3869fa563df0fb67a2ab6ce0ad018c0c96166",
     "bytes": 2145
+  },
+  {
+    "path": "simulator-smoke/test_engine_session_bridge.c",
+    "before": null,
+    "after": "49beda89512738cb27115846f02e58c37b39d37b0187b6dd74e30c79bc581da2",
+    "bytes": 1303
   },
   {
     "path": "simulator-smoke/test_exit_registry.c",

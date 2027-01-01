@@ -1,3 +1,28 @@
+--- a/port-runtime/egl/ios_egl.m
++++ b/port-runtime/egl/ios_egl.m
+@@ -3,6 +3,8 @@
+ #include "compat/android/native_window.h"
+ #include "compat/glad/glad.h"
+ #include "renderer_host.h"
++#include "USMGLSurface.h"
++#include "ios_egl_session.h"
+ #include <stdbool.h>
+ static int display_token,context_token,config_token,surface_token;
+ static ANativeWindow* win;
+@@ -19,6 +21,13 @@
+ EGLBoolean eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,EGLContext c){if(d!=&display_token)return fail(0x3008);if(!draw&&!read&&c==&context_token)return 1; // keep the render-thread context while drawable generation changes
+  if(draw!=&surface_token||read!=&surface_token||c!=&context_token||!win)return fail(0x300d);return usm_renderer_open(win->width,win->height)?1:fail(0x3003);}
+ EGLBoolean eglDestroySurface(EGLDisplay d,EGLSurface s){if(d!=&display_token||s!=&surface_token)return fail(0x300d);win=NULL;return 1;}
++/* Terminal-only: a drawable resize must never invoke this path. The calling
++ * render owner must already have consumed every command. Do not clear the
++ * adapter's window token until the host actually releases its EAGL context. */
++bool usm_ios_egl_close_session(void){
++ if(!usm_ios_gl_close_checked())return false;
++ win=NULL;last_error=0x3000;return true;
++}
+ EGLBoolean eglSwapInterval(EGLDisplay d,EGLint interval){if(d!=&display_token)return fail(0x3008);return interval==1?1:fail(0x300c);}
+ EGLBoolean eglSwapBuffers(EGLDisplay d,EGLSurface s){return d==&display_token&&s==&surface_token&&win&&usm_renderer_present()?1:fail(0x300d);}
+ EGLint eglGetError(void){EGLint e=last_error;last_error=0x3000;return e;}
 --- a/port-runtime/integration/adapt.py
 +++ b/port-runtime/integration/adapt.py
 @@ -207,6 +207,89 @@
@@ -197,6 +222,49 @@
 +USMSessionState usm_session_state_v2(USMSessionCoordinatorV2*,uint64_t*);
 +#endif
 --- /dev/null
++++ b/port-runtime/integration/engine_session_bridge.c
+@@ -0,0 +1,17 @@
++#include "engine_session_bridge.h"
++static USMSessionCoordinatorV2 supervisor=USM_SESSION_COORDINATOR_INIT;
++static pthread_mutex_t binding=PTHREAD_MUTEX_INITIALIZER;
++static const USMSessionBackendV2*backend;
++bool usm_engine_install_v2_backend(const USMSessionBackendV2*b){
++ if(!b||b->abi_version!=USM_ENGINE_ABI_V2||b->size<sizeof(*b)||!b->begin||!b->ready_for_next||!b->active)return false;
++ pthread_mutex_lock(&binding);bool ok=!backend;if(ok)backend=b;pthread_mutex_unlock(&binding);return ok;
++}
++static bool bind_host(const USMSessionHostV2*h){pthread_mutex_lock(&binding);const USMSessionBackendV2*b=backend;pthread_mutex_unlock(&binding);return b&&usm_session_bind_v2(&supervisor,b,h);}
++static uint64_t start(const char*g,const char*s,uint32_t w,uint32_t h){return usm_session_start_v2(&supervisor,g,s,w,h);}
++static void active(bool a,float hz){usm_session_active_v2(&supervisor,a,hz);}
++static USMSessionState state(uint64_t*e){return usm_session_state_v2(&supervisor,e);}
++static const USMEngineSessionV2 api={USM_ENGINE_ABI_V2,sizeof(USMEngineSessionV2),bind_host,start,active,state};
++const USMEngineSessionV2*usm_engine_session_v2(void){pthread_mutex_lock(&binding);bool available=backend!=0;pthread_mutex_unlock(&binding);return available?&api:0;}
++bool usm_engine_v2_running(uint64_t e){return usm_session_running_v2(&supervisor,e);}
++bool usm_engine_v2_closing(uint64_t e,bool normal,const char*reason){return usm_session_closing_v2(&supervisor,e,normal,reason);}
++bool usm_engine_v2_closed(uint64_t e,const char*reason){return usm_session_closed_v2(&supervisor,e,reason);}
+--- /dev/null
++++ b/port-runtime/integration/engine_session_bridge.h
+@@ -0,0 +1,20 @@
++#ifndef USM_ENGINE_SESSION_BRIDGE_H
++#define USM_ENGINE_SESSION_BRIDGE_H
++#include "engine_lifecycle_v2.h"
++/* Static V2 discovery. Until all native owner teardown ops are wired the
++ * provider is absent, and the original V1 contract remains available. */
++typedef struct {
++ uint32_t abi_version,size;
++ bool (*bind_host)(const USMSessionHostV2*);
++ uint64_t (*start)(const char*,const char*,uint32_t,uint32_t);
++ void (*set_active)(bool,float);
++ USMSessionState (*state)(uint64_t*);
++} USMEngineSessionV2;
++const USMEngineSessionV2 *usm_engine_session_v2(void);
++/* Native engine startup calls once with a statically compiled backend.
++ * No backend selection or replacement after install. */
++bool usm_engine_install_v2_backend(const USMSessionBackendV2*);
++bool usm_engine_v2_running(uint64_t);
++bool usm_engine_v2_closing(uint64_t,bool,const char*);
++bool usm_engine_v2_closed(uint64_t,const char*);
++#endif
+--- /dev/null
 +++ b/port-runtime/integration/exit_registry.c
 @@ -0,0 +1,38 @@
 +#include "exit_registry.h"
@@ -260,6 +328,16 @@
 +bool usm_exit_register(USMExitRegistry *registry,uint32_t address);
 +bool usm_exit_drain(USMExitRegistry *registry,USMExitInvoke invoke,void *context);
 +bool usm_exit_registry_complete(USMExitRegistry *registry);
++#endif
+--- /dev/null
++++ b/port-runtime/integration/ios_egl_session.h
+@@ -0,0 +1,7 @@
++#ifndef USM_IOS_EGL_SESSION_H
++#define USM_IOS_EGL_SESSION_H
++#include <stdbool.h>
++/* Called by the original render owner after the final command; false leaves
++ * the adapter untouched, and the supervisor must not release guest memory. */
++bool usm_ios_egl_close_session(void);
 +#endif
 --- /dev/null
 +++ b/port-runtime/integration/session_alloc_domain.c
@@ -433,6 +511,164 @@
    },
    {
      "phase": "pre",
+@@ -248,8 +248,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/USMApp.m",
+-    "sha256": "2af48196038e8a57fe1e5b55e84007c89e155c44cc1ec83577fac3ddcc8bb4b7",
+-    "bytes": 18718
++    "sha256": "01843e4df898c0145dac86fe922758a3645e5c99db4856ec2009fbe82c420381",
++    "bytes": 22840
+   },
+   {
+     "phase": "post",
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
+@@ -7,6 +7,7 @@
+ extern bool usm_update_title_visible(void);
+ #endif
+ #include "engine_lifecycle.h"
++#include "engine_session_bridge.h"
+ #include "mod_preset.h"
+ #include "quality_profile.h"
+ #include <math.h>
+@@ -87,6 +88,10 @@
+ @property(nonatomic) BOOL ended;
+ @property(nonatomic) NSUInteger diagnosticGeneration;
+ @property(nonatomic) BOOL playing;
++@property(nonatomic) BOOL awaitingHomePlay;
++@property(nonatomic) BOOL closingSession;
++@property(nonatomic) uint64_t sessionGeneration;
++@property(nonatomic,strong) UIButton *homePlay;
+ -(void)startIfReady;
+ -(void)showError:(NSString *)reason;
+ -(void)pause;
+@@ -94,19 +99,30 @@
+ -(void)endSession:(NSString *)reason;
+ -(void)copyDiagnostics:(UIGestureRecognizer *)gesture;
+ -(void)launchPhase:(NSString*)phase;
++-(void)sessionChanged:(USMSessionState)state generation:(uint64_t)generation reason:(NSString*)reason;
++-(void)playFromHome;
+ @end
+ static __weak USMController *activeController;
+ static void USMEngineEnded(const char *reason);
+ static const USMEngineLifecycleV1 *engine;
++static const USMEngineSessionV2 *engineV2;
++static void USMEngineV2Changed(void*ignored,uint64_t generation,USMSessionState state,const char*reason);
+ static BOOL USMEngineBind(void){
++ const USMEngineSessionV2*v2=usm_engine_session_v2();
++ if(v2){
++  if(v2->abi_version!=USM_ENGINE_ABI_V2||v2->size<sizeof(*v2)||!v2->bind_host||!v2->start||!v2->set_active||!v2->state)return NO;
++  const USMSessionHostV2 host={USM_ENGINE_ABI_V2,sizeof(USMSessionHostV2),USMEngineV2Changed,NULL};
++  if(!v2->bind_host(&host))return NO;engineV2=v2;return YES;
++ }
+  const USMEngineLifecycleV1 *api=usm_engine_lifecycle_v1();
+  if(!api||api->abi_version!=USM_ENGINE_ABI_V1||api->size<sizeof(*api)||!api->bind_host||!api->start||!api->set_active)return NO;
+  const USMEngineHostV1 host={USM_ENGINE_ABI_V1,sizeof(USMEngineHostV1),USMEngineEnded};
+  if(!api->bind_host(&host))return NO;
+  engine=api;return YES;
+ }
+-static void USMEngineSetActive(BOOL value,float hz){if(engine)engine->set_active(value?1u:0u,hz);}
++static void USMEngineSetActive(BOOL value,float hz){if(engineV2)engineV2->set_active(value,hz);else if(engine)engine->set_active(value?1u:0u,hz);}
+ static BOOL USMEngineStart(const char *game,const char *save,int w,int h){
++ if(engineV2){uint64_t e=engineV2->start(game,save,(uint32_t)w,(uint32_t)h);if(e)activeController.sessionGeneration=e;return e!=0;}
+  const USMEngineStartV1 params={USM_ENGINE_ABI_V1,sizeof(USMEngineStartV1),game,save,(uint32_t)w,(uint32_t)h};
+  return engine&&engine->start(&params);
+ }
+@@ -153,6 +169,13 @@
+  self.status.textAlignment=NSTextAlignmentCenter;self.status.numberOfLines=0;self.status.hidden=YES;
+  self.status.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:self.status];
+  self.status.userInteractionEnabled=YES;
++ self.homePlay=[UIButton buttonWithType:UIButtonTypeSystem];[self.homePlay setTitle:@"GIOCA" forState:UIControlStateNormal];
++ self.homePlay.titleLabel.font=[UIFont boldSystemFontOfSize:22];
++ [self.homePlay setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
++ self.homePlay.backgroundColor=[UIColor colorWithRed:.65 green:.08 blue:.08 alpha:1];self.homePlay.layer.cornerRadius=9;
++ self.homePlay.translatesAutoresizingMaskIntoConstraints=NO;self.homePlay.hidden=YES;
++ [self.homePlay addTarget:self action:@selector(playFromHome) forControlEvents:UIControlEventTouchUpInside];[self.view addSubview:self.homePlay];
++ [NSLayoutConstraint activateConstraints:@[[self.homePlay.centerXAnchor constraintEqualToAnchor:self.status.centerXAnchor],[self.homePlay.topAnchor constraintEqualToAnchor:self.status.bottomAnchor constant:18],[self.homePlay.widthAnchor constraintEqualToConstant:180],[self.homePlay.heightAnchor constraintEqualToConstant:48]]];
+  [self.status addGestureRecognizer:[[UITapGestureRecognizer alloc]initWithTarget:self action:@selector(copyDiagnostics:)]];
+  UILongPressGestureRecognizer *diag=[[UILongPressGestureRecognizer alloc]initWithTarget:self action:@selector(copyDiagnostics:)];diag.numberOfTouchesRequired=3;diag.minimumPressDuration=1.2;diag.cancelsTouchesInView=NO;[self.view addGestureRecognizer:diag];
+  UILayoutGuide *safe=self.view.safeAreaLayoutGuide;
+@@ -164,11 +187,11 @@
+  ]];
+ }
+ -(void)viewDidAppear:(BOOL)animated {
+- [super viewDidAppear:animated];if(!engine&&!USMEngineBind()){[self showError:@"Motore incompatibile."];return;}self.appeared=YES;[self startIfReady];
++ [super viewDidAppear:animated];if(!engine&&!engineV2&&!USMEngineBind()){[self showError:@"Motore incompatibile."];return;}self.appeared=YES;[self startIfReady];
+ }
+ -(void)showError:(NSString *)reason {
+  self.diagnosticGeneration++;
+- self.ended=YES;self.starting=NO;self.playing=NO;
++ self.ended=YES;self.starting=NO;self.playing=NO;self.closingSession=NO;self.awaitingHomePlay=NO;self.homePlay.hidden=YES;
+ #ifdef USM_UPDATE_ENABLED
+  if(self.updateTimer)[self.updates syncTitle:NO]; /* Preserve durable runtime-fault rollback. */
+  [self.updateTimer invalidate];self.updateTimer=nil;
+@@ -208,7 +231,7 @@
+  [s writeToURL:[self.saveURL URLByAppendingPathComponent:@"launch-state.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+ }
+ -(void)startIfReady {
+- if(!self.appeared||!self.view.window||self.started||self.starting||self.ended||!self.foregroundAllowed||
++ if(!self.appeared||!self.view.window||self.started||self.starting||self.ended||self.closingSession||self.awaitingHomePlay||!self.foregroundAllowed||
+     UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||!UIApplication.sharedApplication.protectedDataAvailable)return;
+  [self.view layoutIfNeeded];
+  CGSize b=self.surface.bounds.size;
+@@ -278,10 +301,11 @@
+  NSInteger prior=[defaults objectForKey:@"USMVisualPreset"]?[defaults integerForKey:@"USMVisualPreset"]:USM_VISUAL_RESTORED;
+  NSInteger p=USMSavedOption(save,@"visual_preset",3,prior);
+  if(p<USM_VISUAL_ORIGINAL||p>USM_VISUAL_RESTORED_HD_SIGNS)p=USM_VISUAL_RESTORED;
+- if(!usm_visual_preset_select((USMVisualPreset)p)){[self showError:@"Impossibile selezionare lo stile grafico."];return;}
++ if(engineV2&&self.sessionGeneration){p=usm_visual_preset_current(); /* immutable preset for this linked engine process */}
++ else if(!usm_visual_preset_select((USMVisualPreset)p)){[self showError:@"Impossibile selezionare lo stile grafico."];return;}
+  [defaults setInteger:p forKey:@"USMVisualPreset"];
+  [self launchPhase:@"visual-ready"];
+- self.status.hidden=YES;self.surface.hidden=NO;[self.view layoutIfNeeded];
++ self.homePlay.hidden=YES;self.status.hidden=YES;self.surface.hidden=NO;[self.view layoutIfNeeded];
+  int rw=0,rh=0;if(!USMRenderConfig(self.surface,save,&rw,&rh,&error)){[self showError:@"Impossibile configurare la risoluzione mobile."];return;}
+  [self.touch setGuestCanvasWidth:rw height:rh];
+  [self launchPhase:@"drawable-request"];
+@@ -289,12 +313,40 @@
+  USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);
+  BOOL ok=USMEngineStart(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
+  if(!ok){[self showError:@"Avvio non riuscito."];return;}
++ if(engineV2)USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond); /* now the V2 generation exists */
+  self.started=YES;self.starting=NO;[self.touch setStartupSuspended:NO];self.touch.hidden=NO;self.playing=YES;[self.physicalController start];[self launchPhase:@"native-thread-created"];
+ }
+--(void)pause {self.foregroundAllowed=NO;self.playing=NO;[self.physicalController stop];if(!self.started||self.ended)return;[self.touch resetInput];USMEngineSetActive(false,0);usm_ios_gl_set_active(false);}
+--(void)resume {self.foregroundAllowed=YES;if(self.ended)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;[self.physicalController start];}
++-(void)pause {self.foregroundAllowed=NO;self.playing=NO;[self.physicalController stop];if(!self.started||self.ended)return;[self.touch resetInput];if(self.closingSession)return;USMEngineSetActive(false,0);usm_ios_gl_set_active(false);}
++-(void)resume {self.foregroundAllowed=YES;if(self.ended||self.closingSession||self.awaitingHomePlay)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;[self.physicalController start];}
+ -(void)endSession:(NSString*)reason { [self showError:reason]; }
++-(void)playFromHome {
++ if(!self.awaitingHomePlay||self.closingSession||self.ended||!engineV2)return;
++ if(UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||!self.foregroundAllowed)return;
++ self.awaitingHomePlay=NO;self.homePlay.hidden=YES;[self startIfReady];
++}
++-(void)sessionChanged:(USMSessionState)state generation:(uint64_t)e reason:(NSString*)reason {
++ if(!engineV2||!e||e!=self.sessionGeneration)return;
++ if(state==USM_CLOSING_SESSION){
++  self.closingSession=YES;self.playing=NO;[self.physicalController stop];
++  [self.touch setStartupSuspended:YES];[self.touch resetInput];self.touch.hidden=YES;
++  self.homePlay.hidden=YES;self.status.hidden=NO;self.status.text=@"Ritorno al menu…";
++  return; /* Keep EAGL active until the verified native owner finishes. */
++ }
++ if(state==USM_HOME){
++  self.diagnosticGeneration++;self.closingSession=NO;self.started=NO;self.starting=NO;self.playing=NO;self.ended=NO;
++  [self.physicalController stop];[self.touch setStartupSuspended:YES];[self.touch resetInput];self.touch.hidden=YES;
++  usm_ios_gl_set_active(false);self.surface.hidden=YES;
++  self.status.hidden=NO;self.status.text=@"ULTIMATE SPIDER-MAN";self.awaitingHomePlay=YES;self.homePlay.hidden=NO;
++  return;
++ }
++ if(state==USM_SESSION_BLOCKED){[self showError:reason?:@"Chiusura della sessione non riuscita."];return;}
++}
++
+ @end
++static void USMEngineV2Changed(void*ignored,uint64_t generation,USMSessionState state,const char*reason){
++ (void)ignored;NSString*message=reason?[NSString stringWithUTF8String:reason]:nil;
++ dispatch_async(dispatch_get_main_queue(),^{[activeController sessionChanged:state generation:generation reason:message];});
++}
+ static void USMEngineEnded(const char*reason){
+  NSString *message=reason?[NSString stringWithUTF8String:reason]:@"Sessione terminata.";
+  dispatch_async(dispatch_get_main_queue(),^{[activeController endSession:message];});
 --- a/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
 +++ b/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
 @@ -22,6 +22,8 @@
@@ -476,28 +712,30 @@
   * are unchanged; no allocation or state is moved through this contract. */
 --- a/simulator-smoke/compile_r11_device.sh
 +++ b/simulator-smoke/compile_r11_device.sh
-@@ -85,6 +85,15 @@
+@@ -85,6 +85,17 @@
  for lifecycle in normal prestart failure sync-end; do
   simulator-smoke/out/engine-lifecycle-test "$lifecycle"
  done
 +xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_exit_registry.c port-runtime/integration/exit_registry.c -o simulator-smoke/out/exit-registry-test
 +simulator-smoke/out/exit-registry-test
-+xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_engine_lifecycle_v2.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c -o simulator-smoke/out/engine-lifecycle-v2-test
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_engine_lifecycle_v2.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/engine_session_bridge.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c -o simulator-smoke/out/engine-lifecycle-v2-test
 +xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_session_alloc_domain.c port-runtime/integration/session_alloc_domain.c -o simulator-smoke/out/session-alloc-domain-test
 +simulator-smoke/out/session-alloc-domain-test
 +xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_session_crt_owner.c port-runtime/integration/session_crt_owner.c port-runtime/integration/session_alloc_domain.c -o simulator-smoke/out/session-crt-owner-test
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_engine_session_bridge.c port-runtime/integration/engine_session_bridge.c port-runtime/integration/engine_lifecycle_v2.c -o simulator-smoke/out/engine-session-bridge-test
++simulator-smoke/out/engine-session-bridge-test
 +simulator-smoke/out/session-crt-owner-test
 +simulator-smoke/out/engine-lifecycle-v2-test
 +
  for test in camera_owner_stall swing_input_assist relative_camera swing_touch test_pad_swing mobile_hold_traversal pad_edge_delivery webzip_slide test_pause_resume tutorial_latch gesture_hint city_hud_placement native_menu_pointer native_owner_transition context_hold_escape solo_title_fence traversal_camera_gate boost_latch_test; do
   xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-input -I ios-runtime-draft "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
   "simulator-smoke/out/$test-test"
-@@ -120,7 +129,7 @@
+@@ -120,7 +131,7 @@
    local mixer_flags=(); if [[ "$f" == sound ]]; then mixer_flags=(-ffp-contract=off); fi
    if xcrun --sdk "$sdkname" clang "${flags[@]}" "${mixer_flags[@]+${mixer_flags[@]}}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
 - for p in port-runtime/integration/engine_lifecycle.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/wardrobe/ham_retarget.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c port-input/sonar_service.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
-+ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/wardrobe/ham_retarget.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c port-input/sonar_service.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/engine_session_bridge.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/wardrobe/ham_retarget.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c port-input/sonar_service.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
    f=$(basename "$p" .c)
    local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
    if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
@@ -508,7 +746,7 @@
    if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
 - for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
-+ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/engine_session_bridge.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
    f=$(basename "$p" .c)
    if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
@@ -519,7 +757,7 @@
    if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
 - for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
-+ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/engine_session_bridge.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
    f=$(basename "$p" .c)
    local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
    if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
@@ -530,10 +768,21 @@
    if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
 - for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
-+ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/engine_session_bridge.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
    f=$(basename "$p" .c)
    if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
+--- a/simulator-smoke/shell_test.sh
++++ b/simulator-smoke/shell_test.sh
+@@ -38,7 +38,7 @@
+ # pad and preset. Only the absent guest engine, native stock observations,
+ # signed update and network providers are explicit synthetic fixture stubs.
+ xcrun --sdk iphonesimulator clang "${flags[@]}" -fobjc-arc \
+- "$post/USMApp.m" simulator-smoke/shell_fixture.m port-runtime/integration/engine_lifecycle.c "$pre/USMTouchView.m" "$pre/pad.c" port-input/sonar_service.c port-runtime/ios/USMGLSurface.m port-runtime/mods/mod_preset.c \
++ "$post/USMApp.m" simulator-smoke/shell_fixture.m port-runtime/integration/engine_lifecycle.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/engine_session_bridge.c "$pre/USMTouchView.m" "$pre/pad.c" port-input/sonar_service.c port-runtime/ios/USMGLSurface.m port-runtime/mods/mod_preset.c \
+ -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework OpenGLES -framework GameController -framework AudioToolbox -o "$app/USM"
+ xcrun simctl list devices available -j > "$out/devices.json"
+ sim=${USM_SHELL_SIM_UDID:-$(python3 - "$out/devices.json" <<'PY'
 --- /dev/null
 +++ b/simulator-smoke/test_engine_lifecycle_v2.c
 @@ -0,0 +1,21 @@
@@ -558,6 +807,18 @@
 + assert(f.starts==6);uint64_t e=usm_session_start_v2(&s,"/game","/save",640,360);assert(e==7);assert(usm_session_running_v2(&s,e));assert(usm_session_closing_v2(&s,e,true,"native exit"));assert(!usm_session_closed_v2(&s,e,"owner still live"));assert(f.observed==USM_SESSION_BLOCKED);assert(!usm_session_start_v2(&s,"/game","/save",640,360));pthread_mutex_destroy(&s.lock);
 + puts("PASS 6 coordinator fixture sessions, stale generation and incomplete cleanup rejected; renderer drain foreground protected");return 0;
 +}
+--- /dev/null
++++ b/simulator-smoke/test_engine_session_bridge.c
+@@ -0,0 +1,9 @@
++#include "engine_session_bridge.h"
++#include <assert.h>
++#include <stdio.h>
++static bool ready=true;static uint64_t gen;static USMSessionState last;
++static bool start(void*x,uint64_t e,const char*g,const char*s,uint32_t w,uint32_t h){(void)x;assert(g&&s&&w&&h&&ready&&e==gen+1);gen=e;ready=false;return true;}
++static bool closed(void*x,uint64_t e){(void)x;return ready&&gen==e;}
++static void active(void*x,uint64_t e,bool a,float hz){(void)x;(void)a;(void)hz;assert(gen==e);}
++static void event(void*x,uint64_t e,USMSessionState s,const char*r){(void)x;(void)e;(void)r;last=s;}
++int main(void){assert(!usm_engine_session_v2());static const USMSessionBackendV2 b={2,sizeof b,start,closed,active,NULL};static const USMSessionHostV2 h={2,sizeof h,event,NULL};assert(usm_engine_install_v2_backend(&b));assert(!usm_engine_install_v2_backend(&b));const USMEngineSessionV2*v=usm_engine_session_v2();assert(v&&v->bind_host(&h));assert(!v->bind_host(&h));for(uint64_t i=1;i<=6;i++){assert(v->start("/game","/save",640,360)==i);assert(usm_engine_v2_running(i));assert(last==USM_IN_GAME);assert(usm_engine_v2_closing(i,true,"original exit"));ready=true;assert(usm_engine_v2_closed(i,"ok"));assert(last==USM_HOME);}puts("PASS V2 absent until static native owner registration, six fixture session transitions");return 0;}
 --- /dev/null
 +++ b/simulator-smoke/test_exit_registry.c
 @@ -0,0 +1,13 @@
