@@ -216,8 +216,21 @@
  unsigned usm_ios_gl_backbuffer(void);
  
  bool usm_ios_gl_drawable_size(int *w,int *h);
---- a/port-runtime/ios/USMGLSurface.m
-+++ b/port-runtime/ios/USMGLSurface.m
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -146,8 +146,8 @@
+   {
+     "phase": "pre",
+     "path": "port-runtime/ios/USMGLSurface.m",
+-    "sha256": "f4a724698078758552aa07763816a3964c7f478727bba83ed0bf96a3dcbb3880",
+-    "bytes": 7864
++    "sha256": "c49f984bc4959dd30e5beb0c093566332f97e4fd82f2f0f6481bcec83ec6b581",
++    "bytes": 8698
+   },
+   {
+     "phase": "pre",
+--- a/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
++++ b/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
 @@ -22,6 +22,8 @@
  static pthread_mutex_t stateLock=PTHREAD_MUTEX_INITIALIZER;
  static CAEAGLLayer *activeLayer;static bool isActive;static uint64_t generation=1;
