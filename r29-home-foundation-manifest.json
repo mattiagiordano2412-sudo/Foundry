@@ -20,8 +20,8 @@
   {
     "path": "port-runtime/integration/adapt.py",
     "before": "5e712e66cc4d790faadee482e033f19054744a513fe642c767c46b42b54b67e5",
-    "after": "392011f133839eaf64ffad09e64aa752cc3773e200848a70ccedc8a144725bcf",
-    "bytes": 53907
+    "after": "9da14b4e561e1940bd99842ae3b07c7208002a70897f7aecede1f2b1a2b9a906",
+    "bytes": 54343
   },
   {
     "path": "port-runtime/integration/com_session.h",
@@ -98,8 +98,8 @@
   {
     "path": "port-runtime/integration/heap_session.h",
     "before": null,
-    "after": "38a80b8a5c62660834cf801c9f72c9a8e16da6e8f023bc9995dc7af185c5a0b9",
-    "bytes": 517
+    "after": "00b7af2c5c35e9e964e803b3c7984c33bc4cd412690b0aaa99c7638e7cb84879",
+    "bytes": 689
   },
   {
     "path": "port-runtime/integration/hud_session.h",
@@ -218,7 +218,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "656d7743db4baf647501c49f055e4de28d261cecb3b87751a1a280ceb4f6574f",
-    "after": "94d8228790d222585a4ef66b23550206c60cc857987ff06b5fd4dd828d42bd18",
+    "after": "a23aee591899a8506a77b4bd4f762c075eea396cab54d96708edcc75aa8f8936",
     "bytes": 12310
   },
   {
@@ -248,8 +248,8 @@
   {
     "path": "r11-overrides/pre/ios-runtime-draft/android_heap.c",
     "before": null,
-    "after": "28f000289a59e6e3d7e34a3fb2bb5b4155819ebf2c8fe349acca07747fc88263",
-    "bytes": 13955
+    "after": "facddfac7ec7b9b8432ab2a867bce3e9d311b0cad211f182ed78c25131eed4f1",
+    "bytes": 14234
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/android_platform.c",
@@ -350,8 +350,8 @@
   {
     "path": "simulator-smoke/compile_r11_device.sh",
     "before": "dd34c9396aa5aadc110bb5ec8d7e9e30079eeabe2919bdea59b131c1e3a08037",
-    "after": "0131025517226fd3c8066dd82cfb0a89822dc59a32ac4156c2f1e18c3847526a",
-    "bytes": 20534
+    "after": "4a9b5105cb2d0e450b4a781fc783c7c42b56369afa714252129fbd9bc389da0d",
+    "bytes": 20589
   },
   {
     "path": "simulator-smoke/compile_r5_runtime.sh",
@@ -406,6 +406,12 @@
     "before": null,
     "after": "5f1de9b7bc6b5e39cca23810d138a7454dd8637173801ef30f73c54ab7190df6",
     "bytes": 1039
+  },
+  {
+    "path": "simulator-smoke/test_game_allocator_session.py",
+    "before": null,
+    "after": "16bbff53fdd75b16130b7e7229307da418f71570a529ba7b9686b35e460362a5",
+    "bytes": 3496
   },
   {
     "path": "simulator-smoke/test_heap_session.c",

@@ -165,7 +165,7 @@
  # Allocation failure may arise before the first guest frame, especially when
  # other iOS apps consume memory. Do not retry a partially initialized guest or
  # abort the whole UIKit process; use the existing terminal worker path.
-@@ -596,3 +679,144 @@
+@@ -596,3 +679,149 @@
  # Signed Settings-only page graph, no graph means unchanged ID14/native menu.
  from integrate_ui_graph import options as transform_signed_graph
  edit('options_menu.c',transform_signed_graph)
@@ -226,13 +226,18 @@
 +}
 +static bool release_game_lease(void*unused,USMAllocLease lease){
 + (void)unused;if(lease.bytes>UINT32_MAX||__atomic_load_n(&g_game_bytes,__ATOMIC_RELAXED)<lease.bytes||!usm_heap_session_release(lease.base,lease.bytes))return false;
++ /* The sealed ledger permits exactly this pending lease to be forgotten.
++  * Physical release alone is not enough: acknowledge it in the ledger. */
++ if(!usm_crt_owner_forget(lease.base,lease.bytes))return false;
 + __atomic_sub_fetch(&g_game_bytes,(uint32_t)lease.bytes,__ATOMIC_RELAXED);return true;
 +}
 +bool usm_game_allocator_session_retire(uint64_t generation){
-+ size_t count=0,bytes=0,leases=0,lease_bytes=0;
-+ if(!generation||!usm_heap_session_count(&count,&bytes)||!usm_crt_owner_snapshot(generation,&leases,&lease_bytes))return false;
-+ vlog("SESSION arena audit: chunks=%zu chunk_bytes=%zu CRT leases=%zu CRT bytes=%zu\n",count,bytes,leases,lease_bytes);
-+ if(!usm_crt_owner_close(generation,true,count,check_game_lease,release_game_lease,NULL))return false;
++ size_t count=0,bytes=0,actual=0,leases=0,lease_bytes=0;
++ if(!generation||!usm_heap_session_measure(&count,&bytes,&actual)||!usm_crt_owner_snapshot(generation,&leases,&lease_bytes))return false;
++ vlog("SESSION arena audit: chunks=%zu chunk_bytes=%zu usable=%zu CRT leases=%zu CRT bytes=%zu\n",count,bytes,actual,leases,lease_bytes);
++ /* The ledger seal takes usable bytes, NOT the number of chunks. Both
++    independent observations must agree before the first physical release. */
++ if(count!=leases||actual!=lease_bytes||!usm_crt_owner_close(generation,true,actual,check_game_lease,release_game_lease,NULL))return false;
 + return usm_heap_session_count(&count,&bytes)&&!count&&!bytes&&!__atomic_load_n(&g_game_bytes,__ATOMIC_RELAXED);
 +}
 +''')
@@ -614,7 +619,7 @@
 +#endif
 --- /dev/null
 +++ b/port-runtime/integration/heap_session.h
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,14 @@
 +#ifndef USM_HEAP_SESSION_H
 +#define USM_HEAP_SESSION_H
 +#include <stdbool.h>
@@ -624,6 +629,8 @@
 +bool usm_heap_session_live(const void *p,size_t minimum);
 +bool usm_heap_session_release(void *p,size_t minimum);
 +bool usm_heap_session_count(size_t *live,size_t *chunk_bytes);
++/* Exact usable-byte count excludes the boundary-tag overhead in every live chunk. */
++bool usm_heap_session_measure(size_t *live,size_t *chunk_bytes,size_t *usable_bytes);
 +bool usm_heap_session_unmap_empty(void *base,size_t length);
 +bool usm_heap_session_idle(void);
 +#endif
@@ -1084,8 +1091,8 @@
 +  {
 +    "phase": "pre",
 +    "path": "ios-runtime-draft/android_heap.c",
-+    "sha256": "28f000289a59e6e3d7e34a3fb2bb5b4155819ebf2c8fe349acca07747fc88263",
-+    "bytes": 13955
++    "sha256": "facddfac7ec7b9b8432ab2a867bce3e9d311b0cad211f182ed78c25131eed4f1",
++    "bytes": 14234
 +  },
 +  {
 +    "phase": "pre",
@@ -1834,7 +1841,7 @@
 +}
 --- /dev/null
 +++ b/r11-overrides/pre/ios-runtime-draft/android_heap.c
-@@ -0,0 +1,365 @@
+@@ -0,0 +1,370 @@
 +/* The guest heap for Android.
 +
 +   A guest pointer is a 32-bit offset from rc_guest, so everything the translated code can see must sit in one
@@ -2187,6 +2194,11 @@
 +}
 +bool usm_heap_session_count(size_t*live,size_t*bytes){
 + if(!live||!bytes)return false;pthread_mutex_lock(&g_lock);bool ok=session_walk_locked(NULL,0,live,bytes);pthread_mutex_unlock(&g_lock);return ok;
++}
++bool usm_heap_session_measure(size_t*live,size_t*bytes,size_t*usable){
++ if(!live||!bytes||!usable)return false;
++ pthread_mutex_lock(&g_lock);bool ok=session_walk_locked(NULL,0,live,bytes)&&*live<=*bytes/8;
++ if(ok)*usable=*bytes-*live*8;pthread_mutex_unlock(&g_lock);return ok;
 +}
 +bool usm_heap_session_unmap_empty(void*base,size_t length){
 + pthread_mutex_lock(&g_lock);size_t live=0,bytes=0;
@@ -8213,17 +8225,18 @@
   * are unchanged; no allocation or state is moved through this contract. */
 --- a/simulator-smoke/compile_r11_device.sh
 +++ b/simulator-smoke/compile_r11_device.sh
-@@ -70,6 +70,9 @@
+@@ -70,6 +70,10 @@
  xcrun --sdk macosx clang -std=c11 -O1 -fsanitize=undefined -Iport-input -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_native_marker_projection.c -lm -o simulator-smoke/out/sonar-markers-test
  simulator-smoke/out/sonar-markers-test
  python3 simulator-smoke/test_sonar_draw.py
 +python3 simulator-smoke/test_registry_session.py
 +xcrun --sdk macosx clang -std=c11 -D_DARWIN_C_SOURCE -DUSM_IOS=1 -O1 -fsanitize=undefined -pthread -I ios-runtime-draft -I port-runtime/integration ios-runtime-draft/android_heap.c simulator-smoke/test_heap_session.c -o simulator-smoke/out/heap-session-test
 +simulator-smoke/out/heap-session-test
++python3 simulator-smoke/test_game_allocator_session.py
  xcrun --sdk macosx clang -std=c11 -O1 -fsanitize=undefined -pthread -Iport-input -Isimulator-smoke/online-prep/native-wire -Iport-runtime/wardrobe -Isimulator-smoke/online-prep/duo-integration -Ir11-overrides/post/simulator-smoke/online-prep/duo-integration simulator-smoke/test_sonar_native_adapter.c -lm -o simulator-smoke/out/sonar-adapter-test
  simulator-smoke/out/sonar-adapter-test
  xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-runtime/integration simulator-smoke/test_renderer_host.c -o simulator-smoke/out/renderer-host-test
-@@ -85,6 +88,17 @@
+@@ -85,6 +89,17 @@
  for lifecycle in normal prestart failure sync-end; do
   simulator-smoke/out/engine-lifecycle-test "$lifecycle"
  done
@@ -8241,7 +8254,7 @@
  for test in camera_owner_stall swing_input_assist relative_camera swing_touch test_pad_swing mobile_hold_traversal pad_edge_delivery webzip_slide test_pause_resume tutorial_latch gesture_hint city_hud_placement native_menu_pointer native_owner_transition context_hold_escape solo_title_fence traversal_camera_gate boost_latch_test; do
   xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-input -I ios-runtime-draft "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
   "simulator-smoke/out/$test-test"
-@@ -107,7 +121,7 @@
+@@ -107,7 +122,7 @@
   local name="$1" sdkname="$2" target="$3" sdk out f p failed=0 ok=0
   sdk=$(xcrun --sdk "$sdkname" --show-sdk-path)
   out="simulator-smoke/out/$name"; mkdir -p "$out"; cp simulator-smoke/out/native-movie-test.log "$out/native_movie_test.log"
@@ -8250,7 +8263,7 @@
   for f in "${lua_core[@]}"; do
    xcrun --sdk "$sdkname" clang -target "$target" -isysroot "$sdk" -std=c99 -O2 -I "$lua_src" -c "$lua_src/$f.c" -o "$out/lua_$f.o" || return 1
   done
-@@ -120,7 +134,7 @@
+@@ -120,7 +135,7 @@
    local mixer_flags=(); if [[ "$f" == sound ]]; then mixer_flags=(-ffp-contract=off); fi
    if xcrun --sdk "$sdkname" clang "${flags[@]}" "${mixer_flags[@]+${mixer_flags[@]}}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
@@ -8493,6 +8506,63 @@
 + assert(usm_exit_drain(&r,invoke,&p));assert(p.expected==0);assert(usm_exit_registry_complete(&r));assert(!usm_exit_register(&r,23));assert(!usm_exit_drain(&r,invoke,&p));
 + }pthread_mutex_destroy(&r.mutex);
 + puts("PASS 6 lifetimes in the same registry, 1482+1 callbacks each, LIFO/reentrant, duplicate drain rejected; fixture only");return 0;}
+--- /dev/null
++++ b/simulator-smoke/test_game_allocator_session.py
+@@ -0,0 +1,54 @@
++"""Exercise the exact live guest allocator/CRT adapter against native arena and ledger."""
++from pathlib import Path
++import ast,os,platform,subprocess,tempfile
++root=Path(__file__).resolve().parents[1]
++adapt=(root/'port-runtime/integration/adapt.py').read_text();tree=ast.parse(adapt)
++new_alloc=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='new_game_alloc' for t in n.targets))
++a=adapt.index('#include "game_allocator_session.h"');b=adapt.index("''')",a);retire=adapt[a:b]
++common=r'''
++#define _POSIX_C_SOURCE 200809L
++#include <stdio.h>
++#include <stdlib.h>
++#include <stdint.h>
++#include <stdbool.h>
++#include <assert.h>
++#include <stddef.h>
++#include "android_heap.h"
++#include "heap_session.h"
++void*usm_malloc(size_t);void*usm_realloc(void*,size_t);void usm_free(void*);size_t usm_usable_size(void*);
++#define malloc usm_malloc
++#define realloc usm_realloc
++#define free usm_free
++#define malloc_usable_size usm_usable_size
++#define vlog(...) fprintf(stderr,__VA_ARGS__)
++static void fatal(const char*s){fprintf(stderr,"%s\\n",s);abort();}
++'''
++main=r'''
++int main(void){
++ for(uint64_t e=1;e<=6;e++){
++  assert(usm_heap_session_idle());void*base=NULL;assert(usm_heap_init(64u<<20,&base));size_t len=usm_heap_size();
++  assert(usm_game_allocator_session_prepare(e));assert(!usm_game_allocator_session_prepare(e));
++  void*leases[312];for(unsigned i=0;i<312;i++){leases[i]=game_mem(malloc(i*17+1));assert(leases[i]);}
++  for(unsigned i=0;i<312;i+=4){leases[i]=game_realloc(leases[i],8192+i);assert(leases[i]);}
++  for(unsigned i=0;i<312;i+=3){game_free(leases[i]);leases[i]=NULL;}
++  size_t live=0,bytes=0;assert(usm_heap_session_count(&live,&bytes)&&live==208&&g_game_bytes>0);
++  assert(usm_game_allocator_session_retire(e));assert(!g_game_bytes&&usm_heap_session_count(&live,&bytes)&&!live&&!bytes);
++  assert(usm_heap_session_unmap_empty(base,len));assert(usm_heap_session_idle());
++ }
++ /* Deliberately keep an unrelated native allocation: the production ledger
++  * must quarantine, not blanket-free an unknown owner. This is the last case. */
++ void*base=NULL;assert(usm_heap_init(64u<<20,&base));assert(usm_game_allocator_session_prepare(7));assert(game_mem(malloc(128)));assert(malloc(17));
++ assert(!usm_game_allocator_session_retire(7));assert(usm_heap_used()>0&&!usm_heap_session_unmap_empty(base,usm_heap_size()));
++ puts("6 exact game allocator generations: lease release+ack, empty arena, unknown allocation quarantine PASS");return 0;
++}
++'''
++with tempfile.TemporaryDirectory(prefix='usm-game-alloc-') as td:
++ p=Path(td);fixture=p/'fixture.c';fixture.write_text(common+new_alloc+retire+main);exe=p/'fixture'
++ inc=[root/'port-runtime/integration',root/'ios-runtime-draft']
++ heap=root/'ios-runtime-draft/android_heap.c'
++ if not heap.exists():heap=root/'r11-overrides/pre/ios-runtime-draft/android_heap.c'
++ flags=['-D_DARWIN_C_SOURCE']
++ if platform.system()!='Darwin':
++  flags=['-D_GNU_SOURCE'];(p/'malloc').mkdir();(p/'malloc/malloc.h').write_text('#pragma once\n#include <malloc.h>\nstatic inline size_t malloc_size(const void*p){return malloc_usable_size((void*)p);}\n');inc.insert(0,p)
++ cmd=[os.environ.get('CC','cc'),'-std=c11','-DUSM_IOS=1','-O1','-fsanitize=undefined','-pthread']+flags+['-I'+str(i) for i in inc]+[str(fixture),str(heap),str(root/'port-runtime/integration/session_crt_owner.c'),str(root/'port-runtime/integration/session_alloc_domain.c'),'-o',str(exe)]
++ subprocess.run(cmd,check=True);subprocess.run([exe],check=True)
 --- /dev/null
 +++ b/simulator-smoke/test_heap_session.c
 @@ -0,0 +1,31 @@
