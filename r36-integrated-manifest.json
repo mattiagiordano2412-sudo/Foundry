@@ -1,5 +1,23 @@
 [
   {
+    "path": "port-input/pad.h",
+    "before": "9412b56ff4433a61916f83c8e70f3b39e80ef17bd6042d1c43aad4b43a9b86be",
+    "after": "94166deb85f4a9e58d37a0170adcf8a88c976c15fd7cf2e54bf29e1558cc6606",
+    "bytes": 4514
+  },
+  {
+    "path": "port-input/tests/traversal_camera_gate.c",
+    "before": "4323f31fc0699a8febfc5d34998b8a104eab9112a14e740bd0886f04b18f5091",
+    "after": "6c9405d0479058b17ec08d36082ec20d077c932398dee2f3bb60b92560bb5e6f",
+    "bytes": 13153
+  },
+  {
+    "path": "port-runtime/integration/cinematic_camera.py",
+    "before": "2533f78580996a1be62e619d2c80250fd39c8a076fdb586a4a238b7a326bb050",
+    "after": "0787cf307e24ea5e95571cead04118010b55ec65700c79daa0524a719ea5668f",
+    "bytes": 32088
+  },
+  {
     "path": "port-runtime/integration/city_neon_vivid.py",
     "before": "c48677ab5780f492e79e967fcd5adbc6081f72fb4a609f18391c73b4f6d80263",
     "after": "5e1f63f35f183acff25571d44ebdf165384530ad0d7027fddcd264457956d556",
@@ -14,7 +32,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "ab7d69c53d7e1ea58d433a3d8597fd2aaaeb1a2cfcb40db234b9ae88505aad28",
-    "after": "25e7bf487b7d32387d490bc523ecfac3b96be5b9a4a3c3697a0568d00cfe94a5",
+    "after": "792edd5291830107f3c5bbfa89081ae68d49f56afe3a72180dbf306ddf94de08",
     "bytes": 12311
   },
   {
@@ -22,6 +40,36 @@
     "before": "0ed7605d5fdd12c2a0862c8f6ed61af2c32cf92d8e036e89eb384a489cfe05c0",
     "after": "d0c7c7d3df40b204ba1d458f7ce34251f1b14b253528f4301a6341a5759d1253",
     "bytes": 28568
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/widescreen.c",
+    "before": "17127216d935ba4cafabce41ca7a84731ce3586250c2dd02ffc63b5523e17632",
+    "after": "e7dc2aecb435a216fc889248b8c47871bdbc4b2f49e58a4347f0ed99a7a60b3e",
+    "bytes": 30737
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.c",
+    "before": "b00583e9b024d31e0b40f4b9411e65f008980fbe30e76c13c7aa476d1b9c0601",
+    "after": "71b5cdcff6f2b8bfc4944a3bfd2a540a2ff4586c7702c58af9b5e07896af551a",
+    "bytes": 48318
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.h",
+    "before": "4e53d512abfea44ab624c3395630922e6cba8b044b500f3753e705f62246fc61",
+    "after": "c02521b534073aab959c3a6d4efdfea2083f6a88497f47c1f59c2594b60e991d",
+    "bytes": 7463
+  },
+  {
+    "path": "simulator-smoke/camera_projection_fixture/pad.h",
+    "before": "3c34098f196bbe7dbf03616201f1337c51058193f68d9c80e5ff863d80917fd6",
+    "after": "f61b516021ea320d53567464994ea1e8131aca4af0289dbbdfb42bcb98c306cb",
+    "bytes": 426
+  },
+  {
+    "path": "simulator-smoke/camera_projection_fixture/test.c",
+    "before": "ec23959dc1d67ed644f64a85bc8fab25e3204bfb47b04444220273f084e00a19",
+    "after": "8979dcf68748cdf0f58a17bc73bc32c8a9988e8c823e7e5b43bf5dcd828461dd",
+    "bytes": 23207
   },
   {
     "path": "simulator-smoke/compile_r11_device.sh",

@@ -1,3 +1,48 @@
+diff --git a/port-input/pad.h b/port-input/pad.h
+--- a/port-input/pad.h
++++ b/port-input/pad.h
+@@ -81,5 +81,6 @@
+ bool usm_pad_camera_begin_traversal(uint64_t owner,uint64_t now);
+ bool usm_pad_camera_manual_owned(void);
+ bool usm_pad_camera_follow_ready(uint64_t now);
++float usm_pad_camera_handoff_amount(uint64_t now);
+ void usm_pad_camera_delta(uint64_t owner,float dx,float dy,uint64_t now);
+ void usm_pad_camera_end(uint64_t owner,bool commit);
+diff --git a/port-input/tests/traversal_camera_gate.c b/port-input/tests/traversal_camera_gate.c
+--- a/port-input/tests/traversal_camera_gate.c
++++ b/port-input/tests/traversal_camera_gate.c
+@@ -134,6 +134,8 @@
+  usm_pad_camera_end(61,true);uint64_t released=now();assert(!frame(released).rx);
+  assert(!usm_pad_camera_follow_ready(released+NS(1100))&&usm_orbit_hold_live());
+  assert(usm_pad_camera_follow_ready(released+NS(1300))&&!usm_orbit_hold_live());
++ assert(usm_pad_camera_handoff_amount(released+NS(1300))<.6f);
++ assert(usm_pad_camera_handoff_amount(released+NS(1500))==1.f);
+  // A stationary unsampled contact never reserves the native gaze.
+  reset(0);t=now()-NS(2000);usm_pad_camera_begin(61);usm_pad_camera_delta(61,10,0,t+NS(1));
+  assert(usm_pad_camera_follow_ready(now())&&!usm_orbit_hold_live());usm_pad_camera_end(61,false);
+@@ -150,8 +152,10 @@
+  usm_pad_camera_end(61,true);assert(!frame(t+NS(2)).rx);
+  assert(!usm_pad_camera_follow_ready(t+NS(1199))&&usm_orbit_hold_live());
+  assert(usm_pad_camera_follow_ready(t+NS(1202))&&!usm_orbit_hold_live()&&usm_pad_camera_manual_owned());
++ assert(usm_pad_camera_handoff_amount(t+NS(1202))<.02f);
++ assert(usm_pad_camera_handoff_amount(t+NS(1445))==1.f);
+  usm_pad_camera_begin(62);usm_pad_camera_delta(62,0,9,t+NS(1203));assert(usm_orbit_hold_live()&&!usm_pad_camera_follow_ready(t+NS(1203)));
+- assert(frame(t+NS(1203)).ry>0);usm_pad_camera_end(62,true);usm_orbit_hold_clear();assert(!usm_pad_camera_manual_owned());
++ assert(frame(t+NS(1203)).ry>0);usm_pad_camera_end(62,true);usm_orbit_hold_clear();assert(!usm_pad_camera_manual_owned());assert(usm_pad_camera_handoff_amount(t+NS(1204))==1.f);
+  usm_pad_gamepad_disconnect();usm_pad_gamepad_apply((USMGCState){.rx=.8f},true);t=now();
+  assert(usm_orbit_hold_live()&&!usm_pad_camera_follow_ready(t+NS(5000)));
+  usm_pad_gamepad_apply((USMGCState){0},true);t=now();
+diff --git a/port-runtime/integration/cinematic_camera.py b/port-runtime/integration/cinematic_camera.py
+--- a/port-runtime/integration/cinematic_camera.py
++++ b/port-runtime/integration/cinematic_camera.py
+@@ -156,6 +156,7 @@
+  exact("static bool cinematic_motion_state(",'/* Exact original Web_Zip action entry: f_45d340 constructs Web_Zip\n * (45d3b3), reads web_zip_speed and writes owner controller state 9 at\n * 45d459-45d46f. f_6bd4b0 is the action owner getter (+18). Observe\n * only that original vtable callback, exact local hero and actual state,\n * never infer ZIP from raw input or admit arbitrary state 9. The original\n * Apple AOT definition is linked as fo_45d340; no guest game writes. */\nstatic struct {uint32_t hero,info,action,vt,effect;uint64_t since;} cinematic_zip;\nstatic void cinematic_zip_clear(void){memset(&cinematic_zip,0,sizeof cinematic_zip);}\nstatic bool cinematic_zip_live(uint32_t info){\n if(!cinematic_zip.since||info!=cinematic_zip.info)return false;\n uint64_t t=usm_now_ns();uint32_t a=cinematic_zip.action,w=LD32(0x95c770u);\n if(!t||t<cinematic_zip.since||t-cinematic_zip.since>5000000000ull||\n    !framing_mem(w,0x234)||LD32(w+0x230u)!=cinematic_zip.hero||!framing_mem(cinematic_zip.hero,0x90)||LD32(cinematic_zip.hero+0x8cu)!=info||\n    !framing_mem(info,0x424)||LD32(info+0x0cu)!=9u||!framing_mem(a,0x40)||LD32(a)!=cinematic_zip.vt||LD32(a+0x18u)!=cinematic_zip.hero||\n    LD32(a+0x3cu)!=cinematic_zip.effect||!framing_mem(cinematic_zip.effect,4)){\n  cinematic_zip_clear();return false;\n }\n return true;\n}\nvoid fo_45d340(Ctx* c);\nvoid f_45d340(Ctx* c){\n uint32_t a=c->ecx,ra=LD32(c->esp);\n fo_45d340(c);\n extern bool usm_loading_active(void),usm_tutorial_pointer_active(void),usm_direct_menu_active(void);\n if(ra!=0x69bc33u||!usm_free_mode_active()||usm_pad_context_mode()!=USM_TOUCH_WORLD||usm_pad_menu_is_open()||\n    usm_loading_active()||usm_tutorial_pointer_active()||usm_direct_menu_active()||LD8(0x96ff99u)||LD8(0x96ff9au)||LD8(0x96f7c0u)||!framing_mem(a,0x40))return;\n uint32_t w=LD32(0x95c770u);if(!framing_mem(w,0x234))return;\n uint32_t h=LD32(w+0x230u);if(!framing_mem(h,0x90)||LD32(h)!=0x8846d0u||LD32(a+0x18u)!=h)return;\n uint32_t info=LD32(h+0x8cu),vt=LD32(a),effect=LD32(a+0x3cu);\n if(!framing_mem(info,0x424)||LD32(info)!=0x87ead8u||LD32(info+0x420u)!=1u||LD32(info+0x0cu)!=9u||\n    !framing_mem(vt,0x1c)||LD32(vt+0x18u)!=0x45d340u||!framing_mem(effect,4))return;\n uint64_t t=usm_now_ns();if(!t)return;\n cinematic_zip.hero=h;cinematic_zip.info=info;cinematic_zip.action=a;cinematic_zip.vt=vt;cinematic_zip.effect=effect;cinematic_zip.since=t;\n}\n\n'+"static bool cinematic_motion_state(")
+  exact(' (void)projection;unsigned st=LD32(info+0x0cu);\n return st==1u||st==3u||(LD32(info+0x420u)==1u&&(st==5u||st==6u));',' unsigned st=LD32(info+0x0cu);\n if(st!=9u&&cinematic_zip.info==info)cinematic_zip_clear();\n return st==1u||st==3u||(LD32(info+0x420u)==1u&&(st==5u||st==6u||(projection&&st==9u&&cinematic_zip_live(info))));')
+  exact(' if((ra!=0x4b655bu&&ra!=0x4b6589u)||!cinematic_world(&hero,&terminal,&state)||usm_pad_actual_combat()||',' if((ra!=0x4b655bu&&ra!=0x4b6589u)||!cinematic_view(true,&hero,&terminal,&state)||LD32(LD32(hero+0x8cu)+0x420u)!=1u||usm_pad_actual_combat()||')
++ exact(' if(!usm_camera_root_guard(root,f,u)){f_524930(c);return;}',' /* Ease only the existing safe pitch correction as committed gaze\n  * hands over. Use the actual pad quiet-release clock (no camera state).\n  * Near walls/offscreen keep full original safety, never delay collision. */\n float original_f[3],original_u[3];memcpy(original_f,f,sizeof f);memcpy(original_u,u,sizeof u);\n if(!usm_camera_root_guard(root,f,u)){f_524930(c);return;}\n float depth=usm_camera_dot3(root,original_f);\n if(depth>2.f&&isfinite(depth)&&fabsf(usm_camera_dot3(root,original_u))<.85f*.55430905f*depth){\n  float amount=usm_pad_camera_handoff_amount(usm_now_ns());\n  float ndc=fabsf(usm_camera_dot3(root,original_u))/(.55430905f*depth);\n  float near=fminf(1.f,fmaxf(0.f,(2.3f-depth)/.3f));\n  float edge=fminf(1.f,fmaxf(0.f,(ndc-.70f)/.15f));\n  float urgent=fmaxf(near,edge);amount=fmaxf(amount,urgent*urgent*(3.f-2.f*urgent));\n  if(amount<=0.f){f_524930(c);return;}\n  if(amount<1.f){\n   float turn=atan2f(usm_camera_dot3(f,original_u),usm_camera_dot3(f,original_f))*amount;\n   float cs=cosf(turn),sn=sinf(turn);\n   for(unsigned i=0;i<3;i++){f[i]=cs*original_f[i]+sn*original_u[i];u[i]=cs*original_u[i]-sn*original_f[i];}\n  }\n }')
+  return s
+ if __name__=='__main__':
+  import sys
 diff --git a/port-runtime/integration/city_neon_vivid.py b/port-runtime/integration/city_neon_vivid.py
 --- a/port-runtime/integration/city_neon_vivid.py
 +++ b/port-runtime/integration/city_neon_vivid.py
@@ -148,6 +193,25 @@ new file mode 100644
 diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
 --- a/r11-overrides/manifest.json
 +++ b/r11-overrides/manifest.json
+@@ -38,14 +38,14 @@
+   {
+     "phase": "pre",
+     "path": "port-input/pad.c",
+-    "sha256": "b00583e9b024d31e0b40f4b9411e65f008980fbe30e76c13c7aa476d1b9c0601",
+-    "bytes": 47615
++    "sha256": "71b5cdcff6f2b8bfc4944a3bfd2a540a2ff4586c7702c58af9b5e07896af551a",
++    "bytes": 48318
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/pad.h",
+-    "sha256": "4e53d512abfea44ab624c3395630922e6cba8b044b500f3753e705f62246fc61",
+-    "bytes": 7412
++    "sha256": "c02521b534073aab959c3a6d4efdfea2083f6a88497f47c1f59c2594b60e991d",
++    "bytes": 7463
+   },
+   {
+     "phase": "pre",
 @@ -356,8 +356,8 @@
    {
      "phase": "pre",
@@ -159,6 +223,16 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
    },
    {
      "phase": "pre",
+@@ -404,7 +404,7 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/widescreen.c",
+-    "sha256": "17127216d935ba4cafabce41ca7a84731ce3586250c2dd02ffc63b5523e17632",
+-    "bytes": 29656
++    "sha256": "e7dc2aecb435a216fc889248b8c47871bdbc4b2f49e58a4347f0ed99a7a60b3e",
++    "bytes": 30737
+   }
+ ]
 diff --git a/r11-overrides/pre/ios-runtime-draft/texmod.c b/r11-overrides/pre/ios-runtime-draft/texmod.c
 --- a/r11-overrides/pre/ios-runtime-draft/texmod.c
 +++ b/r11-overrides/pre/ios-runtime-draft/texmod.c
@@ -316,6 +390,129 @@ diff --git a/r11-overrides/pre/ios-runtime-draft/texmod.c b/r11-overrides/pre/io
          }
      }
      free(c);
+diff --git a/r11-overrides/pre/ios-runtime-draft/widescreen.c b/r11-overrides/pre/ios-runtime-draft/widescreen.c
+--- a/r11-overrides/pre/ios-runtime-draft/widescreen.c
++++ b/r11-overrides/pre/ios-runtime-draft/widescreen.c
+@@ -253,7 +253,25 @@
+      !isfinite(LDF32(cm+0x20u+4*i))||!isfinite(LDF32(cm+0x10u+4*i))||
+      fabsf(f[i]-LDF32(cm+0x20u+4*i))>.001f||fabsf(u[i]-LDF32(cm+0x10u+4*i))>.001f){f_524930(c);return;}
+  }
++ /* Ease only the existing safe pitch correction as committed gaze
++  * hands over. Use the actual pad quiet-release clock (no camera state).
++  * Near walls/offscreen keep full original safety, never delay collision. */
++ float original_f[3],original_u[3];memcpy(original_f,f,sizeof f);memcpy(original_u,u,sizeof u);
+  if(!usm_camera_root_guard(root,f,u)){f_524930(c);return;}
++ float depth=usm_camera_dot3(root,original_f);
++ if(depth>2.f&&isfinite(depth)&&fabsf(usm_camera_dot3(root,original_u))<.85f*.55430905f*depth){
++  float amount=usm_pad_camera_handoff_amount(usm_now_ns());
++  float ndc=fabsf(usm_camera_dot3(root,original_u))/(.55430905f*depth);
++  float near=fminf(1.f,fmaxf(0.f,(2.3f-depth)/.3f));
++  float edge=fminf(1.f,fmaxf(0.f,(ndc-.70f)/.15f));
++  float urgent=fmaxf(near,edge);amount=fmaxf(amount,urgent*urgent*(3.f-2.f*urgent));
++  if(amount<=0.f){f_524930(c);return;}
++  if(amount<1.f){
++   float turn=atan2f(usm_camera_dot3(f,original_u),usm_camera_dot3(f,original_f))*amount;
++   float cs=cosf(turn),sn=sinf(turn);
++   for(unsigned i=0;i<3;i++){f[i]=cs*original_f[i]+sn*original_u[i];u[i]=cs*original_u[i]-sn*original_f[i];}
++  }
++ }
+  for(unsigned i=0;i<3;i++){STF32(target+4*i,e[i]+f[i]);STF32(up+4*i,u[i]);}
+  f_524930(c);
+  for(unsigned i=0;i<3;i++){STF32(target+4*i,orig_target[i]);STF32(up+4*i,orig_up[i]);}
+diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/pad.c
+--- a/r11-overrides/pre/port-input/pad.c
++++ b/r11-overrides/pre/port-input/pad.c
+@@ -664,6 +664,20 @@
+  if(ready&&(orbit_hold||gc_orbit_hold))orbit_follow_released=true;
+  pthread_mutex_unlock(&lock);return ready;
+ }
++/* Return the optical handoff amount from the already-committed manual
++ * release clock. Only the verified camera calls this after follow_ready;
++ * explicit Center, menu/context resets, and a fresh user look keep their
++ * existing semantics. No new camera or input state is introduced. */
++float usm_pad_camera_handoff_amount(uint64_t now){
++ pthread_mutex_lock(&lock);
++ float amount=1.f;
++ if(orbit_follow_released&&orbit_manual_ns&&now>=orbit_manual_ns&&touch_mode==USM_TOUCH_WORLD&&!menu_open){
++  uint64_t age=now-orbit_manual_ns;
++  float p=age>UINT64_C(1200000000)?fminf((float)(age-UINT64_C(1200000000))/240000000.f,1.f):0.f;
++  amount=p*p*(3.f-2.f*p);
++ }
++ pthread_mutex_unlock(&lock);return amount;
++}
+ void usm_orbit_hold_clear(void){pthread_mutex_lock(&lock);orbit_hold=gc_orbit_hold=orbit_follow_released=false;orbit_manual_ns=0;drag.prior_orbit=false;pthread_mutex_unlock(&lock);}
+ 
+ /* UIKit/render threads exchange a bounded copy under a dedicated short lock. */
+diff --git a/r11-overrides/pre/port-input/pad.h b/r11-overrides/pre/port-input/pad.h
+--- a/r11-overrides/pre/port-input/pad.h
++++ b/r11-overrides/pre/port-input/pad.h
+@@ -121,6 +121,7 @@
+ bool usm_pad_camera_begin_traversal(uint64_t owner,uint64_t now);
+ bool usm_pad_camera_manual_owned(void);
+ bool usm_pad_camera_follow_ready(uint64_t now);
++float usm_pad_camera_handoff_amount(uint64_t now);
+ void usm_pad_camera_delta(uint64_t owner,float dx,float dy,uint64_t now);
+ void usm_pad_camera_end(uint64_t owner,bool commit);
+ 
+diff --git a/simulator-smoke/camera_projection_fixture/pad.h b/simulator-smoke/camera_projection_fixture/pad.h
+--- a/simulator-smoke/camera_projection_fixture/pad.h
++++ b/simulator-smoke/camera_projection_fixture/pad.h
+@@ -5,3 +5,4 @@
+ int usm_pad_hero_slot_get(void);int usm_pad_context_mode(void);bool usm_pad_menu_is_open(void);bool usm_pad_actual_combat(void);bool usm_pad_actual_swing(void);USMPad usm_pad_snapshot(void);
+ 
+ bool usm_pad_camera_manual_owned(void);bool usm_pad_camera_follow_ready(uint64_t now);
++float usm_pad_camera_handoff_amount(uint64_t now);
+diff --git a/simulator-smoke/camera_projection_fixture/test.c b/simulator-smoke/camera_projection_fixture/test.c
+--- a/simulator-smoke/camera_projection_fixture/test.c
++++ b/simulator-smoke/camera_projection_fixture/test.c
+@@ -29,6 +29,8 @@
+ static bool quiet_release,prior_manual;
+ bool usm_pad_camera_manual_owned(void){return orbit||prior_manual;}
+ bool usm_pad_camera_follow_ready(uint64_t t){if(t&&quiet_release&&orbit){orbit=false;prior_manual=true;}return t&&!orbit;}
++static uint64_t handoff_start;
++float usm_pad_camera_handoff_amount(uint64_t t){if(!handoff_start||t<handoff_start)return 1.f;float p=fminf((float)(t-handoff_start)/240000000.f,1.f);return p*p*(3.f-2.f*p);}
+ void fo_53a930(Ctx*c){(void)c;observed=LDF32(0x95fc5c);}
+ void fo_521aa0(Ctx*c){(void)c;}
+ void f_524930(Ctx*c){look_calls++;uint32_t e=ARG(1),t=ARG(2),u=ARG(3);for(unsigned i=0;i<3;i++){look_forward[i]=LDF32(t+4*i)-LDF32(e+4*i);look_up[i]=LDF32(u+4*i);}}
+@@ -188,11 +190,37 @@
+  }
+  printf("R32 post-collision root screen clamp %u Hz %.3f -> %.3f NDC; original eye/matrix/manual/script parity PASS\n",hz,oldy,newy);
+ }
++static void handoff_case(unsigned hz){
++ init();STF32(0x95fc5c,1.570796327f);STF32(0x921e24,1.f);
++ Ctx c={.esp=SP};ST32(SP,0x4b655b);ST32(SP+4,CM+0x30);ST32(SP+8,SP+0x24);ST32(SP+12,SP+0x18);
++ // Same-pose owner replay before/after quiet grace: depth 3.4m, root NDC -.621.
++ float root_y=-.6206f*3.4f*.55430905f;
++ STF32(CM+0x30,0);STF32(CM+0x34,0);STF32(CM+0x38,0);
++ STF32(HM+0x30,0);STF32(HM+0x34,root_y);STF32(HM+0x38,3.4f);
++ STF32(CM+0x20,0);STF32(CM+0x24,0);STF32(CM+0x28,1);
++ STF32(CM+0x10,0);STF32(CM+0x14,1);STF32(CM+0x18,0);
++ STF32(SP+0x24,0);STF32(SP+0x28,0);STF32(SP+0x2c,1);
++ STF32(SP+0x18,0);STF32(SP+0x1c,1);STF32(SP+0x20,0);
++ uint64_t dt=1000000000ull/hz;unsigned char orig[60];memcpy(orig,guest+CM,60);
++ usm_cinematic_lookat(&c);float full=look_forward[1];assert(full<-.08f);
++ orbit=true;guest[CAM+0x1cc]=1;now+=dt;usm_cinematic_lookat(&c);assert(near(look_forward[1],0));
++ orbit=false;guest[CAM+0x1cc]=0;now+=dt;handoff_start=now;usm_cinematic_lookat(&c);assert(near(look_forward[1],0));
++ float prev=0,maxstep=0;for(unsigned i=0;i<=hz/2;i++){now+=dt;usm_cinematic_lookat(&c);float val=look_forward[1];assert(val<=prev+.0001f&&val>=full-.0001f);maxstep=fmaxf(maxstep,fabsf(val-prev));prev=val;}
++ assert(near(prev,full)&&!memcmp(orig,guest+CM,60));assert(maxstep<fabsf(full)*.25f);
++ // New manual gesture is immediate; urgent near/wall correction never delayed.
++ orbit=true;guest[CAM+0x1cc]=1;now+=dt;usm_cinematic_lookat(&c);assert(near(look_forward[1],0));
++ orbit=false;guest[CAM+0x1cc]=0;STF32(HM+0x38,1.5f);now+=dt;handoff_start=now;usm_cinematic_lookat(&c);assert(look_forward[1]<full);
++ // Unsafe mode ends a pending handoff, next valid world receives ordinary safety.
++ STF32(HM+0x38,3.4f);orbit=true;guest[CAM+0x1cc]=1;now+=dt;usm_cinematic_lookat(&c);
++ orbit=false;guest[CAM+0x1cc]=0;menu=true;handoff_start=0;now+=dt;usm_cinematic_lookat(&c);assert(near(look_forward[1],0));
++ menu=false;now+=dt;usm_cinematic_lookat(&c);assert(near(look_forward[1],full));
++ printf("R36 %u Hz owner quiet-follow optical handoff %.4f -> %.4f max step %.4f; urgent wall, script, manual, native eye parity PASS\n",hz,0.f,full,maxstep);
++}
+ int main(void){
+  for(int mode=1;mode<=3;mode++){
+   unsigned hz=usm_fps_mode_native(mode)?60:30;
+   assert(usm_fps_mode_cap(mode)==(mode==1?30:60));
+-  zip_case(hz);proximity_case(hz);proximity_entry_case(hz);steep_guard_case();root_guard_case(hz);init();uint64_t start=now;float f=0;
++  handoff_case(hz);zip_case(hz);proximity_case(hz);proximity_entry_case(hz);steep_guard_case();root_guard_case(hz);init();uint64_t start=now;float f=0;
+   for(unsigned i=0;i<=hz;i++){
+    now=start+1000000000ull*i/hz;
+    assert(near(project(0x540414,.8f),stock(.8f))); // legitimate alternate native zoom
 diff --git a/simulator-smoke/compile_r11_device.sh b/simulator-smoke/compile_r11_device.sh
 --- a/simulator-smoke/compile_r11_device.sh
 +++ b/simulator-smoke/compile_r11_device.sh
