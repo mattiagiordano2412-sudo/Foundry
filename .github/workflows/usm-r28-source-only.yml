@@ -439,6 +439,7 @@ jobs:
             base/simulator-smoke/out/shell/missing.json
             base/simulator-smoke/out/shell/fixture.json
             base/simulator-smoke/out/shell/terminal.json
+            base/simulator-smoke/out/shell/session.json
             base/simulator-smoke/out/shell/crime-overlay.png
             base/simulator-smoke/out/shell/*.png
             base/simulator-smoke/out/shell/shell-run.log

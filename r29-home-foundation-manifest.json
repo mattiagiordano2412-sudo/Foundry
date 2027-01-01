@@ -20,8 +20,8 @@
   {
     "path": "port-runtime/integration/adapt.py",
     "before": "5e712e66cc4d790faadee482e033f19054744a513fe642c767c46b42b54b67e5",
-    "after": "51801bbd331782466f01f98295045e403bd2115f63bf7dac184ce5c6254051cc",
-    "bytes": 53689
+    "after": "392011f133839eaf64ffad09e64aa752cc3773e200848a70ccedc8a144725bcf",
+    "bytes": 53907
   },
   {
     "path": "port-runtime/integration/com_session.h",
@@ -182,14 +182,14 @@
   {
     "path": "port-runtime/integration/session_crt_owner.c",
     "before": null,
-    "after": "fa2c342477dd8d51deb6f60c6c32ef79901bc74281bf9d16d5643a41aa4f0fe6",
-    "bytes": 1512
+    "after": "19cbbeb0a8a315211403d30bac5cd423ddef74bd640c226baf0efaf3f95fbe08",
+    "bytes": 1882
   },
   {
     "path": "port-runtime/integration/session_crt_owner.h",
     "before": null,
-    "after": "6c0fc7cd4735d98f727b81daa83be4c1c0453fe40562650701a2431b302e2d66",
-    "bytes": 598
+    "after": "5ab98f3c8f064147860feb56501aa8b1b35793fcddcf2313cb498e77efb73f4d",
+    "bytes": 674
   },
   {
     "path": "port-runtime/integration/texture_session.h",
@@ -218,7 +218,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "656d7743db4baf647501c49f055e4de28d261cecb3b87751a1a280ceb4f6574f",
-    "after": "cc2f29db0849ff70a9c966fb448e6275f4379430784f0d0763163cd38543b7da",
+    "after": "94d8228790d222585a4ef66b23550206c60cc857987ff06b5fd4dd828d42bd18",
     "bytes": 12310
   },
   {
@@ -238,6 +238,12 @@
     "before": "9430d90fe45977c93029fb8e065963dee66ccdd49e2cc87ae4ea72cda52dd3ef",
     "after": "434a6b8cf2faa87cdaefb1ead905386abc6531502dd203e7274befebcbdfd46b",
     "bytes": 194231
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
+    "before": "a5a06781f04db5c1cb8f197127b7f4265532fa275d2bf5da3d5b89a46abf860e",
+    "after": "75a981996b9753e155146c125f4148d613a63616ced685031ac034966c206b80",
+    "bytes": 91006
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/android_heap.c",
@@ -372,10 +378,16 @@
     "bytes": 27628
   },
   {
+    "path": "simulator-smoke/shell_fixture.m",
+    "before": "b5448b4cf670f82f1ecbaf55b5b2626ffb2979d3d9dded289b4d0efcb4db42e6",
+    "after": "5a8ce1ee428429d23515675e88b3d449d0a80d317148dfa95fa7715407368756",
+    "bytes": 52459
+  },
+  {
     "path": "simulator-smoke/shell_test.sh",
     "before": "d1727c281b8fec67ccf08d235bf508d56158aadbcbf8508691a484a2e24630fa",
-    "after": "fb62241b32f06483d1c9d7b70fcfbfff1052eac83921575fb2f651c8255d8d4f",
-    "bytes": 10996
+    "after": "9260b90e382645514ca818b61f443260fc8ede0c66b65c7f370f0e8e913dd108",
+    "bytes": 11335
   },
   {
     "path": "simulator-smoke/test_engine_lifecycle_v2.c",

@@ -165,7 +165,7 @@
  # Allocation failure may arise before the first guest frame, especially when
  # other iOS apps consume memory. Do not retry a partially initialized guest or
  # abort the whole UIKit process; use the existing terminal worker path.
-@@ -596,3 +679,142 @@
+@@ -596,3 +679,144 @@
  # Signed Settings-only page graph, no graph means unchanged ID14/native menu.
  from integrate_ui_graph import options as transform_signed_graph
  edit('options_menu.c',transform_signed_graph)
@@ -229,8 +229,10 @@
 + __atomic_sub_fetch(&g_game_bytes,(uint32_t)lease.bytes,__ATOMIC_RELAXED);return true;
 +}
 +bool usm_game_allocator_session_retire(uint64_t generation){
-+ size_t count=0,bytes=0;
-+ if(!generation||!usm_heap_session_count(&count,&bytes)||!usm_crt_owner_close(generation,true,count,check_game_lease,release_game_lease,NULL))return false;
++ size_t count=0,bytes=0,leases=0,lease_bytes=0;
++ if(!generation||!usm_heap_session_count(&count,&bytes)||!usm_crt_owner_snapshot(generation,&leases,&lease_bytes))return false;
++ vlog("SESSION arena audit: chunks=%zu chunk_bytes=%zu CRT leases=%zu CRT bytes=%zu\n",count,bytes,leases,lease_bytes);
++ if(!usm_crt_owner_close(generation,true,count,check_game_lease,release_game_lease,NULL))return false;
 + return usm_heap_session_count(&count,&bytes)&&!count&&!bytes&&!__atomic_load_n(&g_game_bytes,__ATOMIC_RELAXED);
 +}
 +''')
@@ -882,7 +884,7 @@
 +#endif
 --- /dev/null
 +++ b/port-runtime/integration/session_crt_owner.c
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,32 @@
 +#include "session_crt_owner.h"
 +#include <stdlib.h>
 +#include <stdatomic.h>
@@ -908,9 +910,16 @@
 + if(ok){atomic_store(&current,NULL);free(d);}
 + pthread_mutex_unlock(&supervisor);return ok;
 +}
++
++bool usm_crt_owner_snapshot(uint64_t generation,size_t*count,size_t*bytes){
++ if(!count||!bytes)return false;
++ pthread_mutex_lock(&supervisor);USMAllocDomain*d=atomic_load(&current);bool ok=d&&d->generation==generation;
++ if(ok){pthread_mutex_lock(&d->lock);*count=d->count;*bytes=d->bytes;pthread_mutex_unlock(&d->lock);}
++ pthread_mutex_unlock(&supervisor);return ok;
++}
 --- /dev/null
 +++ b/port-runtime/integration/session_crt_owner.h
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,12 @@
 +#ifndef USM_SESSION_CRT_OWNER_H
 +#define USM_SESSION_CRT_OWNER_H
 +#include "session_alloc_domain.h"
@@ -920,6 +929,7 @@
 +bool usm_crt_owner_track(void *p,size_t bytes);
 +bool usm_crt_owner_replace(void *old,void *next,size_t bytes);
 +bool usm_crt_owner_forget(void *p,size_t bytes);
++bool usm_crt_owner_snapshot(uint64_t generation,size_t*count,size_t*bytes);
 +bool usm_crt_owner_close(uint64_t generation,bool all_borrows_closed,size_t actual,USMAllocCheck check,USMAllocRelease release,void*context);
 +#endif
 --- /dev/null
@@ -1016,7 +1026,7 @@
    },
    {
      "phase": "pre",
-@@ -248,8 +248,8 @@
+@@ -248,14 +248,14 @@
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/USMApp.m",
@@ -1024,6 +1034,14 @@
 -    "bytes": 18718
 +    "sha256": "01843e4df898c0145dac86fe922758a3645e5c99db4856ec2009fbe82c420381",
 +    "bytes": 22840
+   },
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/options.c",
+-    "sha256": "a5a06781f04db5c1cb8f197127b7f4265532fa275d2bf5da3d5b89a46abf860e",
+-    "bytes": 90416
++    "sha256": "75a981996b9753e155146c125f4148d613a63616ced685031ac034966c206b80",
++    "bytes": 91006
    },
    {
      "phase": "post",
@@ -1798,6 +1816,21 @@
 + atomic_store(&update_title_seen,0);
 +#endif
 + return true;
++}
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
+@@ -1611,3 +1611,12 @@
+ 
+     cleanup_gui_gl_state();
+ }
++
++/* Called by the rendering owner while its original EAGL context is current.
++ * Do not change any persisted option, visual preset, or signed-font fault. */
++void usm_options_renderer_session_close(void){
++ if(s_prog)glDeleteProgram(s_prog);if(s_vbo)glDeleteBuffers(1,&s_vbo);if(s_vao)glDeleteVertexArrays(1,&s_vao);if(s_font_tex)glDeleteTextures(1,&s_font_tex);
++ s_prog=s_vbo=s_vao=s_font_tex=0;s_u_res=s_u_tex=s_u_mode=-1;s_vert_count=0;s_original_font=0;
++ g_open=g_tab=g_row=0;menu_confirm=-1;s_status_timer=0;atomic_store(&native_controls_request,false);
++ usm_pad_menu_set_open(false);
 +}
 --- /dev/null
 +++ b/r11-overrides/pre/ios-runtime-draft/android_heap.c
@@ -8287,8 +8320,89 @@
   if(attempt)return ready&&!live_room_closed();
   attempt=true;objective_opt_in=dr_obj_rule(&objective_rules,objective_digest);ready=setup(now);if(ready&&nearby){unsigned cfg=room_event();activeCapacity=cfg%10;if(duo_guide_expected)duo_guide_expected(cfg%10-1);event_open(cfg/10,cfg%10);original_event_open(cfg/10,cfg%10);
  #ifdef USM_R18_ORIGINAL_OBSERVATION
+--- a/simulator-smoke/shell_fixture.m
++++ b/simulator-smoke/shell_fixture.m
+@@ -4,6 +4,7 @@
+ #import <OpenGLES/EAGL.h>
+ #import "USMGLSurface.h"
+ #include "renderer_host.h"
++#include "engine_session_bridge.h"
+ #import "USMTouchView.h"
+ #include "ios_platform_api.h"
+ #include "mod_preset.h"
+@@ -35,6 +36,7 @@
+ static _Atomic unsigned updaterPrepareCalls,updaterPrepareReturned,updaterPreparedOffMain,updaterStackReady,fixtureStartCalls;
+ static unsigned updaterAttachCalls;
+ static BOOL updaterAttachMain,responsiveWhilePending,pauseWhilePending,resumeWhilePending,completionStayedPaused;
++static BOOL sessionFixtureMode(void){return [NSProcessInfo.processInfo.environment[@"USM_FIXTURE_SESSION_V2"] isEqualToString:@"1"];}
+ static BOOL terminalPrestartMode(void){return [NSProcessInfo.processInfo.environment[@"USM_FIXTURE_TERMINAL_PRESTART"] isEqualToString:@"1"];}
+ static void exercisePendingPrep(NSObject*delegate,UIViewController*vc,dispatch_semaphore_t releaseWorker);
+ static USMControlPolicy fixtureControl;static BOOL fixtureControlSelected;
+@@ -179,6 +181,18 @@
+  return pathsOK&&dimensionsOK;
+ }
+ void usm_ios_game_set_active(bool a,float refresh){(void)refresh;active=a;}
++/* Explicit synthetic native provider: the real UIKit controller and actual
++ * Home button are under test, never the translated game or physical iPhone. */
++static uint64_t v2Generation;static bool v2Proof;
++static bool v2Begin(void*unused,uint64_t generation,const char*g,const char*s,uint32_t w,uint32_t h){
++ (void)unused;v2Generation=generation;v2Proof=false;
++ if(!usm_ios_game_start(g,s,(int)w,(int)h))return false;
++ return usm_engine_v2_running(generation);
++}
++static bool v2Ready(void*unused,uint64_t generation){(void)unused;return v2Proof&&generation==v2Generation;}
++static void v2Active(void*unused,uint64_t generation,bool enabled,float hz){(void)unused;if(generation==v2Generation)usm_ios_game_set_active(enabled,hz);}
++static const USMSessionBackendV2 syntheticV2={USM_ENGINE_ABI_V2,sizeof(USMSessionBackendV2),v2Begin,v2Ready,v2Active,NULL};
++
+ static void writeResult(NSDictionary *r){
+  NSURL *url=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"shell-test.json"];
+  [[NSJSONSerialization dataWithJSONObject:r options:NSJSONWritingPrettyPrinted error:nil] writeToURL:url atomically:YES];
+@@ -261,13 +275,32 @@
+ @interface UIViewController (ShellFixtureLifecycle)
+ -(void)copyDiagnostics:(UIGestureRecognizer*)gesture;
+ @end
++static UIButton*findHomePlay(UIView*v){
++ if([v isKindOfClass:UIButton.class]&&[[(UIButton*)v titleForState:UIControlStateNormal] isEqualToString:@"GIOCA"])return (UIButton*)v;
++ for(UIView*c in v.subviews){UIButton*b=findHomePlay(c);if(b)return b;}return nil;
++}
++static unsigned fixtureHomeCycles;static BOOL fixtureHomeOK=YES;
++static void inspectV2Shell(uint64_t deadline){
++ UIViewController*vc=[UIApplication.sharedApplication.delegate window].rootViewController;
++ USMTouchView*t=(USMTouchView*)find(vc.view,USMTouchView.class);UIView*gl=find(vc.view,USMGLView.class);UIButton*play=findHomePlay(vc.view);
++ const USMEngineSessionV2*api=usm_engine_session_v2();uint64_t generation=0;USMSessionState state=api?api->state(&generation):USM_SESSION_BLOCKED;
++ if(state==USM_IN_GAME&&generation==fixtureHomeCycles+1&&!t.hidden&&!gl.hidden){
++   if(generation==6){writeResult(@{@"five_home_restarts":@(fixtureHomeOK&&fixtureHomeCycles==5),@"sessions":@(generation),@"engine_starts":@(atomic_load(&fixtureStartCalls)),@"preflight_once":@(atomic_load(&updaterPrepareCalls)==1&&updaterAttachCalls==1),@"scope":@"Actual UIKit Home flow, synthetic native engine only"});return;}
++   v2Proof=true;if(!usm_engine_v2_closing(generation,true,NULL)||!usm_engine_v2_closed(generation,NULL))fixtureHomeOK=NO;
++ }else if(state==USM_HOME&&generation==fixtureHomeCycles+1&&generation>0&&play&&!play.hidden&&t.hidden&&gl.hidden){
++   fixtureHomeOK=fixtureHomeOK&&!UIApplication.sharedApplication.idleTimerDisabled&&atomic_load(&fixtureStartCalls)==generation;
++   fixtureHomeCycles++;[play sendActionsForControlEvents:UIControlEventTouchUpInside];
++ }
++ if(fixtureNow()>=deadline||!fixtureHomeOK||state==USM_SESSION_BLOCKED){writeResult(@{@"five_home_restarts":@NO,@"sessions":@(generation),@"cycles":@(fixtureHomeCycles),@"state":@(state),@"scope":@"Actual UIKit Home flow, synthetic native engine only"});return;}
++ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{inspectV2Shell(deadline);});
++}
+ @interface TestObserver : NSObject
+ +(void)inspectFixtureWithDeadline:(uint64_t)deadline diagnosticAt:(uint64_t)nextDiagnostic first:(NSDictionary*)firstPhases;
+ @end
+ @implementation TestObserver
+-+(void)load{[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(launched:) name:UIApplicationDidFinishLaunchingNotification object:nil];}
+++(void)load{if(sessionFixtureMode())usm_engine_install_v2_backend(&syntheticV2);[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(launched:) name:UIApplicationDidFinishLaunchingNotification object:nil];}
+ +(void)launched:(NSNotification*)n {
+- (void)n;if(terminalPrestartMode())return;
++ (void)n;if(terminalPrestartMode())return;if(sessionFixtureMode()){dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{inspectV2Shell(fixtureNow()+30*NSEC_PER_SEC);});return;}
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,4*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+   uint64_t now=fixtureNow();
+   [self inspectFixtureWithDeadline:now+30*NSEC_PER_SEC diagnosticAt:now first:nil];
 --- a/simulator-smoke/shell_test.sh
 +++ b/simulator-smoke/shell_test.sh
+@@ -6,7 +6,7 @@
+ # Isolated test bundle only; never erase a simulator or touch any user install.
+ mkdir -p "$out"
+ rm -rf "$app"
+-rm -f "$out"/{missing,fixture,terminal}.json "$out"/{missing,fixture,terminal}.png "$out"/*-overlay.png "$out/touch-controls.png"
++rm -f "$out"/{missing,fixture,terminal,session}.json "$out"/{missing,fixture,terminal,session}.png "$out"/*-overlay.png "$out/touch-controls.png"
+ mkdir -p "$app"
+ cp port-app/Info.plist "$app/Info.plist"
+ /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier org.usm.shelltest' -c 'Set :CFBundleSupportedPlatforms:0 iPhoneSimulator' "$app/Info.plist"
 @@ -38,7 +38,7 @@
  # pad and preset. Only the absent guest engine, native stock observations,
  # signed update and network providers are explicit synthetic fixture stubs.
@@ -8298,6 +8412,34 @@
  -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework OpenGLES -framework GameController -framework AudioToolbox -o "$app/USM"
  xcrun simctl list devices available -j > "$out/devices.json"
  sim=${USM_SHELL_SIM_UDID:-$(python3 - "$out/devices.json" <<'PY'
+@@ -84,7 +84,7 @@
+             print(p.read_text(errors='replace')[:80000],flush=True)
+ PYDIAG
+ }
+-for mode in missing fixture terminal; do
++for mode in missing fixture terminal session; do
+  if [[ "$mode" == fixture ]]; then
+   mkdir -p "$app/game/Data" "$app/touch-icons"
+   # Synthetic PNG fixtures only; never copy original game artwork or audio.
+@@ -111,7 +111,7 @@
+   xcrun simctl uninstall "$sim" org.usm.shelltest || true
+   if xcrun simctl install "$sim" "$app" && container=$(xcrun simctl get_app_container "$sim" org.usm.shelltest data);then
+    test ! -f "$container/Documents/shell-test.json" || { echo "Unexpected stale fixture JSON in new install" >&2;exit 1; }
+-   if SIMCTL_CHILD_USM_FIXTURE_TERMINAL_PRESTART=$([[ "$mode" == terminal ]]&&echo 1||echo 0) xcrun simctl launch "$sim" org.usm.shelltest;then
++   if SIMCTL_CHILD_USM_FIXTURE_SESSION_V2=$([[ "$mode" == session ]]&&echo 1||echo 0) SIMCTL_CHILD_USM_FIXTURE_TERMINAL_PRESTART=$([[ "$mode" == terminal ]]&&echo 1||echo 0) xcrun simctl launch "$sim" org.usm.shelltest;then
+     for i in {1..90};do test -f "$container/Documents/shell-test.json" && break;sleep 1;done
+     test ! -f "$container/Documents/shell-test.json" || break
+    fi
+@@ -139,7 +139,8 @@
+ def landscape_aspect(size):
+     return max(size)/min(size)
+ p=Path(sys.argv[1]);m=json.loads((p/'missing.json').read_text());f=json.loads((p/'fixture.json').read_text())
+-t=json.loads((p/'terminal.json').read_text());print(json.dumps({'missing':m,'fixture':f,'terminal':t},indent=2))
++t=json.loads((p/'terminal.json').read_text());session=json.loads((p/'session.json').read_text());print(json.dumps({'missing':m,'fixture':f,'terminal':t,'session':session},indent=2))
++assert session.get('five_home_restarts') is True and session.get('sessions')==6 and session.get('engine_starts')==6 and session.get('preflight_once') is True,session
+ required_missing=('controls','missing_rejected','system_restored')
+ required_fixture=('controls','fixture_start','preset','surface','pause','resume','end_session','icons_loaded','context_visibility','contextual_controls','original_crime_controls','layout_bounds','overlay_snapshots','map_accessible_close','stock_affordance','joystick_handoff','immediate_pause_touch','boost_touch','boost_slide_reanchor','traversal_camera_ownership','escape_touch','controller_reset','controller_generation','terminal_diagnostic_fence','terminal_lobby_timer','updater_stub_initialized','active_system_policy','startup_ready','startup_concurrency','inactive_open_fenced')
+ failed=[f'missing.{k}' for k in required_missing if m.get(k) is not True]+[f'fixture.{k}' for k in required_fixture if f.get(k) is not True]
 --- /dev/null
 +++ b/simulator-smoke/test_engine_lifecycle_v2.c
 @@ -0,0 +1,21 @@
