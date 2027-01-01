@@ -50,8 +50,8 @@
   {
     "path": "port-runtime/integration/cinematic_camera.py",
     "before": "02411711e00232fd3826ac3854ca7ca0657bbf338981a789dc780cf3f0e55b71",
-    "after": "fefa5464b494c85207aacdebde0bb62359fcd4532862791ea59bb4734e601537",
-    "bytes": 27814
+    "after": "2533f78580996a1be62e619d2c80250fd39c8a076fdb586a4a238b7a326bb050",
+    "bytes": 30859
   },
   {
     "path": "port-runtime/integration/engine_lifecycle_v2.c",
@@ -74,7 +74,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "6e24d91983bde878e983b5fb5871cd91f8c050b2a780fa5874f129b713549d75",
-    "after": "7c52a1931d837f2898b3ef411a5ba9405fd4acfe1683f975e40b667d124595cf",
+    "after": "ab7d69c53d7e1ea58d433a3d8597fd2aaaeb1a2cfcb40db234b9ae88505aad28",
     "bytes": 12311
   },
   {
@@ -116,8 +116,8 @@
   {
     "path": "r11-overrides/pre/ios-runtime-draft/widescreen.c",
     "before": "8c67a109fea3786d957822abfea788af822ee56b1d6dacab7233fa5339f1cd1e",
-    "after": "7723775dda6e9e7815719b7ae593149aab33d0fd0e035aff740dcccb7de754ea",
-    "bytes": 27174
+    "after": "17127216d935ba4cafabce41ca7a84731ce3586250c2dd02ffc63b5523e17632",
+    "bytes": 29656
   },
   {
     "path": "r11-overrides/pre/port-input/USMTouchView.m",
@@ -152,8 +152,14 @@
   {
     "path": "simulator-smoke/camera_projection_fixture/test.c",
     "before": "1f0b5f26306a8468691f2fafb6692f98911796cebce41a6e3c5996e688b77f49",
-    "after": "afc54927aab3e4f66a5de5fa3edf8fbafa919f127093d683cccaab359f0f99f6",
-    "bytes": 17227
+    "after": "ec23959dc1d67ed644f64a85bc8fab25e3204bfb47b04444220273f084e00a19",
+    "bytes": 20846
+  },
+  {
+    "path": "simulator-smoke/camera_projection_fixture/usm_android.h",
+    "before": "4fa61d90461c283f0c0326c4099831852b65838bf7efd1b8f05d99ef8fe94d5e",
+    "after": "61d4ad884fca72571d1bc6c3385517eedbfb338a8df90693854db4fc6ea99dc6",
+    "bytes": 632
   },
   {
     "path": "simulator-smoke/compile_r11_device.sh",
