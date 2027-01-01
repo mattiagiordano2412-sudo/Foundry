@@ -1,0 +1,80 @@
+[
+  {
+    "path": "port-runtime/integration/adapt.py",
+    "before": "5e712e66cc4d790faadee482e033f19054744a513fe642c767c46b42b54b67e5",
+    "after": "46409d6fddcec4f0018e29cefa57d700aa64c910cce1e7150379ec12558a1c51",
+    "bytes": 41276
+  },
+  {
+    "path": "port-runtime/integration/engine_lifecycle_v2.c",
+    "before": null,
+    "after": "189d7a0459da81c1b3f866fda402a28a446bb5d0bfab5115454d31c634d29cf2",
+    "bytes": 3807
+  },
+  {
+    "path": "port-runtime/integration/engine_lifecycle_v2.h",
+    "before": null,
+    "after": "2bed654eb498975be57f6d19105c20f1f1a80eb6e94c59a18123b5d9042953fd",
+    "bytes": 1715
+  },
+  {
+    "path": "port-runtime/integration/exit_registry.c",
+    "before": null,
+    "after": "86896b9c7d77e78bfe2c63999a5292439399ba7e78e1ca7ddec1d53f8929ff81",
+    "bytes": 1660
+  },
+  {
+    "path": "port-runtime/integration/exit_registry.h",
+    "before": null,
+    "after": "4f84b4cacb5d551c5423efb20e1d1cfa073b2b12840038e24e8abf443f91520a",
+    "bytes": 908
+  },
+  {
+    "path": "port-runtime/ios/USMGLSurface.h",
+    "before": "27376d00502d6d3c095d3b9cef9ec274d64fdcd9f6c70edcf5bdf9cdf4a27b32",
+    "after": "f38b3ccd991594ed2439a000576321da0f1cd62fa2aa6d0ac9184e77e7644263",
+    "bytes": 606
+  },
+  {
+    "path": "port-runtime/ios/USMGLSurface.m",
+    "before": "f4a724698078758552aa07763816a3964c7f478727bba83ed0bf96a3dcbb3880",
+    "after": "c49f984bc4959dd30e5beb0c093566332f97e4fd82f2f0f6481bcec83ec6b581",
+    "bytes": 8698
+  },
+  {
+    "path": "simulator-smoke/compile_r11_device.sh",
+    "before": "dd34c9396aa5aadc110bb5ec8d7e9e30079eeabe2919bdea59b131c1e3a08037",
+    "after": "e22707506ee1527f7dc1f0897c980c41ab55158696ed87b62ce76445d78baefb",
+    "bytes": 18870
+  },
+  {
+    "path": "simulator-smoke/compile_r5_runtime.sh",
+    "before": "a1449a6a57f4d1b1e176fa6dcf90ac4a9e7826ea37de29f0fbfe4b4e01fd1806",
+    "after": "18ee341aceb175188652ba0386258b9626b077bf999af8a3905533de3d3bf547",
+    "bytes": 5530
+  },
+  {
+    "path": "simulator-smoke/compile_r6_runtime.sh",
+    "before": "dc9f2be0d36c52e8a2ef713a00faac77eae3a34e96fc8a62e2d913d8bdf74cd9",
+    "after": "5d33663a00f942a71a5d5e0cbcc7ea2b74cbca461d1d9d89338421fb1bd6820e",
+    "bytes": 18293
+  },
+  {
+    "path": "simulator-smoke/compile_runtime.sh",
+    "before": "157edbf71288d9891ac95e8753d0651297a06423ec7d1f9809e0a9b4ae8375ce",
+    "after": "b59fb95f449be01dde26423e8cf040ca1e47a66861825b95209437497f9dc527",
+    "bytes": 6155
+  },
+  {
+    "path": "simulator-smoke/test_engine_lifecycle_v2.c",
+    "before": null,
+    "after": "edaa877e1d377bab9d1926a55ac3869fa563df0fb67a2ab6ce0ad018c0c96166",
+    "bytes": 2145
+  },
+  {
+    "path": "simulator-smoke/test_exit_registry.c",
+    "before": null,
+    "after": "e91bc91fc7e63171fef54db56a7ea6328fea919a1d262a6d0265fcd6f79ed34a",
+    "bytes": 958
+  }
+]

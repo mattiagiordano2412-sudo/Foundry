@@ -1,0 +1,355 @@
+--- a/port-runtime/integration/adapt.py
++++ b/port-runtime/integration/adapt.py
+@@ -207,6 +207,34 @@
+ '''
+  return s
+ edit('android_platform.c',platform)
++# CRT exit registrations are native-owned and dynamically sized. A full table
++# must report failure; the fixed 512-entry table silently lost destructors.
++old_exit_registry = r'''static uint32_t g_onexit[512];
++static unsigned g_nonexit;
++static void _onexit(Ctx* c) {
++    if (g_nonexit < 512) g_onexit[g_nonexit++] = ARG(0);
++    c->eax = ARG(0);
++}
++void crt_run_onexit(void) {
++    while (g_nonexit) guest_call(g_onexit[--g_nonexit], 0, NULL);
++}
++'''
++new_exit_registry = r'''#include "exit_registry.h"
++static USMExitRegistry exit_registry = USM_EXIT_REGISTRY_INIT;
++static void _onexit(Ctx* c) {
++    uint32_t entry=ARG(0);
++    c->eax=usm_exit_register(&exit_registry,entry)?entry:0;
++}
++static bool invoke_exit_callback(uint32_t entry,void* context){
++    (void)context;guest_call(entry,0,NULL);return true;
++}
++void crt_run_onexit(void) {
++    if(!usm_exit_drain(&exit_registry,invoke_exit_callback,NULL))
++        fatal("Impossibile completare la chiusura del gioco.");
++}
++'''
++edit('shims_crt.c',lambda s:exactly(s,old_exit_registry,new_exit_registry))
++
+ # Allocation failure may arise before the first guest frame, especially when
+ # other iOS apps consume memory. Do not retry a partially initialized guest or
+ # abort the whole UIKit process; use the existing terminal worker path.
+--- /dev/null
++++ b/port-runtime/integration/engine_lifecycle_v2.c
+@@ -0,0 +1,62 @@
++#include "engine_lifecycle_v2.h"
++#include <stddef.h>
++#include <math.h>
++static void publish(USMSessionHostV2 h,uint64_t g,USMSessionState state,const char*reason){if(h.changed)h.changed(h.context,g,state,reason);}
++bool usm_session_bind_v2(USMSessionCoordinatorV2*s,const USMSessionBackendV2*b,const USMSessionHostV2*h){
++ if(!s||!b||!h||b->abi_version!=USM_ENGINE_ABI_V2||h->abi_version!=USM_ENGINE_ABI_V2||b->size<sizeof(*b)||h->size<sizeof(*h)||!b->begin||!b->ready_for_next||!b->active||!h->changed)return false;
++ pthread_mutex_lock(&s->lock);
++ bool ok=!s->backend&&s->state==USM_HOME&&!s->generation;
++ if(ok){s->backend=b;s->host=*h;}
++ pthread_mutex_unlock(&s->lock);return ok;
++}
++uint64_t usm_session_start_v2(USMSessionCoordinatorV2*s,const char*g,const char*d,uint32_t w,uint32_t h){
++ if(!s||!g||!d||g[0]!='/'||d[0]!='/'||w<160||w>4096||h<90||h>4096)return 0;
++ pthread_mutex_lock(&s->lock);
++ if(!s->backend||s->state!=USM_HOME||s->generation==UINT64_MAX||s->checking){pthread_mutex_unlock(&s->lock);return 0;}
++ uint64_t e=++s->generation;s->state=USM_RESTARTING;s->normal_close=false;
++ const USMSessionBackendV2*b=s->backend;USMSessionHostV2 host=s->host;
++ pthread_mutex_unlock(&s->lock);publish(host,e,USM_RESTARTING,NULL);
++ bool begun=b->begin(b->context,e,g,d,w,h);
++ pthread_mutex_lock(&s->lock);
++ bool block=!begun&&s->generation==e&&s->state==USM_RESTARTING;
++ if(block)s->state=USM_SESSION_BLOCKED;
++ bool ok=begun&&s->generation==e&&s->state!=USM_SESSION_BLOCKED;
++ pthread_mutex_unlock(&s->lock);if(block)publish(host,e,USM_SESSION_BLOCKED,"Avvio non riuscito");return ok?e:0;
++}
++bool usm_session_running_v2(USMSessionCoordinatorV2*s,uint64_t e){
++ if(!s||!e)return false;
++ pthread_mutex_lock(&s->lock);bool ok=s->generation==e&&s->state==USM_RESTARTING;USMSessionHostV2 h=s->host;
++ if(ok)s->state=USM_IN_GAME;
++ pthread_mutex_unlock(&s->lock);if(ok)publish(h,e,USM_IN_GAME,NULL);return ok;
++}
++bool usm_session_closing_v2(USMSessionCoordinatorV2*s,uint64_t e,bool normal,const char*reason){
++ if(!s||!e)return false;
++ pthread_mutex_lock(&s->lock);bool ok=s->generation==e&&(s->state==USM_RESTARTING||s->state==USM_IN_GAME);USMSessionHostV2 h=s->host;
++ if(ok){s->state=USM_CLOSING_SESSION;s->normal_close=normal;}
++ pthread_mutex_unlock(&s->lock);if(ok)publish(h,e,USM_CLOSING_SESSION,reason);return ok;
++}
++bool usm_session_closed_v2(USMSessionCoordinatorV2*s,uint64_t e,const char*reason){
++ if(!s||!e)return false;
++ pthread_mutex_lock(&s->lock);
++ if(s->state!=USM_CLOSING_SESSION||s->generation!=e||s->checking||!s->backend){pthread_mutex_unlock(&s->lock);return false;}
++ s->checking=true;bool normal=s->normal_close;const USMSessionBackendV2*b=s->backend;USMSessionHostV2 h=s->host;
++ pthread_mutex_unlock(&s->lock);
++ bool proof=b->ready_for_next(b->context,e);
++ pthread_mutex_lock(&s->lock);s->checking=false;
++ bool ok=s->generation==e&&s->state==USM_CLOSING_SESSION&&normal&&proof;
++ s->state=ok?USM_HOME:USM_SESSION_BLOCKED;s->normal_close=false;
++ pthread_mutex_unlock(&s->lock);publish(h,e,ok?USM_HOME:USM_SESSION_BLOCKED,ok?NULL:reason);return ok;
++}
++void usm_session_active_v2(USMSessionCoordinatorV2*s,bool active,float hz){
++ if(!s||!isfinite(hz))return;
++ pthread_mutex_lock(&s->lock);const USMSessionBackendV2*b=s->backend;uint64_t e=s->generation;
++ bool allowed=b&&(s->state==USM_RESTARTING||s->state==USM_IN_GAME);
++ pthread_mutex_unlock(&s->lock);
++ /* During terminal drain, the renderer must finish its final frame. The host
++  * hides input at CLOSING, and the backend retires the renderer when joined. */
++ if(allowed)b->active(b->context,e,active,hz);
++}
++USMSessionState usm_session_state_v2(USMSessionCoordinatorV2*s,uint64_t*e){
++ if(!s)return USM_SESSION_BLOCKED;
++ pthread_mutex_lock(&s->lock);USMSessionState state=s->state;if(e)*e=s->generation;pthread_mutex_unlock(&s->lock);return state;
++}
+--- /dev/null
++++ b/port-runtime/integration/engine_lifecycle_v2.h
+@@ -0,0 +1,38 @@
++#ifndef USM_ENGINE_LIFECYCLE_V2_H
++#define USM_ENGINE_LIFECYCLE_V2_H
++#include <stdbool.h>
++#include <stdint.h>
++#include <pthread.h>
++/* Version 2 is an in-process session contract. The immutable engine verifier
++ * remains process-scoped; the backend owns all game-session resources. */
++#define USM_ENGINE_ABI_V2 2u
++typedef enum { USM_HOME, USM_RESTARTING, USM_IN_GAME, USM_CLOSING_SESSION, USM_SESSION_BLOCKED } USMSessionState;
++typedef struct {
++ uint32_t abi_version,size;
++ bool (*begin)(void*,uint64_t,const char*,const char*,uint32_t,uint32_t);
++ bool (*ready_for_next)(void*,uint64_t); /* proof of completed owner retirement */
++ void (*active)(void*,uint64_t,bool,float);
++ void *context;
++} USMSessionBackendV2;
++typedef struct {
++ uint32_t abi_version,size;
++ void (*changed)(void*,uint64_t,USMSessionState,const char*);
++ void *context;
++} USMSessionHostV2;
++typedef struct {
++ pthread_mutex_t lock;
++ const USMSessionBackendV2 *backend;
++ USMSessionHostV2 host;
++ USMSessionState state;
++ uint64_t generation;
++ bool normal_close,checking;
++} USMSessionCoordinatorV2;
++#define USM_SESSION_COORDINATOR_INIT { .lock=PTHREAD_MUTEX_INITIALIZER, .state=USM_HOME }
++bool usm_session_bind_v2(USMSessionCoordinatorV2*,const USMSessionBackendV2*,const USMSessionHostV2*);
++uint64_t usm_session_start_v2(USMSessionCoordinatorV2*,const char*,const char*,uint32_t,uint32_t);
++bool usm_session_running_v2(USMSessionCoordinatorV2*,uint64_t);
++bool usm_session_closing_v2(USMSessionCoordinatorV2*,uint64_t,bool,const char*);
++bool usm_session_closed_v2(USMSessionCoordinatorV2*,uint64_t,const char*);
++void usm_session_active_v2(USMSessionCoordinatorV2*,bool,float);
++USMSessionState usm_session_state_v2(USMSessionCoordinatorV2*,uint64_t*);
++#endif
+--- /dev/null
++++ b/port-runtime/integration/exit_registry.c
+@@ -0,0 +1,38 @@
++#include "exit_registry.h"
++#include <stdlib.h>
++#define MAX_ENTRIES ((size_t)65536)
++bool usm_exit_register(USMExitRegistry *r,uint32_t address){
++ if(!r||!address)return false;
++ pthread_mutex_lock(&r->mutex);
++ bool ok=(r->state==USM_EXIT_OPEN||r->state==USM_EXIT_DRAINING)&&r->registered<MAX_ENTRIES;
++ if(ok&&r->count==r->capacity){
++  size_t next=r->capacity?r->capacity*2:128;
++  if(next>MAX_ENTRIES)next=MAX_ENTRIES;
++  uint32_t*p=realloc(r->entries,next*sizeof *p);
++  if(p){r->entries=p;r->capacity=next;}else ok=false;
++ }
++ if(ok){r->entries[r->count++]=address;r->registered++;}
++ else if(r->state==USM_EXIT_OPEN||r->state==USM_EXIT_DRAINING)r->state=USM_EXIT_FAILED;
++ pthread_mutex_unlock(&r->mutex);return ok;
++}
++bool usm_exit_drain(USMExitRegistry*r,USMExitInvoke invoke,void*context){
++ if(!r||!invoke)return false;
++ pthread_mutex_lock(&r->mutex);
++ if(r->state!=USM_EXIT_OPEN){pthread_mutex_unlock(&r->mutex);return false;}
++ r->state=USM_EXIT_DRAINING;
++ while(r->count&&r->state==USM_EXIT_DRAINING){
++  uint32_t fn=r->entries[--r->count];
++  pthread_mutex_unlock(&r->mutex);bool ok=invoke(fn,context);pthread_mutex_lock(&r->mutex);
++  if(!ok){r->state=USM_EXIT_FAILED;break;}r->called++;
++ }
++ bool ok=r->state==USM_EXIT_DRAINING&&r->registered==r->called;
++ if(ok){r->state=USM_EXIT_DONE;free(r->entries);r->entries=NULL;r->capacity=0;}
++ else r->state=USM_EXIT_FAILED;
++ pthread_mutex_unlock(&r->mutex);return ok;
++}
++bool usm_exit_registry_complete(USMExitRegistry*r){
++ if(!r)return false;
++ pthread_mutex_lock(&r->mutex);
++ bool ok=r->state==USM_EXIT_DONE&&!r->entries&&!r->count&&!r->capacity&&r->registered==r->called;
++ pthread_mutex_unlock(&r->mutex);return ok;
++}
+--- /dev/null
++++ b/port-runtime/integration/exit_registry.h
+@@ -0,0 +1,21 @@
++#ifndef USM_EXIT_REGISTRY_H
++#define USM_EXIT_REGISTRY_H
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++#include <pthread.h>
++/* Callback addresses belong to the statically linked guest session. The record
++ * storage is native host memory, not guest arena memory. No code is loaded. */
++typedef enum { USM_EXIT_OPEN, USM_EXIT_DRAINING, USM_EXIT_DONE, USM_EXIT_FAILED } USMExitState;
++typedef struct {
++ pthread_mutex_t mutex;
++ uint32_t *entries;
++ size_t count,capacity,registered,called;
++ USMExitState state;
++} USMExitRegistry;
++#define USM_EXIT_REGISTRY_INIT { .mutex=PTHREAD_MUTEX_INITIALIZER, .state=USM_EXIT_OPEN }
++typedef bool (*USMExitInvoke)(uint32_t address,void *context);
++bool usm_exit_register(USMExitRegistry *registry,uint32_t address);
++bool usm_exit_drain(USMExitRegistry *registry,USMExitInvoke invoke,void *context);
++bool usm_exit_registry_complete(USMExitRegistry *registry);
++#endif
+--- a/port-runtime/ios/USMGLSurface.h
++++ b/port-runtime/ios/USMGLSurface.h
+@@ -11,6 +11,7 @@
+ bool usm_ios_gl_open(int width,int height);
+ bool usm_ios_gl_present(void);
+ void usm_ios_gl_close(void);
++bool usm_ios_gl_close_checked(void);
+ unsigned usm_ios_gl_backbuffer(void);
+ 
+ bool usm_ios_gl_drawable_size(int *w,int *h);
+--- a/port-runtime/ios/USMGLSurface.m
++++ b/port-runtime/ios/USMGLSurface.m
+@@ -22,6 +22,8 @@
+ static pthread_mutex_t stateLock=PTHREAD_MUTEX_INITIALIZER;
+ static CAEAGLLayer *activeLayer;static bool isActive;static uint64_t generation=1;
+ static EAGLContext *ctx;static uint64_t drawableGen;
++/* EAGL is exclusively owned by the render thread of a session. */
++static pthread_t contextOwner;static bool contextOwnerValid;
+ static GLuint drawableFBO,drawableColor,sceneFBO,sceneColor,sceneDepth;
+ static GLint drawableW,drawableH;static int sceneW,sceneH;
+ bool usm_ios_gl_drawable_size(int *w,int *h){if(!w||!h||drawableW<=0||drawableH<=0)return false;*w=drawableW;*h=drawableH;return true;}
+@@ -50,7 +52,9 @@
+ }
+ bool usm_ios_gl_open(int w,int h){@autoreleasepool{
+  if(w<1||h<1||w>4096||h>4096||!drawable_is_active())return false;
+- if(!ctx)ctx=[[EAGLContext alloc]initWithAPI:kEAGLRenderingAPIOpenGLES3];if(!ctx||![EAGLContext setCurrentContext:ctx])return false;
++ if(ctx&&(!contextOwnerValid||!pthread_equal(contextOwner,pthread_self())))return false;
++ if(!ctx){ctx=[[EAGLContext alloc]initWithAPI:kEAGLRenderingAPIOpenGLES3];if(!ctx)return false;contextOwner=pthread_self();contextOwnerValid=true;}
++ if(![EAGLContext setCurrentContext:ctx])return false;
+  if(!sync_drawable()||!drawable_is_active())return false;
+  if(sceneFBO&&sceneW==w&&sceneH==h){glBindFramebuffer(GL_FRAMEBUFFER,sceneFBO);return true;}
+  free_scene();sceneW=w;sceneH=h;
+@@ -71,7 +75,17 @@
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER,(GLuint)draw);glBindFramebuffer(GL_READ_FRAMEBUFFER,(GLuint)read);glBindRenderbuffer(GL_RENDERBUFFER,(GLuint)rb);glClearColor(clear[0],clear[1],clear[2],clear[3]);glColorMask(color[0],color[1],color[2],color[3]);if(scissor)glEnable(GL_SCISSOR_TEST);
+  return ok;
+ }}
+-void usm_ios_gl_close(void){@autoreleasepool{if(ctx&&[EAGLContext setCurrentContext:ctx]){free_scene();free_drawable();[EAGLContext setCurrentContext:nil];}ctx=nil;}}
++/* The session supervisor joins this owner before dropping any guest arena.
++ * Refuse to acknowledge a context that was not actually released. */
++bool usm_ios_gl_close_checked(void){@autoreleasepool{
++ if(!ctx)return !contextOwnerValid&&!sceneFBO&&!sceneColor&&!sceneDepth&&!drawableFBO&&!drawableColor;
++ if(!contextOwnerValid||!pthread_equal(contextOwner,pthread_self())||![EAGLContext setCurrentContext:ctx])return false;
++ free_scene();free_drawable();
++ if(![EAGLContext setCurrentContext:nil])return false;
++ ctx=nil;contextOwnerValid=false;drawableGen=0;sceneW=sceneH=0;
++ return !sceneFBO&&!sceneColor&&!sceneDepth&&!drawableFBO&&!drawableColor;
++}}
++void usm_ios_gl_close(void){(void)usm_ios_gl_close_checked();}
+ 
+ /* Immutable statically linked host ABI. Existing EAGL owner and lifecycle
+  * are unchanged; no allocation or state is moved through this contract. */
+--- a/simulator-smoke/compile_r11_device.sh
++++ b/simulator-smoke/compile_r11_device.sh
+@@ -85,6 +85,11 @@
+ for lifecycle in normal prestart failure sync-end; do
+  simulator-smoke/out/engine-lifecycle-test "$lifecycle"
+ done
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_exit_registry.c port-runtime/integration/exit_registry.c -o simulator-smoke/out/exit-registry-test
++simulator-smoke/out/exit-registry-test
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_engine_lifecycle_v2.c port-runtime/integration/engine_lifecycle_v2.c -o simulator-smoke/out/engine-lifecycle-v2-test
++simulator-smoke/out/engine-lifecycle-v2-test
++
+ for test in camera_owner_stall swing_input_assist relative_camera swing_touch test_pad_swing mobile_hold_traversal pad_edge_delivery webzip_slide test_pause_resume tutorial_latch gesture_hint city_hud_placement native_menu_pointer native_owner_transition context_hold_escape solo_title_fence traversal_camera_gate boost_latch_test; do
+  xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-input -I ios-runtime-draft "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
+  "simulator-smoke/out/$test-test"
+@@ -120,7 +125,7 @@
+   local mixer_flags=(); if [[ "$f" == sound ]]; then mixer_flags=(-ffp-contract=off); fi
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${mixer_flags[@]+${mixer_flags[@]}}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+- for p in port-runtime/integration/engine_lifecycle.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/wardrobe/ham_retarget.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c port-input/sonar_service.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/wardrobe/ham_retarget.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c port-input/sonar_service.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+   f=$(basename "$p" .c)
+   local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+--- a/simulator-smoke/compile_r5_runtime.sh
++++ b/simulator-smoke/compile_r5_runtime.sh
+@@ -52,7 +52,7 @@
+   f=$(basename "$p" .c)
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+- for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+   f=$(basename "$p" .c)
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+--- a/simulator-smoke/compile_r6_runtime.sh
++++ b/simulator-smoke/compile_r6_runtime.sh
+@@ -147,7 +147,7 @@
+   f=$(basename "$p" .c)
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+- for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+   f=$(basename "$p" .c)
+   local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+--- a/simulator-smoke/compile_runtime.sh
++++ b/simulator-smoke/compile_runtime.sh
+@@ -49,7 +49,7 @@
+   f=$(basename "$p" .c)
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+- for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
+   f=$(basename "$p" .c)
+   if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
+  done
+--- /dev/null
++++ b/simulator-smoke/test_engine_lifecycle_v2.c
+@@ -0,0 +1,21 @@
++#include "engine_lifecycle_v2.h"
++#include <assert.h>
++#include <stdio.h>
++typedef struct {uint64_t current;unsigned starts,active;bool empty,fail;USMSessionState observed;} Fixture;
++static bool begin(void*ctx,uint64_t e,const char*g,const char*s,uint32_t w,uint32_t h){Fixture*f=ctx;assert(g[0]=='/'&&s[0]=='/'&&w&&h&&e==f->current+1&&f->empty);f->current=e;f->starts++;f->empty=false;return !f->fail;}
++static bool ready(void*ctx,uint64_t e){Fixture*f=ctx;assert(e==f->current);return f->empty;}
++static void active(void*ctx,uint64_t e,bool value,float hz){Fixture*f=ctx;(void)value;(void)hz;assert(e==f->current);f->active++;}
++static void changed(void*ctx,uint64_t e,USMSessionState state,const char*why){Fixture*f=ctx;(void)e;(void)why;f->observed=state;}
++int main(void){
++ USMSessionCoordinatorV2 s=USM_SESSION_COORDINATOR_INIT;Fixture f={.empty=true};USMSessionBackendV2 b={2,sizeof b,begin,ready,active,&f};USMSessionHostV2 h={2,sizeof h,changed,&f};
++ assert(usm_session_bind_v2(&s,&b,&h));
++ for(uint64_t e=1;e<=6;e++){
++  assert(usm_session_start_v2(&s,"/game","/save",640,360)==e);assert(f.observed==USM_RESTARTING);
++  assert(!usm_session_start_v2(&s,"/game","/save",640,360));assert(!usm_session_running_v2(&s,e-1));assert(usm_session_running_v2(&s,e));
++  usm_session_active_v2(&s,true,60);unsigned count=f.active;
++  assert(usm_session_closing_v2(&s,e,true,"native exit"));assert(!usm_session_closing_v2(&s,e,true,"duplicate"));usm_session_active_v2(&s,false,0);assert(count==f.active);
++  assert(!usm_session_closed_v2(&s,e-1,"stale"));f.empty=true;assert(usm_session_closed_v2(&s,e,"done"));assert(f.observed==USM_HOME);
++ }
++ assert(f.starts==6);uint64_t e=usm_session_start_v2(&s,"/game","/save",640,360);assert(e==7);assert(usm_session_running_v2(&s,e));assert(usm_session_closing_v2(&s,e,true,"native exit"));assert(!usm_session_closed_v2(&s,e,"owner still live"));assert(f.observed==USM_SESSION_BLOCKED);assert(!usm_session_start_v2(&s,"/game","/save",640,360));pthread_mutex_destroy(&s.lock);
++ puts("PASS 6 coordinator fixture sessions, stale generation and incomplete cleanup rejected; renderer drain foreground protected");return 0;
++}
+--- /dev/null
++++ b/simulator-smoke/test_exit_registry.c
+@@ -0,0 +1,13 @@
++#include <assert.h>
++#include <stdio.h>
++#include "exit_registry.h"
++typedef struct {USMExitRegistry*r;uint32_t expected;bool reentrant;} Probe;
++static bool invoke(uint32_t address,void*ctx){Probe*p=ctx;if(p->reentrant&&address==1482){p->reentrant=false;assert(usm_exit_register(p->r,99999));assert(p->expected==1482);p->expected--;return true;}
++ if(address==99999)return true;
++ assert(address==p->expected--);return true;}
++int main(void){for(int generation=0;generation<6;generation++){
++ USMExitRegistry r=USM_EXIT_REGISTRY_INIT;Probe p={&r,1482,true};
++ for(uint32_t i=1;i<=1482;i++)assert(usm_exit_register(&r,i));
++ assert(usm_exit_drain(&r,invoke,&p));assert(p.expected==0);assert(usm_exit_registry_complete(&r));assert(!usm_exit_register(&r,23));assert(!usm_exit_drain(&r,invoke,&p));pthread_mutex_destroy(&r.mutex);
++ }
++ puts("PASS 6 independent registry lifetimes, 1482+1 callbacks each, LIFO/reentrant, duplicate drain rejected; fixture only");return 0;}
