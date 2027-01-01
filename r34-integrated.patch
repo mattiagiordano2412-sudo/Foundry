@@ -666,8 +666,8 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
      "path": "port-input/pad.c",
 -    "sha256": "6b43496eadbbe0c0e0a7258d7997da2e1894ebd7776ccc6f8f77bd34df6c4472",
 -    "bytes": 43606
-+    "sha256": "ff4c9880f47044dfe9f895ced1744e0d11c279ec329ce4e94bac41c849863330",
-+    "bytes": 47073
++    "sha256": "fb8d14c5eeb56f816363c13ca398ca2f4c8fef942549f1085d90c35ced9952d4",
++    "bytes": 47322
    },
    {
      "phase": "pre",
@@ -682,8 +682,8 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
      "path": "port-input/USMTouchView.m",
 -    "sha256": "2713c8ff71dbcce8f6a64ac000cf39037c3412eae977cf48cf05e3621c0a796c",
 -    "bytes": 53341
-+    "sha256": "9b819c17c7e9f0a5207088aa3de965729337e3ed0c14559e0087130b6bd20956",
-+    "bytes": 56839
++    "sha256": "aa1a443220684e2d271ac070f39fb63ff4d10679d8c9d9578b63fddfdf46d236",
++    "bytes": 57859
    },
    {
      "phase": "pre",
@@ -737,8 +737,8 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "d5f204162a9d4fdec93a77c40ad3dab830bdedc3e2b6fcf2b5658e5beaeb9067",
 -    "bytes": 194676
-+    "sha256": "e71e592e3278ec48f5570dcf14fa404a13778e1d3b3d51e0dadd4da195334367",
-+    "bytes": 196160
++    "sha256": "9396ae5dd49302288b543bbb6ebaf2a145a99132d4496cedf7d23bbd0d4a2b8d",
++    "bytes": 196159
    },
    {
      "phase": "post",
@@ -1043,7 +1043,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
 -  if(title_mem(meter,0x68)&&LD32(meter)==0x893f28u&&LD8(meter+4)&&LD8(meter+0x4c)&&
 -     LDF32(meter+0x48)<=0&&LD32(meter+0x40)==c->esi&&title_mem(c->esi,0x64)&&title_panel_name(c->esi,"FT_arrow_black"))
 -   usm_pad_escape_draw(meter,LDF32(meter+0x50));
-+  if(title_mem(meter,0x68)&&LD32(meter)==0x893f28u&&LD32(meter+4)&&LD8(meter+0x4c)&&LDF32(meter+0x48)<=0){
++  if(title_mem(meter,0x68)&&LD32(meter)==0x893f28u&&LD8(meter+4)&&LD8(meter+0x4c)&&LDF32(meter+0x48)<=0){
 +   bool child=false;for(unsigned i=0x8;i<=0x44;i+=4)if(LD32(meter+i)==c->esi)child=true;
 +   if(child){usm_pad_escape_original_panel(meter,LDF32(meter+0x50),LDF32(meter+0x60),LDF32(meter+0x64));
 +    if(usm_pad_escape_replace(meter)){c->target=LD32(c->esp);c->esp+=4;return;}}
@@ -1620,7 +1620,7 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
  - (BOOL)accessibilityActivate{return self.activateBlock?self.activateBlock():NO;}
  @end
 -@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; BOOL startupSuspended; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,mapUI,profileBackUI,pauseResumeUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback,*combatFeedback,*escapeFeedback; UISelectionFeedbackGenerator *selectionFeedback; uint64_t keyReveal[USM_UI_WEBZIP+1],pauseBegan; USMMapAccessibilityElement *mapAccessibility; NSArray *comicIcons; NSArray *venomIcons; BOOL venomArt; BOOL alternateBank,toolsOpen; unsigned liveLayout,stockState; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap; float needle; CGRect meterBox,boostBox; unsigned gestureCue; USMQTEPolicy qtePolicy; SystemSoundID sonarPing; BOOL sonarSoundAttempted; }
-+@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; BOOL startupSuspended; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,mapUI,profileBackUI,pauseResumeUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback,*combatFeedback,*escapeFeedback; UISelectionFeedbackGenerator *selectionFeedback; uint64_t keyReveal[USM_UI_WEBZIP+1],pauseBegan; USMMapAccessibilityElement *mapAccessibility; NSArray *comicIcons; NSArray *venomIcons; BOOL venomArt; BOOL alternateBank,toolsOpen; unsigned liveLayout,stockState; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap,cueTag; float needle,meterLow,meterHigh; CGRect meterBox,boostBox,cueBox; unsigned gestureCue,cueKind; USMQTEPolicy qtePolicy; SystemSoundID sonarPing; BOOL sonarSoundAttempted; }
++@interface USMTouchView () <UIKeyInput> { Key keys[USM_UI_MAX_KEYS]; NSUInteger keyCount; BOOL startupSuspended; CGRect moveZone, cameraZone; CGPoint moveAnchor,moveKnob; CGFloat radius; NSMapTable<UITouch*,USMTouchToken*> *tokens; uint64_t nextID; uint64_t moveOwner,cameraOwner; BOOL menuShown,directUI,loadingUI,modalUI,startUI,mapUI,profileBackUI,pauseResumeUI,cameraFromSwing,actualSwing; USMTouchMode contextMode; NSTimer *modeTimer; UIImpactFeedbackGenerator *feedback,*combatFeedback,*escapeFeedback; UISelectionFeedbackGenerator *selectionFeedback; uint64_t keyReveal[USM_UI_WEBZIP+1],pauseBegan; USMMapAccessibilityElement *mapAccessibility; NSArray *comicIcons; NSArray *venomIcons; BOOL venomArt; BOOL alternateBank,toolsOpen; unsigned liveLayout,stockState; uint32_t promptMask; uint64_t cameraLastMove; CGFloat guestWidth,guestHeight; CGRect nativeFallback, lastSafeLayout; BOOL didLayout; NSArray *qteIcons; uint64_t meterTag,lastTap,cueTag,meterReveal,cueReveal; float needle,meterLow,meterHigh; CGRect meterBox,boostBox,cueBox; unsigned gestureCue,cueKind; USMQTEPolicy qtePolicy; SystemSoundID sonarPing; BOOL sonarSoundAttempted; }
  - (CGRect)escapeBox;
 +- (CGRect)qteCueBox;
  - (CGRect)nativeBoostBox;
@@ -1645,11 +1645,11 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
 + float level=0,low=.3f,high=.7f; BOOL qteWorld=!m&&!loading&&!modal&&!start&&!map&&c==USM_TOUCH_WORLD&&!toolsOpen;
 + uint64_t epoch=qteWorld?usm_pad_escape_snapshot(&level,&low,&high):0; meterLow=low;meterHigh=high;
 + unsigned nextCueKind=0;uint64_t nextCue=qteWorld&&!epoch?usm_pad_qte_target(now,&nextCueKind):0;
-+ if(nextCue!=cueTag||nextCueKind!=cueKind){for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleQTE){usm_pad_qte_finish(v.ident,false);v.tapCanceled=YES;}cueTag=nextCue;cueKind=nextCueKind;[self setNeedsDisplay];}
++ if(nextCue!=cueTag||nextCueKind!=cueKind){for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleQTE){usm_pad_qte_finish(v.ident,false);v.tapCanceled=YES;}cueTag=nextCue;cueKind=nextCueKind;cueReveal=nextCue?now:0;[self setNeedsDisplay];}
 + if(cueTag)[self setNeedsDisplay];
   BOOL escapeChanged=epoch!=meterTag;
 - if(escapeChanged){qtePolicy=usm_logic_qte_policy(isfinite(level)?(int)lroundf(MAX(0,MIN(1,level))*1000.f):0);}
-+ if(escapeChanged){qtePolicy=(USMQTEPolicy){2,24,750,48}; /* Original rapidly alternate ZIP/SWING: one physical tap per native trigger. */}
++ if(escapeChanged){meterReveal=epoch?now:0;qtePolicy=(USMQTEPolicy){2,24,750,48}; /* Original rapidly alternate ZIP/SWING: one physical tap per native trigger. */}
   if(epoch!=meterTag||needle!=level){meterTag=epoch;needle=level;[self setNeedsDisplay];}
   if(meterTag)[self setNeedsDisplay];
   unsigned cue=(!m&&!loading&&!modal&&!start&&c==USM_TOUCH_WORLD&&!toolsOpen&&!meterTag)?usm_input_ui_v1()->gesture_hint_at(now):0;
@@ -1670,7 +1670,7 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
  }
  - (CGRect)menuCanvas{CGFloat w=self.bounds.size.width,h=self.bounds.size.height;CGFloat q=MIN(w/USM_MENU_WIDTH,h/USM_MENU_HEIGHT);return CGRectMake((w-USM_MENU_WIDTH*q)/2,(h-USM_MENU_HEIGHT*q)/2,USM_MENU_WIDTH*q,USM_MENU_HEIGHT*q);}
 -- (void)resetTouchGeometry { venomArt=NO; usm_sonar_cancel(); [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;pauseBegan=0;memset(keyReveal,0,sizeof keyReveal);meterTag=lastTap=0;meterBox=boostBox=CGRectZero;needle=0;gestureCue=0;usm_input_ui_v1()->reset(); }
-+- (void)resetTouchGeometry { venomArt=NO; usm_sonar_cancel(); [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;pauseBegan=0;memset(keyReveal,0,sizeof keyReveal);meterTag=lastTap=cueTag=0;meterBox=boostBox=cueBox=CGRectZero;needle=0;gestureCue=cueKind=0;usm_input_ui_v1()->reset(); }
++- (void)resetTouchGeometry { venomArt=NO; usm_sonar_cancel(); [tokens removeAllObjects];moveOwner=cameraOwner=0;cameraFromSwing=NO;moveKnob=CGPointZero;cameraLastMove=0;toolsOpen=NO;promptMask=0;liveLayout=0;pauseBegan=0;memset(keyReveal,0,sizeof keyReveal);meterTag=lastTap=cueTag=meterReveal=cueReveal=0;meterBox=boostBox=cueBox=CGRectZero;needle=0;gestureCue=cueKind=0;usm_input_ui_v1()->reset(); }
  - (void)resetInput { if(self.isFirstResponder)[self resignFirstResponder];usm_profile_clear_keys();[self resetTouchGeometry];[self rebuildKeys]; }
  - (void)layoutSubviews {
   [super layoutSubviews];CGRect b=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);if(CGRectIsEmpty(b))return;
@@ -1734,7 +1734,24 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
   int action=-1;unsigned sprite=0;BOOL lateral=NO;
   switch(gestureCue){case 2:action=USM_JUMP;break;case 3:action=USM_ZIP;break;case 4:action=((liveLayout&USM_UI_LIVE_SPIDER)&&mc_active().hold_swing)?USM_JUMP:USM_SWING;break;case 5:lateral=YES;sprite=3;break;case 6:return; /* original movement+attack hint remains visible; do not imply a swipe on PUNCH. */case 7:action=USM_ACTION;sprite=1;break;default:return;}
   CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);CGPoint p=CGPointZero;BOOL found=NO;
-@@ -589,7 +603,7 @@
+@@ -586,10 +600,24 @@
+  double phase=fmod(touchNow()/1000000000.,1.2)/1.2;CGFloat opacity=.50+.32*sin(M_PI*phase);CGFloat shift=lateral?20*(phase-.5):0;
+  [self drawQTEArt:sprite inRect:CGRectMake(p.x-20+shift,p.y-20,40,40) alpha:opacity];
+ }
++static NSString *qteLabel(unsigned gesture){
++ /* Device language letters are the original lower-case PC locale IDs. */
++ switch(g_lang_letter){
++ case 'i':return gesture==1?@"TOCCA":gesture==5?@"SCORRI":gesture==6?@"MUOVI+COLP.":gesture==7?@"2 TOCCHI":@"TIENI";
++ case 'f':return gesture==1?@"TOUCHE":gesture==5?@"GLISSE":gesture==6?@"GLISSE+FRAPPE":gesture==7?@"2 TOUCHES":@"MAINTIENS";
++ case 'g':return gesture==1?@"TIPPE":gesture==5?@"WISCHE":gesture==6?@"WISCH+ANGRIFF":gesture==7?@"2 TIPPS":@"HALTEN";
++ case 's':return gesture==1?@"TOCA":gesture==5?@"DESLIZA":gesture==6?@"MUEVE+GOLPE":gesture==7?@"2 TOQUES":@"MANTÉN";
++ default:return gesture==1?@"TAP":gesture==5?@"SWIPE":gesture==6?@"DRAG+ATTACK":gesture==7?@"2 TAPS":@"HOLD";
++ }
++}
++static void qteRevealBegin(CGContextRef ctx,uint64_t time){
++ CGContextSaveGState(ctx);CGFloat f=UIAccessibilityIsReduceMotionEnabled()?1:usm_touch_reveal(touchNow(),time,false);
++ CGContextSetAlpha(ctx,.72+.28*f);
++}
  - (void)drawRect:(CGRect)rect {
   if(startupSuspended)return;
   (void)rect;if(menuShown||contextMode==USM_TOUCH_NATIVE_MENU||usm_ui_suppress(loadingUI,modalUI,startUI,NO,directUI,toolsOpen)){meterBox=CGRectZero;return;}
@@ -1743,9 +1760,11 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
   if(contextMode==USM_TOUCH_CINEMATIC){
    // Actual tested PAUSE input is intentionally presented only as Skip during Bink.
    // Text is legible even when the approved icon has no movie-specific artwork.
-@@ -603,15 +617,18 @@
+@@ -602,16 +630,20 @@
+   }return;
   }
   if(!CGRectIsEmpty(meterBox)){
++  CGContextRef ctx=UIGraphicsGetCurrentContext();qteRevealBegin(ctx,meterReveal);
    CGPoint center=CGPointMake(CGRectGetMidX(meterBox),CGRectGetMidY(meterBox));
 -  UIBezierPath *track=[UIBezierPath bezierPathWithArcCenter:center radius:35 startAngle:-M_PI_2 endAngle:3*M_PI_2 clockwise:YES];
 -  [[UIColor colorWithWhite:.025 alpha:.80] setStroke];track.lineWidth=7;[track stroke];
@@ -1764,24 +1783,25 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
 -  [self drawQTEArt:qtePolicy.mode==1?3:0 inRect:CGRectMake(center.x-icon*.5f+shift,center.y-43-bump,icon,icon) alpha:.96];
 +  CGFloat icon=CGRectGetWidth(meterBox)*.48;
 +  [self drawQTEArt:qtePolicy.mode==1?3:0 inRect:CGRectMake(center.x-icon*.5,center.y-icon*.5-7,icon,icon) alpha:phase<1?1:.92];
-+  NSString *label=qtePolicy.mode==1?(g_lang_letter=='I'?@"SCORRI":@"SWIPE"):(g_lang_letter=='I'?@"TOCCA":@"TAP");
++  NSString *label=qteLabel(qtePolicy.mode==1?5:1);
 +  NSDictionary *style=@{NSFontAttributeName:[UIFont boldSystemFontOfSize:11],NSForegroundColorAttributeName:UIColor.whiteColor};CGSize z=[label sizeWithAttributes:style];[label drawAtPoint:CGPointMake(center.x-z.width/2,center.y+r*.42) withAttributes:style];
-+  usm_pad_escape_presented(meterTag);
++  CGContextRestoreGState(ctx);usm_pad_escape_presented(meterTag);
   }
  
   if(!CGRectIsEmpty(boostBox)){
-@@ -656,6 +673,15 @@
+@@ -656,6 +688,16 @@
    if(sym){[sym drawInRect:ink blendMode:kCGBlendModeNormal alpha:opacity];}
    else {NSString *s=fallback[a];NSDictionary*attrs=@{NSFontAttributeName:[UIFont systemFontOfSize:d*.65 weight:UIFontWeightSemibold],NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:opacity]};CGSize z=[s sizeWithAttributes:attrs];[s drawAtPoint:CGPointMake(CGRectGetMidX(k.box)-z.width/2,CGRectGetMidY(k.box)-z.height/2) withAttributes:attrs];}
   }
 + if(!CGRectIsEmpty(cueBox)&&cueTag){
++  CGContextRef ctx=UIGraphicsGetCurrentContext();qteRevealBegin(ctx,cueReveal);
 +  CGPoint center=CGPointMake(CGRectGetMidX(cueBox),CGRectGetMidY(cueBox)); CGFloat r=CGRectGetWidth(cueBox)*.5-5;
 +  UIBezierPath *plate=[UIBezierPath bezierPathWithOvalInRect:cueBox];[[UIColor colorWithWhite:.025 alpha:.88]setFill];[plate fill];[[UIColor colorWithRed:1 green:.78 blue:.16 alpha:1]setStroke];plate.lineWidth=2;[plate stroke];
 +  uint64_t now=touchNow();CGFloat held=0;for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleQTE&&!v.tapCanceled&&v.escapeTag==cueTag&&now>=v.escapeBegan)held=MAX(held,MIN(1.,(now-v.escapeBegan)/650000000.));
 +  if(held>0&&cueKind!=5&&cueKind!=6&&cueKind!=7){UIBezierPath *arc=[UIBezierPath bezierPathWithArcCenter:center radius:r startAngle:-M_PI_2 endAngle:-M_PI_2+held*2*M_PI clockwise:YES];[[UIColor colorWithRed:1 green:.78 blue:.16 alpha:1]setStroke];arc.lineWidth=5;[arc stroke];}
 +  CGFloat size=CGRectGetWidth(cueBox)*.50;[self drawQTEArt:cueKind==7?1:(cueKind==5||cueKind==6?3:0) inRect:CGRectMake(center.x-size*.5,center.y-size*.5-8,size,size) alpha:1];
-+  NSString *label=cueKind==5?(g_lang_letter=='I'?@"SCORRI":@"SWIPE"):cueKind==6?(g_lang_letter=='I'?@"MUOVI + ATTACCA":@"DRAG + ATTACK"):cueKind==7?(g_lang_letter=='I'?@"2 TOCCHI":@"2 TAPS"):(g_lang_letter=='I'?@"TIENI":@"HOLD");
-+  NSDictionary *style=@{NSFontAttributeName:[UIFont boldSystemFontOfSize:11],NSForegroundColorAttributeName:UIColor.whiteColor};CGSize z=[label sizeWithAttributes:style];[label drawAtPoint:CGPointMake(center.x-z.width/2,center.y+r*.45) withAttributes:style];
++  NSString *label=qteLabel(cueKind);
++  NSDictionary *style=@{NSFontAttributeName:[UIFont boldSystemFontOfSize:cueKind==6?9:11],NSForegroundColorAttributeName:UIColor.whiteColor};CGSize z=[label sizeWithAttributes:style];[label drawAtPoint:CGPointMake(center.x-z.width/2,center.y+r*.45) withAttributes:style];CGContextRestoreGState(ctx);
 + }
   [self drawGestureCue];
   if(mapUI||!usm_input_ui_v1()->stick_allowed(contextMode,0)||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
@@ -1814,7 +1834,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
  static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
  static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
  
-@@ -118,14 +125,39 @@
+@@ -118,14 +125,42 @@
  }
  void usm_pad_tutorial_forget(void){pthread_mutex_lock(&lock);forget_tutorial_locked();pthread_mutex_unlock(&lock);}
  void usm_pad_note_prompt(uint32_t actions,uint64_t now){if(!actions||!now)return;pthread_mutex_lock(&lock);if(touch_mode==USM_TOUCH_WORLD){if(actions&USM_PROMPT_PAIRED)paired_seen=now;for(unsigned i=0;i<USM_ACTION_COUNT;i++)if(actions&(1u<<i))prompt_seen[i]=now;}pthread_mutex_unlock(&lock);}
@@ -1824,7 +1844,10 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
 + * four seconds while that same actor remains visibly asking the player. */
 +void usm_pad_qte_visible_actor(uint32_t actor,uint64_t now){
 + if(!actor||!now)return;pthread_mutex_lock(&lock);
-+ if(touch_mode==USM_TOUCH_WORLD&&gesture_actor&&actor!=gesture_actor)gesture_reset_locked();
++ /* Independent native mini panels can draw consecutively. A blank/ordinary
++    neighbor must not cancel an active exact QTE. Actual recognized next cue
++    changes epoch; otherwise stale visibility expires naturally. */
++ if(touch_mode==USM_TOUCH_WORLD&&gesture_actor&&actor!=gesture_actor&&!gesture_fresh_locked(now))gesture_reset_locked();
 + pthread_mutex_unlock(&lock);
 +}
 +void usm_pad_note_gesture_hint_actor(unsigned gesture,uint32_t actor,uint64_t now){
@@ -1857,7 +1880,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
  }
  uint32_t usm_pad_prompt_at(uint64_t now){
   pthread_mutex_lock(&lock);uint32_t a=0;
-@@ -248,6 +280,28 @@
+@@ -248,6 +283,28 @@
   pthread_mutex_lock(&lock);(void)pad_buttons_locked(owner,mask,pressed);pthread_mutex_unlock(&lock);
  }
  void usm_pad_button(uint64_t owner,USMAction a,bool pressed){if(a>=0&&a<USM_ACTION_COUNT)usm_pad_buttons(owner,(uint32_t)BIT(a),pressed);}
@@ -1886,7 +1909,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
  /* Original airborne states can consume JUMP as the double jump. A normal
   * grounded takeoff remains immediate; an airborne (or still-pending second)
   * press is resolved only on a short, committed release. No JUMP edge is
-@@ -260,7 +314,7 @@
+@@ -260,7 +317,7 @@
   /* Actual native QTE teaching code 2 is the localized, exact
      "HOLD JUMP WHEN SPIDER-SENSE FLASHES" cue. It needs held JUMP, not R2.
      A generic Jump prompt or city alert cannot enable this exception. */
@@ -1895,7 +1918,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
   bool combined=mc_active().hold_swing&&now&&touch_mode==USM_TOUCH_WORLD&&!menu_open&&!explicit_jump_hold&&(known||spider_ui_known_locked(now));
   bool escape=ft_live_locked()!=0;
   bool carry=tutorial_carry&&now>=tutorial_carry&&now-tutorial_carry<TUTORIAL_CARRY_NS;
-@@ -405,7 +459,7 @@
+@@ -405,7 +462,7 @@
  
  void usm_pad_stick(uint64_t owner,unsigned side,float x,float y){if(!owner||side>1)return; pthread_mutex_lock(&lock);if(!usm_pad_stick_allowed(touch_mode,side)){pthread_mutex_unlock(&lock);return;}if(!sticks[side].owner||sticks[side].owner==owner){if(!sticks[1-side].owner||sticks[1-side].owner!=owner){sticks[side].owner=owner;sticks[side].x=axis(x);sticks[side].y=axis(y);}}pthread_mutex_unlock(&lock);}
  void usm_pad_release(uint64_t owner){if(!owner)return;
@@ -1904,7 +1927,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
   if(drag.traversal&&drag.owner==owner)clear_traversal_camera_locked();
   for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){
    Contact*c=&contacts[i];uint64_t now=clock_ns();if(now<c->jump_since)now=c->jump_since;
-@@ -418,6 +472,7 @@
+@@ -418,6 +475,7 @@
   if(promoted){unsigned n=0;for(unsigned i=0;i<edge_count[USM_SWING];i++)if(edges[USM_SWING][i].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][i];edge_count[USM_SWING]=n;}
   for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}pthread_mutex_unlock(&lock);}
  static void cancel_owner_locked(uint64_t owner){
@@ -1912,7 +1935,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
   if(drag.owner==owner){if(drag.traversal)clear_traversal_camera_locked();else clear_dedicated_camera_locked();}
   if(pause_resume_owner==owner)pause_resume_cancel_locked();
   /* UIKit may discard a touch when only the native menu substate changes
-@@ -481,6 +536,7 @@
+@@ -481,6 +539,7 @@
  USMPad usm_pad_guest_snapshot_ex(uint64_t now,bool observe,bool axes){
   pthread_mutex_lock(&lock);
   if(!now)now=clock_ns();
