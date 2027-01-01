@@ -26,20 +26,20 @@
   {
     "path": "port-input/tests/test_r34_engagement.c",
     "before": null,
-    "after": "15d95da7033e5aa132fd5b055c9265efb2e170d2b7467b5d25f9cfd57b3925fa",
-    "bytes": 4130
+    "after": "be277e151a84cb5ce599523c3d675982cd4e5cd54a1713ed7a007e58ad52af5b",
+    "bytes": 4521
   },
   {
     "path": "port-input/tests/test_r34_qte_native.c",
     "before": null,
-    "after": "2922d2dc66e58fc9458137b1d8ed7a84f9f1b79b90952c10e8f8f97055407344",
-    "bytes": 2101
+    "after": "ed570cce5662d9db573e607a51920239492b3f9674a632f848fbb2d9bd47fb2a",
+    "bytes": 2514
   },
   {
     "path": "port-runtime/integration/combat_engagement.h",
     "before": null,
-    "after": "3ea7df1c8e959fb38c9a9486281373a8b9445805891b1d7926a0fbf24611cde0",
-    "bytes": 6429
+    "after": "1ecce5b0824f1cf83745ce8f90a9af40990d86553a7ff1152cc4760ee7d47f72",
+    "bytes": 7031
   },
   {
     "path": "port-runtime/integration/framing_math.h",
@@ -48,10 +48,16 @@
     "bytes": 8073
   },
   {
+    "path": "port-runtime/integration/free_entry_visual.h",
+    "before": null,
+    "after": "9f8ef096d43591d380393f9e5d58765198bcfffaa8a10b0a3b943fb43abab796",
+    "bytes": 1049
+  },
+  {
     "path": "port-runtime/integration/pe_stream_loader.h",
     "before": null,
-    "after": "ecd03dbaa02a8e3c3bfb6b507857b1db221efc8886d3b870071f08123c776d0e",
-    "bytes": 3597
+    "after": "4d03587da08bc97e372e3420d25420f4c4a09eb2232da0de21a392a3127beead",
+    "bytes": 3599
   },
   {
     "path": "port-runtime/integration/r9_hud.py",
@@ -80,20 +86,26 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "095bf630c9926c8852d077037ef8a7dd646c8d59b93a74b99bb043d22568664e",
-    "after": "3d601ae71f2be00a58f4b4927efefe4f3e654c398cc57066ee7fffa12ec2bd5a",
+    "after": "9328e205d3bdf22d1e93cb05ad5fafe29cf38d5f770a949cc560523b36a15abf",
     "bytes": 12310
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
     "before": "b9520feb0ad577cf0a2814720a64e750249becc65a838990ab2090a878475c87",
-    "after": "c0dd78e72350c77d52775851c63c3dc5faf8383c330910b58fe097d50995a5f0",
-    "bytes": 215104
+    "after": "422712d9efe77960788a3245eaba0fab421f9a31c518837fd900c3232fc59e42",
+    "bytes": 215667
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "d5f204162a9d4fdec93a77c40ad3dab830bdedc3e2b6fcf2b5658e5beaeb9067",
-    "after": "eefa305a47fc1e9fba0966b5a86aa0f5b2632dc2dde9b8139f030ea5911f20ba",
-    "bytes": 195261
+    "after": "e71e592e3278ec48f5570dcf14fa404a13778e1d3b3d51e0dadd4da195334367",
+    "bytes": 196160
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
+    "before": "869ea5ad5eb323a729e313715fbfbf3a7e070f6bdc8fac8a58d66988ce1adcfe",
+    "after": "3a0d15424aa78d95ae99ff154a0f1b382bc4a228d8ae0668bc0acf34040abbce",
+    "bytes": 94260
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/android_platform.c",
@@ -128,20 +140,20 @@
   {
     "path": "r11-overrides/pre/port-input/USMTouchView.m",
     "before": "2713c8ff71dbcce8f6a64ac000cf39037c3412eae977cf48cf05e3621c0a796c",
-    "after": "3be21aa3790ee0ec549cc9cccea2b9d1ac29d1f77035b6a0c9013b1252c9b62a",
-    "bytes": 56482
+    "after": "9b819c17c7e9f0a5207088aa3de965729337e3ed0c14559e0087130b6bd20956",
+    "bytes": 56839
   },
   {
     "path": "r11-overrides/pre/port-input/pad.c",
     "before": "6b43496eadbbe0c0e0a7258d7997da2e1894ebd7776ccc6f8f77bd34df6c4472",
-    "after": "1abcaf2a3feba7adfee1322475ebffe4b1c96b4ff222d9aedc439c6eab3deb8a",
-    "bytes": 46330
+    "after": "ff4c9880f47044dfe9f895ced1744e0d11c279ec329ce4e94bac41c849863330",
+    "bytes": 47073
   },
   {
     "path": "r11-overrides/pre/port-input/pad.h",
     "before": "fc9a4edabe5104031e5d483de2729074564f39291167cfbe653cab28588b62ee",
-    "after": "d04096deae26ab35122b9205d4bdbd83d6096ebb41ba6d6c3b42994c2e4f6ba7",
-    "bytes": 7262
+    "after": "656131f29343266f1dab40f8e724f271b7bb33542f3a5e6d84e7c44b46bb5ab9",
+    "bytes": 7348
   },
   {
     "path": "simulator-smoke/camera_projection_fixture/test.c",
@@ -166,6 +178,12 @@
     "before": "588530f8ccae0e14234af7d7dc44f99058f1dd5a0c8f8c9abe9573e8fb12b9f9",
     "after": "960d1ecd46849a7f3080e44f1243b0aad1a838c1a6d45bcdf9f452f644e98d6a",
     "bytes": 11500
+  },
+  {
+    "path": "simulator-smoke/test_free_entry_visual.c",
+    "before": null,
+    "after": "4e658a558957a658863d53b2f28198d63302d4bb92b8495c96af8e9f2df70a8d",
+    "bytes": 2813
   },
   {
     "path": "simulator-smoke/test_pe_stream_loader.c",

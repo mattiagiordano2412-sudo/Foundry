@@ -92,7 +92,7 @@ diff --git a/port-input/tests/test_r34_engagement.c b/port-input/tests/test_r34_
 new file mode 100644
 --- /dev/null
 +++ b/port-input/tests/test_r34_engagement.c
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,49 @@
 +#include "combat_engagement.h"
 +#include <assert.h>
 +#include <stdio.h>
@@ -116,7 +116,7 @@ new file mode 100644
 +#define ANDL 0x14002u
 +static void base(void){memset(m,0,sizeof m);reads=0;w(0x95c770,WORLD);w(WORLD+0x230,HERO);w(0x95a0d0,TABLE);w(TABLE+8,HERO);w(TABLE+12,HNDL);w(TABLE+16,ACT);w(TABLE+20,ANDL);
 + for(unsigned i=0;i<2;i++){uint32_t a=i?ACT:HERO,p=i?AP:HP,inf=i?AINFO:HINFO,cmp=i?ACOM:HCOM,desc=0x5a000+0x100*i,arr=desc+0x40,attr=desc+0x80;
-+ w(a,0x8846d0);w(a+0x14,p);w(a+0x7c,0x57000+i*0x100);w(0x57014+i*0x100,inf);w(a+0x68,cmp);w(inf+0x54,desc);w(desc+4,1);w(desc+8,arr);w(arr,attr);w(attr+8,0x1234);w(attr,0x1000+i);}
++ w(a,0x8846d0);w(a+0x14,p);w(a+0x7c,0x57000+i*0x100);w(0x57014+i*0x100,inf);w(a+0x68,cmp);w(cmp+0x1fc,0x42c80000);w(inf+0x54,desc);w(desc+4,1);w(desc+8,arr);w(arr,attr);w(attr+8,0x1234);w(attr,0x1000+i);}
 + w(0x8846d0+0x48,0x4c0f80);w(0x8846d0+0x114,0x4b8b10);w(0x8846d0+0x118,0x4b8b20);
 + w(0x96c470,0x1234);w(0x96c1b4,0x5678);w(0x96ce64,0x1000);w(0x96ce68,0x1001);w(0x96c93c,1);w(0x96c93c+4,2);w(0x96c8b0+8,1);
 + w(AINFO+0x60,0x58000);w(0x58004,1);w(0x58008,0x59000);w(0x59000,PROP);w(PROP+4,0x5678);w(PROP,0x87c370);w(PROP+0xc,ACT);w(0x87c370+0x38,0x4405d0);w(PROP+0x34,HNDL);pos(HP,0,0,0);pos(AP,8,2,0);
@@ -129,6 +129,8 @@ new file mode 100644
 + base();w(0x96c8b0+8,0);assert(!usm_combat_engagement(readmem,NULL,NULL)); /* friendly/neutral */
 + base();w(PROP+0xc,HERO);assert(!usm_combat_engagement(readmem,NULL,NULL)); /* wrong owner */
 + base();w(ACOM+0x1f8,1u<<19);assert(!usm_combat_engagement(readmem,NULL,NULL)); /* native HUD excludes */
++ base();w(ACOM+0x1fc,0);assert(!usm_combat_engagement(readmem,NULL,NULL)); /* defeated with stale target */
++ base();w(ACOM+0x1fc,0x7fc00000);assert(!usm_combat_engagement(readmem,NULL,NULL)); /* invalid hit-points */
 + base();pos(AP,13,0,0);assert(!usm_combat_engagement(readmem,NULL,NULL));
 + base();pos(AP,NAN,0,0);assert(!usm_combat_engagement(readmem,NULL,NULL));
 + base();w(PROP+0x34,0);w(HCOM+0x138,ANDL);assert(!usm_combat_engagement(readmem,NULL,NULL)); /* stale attacker */
@@ -138,13 +140,13 @@ new file mode 100644
 + base();w(0x58004,0xffffffff);assert(!usm_combat_engagement(readmem,NULL,NULL));
 + base();w(0x5a104,0xffffffff);assert(!usm_combat_engagement(readmem,NULL,NULL));
 + base();w(WORLD+0x230,0);assert(!usm_combat_engagement(readmem,NULL,NULL));
-+ USMEngagementSampler sample={0};base();assert(usm_combat_sample(&sample,readmem,NULL,1000000000ull));assert(!usm_combat_sample(&sample,readmem,NULL,1100000000ull));assert(usm_combat_sample(&sample,readmem,NULL,1180000000ull));w(PROP+0x34,0);assert(!usm_combat_sample(&sample,readmem,NULL,1360000000ull));w(HCOM+0x138,ANDL);assert(usm_combat_sample(&sample,readmem,NULL,1540000000ull));assert(!usm_combat_sample(&sample,readmem,NULL,1720000000ull));w(HCOM+0x138,0);assert(!usm_combat_sample(&sample,readmem,NULL,1900000000ull));w(HCOM+0x138,ANDL);assert(usm_combat_sample(&sample,readmem,NULL,2080000000ull));
++ USMEngagementSampler sample={0};base();assert(usm_combat_sample(&sample,readmem,NULL,1000000000ull));assert(!usm_combat_sample(&sample,readmem,NULL,1100000000ull));assert(usm_combat_sample(&sample,readmem,NULL,1180000000ull));w(PROP+0x34,0);assert(!usm_combat_sample(&sample,readmem,NULL,1360000000ull));w(HCOM+0x138,ANDL);assert(usm_combat_sample(&sample,readmem,NULL,1540000000ull));assert(!usm_combat_sample(&sample,readmem,NULL,1720000000ull));w(HCOM+0x1fc,0x42b40000);assert(usm_combat_sample(&sample,readmem,NULL,1900000000ull));assert(!usm_combat_sample(&sample,readmem,NULL,2080000000ull));w(HCOM+0x138,0);assert(!usm_combat_sample(&sample,readmem,NULL,2260000000ull));w(HCOM+0x138,ANDL);assert(usm_combat_sample(&sample,readmem,NULL,2440000000ull));
 +  puts("R34 hostile engagement: real native named team-hate + directed combat target predicate, pre-hit, stale/no target, enemy vs neutral, wrong actor, generation, distance, excluded target, unknown virtual getter all PASS (synthetic memory fixture, not device gameplay)");return 0;}
 diff --git a/port-input/tests/test_r34_qte_native.c b/port-input/tests/test_r34_qte_native.c
 new file mode 100644
 --- /dev/null
 +++ b/port-input/tests/test_r34_qte_native.c
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,24 @@
 +#define _POSIX_C_SOURCE 200809L
 +#include "pad.h"
 +#include "qte_touch_target.h"
@@ -161,6 +163,7 @@ new file mode 100644
 + usm_pad_note_gesture_hint_actor(4,102,now());tag=usm_pad_qte_target(now(),&kind);
 + assert(tag&&kind==4&&usm_pad_qte_begin(4,tag,kind,now()));assert(frame()==128);usm_pad_qte_finish(4,false);assert(!frame());
 + usm_pad_note_gesture_hint_actor(7,103,now());tag=usm_pad_qte_target(now(),&kind);assert(kind==7&&tag);for(int i=0;i<2;i++){assert(usm_pad_qte_begin(5,tag,kind,now()));usm_pad_qte_finish(5,true);assert(frame()==1);assert(!frame());}
++ for(unsigned move=5;move<=6;move++){usm_pad_note_gesture_hint_actor(move,200+move,now());tag=usm_pad_qte_target(now(),&kind);assert(kind==move&&tag&&usm_pad_qte_begin(7,tag,kind,now()));assert(usm_pad_qte_move(7,tag,.8f,-.5f,now()));USMPad p=usm_pad_guest_snapshot(0,true);assert(p.lx>0&&p.ly<0&&!(p.buttons&0xffff));usm_pad_qte_finish(7,true);p=usm_pad_guest_snapshot(0,true);assert(!p.lx&&!p.ly&&!p.buttons);}
 + usm_pad_reset();usm_pad_escape_original_panel(50,.1f,.3f,.7f);assert(!usm_pad_escape_target(NULL));usm_pad_note_gesture_hint_actor(1,111,now());usm_pad_escape_original_panel(50,.1f,.3f,.7f);float needle,lo,hi;tag=usm_pad_escape_snapshot(&needle,&lo,&hi);assert(tag&&needle==.1f&&lo==.3f&&hi==.7f);
 + assert(!usm_pad_escape_replace(50));usm_pad_escape_presented(tag);assert(usm_pad_escape_replace(50)&&!usm_pad_escape_replace(51));
 + for(int i=0;i<4;i++){assert(usm_pad_escape_tap(tag));assert(frame()==(64u<<(i%2)));usm_pad_escape_original_panel(50,.2f,.3f,.7f);}
@@ -172,7 +175,7 @@ diff --git a/port-runtime/integration/combat_engagement.h b/port-runtime/integra
 new file mode 100644
 --- /dev/null
 +++ b/port-runtime/integration/combat_engagement.h
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,111 @@
 +#pragma once
 +#include "combat_cue.h"
 +/* Owner PE (same as R33):
@@ -181,7 +184,9 @@ new file mode 100644
 +   0x6bdb10 original directed hate mask. COMBAT_TARGET named property,
 +   0x6a3390/0x6b6b50, vtable+38 getter 0x4405d0 reads +34, the same
 +   handle native AI uses at 0x7270b0. 0x6016c0 resolves exact generation.
-+   0x62cbc3 native HUD rejects combat targets with bit 19 set.
++   0x62cbc3 native HUD rejects combat targets with bit 19 set. Named HIT_POINTS
++   handler 0x4c8c60 reads +1fc; native target candidate 0x456f4b→0x456f70
++   explicitly requires that exact combat component hit-points be >0.
 +   No crime state, radar icon, mere proximity, or selected player target is
 +   sufficient. Unknown properties/derived target getters fail closed. */
 +#define USM_COMBAT_HANDLE_COUNT 0x2800u
@@ -194,7 +199,9 @@ new file mode 100644
 + uint32_t vt=ue_pointer(r,u,a,0),p;
 + if(vt<0x870000u||vt>0x8b0000u||ue_pointer(r,u,vt,0x48)!=0x4c0f80u||ue_pointer(r,u,vt,0x114)!=0x4b8b10u||ue_pointer(r,u,vt,0x118)!=0x4b8b20u)return false;
 + p=ue_pointer(r,u,a,0x7c);*info=ue_pointer(r,u,p,0x14);*cmp=ue_pointer(r,u,a,0x68);
-+ uint32_t flags;if(!*info||!*cmp||!ue_rd(r,u,*cmp,0x1f8,&flags)||(flags&(1u<<19)))return false;
++ uint32_t flags,hp_bits;float hp;
++ if(!*info||!*cmp||!ue_rd(r,u,*cmp,0x1f8,&flags)||(flags&(1u<<19))||!ue_rd(r,u,*cmp,0x1fc,&hp_bits))return false;
++ memcpy(&hp,&hp_bits,4);if(!isfinite(hp)||hp<=0.0f)return false;
 + return true;
 +}
 +static inline uint32_t ue_named(USMCueRead r,void*u,uint32_t desc,uint32_t key,uint32_t keyoff){
@@ -258,10 +265,10 @@ new file mode 100644
 +}
 +/* HUD-owner-thread observation gate: never cache or expose an actor pointer to
 +   the UI. Re-sample current engagement at most every 180 ms. Preserve native
-+   last-hit fallback for unusual enemies, but consume each exact handle once
++   last-hit fallback for unusual enemies, but only refresh on a new exact attacker or a real drop in native HIT_POINTS,
 +   rather than extending it forever after the fight ends. Pad already retains
 +   positive observations for 900 ms to avoid flicker on momentary read gaps. */
-+typedef struct {uint64_t sampled;uint32_t world,hero,last;} USMEngagementSampler;
++typedef struct {uint64_t sampled;uint32_t world,hero,last;float previous_hp;bool have_hp;} USMEngagementSampler;
 +static inline bool usm_combat_sample(USMEngagementSampler*s,USMCueRead r,void*u,uint64_t now){
 + if(!s||!r||!now)return false;
 + const uint32_t world=ue_pointer(r,u,0x95c770u,0),hero=ue_pointer(r,u,world,0x230);
@@ -269,8 +276,12 @@ new file mode 100644
 + if(!hero)return false;
 + if(s->sampled&&now>=s->sampled&&now-s->sampled<USM_COMBAT_SCAN_NS)return false;
 + s->sampled=now;
++ uint32_t bits;float hp=0;uint32_t hi,hc;bool hp_ok=ue_get_actor(r,u,hero,&hi,&hc)&&ue_rd(r,u,hc,0x1fc,&bits);
++ if(hp_ok)memcpy(&hp,&bits,4);
++ bool damage=hp_ok&&s->have_hp&&hp<s->previous_hp;
++ s->have_hp=hp_ok;if(hp_ok)s->previous_hp=hp;
 + USMCueEvidence e={0};USMCueResult c=usm_combat_cue(r,u,&e);bool hit=false;
-+ if(c==USM_CUE_PRIOR_ATTACKER_NEAR&&e.handle&&e.hero==hero&&e.handle!=s->last){
++ if(c==USM_CUE_PRIOR_ATTACKER_NEAR&&e.handle&&e.hero==hero&&(e.handle!=s->last||damage)){
 +  s->last=e.handle;
 +  uint32_t info,cmp;hit=ue_get_actor(r,u,e.attacker,&info,&cmp);
 + }else if(c==USM_CUE_NO_VALID_NEAR_ATTACKER&&!e.handle)s->last=0;
@@ -316,6 +327,26 @@ diff --git a/port-runtime/integration/framing_math.h b/port-runtime/integration/
   for(unsigned i=0;i<3;i++){float ff=f[i],uu=u[i];f[i]=cs*ff+sn*uu;u[i]=cs*uu-sn*ff;}
   return true;
  }
+diff --git a/port-runtime/integration/free_entry_visual.h b/port-runtime/integration/free_entry_visual.h
+new file mode 100644
+--- /dev/null
++++ b/port-runtime/integration/free_entry_visual.h
+@@ -0,0 +1,15 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++/* Owner-thread visual-only transition. Native title/profile/save calls retain
++ * their original ownership. A queued frame carries its own immutable mask. */
++typedef struct { uint64_t armed,accepted; bool active; } USMFreeEntryVisual;
++static inline void usm_free_entry_reset(USMFreeEntryVisual *s){*s=(USMFreeEntryVisual){0};}
++static inline void usm_free_entry_arm(USMFreeEntryVisual *s,uint64_t t){*s=(USMFreeEntryVisual){t,0,true};}
++static inline void usm_free_entry_accept(USMFreeEntryVisual *s,uint64_t t){if(s->active)s->accepted=t;}
++static inline bool usm_free_entry_mask(USMFreeEntryVisual *s,uint64_t t,bool pending,bool sandbox,bool paused,bool title,bool profile,bool loading,bool world){
++ if(paused){usm_free_entry_reset(s);return false;}
++ if(s->active&&(!sandbox||t<s->armed||t-s->armed>UINT64_C(15000000000)||world||
++    (s->accepted&&((!title&&!profile&&loading)||t<s->accepted||t-s->accepted>UINT64_C(4000000000)))))usm_free_entry_reset(s);
++ return (pending&&title)||s->active;
++}
 diff --git a/port-runtime/integration/pe_stream_loader.h b/port-runtime/integration/pe_stream_loader.h
 new file mode 100644
 --- /dev/null
@@ -369,7 +400,7 @@ new file mode 100644
 +   size_t lo=copies[i].source,hi=lo+copies[i].bytes;
 +   if(lo<at)lo=at;
 +   if(hi>at+got)hi=at+got;
-+   if(hi>lo)memcpy(image+copies[i].destination+(lo-copies[i].source),chunk+lo-at,hi-lo);
++   if(hi>lo)memcpy(image+copies[i].destination+(lo-copies[i].source),chunk+(lo-at),hi-lo);
 +  }
 +  at+=got;if(at==file_bytes)break;
 +  size_t need=file_bytes-at; if(need>sizeof chunk)need=sizeof chunk;
@@ -631,24 +662,24 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
      "path": "port-input/pad.c",
 -    "sha256": "6b43496eadbbe0c0e0a7258d7997da2e1894ebd7776ccc6f8f77bd34df6c4472",
 -    "bytes": 43606
-+    "sha256": "1abcaf2a3feba7adfee1322475ebffe4b1c96b4ff222d9aedc439c6eab3deb8a",
-+    "bytes": 46330
++    "sha256": "ff4c9880f47044dfe9f895ced1744e0d11c279ec329ce4e94bac41c849863330",
++    "bytes": 47073
    },
    {
      "phase": "pre",
      "path": "port-input/pad.h",
 -    "sha256": "fc9a4edabe5104031e5d483de2729074564f39291167cfbe653cab28588b62ee",
 -    "bytes": 6576
-+    "sha256": "d04096deae26ab35122b9205d4bdbd83d6096ebb41ba6d6c3b42994c2e4f6ba7",
-+    "bytes": 7262
++    "sha256": "656131f29343266f1dab40f8e724f271b7bb33542f3a5e6d84e7c44b46bb5ab9",
++    "bytes": 7348
    },
    {
      "phase": "pre",
      "path": "port-input/USMTouchView.m",
 -    "sha256": "2713c8ff71dbcce8f6a64ac000cf39037c3412eae977cf48cf05e3621c0a796c",
 -    "bytes": 53341
-+    "sha256": "3be21aa3790ee0ec549cc9cccea2b9d1ac29d1f77035b6a0c9013b1252c9b62a",
-+    "bytes": 56482
++    "sha256": "9b819c17c7e9f0a5207088aa3de965729337e3ed0c14559e0087130b6bd20956",
++    "bytes": 56839
    },
    {
      "phase": "pre",
@@ -685,22 +716,33 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
    },
    {
      "phase": "pre",
+@@ -254,8 +254,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/options.c",
+-    "sha256": "869ea5ad5eb323a729e313715fbfbf3a7e070f6bdc8fac8a58d66988ce1adcfe",
+-    "bytes": 92242
++    "sha256": "3a0d15424aa78d95ae99ff154a0f1b382bc4a228d8ae0668bc0acf34040abbce",
++    "bytes": 94260
+   },
+   {
+     "phase": "post",
 @@ -266,14 +266,14 @@
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "d5f204162a9d4fdec93a77c40ad3dab830bdedc3e2b6fcf2b5658e5beaeb9067",
 -    "bytes": 194676
-+    "sha256": "eefa305a47fc1e9fba0966b5a86aa0f5b2632dc2dde9b8139f030ea5911f20ba",
-+    "bytes": 195261
++    "sha256": "e71e592e3278ec48f5570dcf14fa404a13778e1d3b3d51e0dadd4da195334367",
++    "bytes": 196160
    },
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/draw.c",
 -    "sha256": "b9520feb0ad577cf0a2814720a64e750249becc65a838990ab2090a878475c87",
 -    "bytes": 214514
-+    "sha256": "c0dd78e72350c77d52775851c63c3dc5faf8383c330910b58fe097d50995a5f0",
-+    "bytes": 215104
++    "sha256": "422712d9efe77960788a3245eaba0fab421f9a31c518837fd900c3232fc59e42",
++    "bytes": 215667
    },
    {
      "phase": "pre",
@@ -729,7 +771,12 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
 diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
-@@ -1087,7 +1087,11 @@
+@@ -1083,11 +1083,15 @@
+     }
+ }
+ static uint64_t s_last_real_us;
+-static void present_(bool world_recorded) {
++static void present_(bool world_recorded,bool free_entry_mask) {
      render_wait_active();
      egl_sync_window(0);
      extern void gl_warm_step(int budget_us),gl_source_warm_step(int budget_us);
@@ -742,7 +789,29 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
      if (g_fb) glBindFramebuffer(GL_FRAMEBUFFER, g_fb = 0);
      dump_frame();
  
-@@ -2161,36 +2165,36 @@
+@@ -1120,7 +1124,7 @@
+     /* FXAA blends glyph edges, and temporal blending of the prior animated
+        frontend can create ghosted letters. Never apply world post-effects
+        to original menu text. The fixed high-resolution UI needs neither. */
+-    if(ui_resolution_scene()){fg=fxaa=sharp=grade=interp60=0;interp_world=false;prior_interp_world=false;s_frame_textures_ready=0;}
++    if(free_entry_mask||ui_resolution_scene()){fg=fxaa=sharp=grade=interp60=0;interp_world=false;prior_interp_world=false;s_frame_textures_ready=0;}
+     int need_post_or_fg = (fg > 0 || fxaa > 0 || sharp > 0 || grade || interp60);
+     int gen60 = 0;
+ 
+@@ -1208,8 +1212,10 @@
+     /* Poll input for menu & controller right before rendering overlay */
+     input_poll();
+ 
+-    /* Render Options Menu overlay on real frame */
+-    options_menu_render(MENU_W, MENU_H);
++    /* Free Roam confirmed title/profile transition: mask only this exact
++       submitted frame. No simulation/input/save behavior changes. */
++    extern void options_menu_render_free_transition(void);
++    if(free_entry_mask)options_menu_render_free_transition();else options_menu_render(MENU_W, MENU_H);
+     if (g_main_vao) glBindVertexArray(g_main_vao);
+     gc_reset();
+ 
+@@ -2161,36 +2167,36 @@
      for (const char* s = ps; *s; s++) h = (h ^ (uint8_t)*s) * 1099511628211ull;
      snprintf(out, 128, CACHE_DIR "/p2_%016llx.bin", (unsigned long long)h);  /* p2_: names from before the v9 fog shader (and p1_, before the half-precision ones) are ignored */
  }
@@ -798,7 +867,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
  }
  static int link_ok(GLuint pr) {
      GLint ok = 0;
-@@ -2200,14 +2204,19 @@
+@@ -2200,14 +2206,19 @@
  /* the file: the driver's binary format (4 bytes), then the binary. A driver update makes an old one fail to link: the
     program is then compiled again and saved anew */
  static GLuint binary_program(const CacheEnt* c) {
@@ -826,7 +895,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
  }
  /* a cached program for this source, linked already by the warm-up or linked now; 0 = compile it */
  static GLuint cache_take(const char* path) {
-@@ -2217,7 +2226,7 @@
+@@ -2217,7 +2228,7 @@
      for (int i = 0; i < g_ncache; i++)
          if (!strcmp(g_cache[i].name, name)) {
              GLuint pr = g_cache[i].pr ? g_cache[i].pr : binary_program(&g_cache[i]);
@@ -835,7 +904,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
              return pr;
          }
      return 0;
-@@ -2239,14 +2248,14 @@
+@@ -2239,14 +2250,14 @@
  static uint64_t warm_bin_spent;
  void gl_warm_step(int budget_us) {
      int cursor=0;
@@ -853,7 +922,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
          if ((int)(now_us() - t0) >= budget_us) break;
      }
      warm_bin_spent += now_us() - t0;
-@@ -2320,7 +2329,7 @@
+@@ -2320,7 +2331,7 @@
   if(!warm_on()||usm_pad_context_mode()==USM_TOUCH_WORLD||now_us()<warm_next)return;
   warm_source_load();warm_source_context();if(g_ncache<0)cache_preload();
   for(int i=0;i<warm_n;i++){WarmSource*w=&warm_src[i];if(w->tried)continue;w->tried=1;
@@ -862,7 +931,37 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
     uint64_t t=now_us();w->pr=link_sources(w->vs,w->ps);uint64_t elapsed=now_us()-t;
     vlog("gl: source warm-up %s %s %.1f ms\n",name,w->pr?"linked":"deferred",elapsed/1000.0);
     warm_next=now_us()+(elapsed>100000?500000:elapsed>(uint64_t)budget_us?50000:0);return;
-@@ -3902,7 +3911,6 @@
+@@ -3057,10 +3068,10 @@
+             break;
+         case C_FREE: free_(*(Res**)q); break;
+         case C_PRESENT: {
+-            uint32_t payload[6]={0,0,0,0,USM_SKY_UNKNOWN,0};if(h->size>=16)memcpy(payload,q,16);if(h->size>=24)memcpy(payload,q,24);
++            uint32_t payload[7]={0,0,0,0,USM_SKY_UNKNOWN,0,0};if(h->size>=16)memcpy(payload,q,16);if(h->size>=24)memcpy(payload,q,24);if(h->size>=28)memcpy(payload,q,28);
+             usm_wardrobe_pause_frame_scope(payload[5]);
+             usm_wardrobe_frame_scope(payload[3]); /* 0 not title, 1 prewarm, 2 logo hidden */
+-            present_(payload[0]==1);
++            present_(payload[0]==1,payload[6]==1);
+             r_world_fog=payload[1]==1;r_world_back=payload[2];r_sky_time=payload[4];break;
+         }
+         }
+@@ -3375,12 +3386,14 @@
+        && !usm_loading_active() && !usm_mini_hint_active()
+        && !usm_direct_menu_active() && !usm_tutorial_pointer_active()
+        && !usm_pad_escape_target(NULL);
++    extern bool usm_free_entry_frame_mask(bool);
++    bool free_entry_mask=usm_free_entry_frame_mask(g_world_draws>=24&&g_world_fog&&!nonworld&&!g_cutscene&&ctx==USM_TOUCH_WORLD&&!usm_direct_menu_active());
+     g_world_draws = 0;
+-    uint32_t *present_cmd=push(C_PRESENT,24);present_cmd[0]=interp_world?1u:0u;present_cmd[1]=g_world_fog?1u:0u;present_cmd[2]=g_world_back;present_cmd[3]=usm_wardrobe_logo_frame_take(); /* exact submitted frame, not TTL */
++    uint32_t *present_cmd=push(C_PRESENT,32);present_cmd[0]=interp_world?1u:0u;present_cmd[1]=g_world_fog?1u:0u;present_cmd[2]=g_world_back;present_cmd[3]=usm_wardrobe_logo_frame_take(); /* exact submitted frame, not TTL */
+     /* Read the original time selection on the recorder/game side, not from
+        the render thread or an inferred fog hue. Preserve ordered frame state. */
+     bool grade_context=g_world_fog&&!nonworld&&!g_cutscene&&ctx==USM_TOUCH_WORLD&&!usm_pad_menu_is_open()&&!usm_direct_menu_active()&&!usm_tutorial_pointer_active();
+-    present_cmd[4]=usm_sky_recorded(grade_context,rc_guest?LD32(0x91e000u):USM_SKY_UNKNOWN);present_cmd[5]=usm_wardrobe_pause_frame_take();
++    present_cmd[4]=usm_sky_recorded(grade_context,rc_guest?LD32(0x91e000u):USM_SKY_UNKNOWN);present_cmd[5]=usm_wardrobe_pause_frame_take();present_cmd[6]=free_entry_mask?1u:0u;present_cmd[7]=0;
+     flush();
+     g_presents++;
+ }
+@@ -3902,7 +3915,6 @@
   if(!generation||generation!=atomic_load(&render_session_generation)||atomic_load(&session_drain_phase)!=2||g_job||session_completed!=atomic_load(&g_jobs))return false;
   if(g_render_started&&!session_egl_closed)return false;
   if(g_report){FILE*f=g_report;g_report=NULL;if(fclose(f))return false;}
@@ -873,7 +972,24 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
 diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
-@@ -1540,7 +1540,8 @@
+@@ -398,6 +398,8 @@
+ static bool r8_free_restore(void*unused){(void)unused;if(!usm_mode_restore())return false;usm_rebel_native_disarm();extern void duo_leave(void);duo_leave();usm_free_registry_restore();vlog("[FREE] returned to original title; campaign root restored\n");return true;}
+ bool usm_free_title_visible(void){uint64_t t=usm_now_ns(),last=atomic_load(&r8_free_title_seen);return !usm_free_mode_active()&&atomic_load(&r8_free_mode_ready)&&last&&t>=last&&t-last<180000000ull;}
+ static USMSoloTitle solo_title;
++#include "free_entry_visual.h"
++static USMFreeEntryVisual free_entry_visual;
+ static _Atomic uint32_t solo_visual_actor;
+ static uint64_t solo_visual_deadline; /* guest-owner thread only */
+ bool usm_free_title_pending_visual(void){return atomic_load(&solo_visual_actor)!=0;}
+@@ -499,6 +501,7 @@
+  bool ok=usm_free_menu_down(&r8_free_menu,150,430,t,true)&&usm_free_menu_up(&r8_free_menu,150,430,t,true,r8_free_prepare,NULL);
+  if(ok)ok=usm_mode_enter();
+  if(!ok){usm_free_registry_restore();usm_free_menu_reset(&r8_free_menu);usm_free_file_transition_end();solo_title_visual_end(a);return false;}
++ usm_free_entry_arm(&free_entry_visual,usm_now_ns());
+  usm_free_profile_arm();usm_free_file_transition_end();
+  c->ecx=a;guest_call(0x6236c0u,1,&arg);c->ecx=old_ecx;c->esp=old_esp;
+  solo_visual_deadline=usm_now_ns()+5000000000ull; /* bounded native exit animation */
+@@ -1540,7 +1543,8 @@
      float off=panel_edge_offset(&h,panel);HealthFit prior=health_fit;health_fit=health_layout(&h,panel,LD32(c->esp),off);WITH_OFFSET(fo_61a3a0,off);health_fit=prior;
  }
  
@@ -883,7 +999,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
  static bool radar_cue_read(void*opaque,uint32_t addr,void*out,uint32_t n){(void)opaque;if(!title_mem(addr,n))return false;memcpy(out,H(addr),n);return true;}
  void f_641990(Ctx* c) {  /* DrawRadar(this = widget), thiscall */
      uint32_t w = c->ecx;
-@@ -1553,7 +1554,7 @@
+@@ -1553,7 +1557,7 @@
  #endif
        fo_641990(c); return;
      }
@@ -892,7 +1008,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
      uint32_t panel = LD32(w + 0x39C);
      float off = !panel ? 0.0f : (LDF32(panel + 0x14) < 320.0f ? -h.off : h.off);  /* PanelQuad::GetCenterX */
      /* Move the complete original bottom-right widget, including viewport and
-@@ -2653,7 +2654,7 @@
+@@ -2653,7 +2657,7 @@
  static void r8_qte_visible_quad(Ctx*c){
   uint32_t sp=c->esp;if(!title_mem(sp,20)||LD32(sp)!=0x6160ccu||LD32(sp+16)!=0x60d1e7u)return;
   uint32_t a=LD32(sp+12);if(!r8_mini_valid(a)||LD32(a+0xb0)!=1||c->esi!=LD32(a+0xa0))return;
@@ -901,7 +1017,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
  }
  static void r8_qte_visible_text(Ctx*c,uint32_t sp){
   uint64_t now=usm_now_ns();uint32_t a=r8_qte_visible_actor;
-@@ -2671,7 +2672,7 @@
+@@ -2671,7 +2675,7 @@
   uint32_t mask=usm_prompt_rendered_actions(p);if(!mask)mask=usm_touch_tutorial_quoted_mask(body);
   usm_pad_note_visible_prompt(mask,now); /* exact visible mini body, replace prior carried hint */
   unsigned kind=usm_qte_visible_line(&r8_qte_visible_run,body);
@@ -910,7 +1026,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
  }
  
  /* Actual mini hint draw, independent of geometry reflow measurement. */
-@@ -2706,11 +2707,16 @@
+@@ -2706,11 +2710,16 @@
   r8_qte_visible_quad(c);
   if(title_mem(c->esp,20)&&LD32(c->esp)==0x6160ccu){if(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(c->esp+16))||r8_early_background(c->esi,LD32(c->esp+16)))r8_loading_backdrop_mark();else if(title_panel_name(c->esi,"mm_loading_bar_gauge")&&!usm_press_start_active())r8_loading_mark();}
   if(title_mem(c->esp,8)&&LD32(c->esp)==0x594e58u){c->target=LD32(c->esp);c->esp+=4;return;}
@@ -931,6 +1047,79 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
   }
  
   uint32_t q=title_mem(c->esp,8)?LD32(c->esp+4):0,save[16];bool changed=false;
+@@ -3016,6 +3025,12 @@
+    in a newly armed sandbox, with unchanged selected glyph and exact original
+    name bytes. Feed verified original OK rectangle as a real native tap. */
+ static FreeProfileAuto free_profile;
++/* This observes the actual submitted frame, before the recorder hands it to
++ * the render thread. A lagged renderer cannot expose a transient profile. */
++bool usm_free_entry_frame_mask(bool world){
++ bool pending=usm_free_title_pending_visual();if(!pending&&!free_entry_visual.active)return false;
++ return usm_free_entry_mask(&free_entry_visual,usm_now_ns(),pending,usm_free_mode_active(),usm_android_paused(),title_native_context().current,profile_recent(),usm_loading_active(),world);
++}
+ #define FREE_PROFILE_OWNER UINT64_C(0x4652454550524f46)
+ void usm_free_profile_arm(void){if(usm_free_mode_active()){free_profile_arm(&free_profile,usm_now_ns());
+ #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
+@@ -3030,7 +3045,7 @@
+  pthread_mutex_lock(&profile_key_lock);bool key_idle=profile_keys.count==0;pthread_mutex_unlock(&profile_key_lock);
+  USMNativeMsg pending;bool idle=key_idle&&!usm_pad_native_pointer_peek(&pending,0,0,0,false);
+  FreeProfileAction action=free_profile_tick(&free_profile,now,active,stable,actor,sel,bytes,idle);
+- if(action==AUTO_NONE)return;
++ if(action==AUTO_NONE){if(free_profile.phase==AUTO_DONE)usm_free_entry_reset(&free_entry_visual);return;}
+  bool ok=false;uint32_t ms=(uint32_t)(now/1000000ull);
+  if(action==AUTO_POINTER_CANCEL){
+    usm_pad_native_pointer_finish(FREE_PROFILE_OWNER,.5f,374.f/480.f,false,ms);
+@@ -3044,6 +3059,8 @@
+    }
+  }
+  free_profile_action_result(&free_profile,action,ok,now);
++ if(action==AUTO_POINTER_UP&&ok)usm_free_entry_accept(&free_entry_visual,now);
++ else if(action==AUTO_POINTER_CANCEL||!ok)usm_free_entry_reset(&free_entry_visual);
+ }
+ /* Title row Options enters native 5a6d70. This exact manager lives on original
+    guest stack and is published in 965de0; normal exit clears both flag and ptr.
+@@ -3168,7 +3185,7 @@
+  r8_mini_actor=0;r8_mini_fit=(R8Mini){0};atomic_store(&r8_mini_seen,0);atomic_store(&r8_mini_left_milli,0);
+  r8_qte_visible_actor=0;r8_qte_visible_seen=0;panel_mini_actor=panel_mini_mask=0;panel_mini_epoch=panel_punchkick_seen=0;
+  pthread_mutex_lock(&profile_key_lock);profile_native_invalidate_locked();profile_clear_locked();profile_actor=0;atomic_store(&profile_seen,0);pthread_mutex_unlock(&profile_key_lock);
+- free_profile=(FreeProfileAuto){.phase=AUTO_IDLE};
++ free_profile=(FreeProfileAuto){.phase=AUTO_IDLE};usm_free_entry_reset(&free_entry_visual);
+  usm_wardrobe_renderer_ready(false);usm_wardrobe_title_sync(0,false,usm_now_ns());usm_wardrobe_mode_capabilities(0,0);usm_wardrobe_preview_capabilities(0);
+  atomic_store(&usm_touch_menu_seen,0);atomic_store(&usm_direct_menu_seen,0);atomic_store(&usm_pause_resume_seen,0);
+  atomic_store(&r8_loading,false);atomic_store(&r8_loading_seen,0);atomic_store(&r8_loading_epoch,0);r8_press_start_clear();atomic_store(&r11_map_seen,0);atomic_store(&pcopt_menu_seen,0);
+diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
+@@ -1106,6 +1106,29 @@
+  }
+  flush_verts(0);
+ }
++/* Final composite replaces native intermediate title/profile only during a
++ * confirmed solo entry. Full drawable coverage is guaranteed even if the
++ * optional font cannot be initialized; native loading art returns normally. */
++void options_menu_render_free_transition(void){
++    GLfloat prior[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,prior);
++    glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);
++    glClearColor(.035f,.022f,.027f,1.f);glClear(GL_COLOR_BUFFER_BIT);
++    glClearColor(prior[0],prior[1],prior[2],prior[3]);
++    init_gui_gl();if(!s_prog||!s_font_tex)return;
++    glBindVertexArray(s_vao);glBindBuffer(GL_ARRAY_BUFFER,s_vbo);
++    glEnableVertexAttribArray(0);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,sizeof(MenuVert),(void*)offsetof(MenuVert,x));
++    glEnableVertexAttribArray(1);glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,sizeof(MenuVert),(void*)offsetof(MenuVert,u));
++    glEnableVertexAttribArray(2);glVertexAttribPointer(2,4,GL_FLOAT,GL_FALSE,sizeof(MenuVert),(void*)offsetof(MenuVert,r));
++    glViewport(0,0,g_screen_w,g_screen_h);glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);glDisable(GL_STENCIL_TEST);
++    glEnable(GL_BLEND);glBlendFuncSeparate(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glBlendEquation(GL_FUNC_ADD);
++    glUseProgram(s_prog);glUniform2f(s_u_res,1280.f,720.f);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,s_font_tex);glUniform1i(s_u_tex,0);
++    /* Indeterminate status, never a fabricated percentage/progress bar. */
++    extern char g_lang_letter;const char *label=g_lang_letter=='i'||g_lang_letter=='I'?"CARICAMENTO":g_lang_letter=='f'||g_lang_letter=='F'?"CHARGEMENT":g_lang_letter=='g'||g_lang_letter=='G'?"LADEN":g_lang_letter=='s'||g_lang_letter=='S'?"CARGANDO":"LOADING";
++    draw_rect(912.f,623.f,286.f,3.f,.68f,.12f,.09f,1.f);flush_verts(0);
++    draw_text_box(912.f,564.f,286.f,55.f,3.2f,"FREE ROAM",0,1,.80f,.48f,1);
++    draw_text_box(912.f,638.f,286.f,42.f,2.25f,label,0,1,.94f,.84f,1);flush_verts(1);
++    cleanup_gui_gl_state();
++}
+ void options_menu_render(uint32_t screen_w,uint32_t screen_h){
+     const unsigned wd_scope=usm_wardrobe_frame_flags();const uint64_t wd_now=wd_now_ns();
+     const bool show_pc_back=wd_scope!=2&&!g_open&&usm_pc_options_visual_active();
 diff --git a/r11-overrides/pre/ios-runtime-draft/android_platform.c b/r11-overrides/pre/ios-runtime-draft/android_platform.c
 --- a/r11-overrides/pre/ios-runtime-draft/android_platform.c
 +++ b/r11-overrides/pre/ios-runtime-draft/android_platform.c
@@ -1513,15 +1702,18 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
    if([self insideEscape:p]){v.role=RoleEscape;v.escapeTag=meterTag;v.escapeBegan=touchNow();v.escapePolicy=qtePolicy;v.anchor=p;[tokens setObject:v forKey:touch];continue;}
    if(!CGRectIsEmpty(boostBox)&&CGRectContainsPoint(boostBox,p)){
     v.role=RoleBoost;v.anchor=p;v.slideBoostLit=usm_input_ui_r11_v1()->mobile_boost_touch(v.ident,touchNow());
-@@ -395,6 +404,7 @@
+@@ -395,6 +404,10 @@
  - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)ev {
   if(startupSuspended)return;
   (void)ev;[self syncMenuMode];for(UITouch *touch in touches){USMTouchToken *v=[tokens objectForKey:touch];if(!v||v.role==RoleBoost)continue;CGPoint p=[touch locationInView:self];v.lastPoint=p;
-+  if(v.role==RoleQTE){if(!v.tapCanceled&&!CGRectContainsPoint(CGRectInset(cueBox,-16,-16),p)){usm_pad_qte_finish(v.ident,false);v.tapCanceled=YES;}continue;}
++  if(v.role==RoleQTE){
++   if(!v.tapCanceled&&(cueKind==5||cueKind==6)){if(!usm_pad_qte_move(v.ident,v.escapeTag,(p.x-v.anchor.x)/32.,(v.anchor.y-p.y)/32.,touchNow()))v.tapCanceled=YES;}
++   else if(!v.tapCanceled&&!CGRectContainsPoint(CGRectInset(cueBox,-16,-16),p)){usm_pad_qte_finish(v.ident,false);v.tapCanceled=YES;}continue;
++  }
    /* Tap-only UI actions must not rearm after a drag leaves their target.
       Native pointer, hold/slide traversal and QTE have independent gestures. */
    if(v.role==RoleSonar){float x=0,y=0;if(hypot(p.x-v.anchor.x,p.y-v.anchor.y)>=18||![self nativePointerPoint:p clamp:NO x:&x y:&y]||!usm_sonar_hit(x,y,touchNow()))v.tapCanceled=YES;continue;}
-@@ -479,6 +489,7 @@
+@@ -479,6 +492,7 @@
   [self syncMenuMode];BOOL rebuild=NO;
   for(UITouch *touch in touches){
    USMTouchToken *v=[tokens objectForKey:touch];if(!v)continue;
@@ -1529,7 +1721,7 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
    if(v.role==RoleSonar){
     CGPoint p=[touch locationInView:self];float x=0,y=0;uint64_t t=touchNow();
     if(commit&&!v.tapCanceled&&contextMode==USM_TOUCH_WORLD&&!loadingUI&&!modalUI&&!startUI&&!mapUI&&!meterTag&&!toolsOpen&&
-@@ -576,7 +587,7 @@
+@@ -576,7 +590,7 @@
  /* Short contextual teaching cues use the approved artwork; input and success
     are controlled solely by the original action. Not a simulated QTE meter. */
  - (void)drawGestureCue {
@@ -1538,7 +1730,7 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
   int action=-1;unsigned sprite=0;BOOL lateral=NO;
   switch(gestureCue){case 2:action=USM_JUMP;break;case 3:action=USM_ZIP;break;case 4:action=((liveLayout&USM_UI_LIVE_SPIDER)&&mc_active().hold_swing)?USM_JUMP:USM_SWING;break;case 5:lateral=YES;sprite=3;break;case 6:return; /* original movement+attack hint remains visible; do not imply a swipe on PUNCH. */case 7:action=USM_ACTION;sprite=1;break;default:return;}
   CGRect safe=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);CGPoint p=CGPointZero;BOOL found=NO;
-@@ -589,7 +600,7 @@
+@@ -589,7 +603,7 @@
  - (void)drawRect:(CGRect)rect {
   if(startupSuspended)return;
   (void)rect;if(menuShown||contextMode==USM_TOUCH_NATIVE_MENU||usm_ui_suppress(loadingUI,modalUI,startUI,NO,directUI,toolsOpen)){meterBox=CGRectZero;return;}
@@ -1547,7 +1739,7 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
   if(contextMode==USM_TOUCH_CINEMATIC){
    // Actual tested PAUSE input is intentionally presented only as Skip during Bink.
    // Text is legible even when the approved icon has no movie-specific artwork.
-@@ -603,15 +614,18 @@
+@@ -603,15 +617,18 @@
   }
   if(!CGRectIsEmpty(meterBox)){
    CGPoint center=CGPointMake(CGRectGetMidX(meterBox),CGRectGetMidY(meterBox));
@@ -1574,7 +1766,7 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
   }
  
   if(!CGRectIsEmpty(boostBox)){
-@@ -656,6 +670,15 @@
+@@ -656,6 +673,15 @@
    if(sym){[sym drawInRect:ink blendMode:kCGBlendModeNormal alpha:opacity];}
    else {NSString *s=fallback[a];NSDictionary*attrs=@{NSFontAttributeName:[UIFont systemFontOfSize:d*.65 weight:UIFontWeightSemibold],NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:opacity]};CGSize z=[s sizeWithAttributes:attrs];[s drawAtPoint:CGPointMake(CGRectGetMidX(k.box)-z.width/2,CGRectGetMidY(k.box)-z.height/2) withAttributes:attrs];}
   }
@@ -1582,9 +1774,9 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
 +  CGPoint center=CGPointMake(CGRectGetMidX(cueBox),CGRectGetMidY(cueBox)); CGFloat r=CGRectGetWidth(cueBox)*.5-5;
 +  UIBezierPath *plate=[UIBezierPath bezierPathWithOvalInRect:cueBox];[[UIColor colorWithWhite:.025 alpha:.88]setFill];[plate fill];[[UIColor colorWithRed:1 green:.78 blue:.16 alpha:1]setStroke];plate.lineWidth=2;[plate stroke];
 +  uint64_t now=touchNow();CGFloat held=0;for(USMTouchToken*v in tokens.objectEnumerator)if(v.role==RoleQTE&&!v.tapCanceled&&v.escapeTag==cueTag&&now>=v.escapeBegan)held=MAX(held,MIN(1.,(now-v.escapeBegan)/650000000.));
-+  if(held>0){UIBezierPath *arc=[UIBezierPath bezierPathWithArcCenter:center radius:r startAngle:-M_PI_2 endAngle:-M_PI_2+held*2*M_PI clockwise:YES];[[UIColor colorWithRed:1 green:.78 blue:.16 alpha:1]setStroke];arc.lineWidth=5;[arc stroke];}
-+  CGFloat size=CGRectGetWidth(cueBox)*.50;[self drawQTEArt:cueKind==7?1:0 inRect:CGRectMake(center.x-size*.5,center.y-size*.5-8,size,size) alpha:1];
-+  NSString *label=cueKind==7?(g_lang_letter=='I'?@"2 TOCCHI":@"2 TAPS"):(g_lang_letter=='I'?@"TIENI":@"HOLD");
++  if(held>0&&cueKind!=5&&cueKind!=6&&cueKind!=7){UIBezierPath *arc=[UIBezierPath bezierPathWithArcCenter:center radius:r startAngle:-M_PI_2 endAngle:-M_PI_2+held*2*M_PI clockwise:YES];[[UIColor colorWithRed:1 green:.78 blue:.16 alpha:1]setStroke];arc.lineWidth=5;[arc stroke];}
++  CGFloat size=CGRectGetWidth(cueBox)*.50;[self drawQTEArt:cueKind==7?1:(cueKind==5||cueKind==6?3:0) inRect:CGRectMake(center.x-size*.5,center.y-size*.5-8,size,size) alpha:1];
++  NSString *label=cueKind==5?(g_lang_letter=='I'?@"SCORRI":@"SWIPE"):cueKind==6?(g_lang_letter=='I'?@"MUOVI + ATTACCA":@"DRAG + ATTACK"):cueKind==7?(g_lang_letter=='I'?@"2 TOCCHI":@"2 TAPS"):(g_lang_letter=='I'?@"TIENI":@"HOLD");
 +  NSDictionary *style=@{NSFontAttributeName:[UIFont boldSystemFontOfSize:11],NSForegroundColorAttributeName:UIColor.whiteColor};CGSize z=[label sizeWithAttributes:style];[label drawAtPoint:CGPointMake(center.x-z.width/2,center.y+r*.45) withAttributes:style];
 + }
   [self drawGestureCue];
@@ -1593,7 +1785,7 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
 diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/pad.c
 --- a/r11-overrides/pre/port-input/pad.c
 +++ b/r11-overrides/pre/port-input/pad.c
-@@ -23,7 +23,13 @@
+@@ -23,7 +23,14 @@
  static bool frame_sampled;
  static uint64_t boost_order,boost_frame_owner;
  static unsigned gesture_hint;
@@ -1604,11 +1796,12 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
 +static void gesture_cancel_locked(void){if(qte_owner){uint64_t owner=qte_owner;qte_owner=0;cancel_owner_locked(owner);}gesture_epoch=0;}
 +static void gesture_reset_locked(void){gesture_cancel_locked();gesture_hint=gesture_actor=0;gesture_seen=gesture_start=0;}
 +static bool gesture_fresh_locked(uint64_t now){return gesture_hint&&gesture_seen&&now>=gesture_seen&&now-gesture_seen<650000000ull;}
++static bool gesture_target_kind(unsigned kind){return kind>=2&&kind<=7;}
 +static int gesture_native_action(unsigned kind){switch(kind){case 2:return USM_JUMP;case 3:return USM_ZIP;case 4:return USM_SWING;case 7:return USM_ACTION;default:return -1;}}
  #include "hero_motion.h"
  static int hero_slot=-1;
  static uint64_t pause_resume_actor,pause_resume_seen,pause_resume_owner,pause_resume_touch_actor,pause_resume_down;
-@@ -63,7 +69,7 @@
+@@ -63,7 +70,7 @@
   for(unsigned i=0;i<2;i++){if(gc_axis_live[i])gc_axis_blocked[i]=true;gc_axes[i*2]=gc_axes[i*2+1]=0;}
  }
  
@@ -1617,7 +1810,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
  static void discard_edge_locked(unsigned a){if(edge_count[a]){--edge_count[a];memmove(edges[a],edges[a]+1,edge_count[a]*sizeof(Edge));}}
  static void enqueue_locked(unsigned a,uint64_t owner,uint64_t now,uint64_t order){if(!now)return;while(edge_count[a]&&now>=edges[a][0].stamp&&now-edges[a][0].stamp>EDGE_AGE_NS)discard_edge_locked(a);if(edge_count[a]<EDGE_CAP)edges[a][edge_count[a]++]=(Edge){owner,now,order};}
  
-@@ -118,14 +124,39 @@
+@@ -118,14 +125,39 @@
  }
  void usm_pad_tutorial_forget(void){pthread_mutex_lock(&lock);forget_tutorial_locked();pthread_mutex_unlock(&lock);}
  void usm_pad_note_prompt(uint32_t actions,uint64_t now){if(!actions||!now)return;pthread_mutex_lock(&lock);if(touch_mode==USM_TOUCH_WORLD){if(actions&USM_PROMPT_PAIRED)paired_seen=now;for(unsigned i=0;i<USM_ACTION_COUNT;i++)if(actions&(1u<<i))prompt_seen[i]=now;}pthread_mutex_unlock(&lock);}
@@ -1637,7 +1830,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
 + if(touch_mode==USM_TOUCH_WORLD&&!menu_open){
 +  if(gesture!=gesture_hint||actor!=gesture_actor||!gesture_fresh_locked(now)){
 +   gesture_cancel_locked();gesture_start=now;gesture_hint=gesture;gesture_actor=actor;
-+   if(gesture_native_action(gesture)>=0)gesture_epoch=++gesture_serial;
++   if(gesture_target_kind(gesture))gesture_epoch=++gesture_serial;
 +  }
 +  gesture_seen=now;
 + }
@@ -1649,25 +1842,33 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
 + pthread_mutex_lock(&lock);
 + bool fresh=touch_mode==USM_TOUCH_WORLD&&!menu_open&&gesture_fresh_locked(now);
 + if(!fresh&&gesture_hint)gesture_reset_locked();
-+ unsigned k=fresh&&(gesture_native_action(gesture_hint)>=0||(now>=gesture_start&&now-gesture_start<4000000000ull))?gesture_hint:0;
++ unsigned k=fresh&&(gesture_target_kind(gesture_hint)||(now>=gesture_start&&now-gesture_start<4000000000ull))?gesture_hint:0;
 + pthread_mutex_unlock(&lock);return k;
 +}
 +uint64_t usm_pad_qte_target(uint64_t now,unsigned *kind){
 + pthread_mutex_lock(&lock);bool fresh=touch_mode==USM_TOUCH_WORLD&&!menu_open&&gesture_fresh_locked(now);
 + if(!fresh&&gesture_hint)gesture_reset_locked();
-+ uint64_t tag=fresh&&gesture_native_action(gesture_hint)>=0?gesture_epoch:0;if(kind)*kind=tag?gesture_hint:0;
++ uint64_t tag=fresh&&gesture_target_kind(gesture_hint)?gesture_epoch:0;if(kind)*kind=tag?gesture_hint:0;
 + pthread_mutex_unlock(&lock);return tag;
  }
  uint32_t usm_pad_prompt_at(uint64_t now){
   pthread_mutex_lock(&lock);uint32_t a=0;
-@@ -248,6 +279,20 @@
+@@ -248,6 +280,28 @@
   pthread_mutex_lock(&lock);(void)pad_buttons_locked(owner,mask,pressed);pthread_mutex_unlock(&lock);
  }
  void usm_pad_button(uint64_t owner,USMAction a,bool pressed){if(a>=0&&a<USM_ACTION_COUNT)usm_pad_buttons(owner,(uint32_t)BIT(a),pressed);}
 +bool usm_pad_qte_begin(uint64_t owner,uint64_t epoch,unsigned kind,uint64_t now){
 + if(!owner||!epoch)return false;pthread_mutex_lock(&lock);int a=gesture_native_action(kind);
-+ bool ok=a>=0&&gesture_epoch==epoch&&gesture_hint==kind&&gesture_fresh_locked(now)&&touch_mode==USM_TOUCH_WORLD&&!menu_open&&!ft_live_locked()&&!qte_owner&&!(held_locked()&BIT(a));
-+ if(ok){Contact*c=pad_buttons_locked(owner,(uint32_t)BIT(a),true);if(c)qte_owner=owner;else ok=false;}
++ bool movement=kind==5||kind==6;
++ bool ok=(a>=0||movement)&&gesture_epoch==epoch&&gesture_hint==kind&&gesture_fresh_locked(now)&&touch_mode==USM_TOUCH_WORLD&&!menu_open&&!ft_live_locked()&&!qte_owner&&(movement?!sticks[0].owner:!(held_locked()&BIT(a)));
++ if(ok){if(movement){sticks[0].owner=owner;sticks[0].x=sticks[0].y=0;qte_owner=owner;}else{Contact*c=pad_buttons_locked(owner,(uint32_t)BIT(a),true);if(c)qte_owner=owner;else ok=false;}}
++ pthread_mutex_unlock(&lock);return ok;
++}
++bool usm_pad_qte_move(uint64_t owner,uint64_t epoch,float x,float y,uint64_t now){
++ if(!owner||!epoch||!isfinite(x)||!isfinite(y))return false;
++ pthread_mutex_lock(&lock);
++ bool ok=qte_owner==owner&&gesture_epoch==epoch&&(gesture_hint==5||gesture_hint==6)&&gesture_fresh_locked(now)&&touch_mode==USM_TOUCH_WORLD&&!menu_open&&sticks[0].owner==owner;
++ if(ok){float mag=hypotf(x,y);if(mag>1){x/=mag;y/=mag;}sticks[0].x=(int32_t)lroundf(x*32767.f);sticks[0].y=(int32_t)lroundf(y*32767.f);}
 + pthread_mutex_unlock(&lock);return ok;
 +}
 +void usm_pad_qte_finish(uint64_t owner,bool commit){
@@ -1681,7 +1882,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
  /* Original airborne states can consume JUMP as the double jump. A normal
   * grounded takeoff remains immediate; an airborne (or still-pending second)
   * press is resolved only on a short, committed release. No JUMP edge is
-@@ -260,7 +305,7 @@
+@@ -260,7 +314,7 @@
   /* Actual native QTE teaching code 2 is the localized, exact
      "HOLD JUMP WHEN SPIDER-SENSE FLASHES" cue. It needs held JUMP, not R2.
      A generic Jump prompt or city alert cannot enable this exception. */
@@ -1690,7 +1891,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
   bool combined=mc_active().hold_swing&&now&&touch_mode==USM_TOUCH_WORLD&&!menu_open&&!explicit_jump_hold&&(known||spider_ui_known_locked(now));
   bool escape=ft_live_locked()!=0;
   bool carry=tutorial_carry&&now>=tutorial_carry&&now-tutorial_carry<TUTORIAL_CARRY_NS;
-@@ -405,7 +450,7 @@
+@@ -405,7 +459,7 @@
  
  void usm_pad_stick(uint64_t owner,unsigned side,float x,float y){if(!owner||side>1)return; pthread_mutex_lock(&lock);if(!usm_pad_stick_allowed(touch_mode,side)){pthread_mutex_unlock(&lock);return;}if(!sticks[side].owner||sticks[side].owner==owner){if(!sticks[1-side].owner||sticks[1-side].owner!=owner){sticks[side].owner=owner;sticks[side].x=axis(x);sticks[side].y=axis(y);}}pthread_mutex_unlock(&lock);}
  void usm_pad_release(uint64_t owner){if(!owner)return;
@@ -1699,7 +1900,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
   if(drag.traversal&&drag.owner==owner)clear_traversal_camera_locked();
   for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner){
    Contact*c=&contacts[i];uint64_t now=clock_ns();if(now<c->jump_since)now=c->jump_since;
-@@ -418,6 +463,7 @@
+@@ -418,6 +472,7 @@
   if(promoted){unsigned n=0;for(unsigned i=0;i<edge_count[USM_SWING];i++)if(edges[USM_SWING][i].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][i];edge_count[USM_SWING]=n;}
   for(unsigned i=0;i<2;i++)if(sticks[i].owner==owner){sticks[i].owner=0;sticks[i].x=sticks[i].y=0;}pthread_mutex_unlock(&lock);}
  static void cancel_owner_locked(uint64_t owner){
@@ -1707,7 +1908,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
   if(drag.owner==owner){if(drag.traversal)clear_traversal_camera_locked();else clear_dedicated_camera_locked();}
   if(pause_resume_owner==owner)pause_resume_cancel_locked();
   /* UIKit may discard a touch when only the native menu substate changes
-@@ -481,6 +527,7 @@
+@@ -481,6 +536,7 @@
  USMPad usm_pad_guest_snapshot_ex(uint64_t now,bool observe,bool axes){
   pthread_mutex_lock(&lock);
   if(!now)now=clock_ns();
@@ -1718,7 +1919,7 @@ diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/p
 diff --git a/r11-overrides/pre/port-input/pad.h b/r11-overrides/pre/port-input/pad.h
 --- a/r11-overrides/pre/port-input/pad.h
 +++ b/r11-overrides/pre/port-input/pad.h
-@@ -67,6 +67,11 @@
+@@ -67,6 +67,12 @@
  void usm_pad_note_prompt(uint32_t actions,uint64_t now_ns);
  uint32_t usm_pad_prompt_at(uint64_t now_ns);
  void usm_pad_note_gesture_hint(unsigned gesture,uint64_t now_ns);
@@ -1726,11 +1927,12 @@ diff --git a/r11-overrides/pre/port-input/pad.h b/r11-overrides/pre/port-input/p
 +void usm_pad_note_gesture_hint_actor(unsigned gesture,uint32_t actor,uint64_t now_ns);
 +uint64_t usm_pad_qte_target(uint64_t now_ns,unsigned *kind);
 +bool usm_pad_qte_begin(uint64_t owner,uint64_t epoch,unsigned kind,uint64_t now_ns);
++bool usm_pad_qte_move(uint64_t owner,uint64_t epoch,float x,float y,uint64_t now_ns);
 +void usm_pad_qte_finish(uint64_t owner,bool commit);
  unsigned usm_pad_gesture_hint_at(uint64_t now_ns);
  /* Called only by the verified original single-OK tutorial renderer. */
  void usm_pad_tutorial_seen(uint64_t now_ns,bool new_popup);
-@@ -100,6 +105,11 @@
+@@ -100,6 +106,11 @@
  void usm_pad_escape_reader(uint32_t actor,unsigned previous);
  void usm_pad_escape_confirm(uint32_t actor,unsigned previous);
  void usm_pad_escape_draw(uint32_t meter,float value);
@@ -1854,6 +2056,48 @@ diff --git a/simulator-smoke/shell_test.sh b/simulator-smoke/shell_test.sh
      bounds=png_size(p/image)
      assert abs(landscape_aspect(bounds)/landscape_aspect(screen)-1)<.025,(
          f'Legacy/letterboxed UIKit viewport: {image} {bounds}, actual display {screen}')
+diff --git a/simulator-smoke/test_free_entry_visual.c b/simulator-smoke/test_free_entry_visual.c
+new file mode 100644
+--- /dev/null
++++ b/simulator-smoke/test_free_entry_visual.c
+@@ -0,0 +1,37 @@
++#include "free_entry_visual.h"
++#include "free_profile_auto.h"
++#include <assert.h>
++#include <stdio.h>
++#define T UINT64_C(1000000000)
++#define STEP(s,t,pending,sandbox,paused,title,profile,loading,world) usm_free_entry_mask(&(s),(t),pending,sandbox,paused,title,profile,loading,world)
++int main(void){
++ USMFreeEntryVisual s={0};FreeProfileAuto a={0};uint8_t name[8]={'S','P','I','D','E','Y',' ',' '};
++ /* Ordinary Story and its own profile, with/without an existing save. */
++ assert(!STEP(s,T,false,false,false,true,false,false,false));
++ assert(!STEP(s,T,false,false,false,false,true,false,false));
++ /* User tap accepted; mask even while native controller selects New Game. */
++ assert(STEP(s,T,true,false,false,true,false,false,false));
++ usm_free_entry_arm(&s,T+1);free_profile_arm(&a,T+1);
++ assert(STEP(s,T+2,false,true,false,true,false,false,false));
++ assert(STEP(s,T+3,false,true,false,false,true,false,false));
++ assert(free_profile_tick(&a,T+4,true,true,123,0,name,true)==AUTO_NONE);
++ assert(free_profile_tick(&a,T+UINT64_C(300000000),true,true,123,0,name,true)==AUTO_POINTER_DOWN);
++ free_profile_action_result(&a,AUTO_POINTER_DOWN,true,T+UINT64_C(300000000));
++ assert(STEP(s,T+UINT64_C(350000000),false,true,false,false,true,false,false));
++ assert(free_profile_tick(&a,T+UINT64_C(450000000),true,true,123,0,name,true)==AUTO_POINTER_UP);
++ free_profile_action_result(&a,AUTO_POINTER_UP,true,T+UINT64_C(450000000));usm_free_entry_accept(&s,T+UINT64_C(450000000));
++ assert(STEP(s,T+UINT64_C(500000000),false,true,false,false,true,false,false));
++ assert(!STEP(s,T+UINT64_C(750000000),false,true,false,false,false,true,false)); /* native loading takes over */
++ assert(!STEP(s,T+UINT64_C(900000000),false,true,false,false,false,false,true));
++ /* Unknown/custom native name never remains hidden following auto failure. */
++ usm_free_entry_arm(&s,2*T);free_profile_arm(&a,2*T);name[0]='X';
++ assert(free_profile_tick(&a,2*T+1,true,true,123,0,name,true)==AUTO_NONE&&a.phase==AUTO_DONE);
++ usm_free_entry_reset(&s);assert(!STEP(s,2*T+2,false,true,false,false,true,false,false));
++ /* Native launch with no intermediary profile: genuine world presents. */
++ usm_free_entry_arm(&s,3*T);assert(!STEP(s,4*T,false,true,false,false,false,false,true));
++ usm_free_entry_arm(&s,3*T);assert(!STEP(s,3*T+1,false,false,false,true,false,false,false));
++ usm_free_entry_arm(&s,3*T);assert(!STEP(s,3*T+1,false,true,true,false,true,false,false));
++ usm_free_entry_arm(&s,3*T);assert(!STEP(s,19*T,false,true,false,false,true,false,false));
++ usm_free_entry_arm(&s,3*T);usm_free_entry_accept(&s,4*T);assert(!STEP(s,9*T,false,true,false,false,true,false,false));
++ puts("Free Roam presentation: confirmed title, original default-name native automation, native loading/world release, Story isolation, custom profile and cancellation/timeouts PASS");
++}
 diff --git a/simulator-smoke/test_pe_stream_loader.c b/simulator-smoke/test_pe_stream_loader.c
 new file mode 100644
 --- /dev/null
