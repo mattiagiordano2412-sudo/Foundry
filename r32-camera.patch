@@ -1,0 +1,139 @@
+--- a/port-runtime/integration/framing_math.h
++++ b/port-runtime/integration/framing_math.h
+@@ -85,3 +85,29 @@
+   s->from.high+(target.high-s->from.high)*p};
+  s->current=q;return q;
+ }
++
++/* R32 post-collision look-at framing. Root means the actual actor transform
++ * origin (pelvis/torso in owner-render screenshots), not a guessed foot.
++ * Predict its vertical position in the requested 58-degree vertical view;
++ * retain native eye, yaw/right axis and projection. If the root would leave
++ * the safe band, rotate only the native forward/up plane back toward it.
++ * This is a geometric clamp, continuous across the band, not a zoom or
++ * frame-count filter. Behind-camera/degenerate/rolled views fail closed. */
++static inline float usm_camera_dot3(const float*a,const float*b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
++static inline bool usm_camera_root_guard(const float root[3],float f[3],float u[3]){
++ float fs=usm_camera_dot3(f,f),us=usm_camera_dot3(u,u),orth=usm_camera_dot3(f,u),r2=usm_camera_dot3(root,root);
++ if(!isfinite(fs)||!isfinite(us)||!isfinite(orth)||!isfinite(r2)||fs<.98f||fs>1.02f||us<.98f||us>1.02f||fabsf(orth)>.025f||u[1]<.65f||r2<.16f||r2>225.f)return false;
++ float right[3]={u[1]*f[2]-u[2]*f[1],u[2]*f[0]-u[0]*f[2],u[0]*f[1]-u[1]*f[0]};
++ /* No reorientation of rolled or sideways native views. */
++ if(fabsf(right[1])>.10f)return false;
++ float d=usm_camera_dot3(root,f),y=usm_camera_dot3(root,u),side=usm_camera_dot3(root,right);
++ if(!isfinite(d)||!isfinite(y)||!isfinite(side)||d<.30f||fabsf(side)>d*.85f)return false;
++ const float half_tan=.55430905f; /* tan(58deg/2), existing lens */
++ float low=atanf(-.42f*fminf(1.f,d/2.5f)*half_tan),high=atanf(.30f*half_tan);
++ float a=atan2f(y,d),delta=a-fminf(high,fmaxf(low,a));
++ if(!isfinite(delta)||fabsf(delta)<.008f)return false;
++ /* Bounded optical pitch only. No positional attempt through a wall. */
++ delta=fminf(.61f,fmaxf(-.61f,delta));float cs=cosf(delta),sn=sinf(delta);
++ for(unsigned i=0;i<3;i++){float ff=f[i],uu=u[i];f[i]=cs*ff+sn*uu;u[i]=cs*uu-sn*ff;}
++ return true;
++}
+--- a/r11-overrides/pre/ios-runtime-draft/widescreen.c
++++ b/r11-overrides/pre/ios-runtime-draft/widescreen.c
+@@ -193,6 +193,36 @@
+ }
+ 
+ 
++/* f_4b6480 (owner PE 4b6498-4b64d3) forms eye=matrix+30,
++ * target=eye+forward row+20, up=row+10. The two exact original call
++ * sites 4b6556/4b6584 pass these to f_524930 -> f_5153e0 native look-at
++ * -> f_515750 native render/culling transform. Adjust the two temporary
++ * stack vectors only, after native collision, and retain every original
++ * eye/position, world camera matrix, input and rendering path. */
++void f_524930(Ctx* c);
++void usm_cinematic_lookat(Ctx* c){
++ extern bool usm_orbit_hold_live(void);
++ uint32_t ra=LD32(c->esp),hero=0,terminal=0;unsigned state;
++ if((ra!=0x4b655bu&&ra!=0x4b6589u)||!cinematic_world(&hero,&terminal,&state)||usm_pad_actual_combat()||
++    usm_orbit_hold_live()||!usm_pad_camera_follow_ready(usm_now_ns())||LD8(IGNORE_ZOOM)||
++    !isfinite(LDF32(PROJ_FOV))||!isfinite(LDF32(PROJ_ZOOM))||fabsf(LDF32(PROJ_FOV)-1.570796327f)>.002f||fabsf(LDF32(PROJ_ZOOM)-1.f)>.001f){f_524930(c);return;}
++ uint32_t cam=LD32(0x959a70u),cm=LD32(cam+0x14u),hm=LD32(hero+0x14u),eye=ARG(1),target=ARG(2),up=ARG(3);
++ if(LD8(cam+0x1ccu)||!framing_mem(cm,0x3cu)||!framing_mem(hm,0x3cu)||eye!=cm+0x30u||
++    target!=c->esp+0x24u||up!=c->esp+0x18u||!framing_mem(target,12)||!framing_mem(up,12)){f_524930(c);return;}
++ float orig_target[3],orig_up[3],root[3],f[3],u[3],e[3];
++ for(unsigned i=0;i<3;i++){
++  e[i]=LDF32(eye+4*i);orig_target[i]=LDF32(target+4*i);orig_up[i]=LDF32(up+4*i);
++  f[i]=orig_target[i]-e[i];u[i]=orig_up[i];root[i]=LDF32(hm+0x30u+4*i)-e[i];
++  if(!isfinite(e[i])||!isfinite(f[i])||!isfinite(u[i])||!isfinite(root[i])||
++     !isfinite(LDF32(cm+0x20u+4*i))||!isfinite(LDF32(cm+0x10u+4*i))||
++     fabsf(f[i]-LDF32(cm+0x20u+4*i))>.001f||fabsf(u[i]-LDF32(cm+0x10u+4*i))>.001f){f_524930(c);return;}
++ }
++ if(!usm_camera_root_guard(root,f,u)){f_524930(c);return;}
++ for(unsigned i=0;i<3;i++){STF32(target+4*i,e[i]+f[i]);STF32(up+4*i,u[i]);}
++ f_524930(c);
++ for(unsigned i=0;i<3;i++){STF32(target+4*i,orig_target[i]);STF32(up+4*i,orig_up[i]);}
++}
++
+ static int framing_gate(uint32_t ra,uint32_t scene,float fov,float zoom){
+     extern bool usm_loading_active(void),usm_tutorial_pointer_active(void),usm_direct_menu_active(void);
+     if(ra!=0x53d762u&&ra!=0x53dadfu&&ra!=0x540414u&&ra!=0x54b3bau)return 1;
+--- a/simulator-smoke/camera_projection_fixture/test.c
++++ b/simulator-smoke/camera_projection_fixture/test.c
+@@ -7,6 +7,7 @@
+ unsigned char guest[0x1000000];
+ static uint64_t now;
+ static float observed;
++static unsigned look_calls;static float look_forward[3],look_up[3];
+ static int pref=110, context=0, hero_slot=0;
+ static bool menu=false,freeroam=true,orbit=false;
+ float g_aspect_diff=1.5f;
+@@ -29,6 +30,8 @@
+ bool usm_pad_camera_follow_ready(uint64_t t){if(t&&quiet_release&&orbit){orbit=false;prior_manual=true;}return t&&!orbit;}
+ void fo_53a930(Ctx*c){(void)c;observed=LDF32(0x95fc5c);}
+ void fo_521aa0(Ctx*c){(void)c;}
++void f_524930(Ctx*c){look_calls++;uint32_t e=ARG(1),t=ARG(2),u=ARG(3);for(unsigned i=0;i<3;i++){look_forward[i]=LDF32(t+4*i)-LDF32(e+4*i);look_up[i]=LDF32(u+4*i);}}
++void usm_cinematic_lookat(Ctx*c);
+ void f_53a930(Ctx*c);
+ void usm_camera_session_reset(void);
+ void usm_cinematic_targets(uint32_t,uint32_t,unsigned,float*,float*);
+@@ -56,11 +59,37 @@
+ static float stock(float zoom){return 2.f*atanf(tanf(1.570796327f*zoom*.5f)*g_aspect_diff);}
+ static float desired(void){return 2.f*atanf(tanf(29.f*.0174532925199433f)*(4.f/3.f)*g_aspect_diff);}
+ static bool near(float a,float b){return fabsf(a-b)<.00001f;}
++static void root_guard_case(unsigned hz){
++ init();STF32(0x95fc5c,1.570796327f);STF32(0x921e24,1.f);
++ Ctx c={.esp=SP};ST32(SP,0x4b655b);ST32(SP+4,CM+0x30);ST32(SP+8,SP+0x24);ST32(SP+12,SP+0x18);
++ /* Actual local actor root well below centre, camera near wall: eye fixed,
++    face +Z and pitch skywards. Root in front but below the view. */
++ STF32(CM+0x30,0);STF32(CM+0x34,1);STF32(CM+0x38,0);
++ STF32(HM+0x30,0);STF32(HM+0x34,0);STF32(HM+0x38,1.5f);
++ float p=.40f,fy=sinf(p),fz=cosf(p),u[]={0,cosf(p),-sinf(p)};
++ STF32(CM+0x20,0);STF32(CM+0x24,fy);STF32(CM+0x28,fz);
++ for(unsigned i=0;i<3;i++)STF32(CM+0x10+4*i,u[i]);
++ STF32(SP+0x24,0);STF32(SP+0x28,1+fy);STF32(SP+0x2c,fz);for(unsigned i=0;i<3;i++)STF32(SP+0x18+4*i,u[i]);
++ unsigned char locals[24],matrix[60];memcpy(locals,guest+SP+0x18,24);memcpy(matrix,guest+CM,60);
++ float r[]={0,-1,1.5};float oldy=(-u[1]+1.5f*u[2])/(-fy+1.5f*fz)/.55430905f;
++ unsigned before=look_calls;usm_cinematic_lookat(&c);assert(look_calls==before+1);
++ float newy=(r[1]*look_up[1]+r[2]*look_up[2])/(r[1]*look_forward[1]+r[2]*look_forward[2])/.55430905f;
++ assert(oldy< -2.f&&newy>oldy&&newy> -1.f);assert(near(look_forward[0],0.f));assert(!memcmp(locals,guest+SP+0x18,24)&&!memcmp(matrix,guest+CM,60));
++ // Actual owner: exact same clamp at 30/60, all ordinary movement states.
++ for(unsigned i=0;i<8;i++){now+=1000000000ull/hz;ST32(CTL+0xc,(unsigned[]){1,6,5,3}[i%4]);ST32(SP,i&1?0x4b6589:0x4b655b);usm_cinematic_lookat(&c);assert(near(look_forward[1],sinf(p-.61f)));}
++ // All unsafe contexts and unknown call/pointer are completely stock.
++ for(unsigned i=0;i<9;i++){
++  if(i==0){orbit=true;guest[CAM+0x1cc]=1;}if(i==1)menu=true;if(i==2)ST32(LOCK+0x340,1);if(i==3)ST32(CTL+0xc,4);if(i==4)pref=100;if(i==5)ST32(SP,0x577bc6);if(i==6)ST32(SP+4,CM+0x34);if(i==7)guest[0x95c1e8]=1;if(i==8)guest[FIX+0x24]=1;
++  usm_cinematic_lookat(&c);assert(i==6||near(look_forward[1],fy));
++  orbit=menu=false;guest[CAM+0x1cc]=guest[0x95c1e8]=guest[FIX+0x24]=0;ST32(LOCK+0x340,0);ST32(CTL+0xc,1);pref=110;ST32(SP,0x4b655b);ST32(SP+4,CM+0x30);
++ }
++ printf("R32 post-collision root screen clamp %u Hz %.3f -> %.3f NDC; original eye/matrix/manual/script parity PASS\n",hz,oldy,newy);
++}
+ int main(void){
+  for(int mode=1;mode<=3;mode++){
+   unsigned hz=usm_fps_mode_native(mode)?60:30;
+   assert(usm_fps_mode_cap(mode)==(mode==1?30:60));
+-  init();uint64_t start=now;float f=0;
++  root_guard_case(hz);init();uint64_t start=now;float f=0;
+   for(unsigned i=0;i<=hz;i++){
+    now=start+1000000000ull*i/hz;
+    assert(near(project(0x540414,.8f),stock(.8f))); // legitimate alternate native zoom
+--- a/port-runtime/integration/cinematic_camera.py
++++ b/port-runtime/integration/cinematic_camera.py
+@@ -150,6 +150,7 @@
+  exact(' if(!usm_orbit_hold_live()){*lo=low;*hi=high;}',' if(!manual_pitch){*lo=low;*hi=high;}')
+  exact(' uint32_t hero,terminal;unsigned native_state;USMPad p=usm_pad_snapshot();\n if(state!=1u||!cinematic_world(&hero,&terminal,&native_state)||native_state!=1u||terminal!=node||!framing_mem(input,0x58)||LD32(input+0x54u)!=hero||!framing_mem(out,0x24)||usm_orbit_hold_live()||usm_pad_actual_combat()||usm_pad_actual_swing()||p.lx>2000||p.lx< -2000||p.ly>2000||p.ly< -2000||cinematic_motion.hero!=hero||cinematic_motion.speed>.75f){last_hero=0;return;}\n uint32_t m=LD32(hero+0x14u);if(!framing_mem(m,0x3c))return;\n uint64_t t=usm_now_ns();if(last_hero!=hero||!last||t<=last||t-last>500000000ull){last_hero=hero;last=t;return;}float dt=(float)(t-last)*1e-9f;if(dt<.001f)return;last=t;dt=fminf(dt,.08f);\n float tx=LDF32(input),tz=LDF32(input+8),px=LDF32(out)-tx,pz=LDF32(out+8)-tz;\n float fx=LDF32(m+0x20u),fz=LDF32(m+0x28u);\n float plen=hypotf(px,pz),flen=hypotf(fx,fz);if(!isfinite(plen)||!isfinite(flen)||plen<1.f||plen>15.f||flen<.75f||flen>1.25f)return;\n float delta=atan2f(-fz,-fx)-atan2f(pz,px);delta=atan2f(sinf(delta),cosf(delta));float step=fminf(1.3f*dt,fabsf(delta)*(1.f-expf(-dt/.45f)));if(fabsf(delta)<.012f)return;step=copysignf(step,delta);float cs=cosf(step),sn=sinf(step);',' uint32_t hero,terminal;unsigned native_state;\n if(!cinematic_world(&hero,&terminal,&native_state)||native_state!=state||terminal!=node||!framing_mem(input,0x58)||LD32(input+0x54u)!=hero||!framing_mem(out,0x24)||usm_pad_actual_combat()){last_hero=0;return;}\n float uy=LDF32(input+0x34u);if(!isfinite(uy)||uy<(state==1u?.95f:.70f)){last_hero=0;return;}\n float tx=LDF32(input),tz=LDF32(input+8),px=LDF32(out)-tx,pz=LDF32(out+8)-tz;\n float fx=LDF32(input+0x3cu),fz=LDF32(input+0x44u); /* actual native facing basis, f_4b3dc0 */\n float plen=hypotf(px,pz),flen=hypotf(fx,fz);if(!isfinite(plen)||!isfinite(flen)||plen<1.f||plen>15.f||flen<(state==1u?.75f:.65f)||flen>1.25f){last_hero=0;return;}\n uint64_t t=usm_now_ns();\n if(!usm_pad_camera_follow_ready(t)){last_hero=0;return;}\n if(last_hero!=hero||!last||t<=last||t-last>500000000ull){last_hero=hero;last=t;return;}float dt=(float)(t-last)*1e-9f;if(dt<.001f)return;last=t;dt=fminf(dt,.08f);\n /* Horizontal actor heading only. Native collision still solves after\n  * this output. Tight angular cap and dead zone reject animation jitter. */\n float delta=atan2f(-fz,-fx)-atan2f(pz,px);delta=atan2f(sinf(delta),cosf(delta));\n float cap=state==1u?.95f:.65f;\n float step=fminf(cap*dt,fabsf(delta)*(1.f-expf(-dt/.50f)));if(fabsf(delta)<.06f)return;step=copysignf(step,delta);float cs=cosf(step),sn=sinf(step);')
+  exact('    float scale=usm_projection_step(&framing_ramps,ra,gate,pct,stamp,hero,camera,terminal,kind);','    /* Owner runtime replay proved native manual orbit bypasses the\n       terminal solver entirely. Only the exact visible qualifying local\n       Spider view may request quiet return from its genuine manual mode.\n       Right input/QTE still wins inside pad policy. */\n    extern bool usm_orbit_hold_live(void);\n    if(gate==0&&ra==0x54b3bau&&kind==1u&&usm_pad_camera_manual_owned()&&!usm_pad_actual_combat()&&\n       usm_pad_camera_follow_ready(stamp)&&LD8(camera+0x1ccu)==1u&&!usm_orbit_hold_live()){\n      /* Native f_4b5480 can keep its own latch set indefinitely (4b5511–\n         4b5571). Real owner replay proved returning the host latch alone\n         is insufficient. Perform precisely the original one-byte clear\n         at 4b5561, only for this already-verified owned local camera.\n         No camera position, angles, buttons, or collision data written. */\n      *(uint8_t*)H(camera+0x1ccu)=0;\n      cinematic_target_ramp.hero=0;\n    }\n    float scale=usm_projection_step(&framing_ramps,ra,gate,pct,stamp,hero,camera,terminal,kind);')
++ exact("static int framing_gate(",'/* f_4b6480 (owner PE 4b6498-4b64d3) forms eye=matrix+30,\n * target=eye+forward row+20, up=row+10. The two exact original call\n * sites 4b6556/4b6584 pass these to f_524930 -> f_5153e0 native look-at\n * -> f_515750 native render/culling transform. Adjust the two temporary\n * stack vectors only, after native collision, and retain every original\n * eye/position, world camera matrix, input and rendering path. */\nvoid f_524930(Ctx* c);\nvoid usm_cinematic_lookat(Ctx* c){\n extern bool usm_orbit_hold_live(void);\n uint32_t ra=LD32(c->esp),hero=0,terminal=0;unsigned state;\n if((ra!=0x4b655bu&&ra!=0x4b6589u)||!cinematic_world(&hero,&terminal,&state)||usm_pad_actual_combat()||\n    usm_orbit_hold_live()||!usm_pad_camera_follow_ready(usm_now_ns())||LD8(IGNORE_ZOOM)||\n    !isfinite(LDF32(PROJ_FOV))||!isfinite(LDF32(PROJ_ZOOM))||fabsf(LDF32(PROJ_FOV)-1.570796327f)>.002f||fabsf(LDF32(PROJ_ZOOM)-1.f)>.001f){f_524930(c);return;}\n uint32_t cam=LD32(0x959a70u),cm=LD32(cam+0x14u),hm=LD32(hero+0x14u),eye=ARG(1),target=ARG(2),up=ARG(3);\n if(LD8(cam+0x1ccu)||!framing_mem(cm,0x3cu)||!framing_mem(hm,0x3cu)||eye!=cm+0x30u||\n    target!=c->esp+0x24u||up!=c->esp+0x18u||!framing_mem(target,12)||!framing_mem(up,12)){f_524930(c);return;}\n float orig_target[3],orig_up[3],root[3],f[3],u[3],e[3];\n for(unsigned i=0;i<3;i++){\n  e[i]=LDF32(eye+4*i);orig_target[i]=LDF32(target+4*i);orig_up[i]=LDF32(up+4*i);\n  f[i]=orig_target[i]-e[i];u[i]=orig_up[i];root[i]=LDF32(hm+0x30u+4*i)-e[i];\n  if(!isfinite(e[i])||!isfinite(f[i])||!isfinite(u[i])||!isfinite(root[i])||\n     !isfinite(LDF32(cm+0x20u+4*i))||!isfinite(LDF32(cm+0x10u+4*i))||\n     fabsf(f[i]-LDF32(cm+0x20u+4*i))>.001f||fabsf(u[i]-LDF32(cm+0x10u+4*i))>.001f){f_524930(c);return;}\n }\n if(!usm_camera_root_guard(root,f,u)){f_524930(c);return;}\n for(unsigned i=0;i<3;i++){STF32(target+4*i,e[i]+f[i]);STF32(up+4*i,u[i]);}\n f_524930(c);\n for(unsigned i=0;i<3;i++){STF32(target+4*i,orig_target[i]);STF32(up+4*i,orig_up[i]);}\n}\n\n'+"static int framing_gate(")
+  return s
+ if __name__=='__main__':
+  import sys

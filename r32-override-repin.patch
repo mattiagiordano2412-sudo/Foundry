@@ -1,0 +1,45 @@
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -200,8 +200,8 @@
+   {
+     "phase": "pre",
+     "path": "port-runtime/update-native/UpdateCoordinator.m",
+-    "sha256": "ca143ad2da4eca821fc788d3d78619fbb1eb0f8e2bdcb7c297f19c92e3623e66",
+-    "bytes": 28692
++    "sha256": "f7d909324091e8883f1c78f1515e82da7d172233d708db8d054a23014894e862",
++    "bytes": 28907
+   },
+   {
+     "phase": "pre",
+@@ -242,8 +242,8 @@
+   {
+     "phase": "pre",
+     "path": "port-runtime/integration/r9-update/UpdateCoordinator.m",
+-    "sha256": "ca143ad2da4eca821fc788d3d78619fbb1eb0f8e2bdcb7c297f19c92e3623e66",
+-    "bytes": 28692
++    "sha256": "f7d909324091e8883f1c78f1515e82da7d172233d708db8d054a23014894e862",
++    "bytes": 28907
+   },
+   {
+     "phase": "post",
+@@ -254,8 +254,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/options.c",
+-    "sha256": "c08dd96903c47c531baea8d97a9b40ae4c41aa47c71b05fd294a68154becdd4d",
+-    "bytes": 90974
++    "sha256": "36d12056d6b558ef057d2959f90e3db8b1c64631a73ec6991caaa74611589cff",
++    "bytes": 92180
+   },
+   {
+     "phase": "post",
+@@ -404,7 +404,7 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/widescreen.c",
+-    "sha256": "86f3218f48a8c948ff90a42f70d16a6cadbd44ce4fe090ce5957a48810685a22",
+-    "bytes": 23462
++    "sha256": "8c67a109fea3786d957822abfea788af822ee56b1d6dacab7233fa5339f1cd1e",
++    "bytes": 25424
+   }
+ ]

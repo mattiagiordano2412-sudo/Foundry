@@ -1,0 +1,192 @@
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
+@@ -175,11 +175,23 @@
+     (int)(sizeof(s_debug_rows)/sizeof(s_debug_rows[0]))
+ };
+ 
+-/* Presentation adapter: graphics internals remain stable for original getters
+- * and settings.ini. Only two audited combinations are exposed to mobile. */
+-static MenuRow s_graphics_preset={"Graphics preset",1,2,{"Balanced","Best mix"},"Balanced prioritizes smoothness. Best mix retains sharper visual detail. Save + restart."};
+-static int menu_count(int tab){return tab==TAB_GRAPHICS?1:s_tab_counts[tab];}
+-static MenuRow*menu_rows(int tab){if(tab==TAB_GRAPHICS){s_graphics_preset.cur=s_graphics_rows[MOBILE_RES_ROW].cur!=0;return &s_graphics_preset;}return s_tab_rows[tab];}
++/* The quick preset stays at the top; individually editable, supported
++ * settings follow it. Unsafe experimental driver/shadow toggles stay hidden.
++ * These are pointers to the original persisted rows, not display copies. */
++static MenuRow s_graphics_preset={"Graphics preset",1,3,{"Balanced","Best mix","Custom"},"Balanced is smoother; Best mix is sharper. Custom means individual settings differ. Save + restart."};
++static const unsigned graphics_rows[]={0,1,2,3,4,5,6,MOBILE_RES_ROW,MOBILE_STYLE_ROW,MOBILE_GRADE_ROW};
++static int graphics_preset_current(void){
++ bool high=s_graphics_rows[MOBILE_RES_ROW].cur!=0;
++ const int expected[]={high?5:3,1,high?0:1,high?0:1,high?1:0,high?1:0,high?2:1,0,0,0};
++ for(unsigned i=0;i<sizeof expected/sizeof *expected;i++)if(s_graphics_rows[i].cur!=expected[i])return 2;
++ return s_graphics_rows[MOBILE_RES_ROW].cur==(high?1:0)?(int)high:2;
++}
++static int menu_count(int tab){return tab==TAB_GRAPHICS?1+(int)(sizeof graphics_rows/sizeof *graphics_rows):s_tab_counts[tab];}
++static MenuRow*menu_row(int tab,int row){
++ if(tab!=TAB_GRAPHICS)return &s_tab_rows[tab][row];
++ if(!row){s_graphics_preset.cur=graphics_preset_current();return &s_graphics_preset;}
++ return &s_graphics_rows[graphics_rows[row-1]];
++}
+ static void apply_graphics_preset(int value){
+  bool high=value!=0;
+  s_graphics_rows[0].cur=high?5:3; /* Max / 150m */
+@@ -602,7 +614,7 @@
+             g_row=row;
+             if(hit.kind==USM_HIT_PREV&&g_tab!=TAB_SYSTEM){kDown|=HidNpadButton_Left;}
+             else if(hit.kind==USM_HIT_NEXT){
+-                if(menu_rows(g_tab)[row].num_opts>1||g_tab==TAB_SYSTEM)kDown|=HidNpadButton_Right;
++                if(menu_row(g_tab,row)->num_opts>1||g_tab==TAB_SYSTEM)kDown|=HidNpadButton_Right;
+             }
+         }
+     }
+@@ -635,11 +647,11 @@
+     }
+ 
+     g_scroll_top=title_scroll_focus(g_scroll_top,g_row,count,USM_MENU_ROWS);
+-    MenuRow* r = &menu_rows(g_tab)[g_row];
++    MenuRow* r = menu_row(g_tab,g_row);
+     if(g_tab!=TAB_SYSTEM||g_row!=menu_confirm||!s_status_timer)menu_confirm=-1;
+     if (kDown & (HidNpadButton_Left | HidNpadButton_StickLLeft)) {
+         if (r->num_opts > 1) {
+-            r->cur = (r->cur + r->num_opts - 1) % r->num_opts;
++            r->cur = (g_tab==TAB_GRAPHICS&&g_row==0)?(r->cur==0?1:r->cur==1?0:1):(r->cur + r->num_opts - 1) % r->num_opts;
+         }
+     }
+     if (kDown & (HidNpadButton_Right | HidNpadButton_StickLRight | HidNpadButton_A)) {
+@@ -660,10 +672,10 @@
+             options_menu_cleanup();
+             svcExitProcess();
+         } else if (r->num_opts > 1) {
+-            r->cur = (r->cur + 1) % r->num_opts;
++            r->cur = (g_tab==TAB_GRAPHICS&&g_row==0)?(r->cur==0?1:0):(r->cur + 1) % r->num_opts;
+         }
+     }
+-    if(g_tab==TAB_GRAPHICS&&(kDown&(HidNpadButton_Left|HidNpadButton_StickLLeft|HidNpadButton_Right|HidNpadButton_StickLRight|HidNpadButton_A))){
++    if(g_tab==TAB_GRAPHICS&&g_row==0&&(kDown&(HidNpadButton_Left|HidNpadButton_StickLLeft|HidNpadButton_Right|HidNpadButton_StickLRight|HidNpadButton_A))){
+        apply_graphics_preset(r->cur);s_status_msg="Preset selected - save and restart";s_status_timer=120;
+     }
+     usm_pad_swap_ab(options_get_swap_ab()!=0);
+@@ -1561,39 +1573,39 @@
+     }
+ 
+     /* Draw visible rows in the current tab */
+-    MenuRow* rows = menu_rows(g_tab);
+     for (int r = scroll_top; r < end_vis; r++) {
++        const MenuRow*row=menu_row(g_tab,r);
+         float ry=USM_MENU_ROW_TOP+(r-scroll_top)*USM_MENU_ROW_HEIGHT;
+         int active = (r == g_row);
+         float cr = active ? 1.0f : 0.82f;
+         float cg = active ? 1.0f : 0.85f;
+         float cb = active ? 1.0f : 0.90f;
+ 
+-        draw_text_box(USM_MENU_ROW_LEFT+21,ry+8,USM_MENU_VALUE_LEFT-USM_MENU_ROW_LEFT-45,USM_MENU_ROW_HEIGHT-16,font_scale*(s_original_font?3.2f:2.5f),rows[r].name,0,active?1:.98f,active?.96f:.81f,active?.88f:.56f,1);
++        draw_text_box(USM_MENU_ROW_LEFT+21,ry+8,USM_MENU_VALUE_LEFT-USM_MENU_ROW_LEFT-45,USM_MENU_ROW_HEIGHT-16,font_scale*(s_original_font?3.2f:2.5f),row->name,0,active?1:.98f,active?.96f:.81f,active?.88f:.56f,1);
+ 
+         /* Value / choice */
+-        int cur_val = rows[r].cur;
+-        if (cur_val >= 0 && cur_val < rows[r].num_opts) {
++        int cur_val = row->cur;
++        if (cur_val >= 0 && cur_val < row->num_opts) {
+             char val_buf[64];
+-            if (rows[r].num_opts > 1) {
+-                snprintf(val_buf, sizeof val_buf, "%s", rows[r].opts[cur_val]);
++            if (row->num_opts > 1) {
++                snprintf(val_buf, sizeof val_buf, "%s", row->opts[cur_val]);
+             } else {
+-                snprintf(val_buf, sizeof val_buf, "%s", rows[r].opts[cur_val]);
++                snprintf(val_buf, sizeof val_buf, "%s", row->opts[cur_val]);
+             }
+             float vr = active ? 0.35f : 0.70f;
+             float vg = active ? 0.85f : 0.75f;
+             float vb = active ? 1.00f : 0.85f;
+             draw_text_box(USM_MENU_PREV_RIGHT+8,ry+8,USM_MENU_NEXT_LEFT-USM_MENU_PREV_RIGHT-16,USM_MENU_ROW_HEIGHT-16,font_scale*(s_original_font?3.1f:2.4f),val_buf,1,1,.95f,.84f,1);
+-            if(rows[r].num_opts>1&&g_tab!=TAB_SYSTEM)draw_text_box(USM_MENU_VALUE_LEFT+4,ry+4,USM_MENU_PREV_RIGHT-USM_MENU_VALUE_LEFT-8,USM_MENU_ROW_HEIGHT-8,3.0f*font_scale,"<",1,1,.78f,.4f,1);
+-            if(rows[r].num_opts>1||g_tab==TAB_SYSTEM)draw_text_box(USM_MENU_NEXT_LEFT+4,ry+4,USM_MENU_ROW_RIGHT-USM_MENU_NEXT_LEFT-8,USM_MENU_ROW_HEIGHT-8,3.0f*font_scale,">",1,1,.78f,.4f,1);
++            if(row->num_opts>1&&g_tab!=TAB_SYSTEM)draw_text_box(USM_MENU_VALUE_LEFT+4,ry+4,USM_MENU_PREV_RIGHT-USM_MENU_VALUE_LEFT-8,USM_MENU_ROW_HEIGHT-8,3.0f*font_scale,"<",1,1,.78f,.4f,1);
++            if(row->num_opts>1||g_tab==TAB_SYSTEM)draw_text_box(USM_MENU_NEXT_LEFT+4,ry+4,USM_MENU_ROW_RIGHT-USM_MENU_NEXT_LEFT-8,USM_MENU_ROW_HEIGHT-8,3.0f*font_scale,">",1,1,.78f,.4f,1);
+         }
+     }
+ 
+     /* Scroll position is shown as readable text in the footer, not tiny arrows. */
+ 
+     /* Help text */
+-    if (g_row >= 0 && g_row < count && rows[g_row].help) {
+-        draw_help_wrapped(rows[g_row].help);
++    if (g_row >= 0 && g_row < count && menu_row(g_tab,g_row)->help) {
++        draw_help_wrapped(menu_row(g_tab,g_row)->help);
+     }
+ 
+     /* Status message OR footer hint; never draw both on the same frame. */
+@@ -1616,7 +1628,14 @@
+  * Do not change any persisted option, visual preset, or signed-font fault. */
+ void usm_options_renderer_session_close(void){
+  if(s_prog)glDeleteProgram(s_prog);if(s_vbo)glDeleteBuffers(1,&s_vbo);if(s_vao)glDeleteVertexArrays(1,&s_vao);if(s_font_tex)glDeleteTextures(1,&s_font_tex);
++ /* These four GPU names belong to the same retiring EAGL context as the font.
++    Keeping the numeric names let the next context sample unrelated textures. */
++ for(unsigned i=0;i<sizeof menu_art/sizeof *menu_art;i++)if(menu_art[i].tex)glDeleteTextures(1,&menu_art[i].tex);
++ memset(menu_art,0,sizeof menu_art);menu_art_tried=false;
+  s_prog=s_vbo=s_vao=s_font_tex=0;s_u_res=s_u_tex=s_u_mode=-1;s_vert_count=0;s_original_font=0;
+- g_open=g_tab=g_row=0;menu_confirm=-1;s_status_timer=0;atomic_store(&native_controls_request,false);
++ g_open=g_tab=g_row=g_scroll_top=0;menu_confirm=-1;s_status_timer=0;s_status_msg=NULL;atomic_store(&native_controls_request,false);
++#ifdef USM_UPDATE_ENABLED
++ g_graph=(USMGraphState){0};
++#endif
+  usm_pad_menu_set_open(false);
+ }
+--- a/r11-overrides/pre/port-runtime/update-native/UpdateCoordinator.m
++++ b/r11-overrides/pre/port-runtime/update-native/UpdateCoordinator.m
+@@ -2,6 +2,8 @@
+ #import "UpdateBadge.h"
+ #import "ShardFetch.h"
+ #include "shard_url.h"
++#include "menu_policy.h"
++extern int duo_page(void) __attribute__((weak_import));
+ #include <sys/stat.h>
+ #include <fcntl.h>
+ #include <unistd.h>
+@@ -171,14 +173,15 @@
+ -(void)dealloc{if(!core_running()){(void)core_abort_prestart();usm_external_close();usm_content_close();usm_update_store_close(&store);}if(key)CFRelease(key);}
+ -(void)syncTitle:(BOOL)visible {
+  if(!self.button)return;
+- if(self.importing){self.button.hidden=!visible;self.patchStatus.hidden=!visible;return;}
++ const BOOL controlsVisible=visible&&(!duo_page||duo_page()==TITLE_OPTIONS_PAGE);
++ if(self.importing){self.button.hidden=!controlsVisible;self.patchStatus.hidden=!controlsVisible;return;}
+  if((usm_external_failed()||usm_content_failed()||usm_logic_failed()||dispatch_guest_failed()||usm_shader_failed()||usm_ui_font_override_failed())&&!contentFault){
+    contentFault=YES;prestartReady=NO;badge.state=USM_UPDATE_FAILED;
+    rollbackSaved=usm_update_store_mark_rollback(&store);
+    [self.button refreshFromBadge:badge];self.button.accessibilityValue=rollbackSaved?@"Update fault. Restart to restore the previous release.":@"Update fault. Rollback could not be saved.";
+    // Selected data is immutable while the real game runs. The interpreter already falls back to native logic.
+  }
+- self.button.hidden=!visible;
++ self.button.hidden=!controlsVisible;self.patchStatus.hidden=YES;
+  NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
+  if(visible){if(!titleSince)titleSince=now;if(now-titleSince>3.0)titleConfirmed=YES;}else titleSince=0;
+  // The entire signed pack, its module and all staged resources were checked before the game started.
+--- a/r11-overrides/pre/port-runtime/integration/r9-update/UpdateCoordinator.m
++++ b/r11-overrides/pre/port-runtime/integration/r9-update/UpdateCoordinator.m
+@@ -2,6 +2,8 @@
+ #import "UpdateBadge.h"
+ #import "ShardFetch.h"
+ #include "shard_url.h"
++#include "menu_policy.h"
++extern int duo_page(void) __attribute__((weak_import));
+ #include <sys/stat.h>
+ #include <fcntl.h>
+ #include <unistd.h>
+@@ -171,14 +173,15 @@
+ -(void)dealloc{if(!core_running()){(void)core_abort_prestart();usm_external_close();usm_content_close();usm_update_store_close(&store);}if(key)CFRelease(key);}
+ -(void)syncTitle:(BOOL)visible {
+  if(!self.button)return;
+- if(self.importing){self.button.hidden=!visible;self.patchStatus.hidden=!visible;return;}
++ const BOOL controlsVisible=visible&&(!duo_page||duo_page()==TITLE_OPTIONS_PAGE);
++ if(self.importing){self.button.hidden=!controlsVisible;self.patchStatus.hidden=!controlsVisible;return;}
+  if((usm_external_failed()||usm_content_failed()||usm_logic_failed()||dispatch_guest_failed()||usm_shader_failed()||usm_ui_font_override_failed())&&!contentFault){
+    contentFault=YES;prestartReady=NO;badge.state=USM_UPDATE_FAILED;
+    rollbackSaved=usm_update_store_mark_rollback(&store);
+    [self.button refreshFromBadge:badge];self.button.accessibilityValue=rollbackSaved?@"Update fault. Restart to restore the previous release.":@"Update fault. Rollback could not be saved.";
+    // Selected data is immutable while the real game runs. The interpreter already falls back to native logic.
+  }
+- self.button.hidden=!visible;
++ self.button.hidden=!controlsVisible;self.patchStatus.hidden=YES;
+  NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
+  if(visible){if(!titleSince)titleSince=now;if(now-titleSince>3.0)titleConfirmed=YES;}else titleSince=0;
+  // The entire signed pack, its module and all staged resources were checked before the game started.
