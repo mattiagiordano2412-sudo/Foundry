@@ -1,0 +1,20 @@
+[
+  {
+    "path": "port-input/tests/traversal_camera_gate.c",
+    "before": "819981f58d60a47d7b00df07c6822fb3f2f2b46f6c6363354f31faa3877bf423",
+    "after": "16eed813cf4419bcae4d738e764f2fe315d8b1f3102d88799920b3b6a4b06b75",
+    "bytes": 7770
+  },
+  {
+    "path": "r11-overrides/pre/port-input/relative_drag.inc",
+    "before": "52c6e8fcd71393f351792698d069dd7e2c12c5a1157bd7e51c5fe72b339da315",
+    "after": "70a1ea42255188ee7d2faaa133d24dc40511be66f00f88574e559d3622575b01",
+    "bytes": 7393
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "25450dabe24b07bcee5fde4ee614c2cd82658da39b665532e2a964bb716c74ed",
+    "after": "c135bd793e35083da1ec882bcd337039c8201559f62f3d4472090574a0975eef",
+    "bytes": 12310
+  }
+]

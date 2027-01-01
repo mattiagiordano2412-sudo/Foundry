@@ -1,0 +1,101 @@
+diff --git a/port-input/tests/traversal_camera_gate.c b/port-input/tests/traversal_camera_gate.c
+--- a/port-input/tests/traversal_camera_gate.c
++++ b/port-input/tests/traversal_camera_gate.c
+@@ -10,6 +10,7 @@
+ static USMPad frame(uint64_t t){usm_pad_guest_frame();return usm_pad_guest_snapshot_ex(t,true,true);}
+ static void meter(void){usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.5f);}
+ extern bool usm_orbit_hold_live(void);
++extern void usm_orbit_hold_clear(void);
+ int main(void){
+  reset(0);uint64_t t=now();usm_pad_button(1,USM_SWING,true);assert(frame(t+NS(1)).buttons==R);
+  assert(!usm_pad_traversal_camera_allowed(1,t+NS(2))&&!usm_pad_camera_begin_traversal(1,t+NS(2)));
+@@ -19,8 +20,9 @@
+  usm_pad_observe_swing(1);assert(usm_pad_traversal_camera_allowed(1,t+NS(5))&&!usm_pad_camera_begin_traversal(1,t+NS(5)));
+  usm_pad_camera_end(99,false);assert(!usm_pad_traversal_camera_allowed(2,t+NS(5))&&!usm_pad_camera_begin_traversal(2,t+NS(5)));
+  assert(usm_pad_camera_begin_traversal(1,t+NS(5))&&usm_pad_traversal_camera_owned(1));usm_pad_camera_delta(1,7,0,t+NS(6));assert(frame(t+NS(6)).rx>0&&usm_orbit_hold_live());
+- /* Actual native state loss invalidates cached/queued same-thumb look now. */
+- usm_pad_observe_swing(0);assert(!usm_pad_guest_snapshot_ex(t+NS(7),true,true).rx&&!usm_orbit_hold_live()&&!usm_pad_traversal_camera_owned(1));
++ /* Actual native state loss invalidates cached/queued same-thumb look now,
++    but does not recenter a gaze already delivered before release. */
++ usm_pad_observe_swing(0);assert(!usm_pad_guest_snapshot_ex(t+NS(7),true,true).rx&&usm_orbit_hold_live()&&!usm_pad_traversal_camera_owned(1));
+  usm_pad_observe_swing(1);assert(!usm_pad_traversal_camera_owned(1)&&usm_pad_traversal_camera_allowed(1,t+NS(8)));assert(usm_pad_camera_begin_traversal(1,t+NS(8))&&usm_pad_traversal_camera_owned(1));usm_pad_camera_delta(1,0,8,t+NS(9));meter();
+  assert(!usm_pad_guest_snapshot_ex(t+NS(9),true,true).ry&&!usm_pad_traversal_camera_allowed(1,t+NS(9)));
+  assert(usm_pad_snapshot().buttons&R); /* genuine raw R2 preserved */
+@@ -49,13 +51,41 @@
+  reset(1);t=now();usm_pad_camera_begin(99);usm_pad_camera_delta(99,8,0,t+NS(1));assert(frame(t+NS(1)).rx>0);usm_pad_camera_end(99,true);
+  usm_pad_button(12,USM_SWING,true);assert(usm_pad_camera_begin_traversal(12,t+NS(2)));usm_pad_camera_delta(12,0,8,t+NS(3));usm_pad_observe_swing(0);
+  assert(usm_orbit_hold_live()&&!usm_pad_guest_snapshot_ex(t+NS(4),true,true).ry);
++ /* A fully unobserved canceled gesture must still restore the prior latch.
++    Non-observing UI snapshots must not count as guest-delivered look. */
++ reset(1);t=now();usm_pad_button(21,USM_SWING,true);assert(usm_pad_camera_begin_traversal(21,t+NS(1)));
++ usm_pad_camera_delta(21,8,0,t+NS(2));assert(usm_orbit_hold_live());(void)usm_pad_snapshot();
++ usm_pad_observe_swing(0);assert(!usm_orbit_hold_live()&&!frame(t+NS(3)).rx);
++ /* Reproduce a live held thumb at native 30 and 60 rates. Detach (or
++    unknown native sample) clears axes and ownership, not actual gaze. */
++ for(unsigned hz=30;hz<=60;hz+=30)for(unsigned transient=0;transient<2;transient++){
++  reset(1);t=now();uint64_t interval=UINT64_C(1000000000)/hz;
++  usm_pad_button(31,USM_SWING,true);assert(usm_pad_camera_begin_traversal(31,t+1));
++  assert(frame(t+2).buttons&R);
++  usm_pad_camera_delta(31,8,0,t+interval);assert(frame(t+interval).rx>0&&usm_orbit_hold_live());
++  usm_pad_camera_delta(31,0,8,t+interval+1);
++  usm_pad_observe_swing(transient?-1:0);
++  USMPad zero=usm_pad_guest_snapshot_ex(t+interval+2,true,true);
++  assert(!zero.rx&&!zero.ry&&usm_orbit_hold_live()&&!usm_pad_traversal_camera_owned(31));
++  usm_pad_observe_swing(1);assert(usm_pad_camera_begin_traversal(31,t+interval+3));
++  assert(!frame(t+2*interval).rx&&!frame(t+2*interval).ry);
++  usm_pad_camera_delta(31,0,8,t+2*interval+1);assert(frame(t+2*interval+1).ry>0);
++  usm_pad_button(90,USM_CENTER,true);assert(!usm_orbit_hold_live());
++  usm_pad_observe_swing(0);assert(!usm_orbit_hold_live()&&!frame(t+2*interval+2).ry);
++  usm_pad_release(90);usm_pad_release(31);
++ }
++ /* Native camera's explicit center is also authoritative. */
++ reset(1);t=now();usm_pad_button(32,USM_SWING,true);assert(usm_pad_camera_begin_traversal(32,t+1));
++ usm_pad_camera_delta(32,8,0,t+2);assert(frame(t+2).rx>0&&usm_orbit_hold_live());
++ usm_orbit_hold_clear();usm_pad_observe_swing(0);assert(!usm_orbit_hold_live()&&!frame(t+3).rx);
+  /* Native telemetry age gate applies even if last delta is fresh. */
+  reset(1);t=now();usm_pad_button(4,USM_SWING,true);assert(usm_pad_camera_begin_traversal(4,t+NS(1)));
+  usm_pad_camera_delta(4,8,0,t+NS(250));assert(!usm_pad_traversal_camera_allowed(4,t+NS(251)));assert(!frame(t+NS(251)).rx);
+- for(unsigned mode=0;mode<3;mode++){
++ for(unsigned mode=0;mode<4;mode++)for(unsigned delivered=0;delivered<2;delivered++){
+   reset(1);t=now();usm_pad_button(5,USM_SWING,true);assert(usm_pad_camera_begin_traversal(5,t+NS(1)));usm_pad_camera_delta(5,8,0,t+NS(2));
+-  if(mode==0)usm_pad_context_scene(true,false);else if(mode==1)usm_pad_context_movie(true);else usm_pad_menu_set_open(true);
+-  assert(!frame(t+NS(2)).rx&&!usm_pad_traversal_camera_allowed(5,t+NS(3)));
++  if(delivered)assert(frame(t+NS(2)).rx>0&&usm_orbit_hold_live());
++  if(mode==0)usm_pad_context_scene(true,false);else if(mode==1)usm_pad_context_movie(true);else if(mode==2)usm_pad_menu_set_open(true);else usm_pad_reset();
++  assert(!frame(t+NS(2)).rx&&!usm_pad_traversal_camera_allowed(5,t+NS(3))&&!usm_orbit_hold_live());
+  }
+  puts("Traversal camera: exact actual same R2 owner, attach/detach, foreign owner, escape, stale frame, dedicated look and release PASS");return 0;
+ }
+diff --git a/r11-overrides/pre/port-input/relative_drag.inc b/r11-overrides/pre/port-input/relative_drag.inc
+--- a/r11-overrides/pre/port-input/relative_drag.inc
++++ b/r11-overrides/pre/port-input/relative_drag.inc
+@@ -35,10 +35,12 @@
+  return false;
+ }
+ static void clear_traversal_camera_locked(void){
+- /* A canceled traversal owns only the latch it created. Previously released
+-  * deliberate manual orbit, and a committed look already delivered to the
+-  * native camera, remain the original R11 orbit policy. */
+- bool restore=drag.traversal&&drag.engaged&&!(drag.owner==0&&drag.applied),prior=drag.prior_orbit;
++ /* Once a deliberate look reached the guest camera, losing R2 or the
++  * native rope state must not undo the player's chosen gaze. Queue and
++  * cached axes are still cleared immediately. Only an unobserved gesture
++  * may roll its provisional latch back; explicit center/context resets
++  * can still clear an already delivered latch. */
++ bool restore=drag.traversal&&drag.engaged&&!drag.applied,prior=drag.prior_orbit;
+  clear_camera_locked();if(restore)orbit_hold=prior;
+ }
+ bool usm_pad_traversal_camera_allowed(uint64_t owner,uint64_t now){
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -32,8 +32,8 @@
+   {
+     "phase": "pre",
+     "path": "port-input/relative_drag.inc",
+-    "sha256": "52c6e8fcd71393f351792698d069dd7e2c12c5a1157bd7e51c5fe72b339da315",
+-    "bytes": 7283
++    "sha256": "70a1ea42255188ee7d2faaa133d24dc40511be66f00f88574e559d3622575b01",
++    "bytes": 7393
+   },
+   {
+     "phase": "pre",
