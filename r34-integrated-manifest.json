@@ -2,8 +2,8 @@
   {
     "path": "port-input/escape_meter.inc",
     "before": "ddbeb255a050d7f76a2d9d59d21f6863b27bb0a36af0fffeadebb4874adb46eb",
-    "after": "9e81daebefbdc20c44be5f5fb9bb8d47fa8423df1530294807e6880672346085",
-    "bytes": 4859
+    "after": "ec1b07da1f2a3a206bca6d8e8e872bf4f1fc3ec2f94c2737b32a2e7e21e3c2de",
+    "bytes": 4930
   },
   {
     "path": "port-input/qte_touch_target.h",
@@ -32,8 +32,8 @@
   {
     "path": "port-input/tests/test_r34_qte_native.c",
     "before": null,
-    "after": "ed570cce5662d9db573e607a51920239492b3f9674a632f848fbb2d9bd47fb2a",
-    "bytes": 2514
+    "after": "1588a517a3f55fad439df02b31ddd760e766a3934cbfea0ac176404305331817",
+    "bytes": 2532
   },
   {
     "path": "port-runtime/integration/combat_engagement.h",
@@ -190,5 +190,11 @@
     "before": null,
     "after": "1317cd985f806f3b4c340b668bea25affb8d46bf00039ff4b49f22652b0fc53d",
     "bytes": 2604
+  },
+  {
+    "path": "simulator-smoke/test_sonar_draw.py",
+    "before": "4d8664a0656600a55bb09b2d37546eaf077f626553e0816107d07eeb49846a68",
+    "after": "c791cba36d2a41e6ae1296500a9eec221889852a8c3b3bd64637dd0e1c8cab9a",
+    "bytes": 3739
   }
 ]

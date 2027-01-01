@@ -1,10 +1,14 @@
 diff --git a/port-input/escape_meter.inc b/port-input/escape_meter.inc
 --- a/port-input/escape_meter.inc
 +++ b/port-input/escape_meter.inc
-@@ -1,9 +1,9 @@
- /* Only exact original alternate-input consumer plus original visible meter
-    enable this touch gesture. No artificial success/progress is generated. */
+@@ -1,9 +1,11 @@
+-/* Only exact original alternate-input consumer plus original visible meter
+-   enable this touch gesture. No artificial success/progress is generated. */
 -static struct {uint32_t reader,meter;bool read,draw,right;uint64_t epoch,serial,stamp,taps[8];unsigned count;float needle;} ft;
++/* Exact active native Fight-Tug panel is itself an authoritative QTE; the
++   first modal escape has no mini cue until after a failure. The alternate
++   input reader reconciles actual accepted trigger direction when present.
++   No artificial success/progress is generated. */
 +static struct {uint32_t reader,meter;bool read,draw,right,panel;uint64_t epoch,serial,stamp,read_at,draw_at,presented,taps[8];unsigned count,missing;float needle,low,high;} ft;
  static void ft_clear_locked(void){uint64_t serial=ft.serial;memset(&ft,0,sizeof ft);ft.serial=serial;}
 -static void ft_publish_locked(void){if(ft.read&&ft.draw&&!ft.epoch){ft.epoch=++ft.serial;ft.stamp=clock_ns();cancel_mobile_traversal_for_escape_locked();}}
@@ -14,7 +18,7 @@ diff --git a/port-input/escape_meter.inc b/port-input/escape_meter.inc
  /* Original f_46e590 updates actor+48 only for accepted trigger 1 or 2.
     f_464200 can suppress even a sampled host pulse (native state bit 5).
     Reconcile our next alternating input with that actual post-consumer
-@@ -13,10 +13,20 @@
+@@ -13,10 +15,20 @@
   if(actor&&previous<=2&&ft.reader==actor&&ft.read&&touch_mode==USM_TOUCH_WORLD&&!menu_open)ft.right=previous==1;
   pthread_mutex_unlock(&lock);
  }
@@ -22,7 +26,7 @@ diff --git a/port-input/escape_meter.inc b/port-input/escape_meter.inc
 -static void ft_frame_locked(void){if(!ft.read||!ft.draw)ft_clear_locked();else{ft.stamp=clock_ns();ft.read=ft.draw=false;}}
 -static uint64_t ft_live_locked(void){uint64_t now=clock_ns();if(ft.epoch&&(!now||now<ft.stamp||now-ft.stamp>EDGE_AGE_NS))ft_clear_locked();return ft.epoch;}
 -uint64_t usm_pad_escape_target(float *needle){pthread_mutex_lock(&lock);uint64_t tag=ft_live_locked();if(needle)*needle=ft.needle;pthread_mutex_unlock(&lock);return tag;}
-+static void ft_draw(uint32_t meter,float value,float low,float high,bool original_panel){pthread_mutex_lock(&lock);if(meter&&isfinite(value)&&value>=0&&value<=1&&touch_mode==USM_TOUCH_WORLD&&!menu_open){if(ft.meter&&ft.meter!=meter)ft_clear_locked();ft.meter=meter;if(original_panel&&gesture_hint==1&&gesture_fresh_locked(clock_ns()))ft.panel=true;ft.draw=true;ft.draw_at=clock_ns();ft.needle=value;if(isfinite(low)&&isfinite(high)&&low>=0&&low<high&&high<=1){ft.low=low;ft.high=high;}else{ft.low=.3f;ft.high=.7f;}ft_publish_locked();}else ft_clear_locked();pthread_mutex_unlock(&lock);}
++static void ft_draw(uint32_t meter,float value,float low,float high,bool original_panel){pthread_mutex_lock(&lock);if(meter&&isfinite(value)&&value>=0&&value<=1&&touch_mode==USM_TOUCH_WORLD&&!menu_open){if(ft.meter&&ft.meter!=meter)ft_clear_locked();ft.meter=meter;if(original_panel)ft.panel=true;ft.draw=true;ft.draw_at=clock_ns();ft.needle=value;if(isfinite(low)&&isfinite(high)&&low>=0&&low<high&&high<=1){ft.low=low;ft.high=high;}else{ft.low=.3f;ft.high=.7f;}ft_publish_locked();}else ft_clear_locked();pthread_mutex_unlock(&lock);}
 +void usm_pad_escape_draw_threshold(uint32_t meter,float value,float low,float high){ft_draw(meter,value,low,high,false);}
 +void usm_pad_escape_original_panel(uint32_t meter,float value,float low,float high){ft_draw(meter,value,low,high,true);}
 +void usm_pad_escape_draw(uint32_t meter,float value){usm_pad_escape_draw_threshold(meter,value,.3f,.7f);}
@@ -164,7 +168,7 @@ new file mode 100644
 + assert(tag&&kind==4&&usm_pad_qte_begin(4,tag,kind,now()));assert(frame()==128);usm_pad_qte_finish(4,false);assert(!frame());
 + usm_pad_note_gesture_hint_actor(7,103,now());tag=usm_pad_qte_target(now(),&kind);assert(kind==7&&tag);for(int i=0;i<2;i++){assert(usm_pad_qte_begin(5,tag,kind,now()));usm_pad_qte_finish(5,true);assert(frame()==1);assert(!frame());}
 + for(unsigned move=5;move<=6;move++){usm_pad_note_gesture_hint_actor(move,200+move,now());tag=usm_pad_qte_target(now(),&kind);assert(kind==move&&tag&&usm_pad_qte_begin(7,tag,kind,now()));assert(usm_pad_qte_move(7,tag,.8f,-.5f,now()));USMPad p=usm_pad_guest_snapshot(0,true);assert(p.lx>0&&p.ly<0&&!(p.buttons&0xffff));usm_pad_qte_finish(7,true);p=usm_pad_guest_snapshot(0,true);assert(!p.lx&&!p.ly&&!p.buttons);}
-+ usm_pad_reset();usm_pad_escape_original_panel(50,.1f,.3f,.7f);assert(!usm_pad_escape_target(NULL));usm_pad_note_gesture_hint_actor(1,111,now());usm_pad_escape_original_panel(50,.1f,.3f,.7f);float needle,lo,hi;tag=usm_pad_escape_snapshot(&needle,&lo,&hi);assert(tag&&needle==.1f&&lo==.3f&&hi==.7f);
++ usm_pad_reset();usm_pad_escape_draw(50,.1f);assert(!usm_pad_escape_target(NULL));/* Actual first modal needs no mini hint. Only exact active native panel path. */usm_pad_escape_original_panel(50,.1f,.3f,.7f);float needle,lo,hi;tag=usm_pad_escape_snapshot(&needle,&lo,&hi);assert(tag&&needle==.1f&&lo==.3f&&hi==.7f);
 + assert(!usm_pad_escape_replace(50));usm_pad_escape_presented(tag);assert(usm_pad_escape_replace(50)&&!usm_pad_escape_replace(51));
 + for(int i=0;i<4;i++){assert(usm_pad_escape_tap(tag));assert(frame()==(64u<<(i%2)));usm_pad_escape_original_panel(50,.2f,.3f,.7f);}
 + usm_pad_context_scene(true,false);assert(!usm_pad_escape_target(NULL)&&!usm_pad_escape_replace(50)&&!frame());
@@ -2140,3 +2144,16 @@ new file mode 100644
 + u32(s+12,(uint32_t)m-1);assert(CC_SHA256(f,(CC_LONG)n,digest));fp=tmpfile();assert(fp&&fwrite(f,1,n,fp)==n);assert(!usm_pe_stream_load(fp,image,m,n,digest,&sentinel));fclose(fp);
 + free(f);free(image);free(expected);puts("PE streaming: identical cross-chunk sections, preserved zero fill, digest/truncation/bounds rejection, publication fence PASS");return 0;
 +}
+diff --git a/simulator-smoke/test_sonar_draw.py b/simulator-smoke/test_sonar_draw.py
+--- a/simulator-smoke/test_sonar_draw.py
++++ b/simulator-smoke/test_sonar_draw.py
+@@ -4,6 +4,9 @@
+ root=Path(__file__).resolve().parents[1]
+ s=(root/'r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c').read_text()
+ a=s.index('static void sonar_draw_line(');b=s.index('void options_menu_render(',a)
++# The independent Free Roam presentation function is not part of sonar geometry.
++transition=s.find('void options_menu_render_free_transition(',a,b)
++if transition>=0:b=transition
+ head=r'''
+ #include <assert.h>
+ #include <stdio.h>
