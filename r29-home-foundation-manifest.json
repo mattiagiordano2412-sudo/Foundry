@@ -2,8 +2,8 @@
   {
     "path": "port-runtime/integration/adapt.py",
     "before": "5e712e66cc4d790faadee482e033f19054744a513fe642c767c46b42b54b67e5",
-    "after": "46409d6fddcec4f0018e29cefa57d700aa64c910cce1e7150379ec12558a1c51",
-    "bytes": 41276
+    "after": "247d3081306d6d9910f6c105bc4202d20885f2922cbe66c019c350c6acfb0344",
+    "bytes": 43538
   },
   {
     "path": "port-runtime/integration/engine_lifecycle_v2.c",
@@ -30,6 +30,30 @@
     "bytes": 908
   },
   {
+    "path": "port-runtime/integration/session_alloc_domain.c",
+    "before": null,
+    "after": "76b9cac262da022ce550f8669d3afa10611ef4b8a4d97d80cf800f7e285fd5c2",
+    "bytes": 5147
+  },
+  {
+    "path": "port-runtime/integration/session_alloc_domain.h",
+    "before": null,
+    "after": "93916b323891b8c675c6b0f9c03cfc9d334321e39940f624f67893fcb2edc26d",
+    "bytes": 1329
+  },
+  {
+    "path": "port-runtime/integration/session_crt_owner.c",
+    "before": null,
+    "after": "fa2c342477dd8d51deb6f60c6c32ef79901bc74281bf9d16d5643a41aa4f0fe6",
+    "bytes": 1512
+  },
+  {
+    "path": "port-runtime/integration/session_crt_owner.h",
+    "before": null,
+    "after": "6c0fc7cd4735d98f727b81daa83be4c1c0453fe40562650701a2431b302e2d66",
+    "bytes": 598
+  },
+  {
     "path": "port-runtime/ios/USMGLSurface.h",
     "before": "27376d00502d6d3c095d3b9cef9ec274d64fdcd9f6c70edcf5bdf9cdf4a27b32",
     "after": "f38b3ccd991594ed2439a000576321da0f1cd62fa2aa6d0ac9184e77e7644263",
@@ -50,26 +74,26 @@
   {
     "path": "simulator-smoke/compile_r11_device.sh",
     "before": "dd34c9396aa5aadc110bb5ec8d7e9e30079eeabe2919bdea59b131c1e3a08037",
-    "after": "e22707506ee1527f7dc1f0897c980c41ab55158696ed87b62ce76445d78baefb",
-    "bytes": 18870
+    "after": "e83ae78aadde47f2da17ff8bac7351ffe2dcf98aa4aa68884a7cfd0fd71f9ad3",
+    "bytes": 19702
   },
   {
     "path": "simulator-smoke/compile_r5_runtime.sh",
     "before": "a1449a6a57f4d1b1e176fa6dcf90ac4a9e7826ea37de29f0fbfe4b4e01fd1806",
-    "after": "18ee341aceb175188652ba0386258b9626b077bf999af8a3905533de3d3bf547",
-    "bytes": 5530
+    "after": "b843d00d57061e00c6823b14dfc9bae5af0ad4652dbfeedbd417b0ab91bf9e06",
+    "bytes": 5623
   },
   {
     "path": "simulator-smoke/compile_r6_runtime.sh",
     "before": "dc9f2be0d36c52e8a2ef713a00faac77eae3a34e96fc8a62e2d913d8bdf74cd9",
-    "after": "5d33663a00f942a71a5d5e0cbcc7ea2b74cbca461d1d9d89338421fb1bd6820e",
-    "bytes": 18293
+    "after": "961ddf4d41e5db0d7c45c3f3491ba87fb786f10e5979dff3ba57199b8c28773b",
+    "bytes": 18386
   },
   {
     "path": "simulator-smoke/compile_runtime.sh",
     "before": "157edbf71288d9891ac95e8753d0651297a06423ec7d1f9809e0a9b4ae8375ce",
-    "after": "b59fb95f449be01dde26423e8cf040ca1e47a66861825b95209437497f9dc527",
-    "bytes": 6155
+    "after": "1beb4ecb7aafe9f6f5102b3c76013ab0011e7f5bada44d7c72f847fdd989b862",
+    "bytes": 6248
   },
   {
     "path": "simulator-smoke/test_engine_lifecycle_v2.c",
@@ -82,5 +106,17 @@
     "before": null,
     "after": "e91bc91fc7e63171fef54db56a7ea6328fea919a1d262a6d0265fcd6f79ed34a",
     "bytes": 958
+  },
+  {
+    "path": "simulator-smoke/test_session_alloc_domain.c",
+    "before": null,
+    "after": "49be312219c5233efa0c844141dfb87c343c791407dd15e9c40ad235df910f38",
+    "bytes": 1577
+  },
+  {
+    "path": "simulator-smoke/test_session_crt_owner.c",
+    "before": null,
+    "after": "26e3de206cdada9797bdcaa0edb37a858b525732ceda1ebfd8403205f592d7d8",
+    "bytes": 855
   }
 ]

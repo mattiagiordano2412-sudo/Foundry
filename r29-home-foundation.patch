@@ -1,6 +1,6 @@
 --- a/port-runtime/integration/adapt.py
 +++ b/port-runtime/integration/adapt.py
-@@ -207,6 +207,34 @@
+@@ -207,6 +207,89 @@
  '''
   return s
  edit('android_platform.c',platform)
@@ -31,6 +31,61 @@
 +}
 +'''
 +edit('shims_crt.c',lambda s:exactly(s,old_exit_registry,new_exit_registry))
++# Track the actual CRT allocation interfaces, including strdup and mbsdup.
++# V1 retains its existing allocation path; the V2 supervisor opens an explicit
++# session-owned ledger before starting any producers.
++edit('shims_crt.c',lambda s:exactly(s,'c->eax = G(gstrdup(S(0)));','c->eax = G(game_mem(gstrdup(S(0))));',2))
++old_game_alloc = r'''uint32_t g_game_bytes = 0;
++void* game_mem(void* p) {
++    if (p) __atomic_add_fetch(&g_game_bytes, (uint32_t)malloc_usable_size(p), __ATOMIC_RELAXED);
++    return p;
++}
++
++void* game_realloc(void* p, uint32_t n) {
++    uint32_t old = p ? (uint32_t)malloc_usable_size(p) : 0;
++    void* q = realloc(p, n);
++    if (q || !n) __atomic_sub_fetch(&g_game_bytes, old, __ATOMIC_RELAXED);
++    return game_mem(q);
++}
++
++void game_free(void* p) {
++    if (p) {
++        __atomic_sub_fetch(&g_game_bytes, (uint32_t)malloc_usable_size(p), __ATOMIC_RELAXED);
++        free(p);
++    }
++}
++'''
++new_game_alloc = r'''#include "session_crt_owner.h"
++uint32_t g_game_bytes = 0;
++void* game_mem(void* p) {
++    if(p){size_t bytes=malloc_usable_size(p);
++      if(!usm_crt_owner_track(p,bytes))fatal("Errore nel registro memoria della sessione.");
++      __atomic_add_fetch(&g_game_bytes,(uint32_t)bytes,__ATOMIC_RELAXED);}
++    return p;
++}
++void* game_realloc(void* p,uint32_t n) {
++    if(!p)return game_mem(realloc(NULL,n));
++    size_t old=malloc_usable_size(p);uintptr_t prior=(uintptr_t)p;
++    void*q=realloc(p,n);
++    if(!q&&n)return NULL;
++    if(q){size_t current=malloc_usable_size(q);
++      if(!usm_crt_owner_replace((void*)prior,q,current))fatal("Errore nella riallocazione della sessione.");
++      __atomic_sub_fetch(&g_game_bytes,(uint32_t)old,__ATOMIC_RELAXED);
++      __atomic_add_fetch(&g_game_bytes,(uint32_t)current,__ATOMIC_RELAXED);
++    }else{
++      if(!usm_crt_owner_forget((void*)prior,old))fatal("Errore nel rilascio della sessione.");
++      __atomic_sub_fetch(&g_game_bytes,(uint32_t)old,__ATOMIC_RELAXED);
++    }
++    return q;
++}
++void game_free(void* p) {
++    if(p){size_t bytes=malloc_usable_size(p);
++      if(!usm_crt_owner_forget(p,bytes))fatal("Rilascio memoria non riconciliato.");
++      __atomic_sub_fetch(&g_game_bytes,(uint32_t)bytes,__ATOMIC_RELAXED);free(p);}
++}
++'''
++edit('rt_android.c',lambda s:exactly(s,old_game_alloc,new_game_alloc))
++
 +
  # Allocation failure may arise before the first guest frame, especially when
  # other iOS apps consume memory. Do not retry a partially initialized guest or
@@ -206,6 +261,155 @@
 +bool usm_exit_drain(USMExitRegistry *registry,USMExitInvoke invoke,void *context);
 +bool usm_exit_registry_complete(USMExitRegistry *registry);
 +#endif
+--- /dev/null
++++ b/port-runtime/integration/session_alloc_domain.c
+@@ -0,0 +1,74 @@
++#include "session_alloc_domain.h"
++#include <stdlib.h>
++#include <string.h>
++#include <stdint.h>
++#define USM_MAX_LEASES ((size_t)1048576)
++enum { IDX_EMPTY, IDX_LIVE, IDX_TOMB };
++static size_t pointer_hash(void*p){uint64_t x=(uint64_t)(uintptr_t)p;x^=x>>33;x*=UINT64_C(0xff51afd7ed558ccd);x^=x>>33;return (size_t)x;}
++static USMAllocIndex*slot_of(USMAllocIndex*t,size_t cap,void*p,bool insert){
++ if(!cap)return NULL;
++ size_t h=pointer_hash(p)&(cap-1);USMAllocIndex*tomb=NULL;
++ for(size_t n=0;n<cap;n++){USMAllocIndex*s=&t[(h+n)&(cap-1)];
++  if(s->state==IDX_LIVE&&s->key==p)return s;
++  if(s->state==IDX_TOMB&&!tomb)tomb=s;
++  if(s->state==IDX_EMPTY)return insert?(tomb?tomb:s):NULL;
++ }
++ return insert?tomb:NULL;
++}
++static size_t index_of(USMAllocDomain*d,void*p){USMAllocIndex*s=slot_of(d->index,d->index_capacity,p,false);return s?s->index:SIZE_MAX;}
++static void insert_index(USMAllocDomain*d,void*p,size_t i){USMAllocIndex*s=slot_of(d->index,d->index_capacity,p,true);if(s->state==IDX_TOMB)d->tombstones--;*s=(USMAllocIndex){p,i,IDX_LIVE};}
++static void remove_index(USMAllocDomain*d,void*p){USMAllocIndex*s=slot_of(d->index,d->index_capacity,p,false);*s=(USMAllocIndex){.state=IDX_TOMB};d->tombstones++;}
++static bool reserve_index(USMAllocDomain*d){
++ size_t cap=d->index_capacity;
++ if(cap&&(d->count+d->tombstones+1)*10<cap*7)return true;
++ size_t next=cap?cap:2048;
++ if((d->count+1)*10>=next*7)next*=2;
++ if(next>USM_MAX_LEASES*2)return false;
++ USMAllocIndex*t=calloc(next,sizeof *t);if(!t)return false;
++ free(d->index);d->index=t;d->index_capacity=next;d->tombstones=0;
++ for(size_t i=0;i<d->count;i++)insert_index(d,d->leases[i].base,i);
++ return true;
++}
++static bool fail(USMAllocDomain*d){d->state=USM_ALLOC_QUARANTINE;return false;}
++bool usm_alloc_domain_open(USMAllocDomain*d,uint64_t e){if(!d||!e)return false;*d=(USMAllocDomain){.generation=e,.state=USM_ALLOC_OPEN};return pthread_mutex_init(&d->lock,NULL)==0;}
++bool usm_alloc_domain_adopt(USMAllocDomain*d,void*p,size_t n){
++ if(!d||!p||!n)return false;
++ pthread_mutex_lock(&d->lock);bool ok=d->state==USM_ALLOC_OPEN&&d->count<USM_MAX_LEASES&&n<=SIZE_MAX-d->bytes&&index_of(d,p)==SIZE_MAX;
++ if(ok&&!reserve_index(d))ok=false;
++ if(ok&&d->count==d->capacity){size_t cap=d->capacity?d->capacity*2:1024;USMAllocLease*b=realloc(d->leases,cap*sizeof *b);if(!b)ok=false;else{d->leases=b;d->capacity=cap;}}
++ if(ok){insert_index(d,p,d->count);d->leases[d->count++]=(USMAllocLease){p,n};d->bytes+=n;}else fail(d);
++ pthread_mutex_unlock(&d->lock);return ok;
++}
++bool usm_alloc_domain_replace(USMAllocDomain*d,void*old,void*next,size_t n){
++ if(!d||!old||!next||!n)return false;
++ pthread_mutex_lock(&d->lock);size_t i=index_of(d,old);bool ok=d->state==USM_ALLOC_OPEN&&i!=SIZE_MAX&&(old==next||index_of(d,next)==SIZE_MAX)&&n<=SIZE_MAX-(d->bytes-d->leases[i].bytes);
++ if(ok&&old!=next&&!reserve_index(d))ok=false;
++ if(ok){if(old!=next){remove_index(d,old);insert_index(d,next,i);}d->bytes=d->bytes-d->leases[i].bytes+n;d->leases[i]=(USMAllocLease){next,n};}else fail(d);
++ pthread_mutex_unlock(&d->lock);return ok;
++}
++bool usm_alloc_domain_forget(USMAllocDomain*d,void*p,size_t n){
++ if(!d||!p||!n)return false;
++ pthread_mutex_lock(&d->lock);size_t i=index_of(d,p);bool ok=(d->state==USM_ALLOC_OPEN||(d->state==USM_ALLOC_SEALED&&d->draining&&d->pending==p))&&i!=SIZE_MAX&&d->leases[i].bytes==n;
++ if(ok){d->bytes-=n;remove_index(d,p);d->count--;if(i!=d->count){d->leases[i]=d->leases[d->count];USMAllocIndex*moved=slot_of(d->index,d->index_capacity,d->leases[i].base,false);moved->index=i;}if(d->pending==p)d->pending=NULL;}else fail(d);
++ pthread_mutex_unlock(&d->lock);return ok;
++}
++bool usm_alloc_domain_seal(USMAllocDomain*d,uint64_t e,bool all_borrows_closed,size_t actual){
++ if(!d)return false;
++ pthread_mutex_lock(&d->lock);bool ok=d->generation==e&&d->state==USM_ALLOC_OPEN&&all_borrows_closed&&actual==d->bytes;
++ if(ok)d->state=USM_ALLOC_SEALED;else fail(d);pthread_mutex_unlock(&d->lock);return ok;
++}
++bool usm_alloc_domain_retire(USMAllocDomain*d,USMAllocCheck check,USMAllocRelease release,void*ctx){
++ if(!d||!check||!release)return false;
++ pthread_mutex_lock(&d->lock);if(d->state!=USM_ALLOC_SEALED||d->draining){pthread_mutex_unlock(&d->lock);return false;}d->draining=true;
++ while(d->count&&d->state==USM_ALLOC_SEALED){size_t before=d->count,total=d->bytes;USMAllocLease lease=d->leases[before-1];d->pending=lease.base;pthread_mutex_unlock(&d->lock);
++  bool ok=check(ctx,lease)&&release(ctx,lease);pthread_mutex_lock(&d->lock);
++  if(!ok||d->state!=USM_ALLOC_SEALED||d->pending||d->count+1!=before||d->bytes+lease.bytes!=total){fail(d);break;}
++ }
++ bool ok=d->state==USM_ALLOC_SEALED&&!d->count&&!d->bytes&&!d->pending;
++ if(ok)d->state=USM_ALLOC_RETIRED;else fail(d);d->draining=false;pthread_mutex_unlock(&d->lock);return ok;
++}
++bool usm_alloc_domain_dispose(USMAllocDomain*d){
++ if(!d)return false;
++ pthread_mutex_lock(&d->lock);bool ok=d->state==USM_ALLOC_RETIRED&&!d->count&&!d->bytes&&!d->pending&&!d->draining;
++ if(ok){free(d->leases);free(d->index);d->leases=NULL;d->index=NULL;d->capacity=d->index_capacity=d->tombstones=0;}pthread_mutex_unlock(&d->lock);return ok&&pthread_mutex_destroy(&d->lock)==0;
++}
+--- /dev/null
++++ b/port-runtime/integration/session_alloc_domain.h
+@@ -0,0 +1,27 @@
++#ifndef USM_SESSION_ALLOC_DOMAIN_H
++#define USM_SESSION_ALLOC_DOMAIN_H
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++#include <pthread.h>
++/* Exact per-session CRT storage lease ledger. The owner must close all external
++ * resource borrows by their own native APIs before sealing this ledger. */
++typedef struct {void *base;size_t bytes;} USMAllocLease;
++typedef struct {void *key;size_t index;unsigned state;} USMAllocIndex;
++typedef enum { USM_ALLOC_OPEN, USM_ALLOC_SEALED, USM_ALLOC_RETIRED, USM_ALLOC_QUARANTINE } USMAllocState;
++typedef struct {
++ pthread_mutex_t lock;uint64_t generation;USMAllocState state;
++ USMAllocLease *leases;size_t count,capacity,bytes;
++ USMAllocIndex *index;size_t index_capacity,tombstones;
++ void *pending;bool draining;
++} USMAllocDomain;
++typedef bool (*USMAllocCheck)(void*,USMAllocLease);
++typedef bool (*USMAllocRelease)(void*,USMAllocLease);
++bool usm_alloc_domain_open(USMAllocDomain*,uint64_t);
++bool usm_alloc_domain_adopt(USMAllocDomain*,void*,size_t);
++bool usm_alloc_domain_replace(USMAllocDomain*,void*,void*,size_t);
++bool usm_alloc_domain_forget(USMAllocDomain*,void*,size_t);
++bool usm_alloc_domain_seal(USMAllocDomain*,uint64_t,bool,size_t);
++bool usm_alloc_domain_retire(USMAllocDomain*,USMAllocCheck,USMAllocRelease,void*);
++bool usm_alloc_domain_dispose(USMAllocDomain*);
++#endif
+--- /dev/null
++++ b/port-runtime/integration/session_crt_owner.c
+@@ -0,0 +1,25 @@
++#include "session_crt_owner.h"
++#include <stdlib.h>
++#include <stdatomic.h>
++/* Supervisor serializes begin/close. Workers may only touch an active scope;
++ * native terminal drain joins them before this scope can be destroyed. */
++static _Atomic(USMAllocDomain*) current;
++static uint64_t last_generation;
++static pthread_mutex_t supervisor=PTHREAD_MUTEX_INITIALIZER;
++bool usm_crt_owner_open(uint64_t e){
++ pthread_mutex_lock(&supervisor);bool ok=false;
++ if(e>last_generation&&!atomic_load(&current)){
++  USMAllocDomain*d=calloc(1,sizeof *d);
++  if(d){if(usm_alloc_domain_open(d,e)){atomic_store(&current,d);last_generation=e;ok=true;}else free(d);}
++ }
++ pthread_mutex_unlock(&supervisor);return ok;
++}
++bool usm_crt_owner_track(void*p,size_t n){USMAllocDomain*d=atomic_load(&current);return !d||!p||usm_alloc_domain_adopt(d,p,n);}
++bool usm_crt_owner_replace(void*old,void*next,size_t n){USMAllocDomain*d=atomic_load(&current);return !d||usm_alloc_domain_replace(d,old,next,n);}
++bool usm_crt_owner_forget(void*p,size_t n){USMAllocDomain*d=atomic_load(&current);return !d||!p||usm_alloc_domain_forget(d,p,n);}
++bool usm_crt_owner_close(uint64_t e,bool drained,size_t actual,USMAllocCheck check,USMAllocRelease release,void*ctx){
++ pthread_mutex_lock(&supervisor);USMAllocDomain*d=atomic_load(&current);
++ bool ok=d&&usm_alloc_domain_seal(d,e,drained,actual)&&usm_alloc_domain_retire(d,check,release,ctx)&&usm_alloc_domain_dispose(d);
++ if(ok){atomic_store(&current,NULL);free(d);}
++ pthread_mutex_unlock(&supervisor);return ok;
++}
+--- /dev/null
++++ b/port-runtime/integration/session_crt_owner.h
+@@ -0,0 +1,11 @@
++#ifndef USM_SESSION_CRT_OWNER_H
++#define USM_SESSION_CRT_OWNER_H
++#include "session_alloc_domain.h"
++/* Actual allocator adapters call these at their real allocation lifetimes.
++ * No recording is enabled for the original one-shot V1 contract. */
++bool usm_crt_owner_open(uint64_t generation);
++bool usm_crt_owner_track(void *p,size_t bytes);
++bool usm_crt_owner_replace(void *old,void *next,size_t bytes);
++bool usm_crt_owner_forget(void *p,size_t bytes);
++bool usm_crt_owner_close(uint64_t generation,bool all_borrows_closed,size_t actual,USMAllocCheck check,USMAllocRelease release,void*context);
++#endif
 --- a/port-runtime/ios/USMGLSurface.h
 +++ b/port-runtime/ios/USMGLSurface.h
 @@ -11,6 +11,7 @@
@@ -272,24 +476,28 @@
   * are unchanged; no allocation or state is moved through this contract. */
 --- a/simulator-smoke/compile_r11_device.sh
 +++ b/simulator-smoke/compile_r11_device.sh
-@@ -85,6 +85,11 @@
+@@ -85,6 +85,15 @@
  for lifecycle in normal prestart failure sync-end; do
   simulator-smoke/out/engine-lifecycle-test "$lifecycle"
  done
 +xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_exit_registry.c port-runtime/integration/exit_registry.c -o simulator-smoke/out/exit-registry-test
 +simulator-smoke/out/exit-registry-test
-+xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_engine_lifecycle_v2.c port-runtime/integration/engine_lifecycle_v2.c -o simulator-smoke/out/engine-lifecycle-v2-test
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_engine_lifecycle_v2.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c -o simulator-smoke/out/engine-lifecycle-v2-test
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_session_alloc_domain.c port-runtime/integration/session_alloc_domain.c -o simulator-smoke/out/session-alloc-domain-test
++simulator-smoke/out/session-alloc-domain-test
++xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -pthread -I port-runtime/integration simulator-smoke/test_session_crt_owner.c port-runtime/integration/session_crt_owner.c port-runtime/integration/session_alloc_domain.c -o simulator-smoke/out/session-crt-owner-test
++simulator-smoke/out/session-crt-owner-test
 +simulator-smoke/out/engine-lifecycle-v2-test
 +
  for test in camera_owner_stall swing_input_assist relative_camera swing_touch test_pad_swing mobile_hold_traversal pad_edge_delivery webzip_slide test_pause_resume tutorial_latch gesture_hint city_hud_placement native_menu_pointer native_owner_transition context_hold_escape solo_title_fence traversal_camera_gate boost_latch_test; do
   xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-input -I ios-runtime-draft "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
   "simulator-smoke/out/$test-test"
-@@ -120,7 +125,7 @@
+@@ -120,7 +129,7 @@
    local mixer_flags=(); if [[ "$f" == sound ]]; then mixer_flags=(-ffp-contract=off); fi
    if xcrun --sdk "$sdkname" clang "${flags[@]}" "${mixer_flags[@]+${mixer_flags[@]}}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
 - for p in port-runtime/integration/engine_lifecycle.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/wardrobe/ham_retarget.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c port-input/sonar_service.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
-+ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/wardrobe/ham_retarget.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c port-input/sonar_service.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/wardrobe/wardrobe_mesh.c port-runtime/wardrobe/wardrobe_texture.c port-runtime/wardrobe/wardrobe_bridge.c port-runtime/wardrobe/wardrobe_gl.c port-runtime/wardrobe/wardrobe_art_pose.c port-runtime/wardrobe/ham_retarget.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c port-input/sonar_service.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
    f=$(basename "$p" .c)
    local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
    if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
@@ -300,7 +508,7 @@
    if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
 - for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
-+ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
    f=$(basename "$p" .c)
    if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
@@ -311,7 +519,7 @@
    if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
 - for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
-+ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c port-runtime/integration/freeroam_session_mode.c port-runtime/integration/session_paths.c port-runtime/integration/mode_vars.c port-runtime/integration/mode_vars_runtime_release.c port-runtime/integration/free_profile_auto.c port-runtime/update-native/usm_update.c port-runtime/update-native/duo_rules.c port-runtime/update-native/objective_store.c port-runtime/update-native/objective_runtime.c port-runtime/update-native/update_store.c port-runtime/update-native/content_overlay.c port-runtime/update-native/external_catalog.c port-runtime/update-native/shard_manifest.c port-runtime/update-native/shard_store.c port-runtime/update-native/script_guard.c port-runtime/update-native/wbk_validate.c port-runtime/update-native/script_record.c port-runtime/update-native/resource_overlay.c port-runtime/update-native/shard_url.c port-runtime/update-native/dispatch_vm.c port-runtime/update-native/dispatch_guest.c port-runtime/update-native/core_aggregate.c port-runtime/update-native/math_contract.c port-runtime/update-native/core_startup.c port-runtime/update-native/core_host.c port-runtime/update-native/dispatch_host.c port-runtime/update-native/dispatch_build_id.c port-runtime/update-native/swing_gate.c port-runtime/update-native/swing_contract.c port-runtime/update-native/update_status.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
    f=$(basename "$p" .c)
    local extras=(); if [[ "$f" == swing_gate ]];then extras=(-include ios-runtime-draft/android_compat.h);fi
    if xcrun --sdk "$sdkname" clang "${flags[@]}" "${extras[@]+${extras[@]}}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
@@ -322,7 +530,7 @@
    if xcrun --sdk "$sdkname" clang "${flags[@]}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
 - for p in port-runtime/integration/engine_lifecycle.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
-+ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
++ for p in port-runtime/integration/engine_lifecycle.c port-runtime/integration/exit_registry.c port-runtime/integration/engine_lifecycle_v2.c port-runtime/integration/session_alloc_domain.c port-runtime/integration/session_crt_owner.c port-runtime/sync/platform_sync.c port-runtime/audio/pcm_ring.c port-input/pad.c perf/frame_metrics.c port-runtime/mods/mod_preset.c upstream/src/recomp/fpu_port.c simulator-smoke/out/abi.c; do
    f=$(basename "$p" .c)
    if xcrun --sdk "$sdkname" clang "${flags[@]}" -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
@@ -366,3 +574,36 @@
 + assert(usm_exit_drain(&r,invoke,&p));assert(p.expected==0);assert(usm_exit_registry_complete(&r));assert(!usm_exit_register(&r,23));assert(!usm_exit_drain(&r,invoke,&p));pthread_mutex_destroy(&r.mutex);
 + }
 + puts("PASS 6 independent registry lifetimes, 1482+1 callbacks each, LIFO/reentrant, duplicate drain rejected; fixture only");return 0;}
+--- /dev/null
++++ b/simulator-smoke/test_session_alloc_domain.c
+@@ -0,0 +1,15 @@
++#include "session_alloc_domain.h"
++#include <assert.h>
++#include <stdlib.h>
++#include <stdio.h>
++typedef struct{USMAllocDomain*d;size_t remaining;} Fixture;
++static bool check(void*ctx,USMAllocLease l){Fixture*f=ctx;return l.base&&l.bytes<=f->remaining;}
++static bool release(void*ctx,USMAllocLease l){Fixture*f=ctx;if(!usm_alloc_domain_forget(f->d,l.base,l.bytes))return false;f->remaining-=l.bytes;free(l.base);return true;}
++int main(void){for(uint64_t e=1;e<=6;e++){
++ USMAllocDomain d;assert(usm_alloc_domain_open(&d,e));Fixture f={&d,0};
++ for(size_t n=1;n<=35034;n++){size_t bytes=8+n%123;void*p=malloc(bytes);assert(p);assert(usm_alloc_domain_adopt(&d,p,bytes));f.remaining+=bytes;if(n%3==0){assert(usm_alloc_domain_forget(&d,p,bytes));f.remaining-=bytes;free(p);}}
++ void*old=malloc(31);void*next=malloc(63);assert(old&&next);assert(usm_alloc_domain_adopt(&d,old,31));assert(usm_alloc_domain_replace(&d,old,next,63));free(old);f.remaining+=63;
++ assert(!usm_alloc_domain_retire(&d,check,release,&f));assert(usm_alloc_domain_seal(&d,e,true,f.remaining));assert(usm_alloc_domain_retire(&d,check,release,&f));assert(!f.remaining&&d.state==USM_ALLOC_RETIRED);assert(usm_alloc_domain_dispose(&d));
++ }
++ USMAllocDomain refused;assert(usm_alloc_domain_open(&refused,1));assert(!usm_alloc_domain_seal(&refused,1,false,0));assert(refused.state==USM_ALLOC_QUARANTINE);assert(!usm_alloc_domain_dispose(&refused));pthread_mutex_destroy(&refused.lock);
++ puts("PASS 6 native ledger fixture lifetimes, 35,034 allocations and sparse retirements each; missing owner proof quarantines");return 0;}
+--- /dev/null
++++ b/simulator-smoke/test_session_crt_owner.c
+@@ -0,0 +1,12 @@
++#include "session_crt_owner.h"
++#include <assert.h>
++#include <stdlib.h>
++#include <stdio.h>
++static bool check(void*ctx,USMAllocLease l){size_t*total=ctx;return l.base&&l.bytes<=*total;}
++static bool release(void*ctx,USMAllocLease l){size_t*total=ctx;assert(usm_crt_owner_forget(l.base,l.bytes));*total-=l.bytes;free(l.base);return true;}
++int main(void){for(uint64_t e=1;e<=6;e++){
++ assert(usm_crt_owner_open(e));assert(!usm_crt_owner_open(e));size_t total=0;
++ for(int i=1;i<=1482;i++){void*p=malloc(32);assert(p);assert(usm_crt_owner_track(p,32));total+=32;if(i%2==0){assert(usm_crt_owner_forget(p,32));free(p);total-=32;}}
++ assert(usm_crt_owner_close(e,true,total,check,release,&total));assert(total==0);assert(!usm_crt_owner_open(e));
++ }
++ puts("PASS 6 process-owned CRT ledger generations with per-lease retirement and no old generation reuse");return 0;}
