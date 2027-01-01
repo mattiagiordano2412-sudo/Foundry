@@ -14,8 +14,8 @@
   {
     "path": "port-runtime/integration/cinematic_camera.py",
     "before": "83b233b694b97b39372324e5395a5f3f498839731c7a45bfbf70c7453f875022",
-    "after": "09cb5afd039c766d19429f0ac13f8c6649827446f995338e135c8f17c0fdb5d4",
-    "bytes": 23207
+    "after": "2cf535a09adae889f92bf898c9c3ea089ed12f37cb2aaf6d6fa5cd364a62ada3",
+    "bytes": 23752
   },
   {
     "path": "port-runtime/integration/framing_math.h",
@@ -26,8 +26,8 @@
   {
     "path": "r11-overrides/pre/ios-runtime-draft/widescreen.c",
     "before": "bbd8bf7f22cd7cb03a4ea0c205c4d39b66ca3d2a2b63a87f0219af4bfc0ab063",
-    "after": "6b32babe22f57ef036e4aabef29fa00fb8a7cad7fc6626bdfd75d729cbb23461",
-    "bytes": 22926
+    "after": "86f3218f48a8c948ff90a42f70d16a6cadbd44ce4fe090ce5957a48810685a22",
+    "bytes": 23462
   },
   {
     "path": "r11-overrides/pre/port-input/pad.c",
@@ -56,7 +56,7 @@
   {
     "path": "simulator-smoke/camera_projection_fixture/test.c",
     "before": "2a4ee290c283a6faa93ef2cd3c68e096aa4ea79cee45cf52ad237dcdb803071b",
-    "after": "175d4b922c2010ae1c76e1b9715d5a6a7fe32605007ee9d49dde229c9803efc2",
-    "bytes": 9087
+    "after": "263db14c97aed244fde4a7a39e15cc5ac0d78fd686af5b32f930e9ce9722c239",
+    "bytes": 9794
   }
 ]

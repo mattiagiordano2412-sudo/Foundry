@@ -51,7 +51,7 @@ diff --git a/port-runtime/integration/cinematic_camera.py b/port-runtime/integra
 + exact(' if(cinematic_target_ramp.hero!=hero||!cinematic_target_ramp.last||stamp<cinematic_target_ramp.last||stamp-cinematic_target_ramp.last>500000000ull)\n  cinematic_target_ramp=(USMCinematicTargetRamp){hero,state,stamp,stamp,native,native};',' bool manual_pitch=usm_orbit_hold_live();\n if(cinematic_target_ramp.hero!=hero||!cinematic_target_ramp.last||stamp<cinematic_target_ramp.last||stamp-cinematic_target_ramp.last>500000000ull||(cinematic_manual_pitch&&!manual_pitch)){\n  /* Native terminal stores its previous actual smoothed limits (PE\n   * 4b7503/7517, 4b751d/752d, 4b7530/7541, 4b7544/7559).\n   * Seed those instead of state-specific raw desired bounds. */\n  USMCinematicTarget prev={LDF32(node+0xcu),LDF32(node+0x10u),LDF32(node+0x14u),LDF32(node+0x18u)};\n  if(!usm_cinematic_target_valid(prev)||prev.max_dist>40.f||prev.low< -1.f||prev.high>1.f)prev=native;\n  cinematic_target_ramp=(USMCinematicTargetRamp){hero,usm_cinematic_target_phase(state),stamp,stamp,prev,prev};\n }\n cinematic_manual_pitch=manual_pitch;')
 + exact(' if(!usm_orbit_hold_live()){*lo=low;*hi=high;}',' if(!manual_pitch){*lo=low;*hi=high;}')
 + exact(' uint32_t hero,terminal;unsigned native_state;USMPad p=usm_pad_snapshot();\n if(state!=1u||!cinematic_world(&hero,&terminal,&native_state)||native_state!=1u||terminal!=node||!framing_mem(input,0x58)||LD32(input+0x54u)!=hero||!framing_mem(out,0x24)||usm_orbit_hold_live()||usm_pad_actual_combat()||usm_pad_actual_swing()||p.lx>2000||p.lx< -2000||p.ly>2000||p.ly< -2000||cinematic_motion.hero!=hero||cinematic_motion.speed>.75f){last_hero=0;return;}\n uint32_t m=LD32(hero+0x14u);if(!framing_mem(m,0x3c))return;\n uint64_t t=usm_now_ns();if(last_hero!=hero||!last||t<=last||t-last>500000000ull){last_hero=hero;last=t;return;}float dt=(float)(t-last)*1e-9f;if(dt<.001f)return;last=t;dt=fminf(dt,.08f);\n float tx=LDF32(input),tz=LDF32(input+8),px=LDF32(out)-tx,pz=LDF32(out+8)-tz;\n float fx=LDF32(m+0x20u),fz=LDF32(m+0x28u);\n float plen=hypotf(px,pz),flen=hypotf(fx,fz);if(!isfinite(plen)||!isfinite(flen)||plen<1.f||plen>15.f||flen<.75f||flen>1.25f)return;\n float delta=atan2f(-fz,-fx)-atan2f(pz,px);delta=atan2f(sinf(delta),cosf(delta));float step=fminf(1.3f*dt,fabsf(delta)*(1.f-expf(-dt/.45f)));if(fabsf(delta)<.012f)return;step=copysignf(step,delta);float cs=cosf(step),sn=sinf(step);',' uint32_t hero,terminal;unsigned native_state;\n if(!cinematic_world(&hero,&terminal,&native_state)||native_state!=state||terminal!=node||!framing_mem(input,0x58)||LD32(input+0x54u)!=hero||!framing_mem(out,0x24)||usm_pad_actual_combat()){last_hero=0;return;}\n float uy=LDF32(input+0x34u);if(!isfinite(uy)||uy<(state==1u?.95f:.70f)){last_hero=0;return;}\n float tx=LDF32(input),tz=LDF32(input+8),px=LDF32(out)-tx,pz=LDF32(out+8)-tz;\n float fx=LDF32(input+0x3cu),fz=LDF32(input+0x44u); /* actual native facing basis, f_4b3dc0 */\n float plen=hypotf(px,pz),flen=hypotf(fx,fz);if(!isfinite(plen)||!isfinite(flen)||plen<1.f||plen>15.f||flen<(state==1u?.75f:.65f)||flen>1.25f){last_hero=0;return;}\n uint64_t t=usm_now_ns();\n if(!usm_pad_camera_follow_ready(t)){last_hero=0;return;}\n if(last_hero!=hero||!last||t<=last||t-last>500000000ull){last_hero=hero;last=t;return;}float dt=(float)(t-last)*1e-9f;if(dt<.001f)return;last=t;dt=fminf(dt,.08f);\n /* Horizontal actor heading only. Native collision still solves after\n  * this output. Tight angular cap and dead zone reject animation jitter. */\n float delta=atan2f(-fz,-fx)-atan2f(pz,px);delta=atan2f(sinf(delta),cosf(delta));\n float cap=state==1u?.95f:.65f;\n float step=fminf(cap*dt,fabsf(delta)*(1.f-expf(-dt/.50f)));if(fabsf(delta)<.06f)return;step=copysignf(step,delta);float cs=cosf(step),sn=sinf(step);')
-+ exact('    float scale=usm_projection_step(&framing_ramps,ra,gate,pct,stamp,hero,camera,terminal,kind);','    /* Owner runtime replay proved native manual orbit bypasses the\n       terminal solver entirely. Only the exact visible qualifying local\n       Spider view may request quiet return from its genuine manual mode.\n       Right input/QTE still wins inside pad policy. */\n    if(gate==0&&ra==0x54b3bau&&kind==1u&&usm_pad_camera_manual_owned()&&!usm_pad_actual_combat())\n      (void)usm_pad_camera_follow_ready(stamp);\n    float scale=usm_projection_step(&framing_ramps,ra,gate,pct,stamp,hero,camera,terminal,kind);')
++ exact('    float scale=usm_projection_step(&framing_ramps,ra,gate,pct,stamp,hero,camera,terminal,kind);','    /* Owner runtime replay proved native manual orbit bypasses the\n       terminal solver entirely. Only the exact visible qualifying local\n       Spider view may request quiet return from its genuine manual mode.\n       Right input/QTE still wins inside pad policy. */\n    extern bool usm_orbit_hold_live(void);\n    if(gate==0&&ra==0x54b3bau&&kind==1u&&usm_pad_camera_manual_owned()&&!usm_pad_actual_combat()&&\n       usm_pad_camera_follow_ready(stamp)&&LD8(camera+0x1ccu)==1u&&!usm_orbit_hold_live()){\n      /* Native f_4b5480 can keep its own latch set indefinitely (4b5511–\n         4b5571). Real owner replay proved returning the host latch alone\n         is insufficient. Perform precisely the original one-byte clear\n         at 4b5561, only for this already-verified owned local camera.\n         No camera position, angles, buttons, or collision data written. */\n      *(uint8_t*)H(camera+0x1ccu)=0;\n      cinematic_target_ramp.hero=0;\n    }\n    float scale=usm_projection_step(&framing_ramps,ra,gate,pct,stamp,hero,camera,terminal,kind);')
   return s
  if __name__=='__main__':
   import sys
@@ -188,7 +188,7 @@ diff --git a/r11-overrides/pre/ios-runtime-draft/widescreen.c b/r11-overrides/pr
   float ax=LDF32(out+0x0cu),az=LDF32(out+0x14u),ux=LDF32(out+0x18u),uz=LDF32(out+0x20u);if(!isfinite(ax)||!isfinite(az)||!isfinite(ux)||!isfinite(uz))return;
   STF32(out,tx+cs*px-sn*pz);STF32(out+8u,tz+sn*px+cs*pz);
   STF32(out+0x0cu,cs*ax-sn*az);STF32(out+0x14u,sn*ax+cs*az);STF32(out+0x18u,cs*ux-sn*uz);STF32(out+0x20u,sn*ux+cs*uz);
-@@ -230,6 +248,12 @@
+@@ -230,6 +248,21 @@
        }else gate=10;
      }
      uint64_t stamp=usm_now_ns();
@@ -196,12 +196,21 @@ diff --git a/r11-overrides/pre/ios-runtime-draft/widescreen.c b/r11-overrides/pr
 +       terminal solver entirely. Only the exact visible qualifying local
 +       Spider view may request quiet return from its genuine manual mode.
 +       Right input/QTE still wins inside pad policy. */
-+    if(gate==0&&ra==0x54b3bau&&kind==1u&&usm_pad_camera_manual_owned()&&!usm_pad_actual_combat())
-+      (void)usm_pad_camera_follow_ready(stamp);
++    extern bool usm_orbit_hold_live(void);
++    if(gate==0&&ra==0x54b3bau&&kind==1u&&usm_pad_camera_manual_owned()&&!usm_pad_actual_combat()&&
++       usm_pad_camera_follow_ready(stamp)&&LD8(camera+0x1ccu)==1u&&!usm_orbit_hold_live()){
++      /* Native f_4b5480 can keep its own latch set indefinitely (4b5511–
++         4b5571). Real owner replay proved returning the host latch alone
++         is insufficient. Perform precisely the original one-byte clear
++         at 4b5561, only for this already-verified owned local camera.
++         No camera position, angles, buttons, or collision data written. */
++      *(uint8_t*)H(camera+0x1ccu)=0;
++      cinematic_target_ramp.hero=0;
++    }
      float scale=usm_projection_step(&framing_ramps,ra,gate,pct,stamp,hero,camera,terminal,kind);
      float stock_tan=tanf(eff*.5f)*d;
      float blend=pct>100.f?fminf(1.f,fmaxf(0.f,(scale-1.f)/((pct-100.f)*.01f))):0.f;
-@@ -331,5 +355,5 @@
+@@ -331,5 +364,5 @@
  }
  
  void usm_camera_session_reset(void){
@@ -321,16 +330,33 @@ diff --git a/simulator-smoke/camera_projection_fixture/pad.h b/simulator-smoke/c
 diff --git a/simulator-smoke/camera_projection_fixture/test.c b/simulator-smoke/camera_projection_fixture/test.c
 --- a/simulator-smoke/camera_projection_fixture/test.c
 +++ b/simulator-smoke/camera_projection_fixture/test.c
-@@ -24,6 +24,8 @@
+@@ -24,6 +24,9 @@
  bool usm_tutorial_pointer_active(void){return false;}
  bool usm_direct_menu_active(void){return false;}
  bool usm_orbit_hold_live(void){return orbit;}
-+bool usm_pad_camera_manual_owned(void){return orbit;}
-+bool usm_pad_camera_follow_ready(uint64_t t){return t&&!orbit;}
++static bool quiet_release,prior_manual;
++bool usm_pad_camera_manual_owned(void){return orbit||prior_manual;}
++bool usm_pad_camera_follow_ready(uint64_t t){if(t&&quiet_release&&orbit){orbit=false;prior_manual=true;}return t&&!orbit;}
  void fo_53a930(Ctx*c){(void)c;observed=LDF32(0x95fc5c);}
  void fo_521aa0(Ctx*c){(void)c;}
  void f_53a930(Ctx*c);
-@@ -125,16 +127,29 @@
+@@ -97,6 +100,15 @@
+   }
+   printf("Mode %d natural air/orbit max FOV jump %.6f rad\n",mode,max_jump);
+   guest[CAM+0x1cc]=0;orbit=false;
++  // Exact visible owned native bit clears only after quiet grace: stock
++  // camera transform and orientation are untouched by this handoff.
++  prior_manual=false;orbit=true;quiet_release=false;guest[CAM+0x1cc]=1;
++  assert(near(project(0x54b3ba,1.f),desired())&&guest[CAM+0x1cc]==1);
++  quiet_release=true;ST32(LOCK+0x340,1);
++  assert(near(project(0x54b3ba,1.f),stock(1.f))&&guest[CAM+0x1cc]==1);
++  ST32(LOCK+0x340,0);project(0x540414,1.f);assert(guest[CAM+0x1cc]==1);
++  project(0x54b3ba,1.f);assert(guest[CAM+0x1cc]==0&&!orbit&&prior_manual);
++  prior_manual=quiet_release=false;now+=400000000;
+   // Moderate radius fluctuation: compare peak-to-peak lens breathing.
+   now+=400000000;STF32(CM+0x38,2.2f);project(0x54b3ba,1);
+   for(unsigned i=0;i<2*hz;i++){now+=interval;project(0x54b3ba,1);}
+@@ -125,16 +137,29 @@
     now+=interval;assert(near(project(0x54b3ba,1),stock(1.f)));
     now+=400000000;assert(near(project(0x54b3ba,1),desired()));
    }

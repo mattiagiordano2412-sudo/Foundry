@@ -1,0 +1,61 @@
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -32,20 +32,20 @@
+   {
+     "phase": "pre",
+     "path": "port-input/relative_drag.inc",
+-    "sha256": "0acef2d23243c9b74b6232d49de4894583e4cdc350186979e2bfcd016493f5e0",
+-    "bytes": 8266
++    "sha256": "c2a16dcf0ef7304a4b6ef2ab47bc877ece90b0c67acb60cf655e487aaf0a906c",
++    "bytes": 8314
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/pad.c",
+-    "sha256": "6f9c631d21cf1f5a686395ff5707c5507fa2816358126aeb427d4220cb3f2a8e",
+-    "bytes": 39515
++    "sha256": "161b13094c01084ca1dd77a6a25730615e9634acdf9b6a0d95607f1db477254a",
++    "bytes": 41109
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/pad.h",
+-    "sha256": "de5a1356c19d0cb7b4bc65d4bf03579e8cbbc046463a6a05c3fca206808f4246",
+-    "bytes": 6335
++    "sha256": "86236b72b513b8ce25bd7ec9ddb3a8ef1a0d7148b1b92cc1c49ab6de2ddf08d3",
++    "bytes": 6423
+   },
+   {
+     "phase": "pre",
+@@ -92,8 +92,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/options_menu.c",
+-    "sha256": "5682de04766227ce3c680cc0e451cf071c718cbfcc812395c01f41d5f4b47380",
+-    "bytes": 53821
++    "sha256": "a9deaddabede7cb74f84a190e489906c36405ffe98337c4a80070f7a1742e459",
++    "bytes": 53789
+   },
+   {
+     "phase": "pre",
+@@ -254,8 +254,8 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/options.c",
+-    "sha256": "75a981996b9753e155146c125f4148d613a63616ced685031ac034966c206b80",
+-    "bytes": 91006
++    "sha256": "c08dd96903c47c531baea8d97a9b40ae4c41aa47c71b05fd294a68154becdd4d",
++    "bytes": 90974
+   },
+   {
+     "phase": "post",
+@@ -404,7 +404,7 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/widescreen.c",
+-    "sha256": "bbd8bf7f22cd7cb03a4ea0c205c4d39b66ca3d2a2b63a87f0219af4bfc0ab063",
+-    "bytes": 21491
++    "sha256": "86f3218f48a8c948ff90a42f70d16a6cadbd44ce4fe090ce5957a48810685a22",
++    "bytes": 23462
+   }
+ ]
