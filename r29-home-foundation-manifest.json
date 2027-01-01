@@ -24,6 +24,12 @@
     "bytes": 43538
   },
   {
+    "path": "port-runtime/integration/core_session.h",
+    "before": null,
+    "after": "4979a507d93c29b8e751250de23716f2e3dc206848d0b2110bd039b67b1c8048",
+    "bytes": 415
+  },
+  {
     "path": "port-runtime/integration/engine_lifecycle_v2.c",
     "before": null,
     "after": "189d7a0459da81c1b3f866fda402a28a446bb5d0bfab5115454d31c634d29cf2",
@@ -60,6 +66,12 @@
     "bytes": 908
   },
   {
+    "path": "port-runtime/integration/heap_session.h",
+    "before": null,
+    "after": "38a80b8a5c62660834cf801c9f72c9a8e16da6e8f023bc9995dc7af185c5a0b9",
+    "bytes": 517
+  },
+  {
     "path": "port-runtime/integration/ios_egl_session.h",
     "before": null,
     "after": "be761af984f184da430f8df4783c8d3b581ea1314af692182447c476ebb4fcc2",
@@ -70,6 +82,24 @@
     "before": null,
     "after": "aa75fbbcdcbee8cee6ecb2d184283d5986eb03c37a1163ca93cd104fedc93149",
     "bytes": 329
+  },
+  {
+    "path": "port-runtime/integration/r9-update/core_startup.c",
+    "before": "6ea9e73a39debef9c87b4baf372a66059a234d661cce885e4811f4ae31695065",
+    "after": "919b8e3294af6e0fe8e61cf10fa2fb3b62393b3d0d0a1a8951713d86dbd3d16e",
+    "bytes": 6266
+  },
+  {
+    "path": "port-runtime/integration/r9-update/dispatch_guest.c",
+    "before": "5f8b4b3edcb8d6173a0d774173527075e003f13b526cda00c5ecbadeb3e9c5c2",
+    "after": "9e277445dba10c6885faa2d90fd8f1a87ebad10481b76e1f6273b4d882ca84bc",
+    "bytes": 6218
+  },
+  {
+    "path": "port-runtime/integration/registry_session.h",
+    "before": null,
+    "after": "b3750ac89e503903026757fe24ef18cfcf779620b6721135b67b6c9724261500",
+    "bytes": 614
   },
   {
     "path": "port-runtime/integration/renderer_session.h",
@@ -102,6 +132,12 @@
     "bytes": 598
   },
   {
+    "path": "port-runtime/integration/texture_session.h",
+    "before": null,
+    "after": "7fbcc702dacd7d05b7a95161365727b7a4006467ac37e1c8578387d24c6ab253",
+    "bytes": 205
+  },
+  {
     "path": "port-runtime/integration/window_session.h",
     "before": null,
     "after": "4076ff58473f004494482245620bf69f7a603d9726e0542e52862056627dc02d",
@@ -116,8 +152,8 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "656d7743db4baf647501c49f055e4de28d261cecb3b87751a1a280ceb4f6574f",
-    "after": "a12c7b8d974fb004fc1c775a1a45f8fefd8dfb22e3b8bb48aff358c403a2f331",
-    "bytes": 10395
+    "after": "40df6473737ca9b3c2fae4462337916cccec66f3abe092a5018b7e7663c1339c",
+    "bytes": 10921
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m",
@@ -132,6 +168,18 @@
     "bytes": 212522
   },
   {
+    "path": "r11-overrides/pre/ios-runtime-draft/android_heap.c",
+    "before": null,
+    "after": "28f000289a59e6e3d7e34a3fb2bb5b4155819ebf2c8fe349acca07747fc88263",
+    "bytes": 13955
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/shims_misc.c",
+    "before": null,
+    "after": "947e0acb1465f0c538d143e8845828e1f93ffcd1ea977c9bf1b37438a778e609",
+    "bytes": 23832
+  },
+  {
     "path": "r11-overrides/pre/ios-runtime-draft/shims_user32.c",
     "before": "cbc678e3e372d590198794835613de1b7502711578ed1e15e15e65d4d1428515",
     "after": "6d14d0afb01ddcdeb4b7c45769fd0c20e2080a96ae8a7a0d9375600b64deca77",
@@ -144,6 +192,12 @@
     "bytes": 21780
   },
   {
+    "path": "r11-overrides/pre/ios-runtime-draft/texmod.c",
+    "before": null,
+    "after": "680f35b43fefb295ab3cf111bd8f0706e5b97648262f3d3c6e47f303c6310811",
+    "bytes": 26353
+  },
+  {
     "path": "r11-overrides/pre/port-runtime/ios/USMGLSurface.m",
     "before": "f4a724698078758552aa07763816a3964c7f478727bba83ed0bf96a3dcbb3880",
     "after": "c49f984bc4959dd30e5beb0c093566332f97e4fd82f2f0f6481bcec83ec6b581",
@@ -152,8 +206,8 @@
   {
     "path": "simulator-smoke/compile_r11_device.sh",
     "before": "dd34c9396aa5aadc110bb5ec8d7e9e30079eeabe2919bdea59b131c1e3a08037",
-    "after": "4fa55c9cbe009318122d8ef52d0da7dff67099847d901152bf26087d669c4f2a",
-    "bytes": 20156
+    "after": "facf2b27cc37b8033a3777dd41bbbbdfe6d662cc814df0f6811acfea09111f96",
+    "bytes": 20501
   },
   {
     "path": "simulator-smoke/compile_r5_runtime.sh",
@@ -196,6 +250,18 @@
     "before": null,
     "after": "e91bc91fc7e63171fef54db56a7ea6328fea919a1d262a6d0265fcd6f79ed34a",
     "bytes": 958
+  },
+  {
+    "path": "simulator-smoke/test_heap_session.c",
+    "before": null,
+    "after": "0f0ac2892c203eb488018cfe29e9ef2e23b6af0c553a626a8eb9f0ca23aa26fb",
+    "bytes": 1757
+  },
+  {
+    "path": "simulator-smoke/test_registry_session.py",
+    "before": null,
+    "after": "066dce7807200e5ae7355369cd29c2c859a1d1db9edaf0d2fd983a50b614d0fb",
+    "bytes": 3491
   },
   {
     "path": "simulator-smoke/test_render_startup_failures.py",

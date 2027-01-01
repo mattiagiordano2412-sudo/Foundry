@@ -166,6 +166,19 @@
  # other iOS apps consume memory. Do not retry a partially initialized guest or
  # abort the whole UIKit process; use the existing terminal worker path.
 --- /dev/null
++++ b/port-runtime/integration/core_session.h
+@@ -0,0 +1,10 @@
++#ifndef USM_CORE_SESSION_H
++#define USM_CORE_SESSION_H
++#include "core_startup.h"
++/* Terminal supervisor only, after every guest/dispatch caller is joined.
++ * These operations do not change the process verification phase, selected
++ * programs, immutable entry bits, failure state, or security policy. */
++bool usm_core_session_matches(Ctx*);
++bool usm_core_session_unpin(Ctx*);
++bool usm_core_session_idle(void);
++#endif
+--- /dev/null
 +++ b/port-runtime/integration/engine_lifecycle_v2.c
 @@ -0,0 +1,62 @@
 +#include "engine_lifecycle_v2.h"
@@ -380,6 +393,21 @@
 +bool usm_exit_registry_complete(USMExitRegistry *registry);
 +#endif
 --- /dev/null
++++ b/port-runtime/integration/heap_session.h
+@@ -0,0 +1,12 @@
++#ifndef USM_HEAP_SESSION_H
++#define USM_HEAP_SESSION_H
++#include <stdbool.h>
++#include <stddef.h>
++/* All callers are the terminal supervisor; the allocator validates exact
++ * chunk boundaries. No arbitrary pointers or blanket arena unmap. */
++bool usm_heap_session_live(const void *p,size_t minimum);
++bool usm_heap_session_release(void *p,size_t minimum);
++bool usm_heap_session_count(size_t *live,size_t *chunk_bytes);
++bool usm_heap_session_unmap_empty(void *base,size_t length);
++bool usm_heap_session_idle(void);
++#endif
+--- /dev/null
 +++ b/port-runtime/integration/ios_egl_session.h
 @@ -0,0 +1,7 @@
 +#ifndef USM_IOS_EGL_SESSION_H
@@ -400,6 +428,55 @@
 +/* Supervisor only: after every guest sound producer has stopped. */
 +bool usm_mixer_session_drain(uint64_t generation);
 +bool usm_mixer_session_retire(uint64_t generation);
++#endif
+--- a/port-runtime/integration/r9-update/core_startup.c
++++ b/port-runtime/integration/r9-update/core_startup.c
+@@ -105,3 +105,16 @@
+  dispatch_guest_record_external(true);return next;
+ }
+ USMLogicVM*core_lua_vm(void){return core_running()?lua:NULL;}
++
++/* The process-level seal remains RUNNING. Only the exact retired game context
++ * may detach; future sessions still use all original validation gates. */
++extern bool usm_dispatch_session_matches(Ctx*),usm_dispatch_session_unpin(Ctx*),usm_dispatch_session_idle(void);
++bool usm_core_session_matches(Ctx*c){
++ return c&&core_running()&&atomic_load(&game_ctx)==(uintptr_t)c&&usm_dispatch_session_matches(c);
++}
++bool usm_core_session_unpin(Ctx*c){
++ uintptr_t expected=(uintptr_t)c;
++ if(!usm_core_session_matches(c)||!usm_dispatch_session_unpin(c))return false;
++ return atomic_compare_exchange_strong(&game_ctx,&expected,0)&&core_running();
++}
++bool usm_core_session_idle(void){return core_running()&&!atomic_load(&game_ctx)&&usm_dispatch_session_idle();}
+--- a/port-runtime/integration/r9-update/dispatch_guest.c
++++ b/port-runtime/integration/r9-update/dispatch_guest.c
+@@ -82,3 +82,11 @@
+  }
+  atomic_fetch_add(&dispatch_success,1);return true;
+ }
++
++/* No mutation of selected programs, gates, validation, or failure state. */
++bool usm_dispatch_session_matches(Ctx*c){return c&&!dispatch_guest_failed()&&atomic_load(&pinned_ctx)==(uintptr_t)c;}
++bool usm_dispatch_session_unpin(Ctx*c){
++ uintptr_t expected=(uintptr_t)c;
++ return usm_dispatch_session_matches(c)&&atomic_compare_exchange_strong(&pinned_ctx,&expected,0);
++}
++bool usm_dispatch_session_idle(void){return !atomic_load(&pinned_ctx)&&!dispatch_guest_failed();}
+--- /dev/null
++++ b/port-runtime/integration/registry_session.h
+@@ -0,0 +1,13 @@
++#ifndef USM_REGISTRY_SESSION_H
++#define USM_REGISTRY_SESSION_H
++#include <stdbool.h>
++#include <stdint.h>
++/* All path readers and writers belong to the same guest generation. */
++bool usm_registry_session_prepare(uint64_t generation);
++bool usm_registry_session_flush(uint64_t generation);
++/* Restore the campaign snapshot while the isolated root is still mounted.
++ * If the write fails, preserve both roots and the dirty snapshot. */
++bool usm_free_registry_restore_checked(void);
++/* Only after the sandbox root is cleared and all consumers have joined. */
++bool usm_registry_session_retire(uint64_t generation);
 +#endif
 --- /dev/null
 +++ b/port-runtime/integration/renderer_session.h
@@ -567,6 +644,15 @@
 +bool usm_crt_owner_close(uint64_t generation,bool all_borrows_closed,size_t actual,USMAllocCheck check,USMAllocRelease release,void*context);
 +#endif
 --- /dev/null
++++ b/port-runtime/integration/texture_session.h
+@@ -0,0 +1,6 @@
++#ifndef USM_TEXTURE_SESSION_H
++#define USM_TEXTURE_SESSION_H
++#include <stdbool.h>
++/* All renderer and guest texture readers must be joined before this call. */
++bool usm_texture_session_retire(void);
++#endif
+--- /dev/null
 +++ b/port-runtime/integration/window_session.h
 @@ -0,0 +1,9 @@
 +#ifndef USM_WINDOW_SESSION_H
@@ -634,7 +720,7 @@
    },
    {
      "phase": "pre",
-@@ -334,5 +334,11 @@
+@@ -334,5 +334,29 @@
      "path": "ios-runtime-draft/title_native_scope.h",
      "sha256": "975a53d53dfe2fd8368d6c72745e29b513b4aa01f54451ad2230629cc5a152dd",
      "bytes": 2508
@@ -644,6 +730,24 @@
 +    "path": "ios-runtime-draft/sound.c",
 +    "sha256": "7624476893b7571ca1590298ce7c8c070a23a25cc74cb1ba125d280c423a3c44",
 +    "bytes": 21780
++  },
++  {
++    "phase": "pre",
++    "path": "ios-runtime-draft/shims_misc.c",
++    "sha256": "947e0acb1465f0c538d143e8845828e1f93ffcd1ea977c9bf1b37438a778e609",
++    "bytes": 23832
++  },
++  {
++    "phase": "pre",
++    "path": "ios-runtime-draft/android_heap.c",
++    "sha256": "28f000289a59e6e3d7e34a3fb2bb5b4155819ebf2c8fe349acca07747fc88263",
++    "bytes": 13955
++  },
++  {
++    "phase": "pre",
++    "path": "ios-runtime-draft/texmod.c",
++    "sha256": "680f35b43fefb295ab3cf111bd8f0706e5b97648262f3d3c6e47f303c6310811",
++    "bytes": 26353
    }
  ]
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
@@ -1148,6 +1252,816 @@
 + g_render_started=0;g_recorder=0;atomic_store(&g_jobs,0);atomic_store(&g_presents,0);atomic_store(&g_in_flush,0);atomic_store(&g_rcmd,-1);
 + atomic_store(&render_session_generation,0);return true;
 +}
+--- /dev/null
++++ b/r11-overrides/pre/ios-runtime-draft/android_heap.c
+@@ -0,0 +1,365 @@
++/* The guest heap for Android.
++
++   A guest pointer is a 32-bit offset from rc_guest, so everything the translated code can see must sit in one
++   range of at most 2 GB. Bionic's malloc gives no such guarantee (blocks land anywhere in the 48-bit address space),
++   so this reserves one range up front (lazily committed: untouched pages cost nothing) and manages it with a small
++   boundary-tag allocator: segregated free lists, coalescing on free, a "top" chunk at the end. Thread safe (one lock).
++
++   Blocks that do not belong to the arena (strdup'd by libc before this was set up, FILE* internals, ...) are passed
++   to the C library by usm_free / usm_realloc / usm_usable_size, so mixing is harmless. */
++#if defined(USM_IOS)
++#include <stdint.h>
++#include <stddef.h>
++#include <string.h>
++#include <pthread.h>
++#include <sys/mman.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <malloc/malloc.h>
++
++/* this file talks to the real libc */
++#undef malloc
++#undef calloc
++#undef realloc
++#undef free
++#undef memalign
++#undef malloc_usable_size
++#undef strdup
++#include "android_heap.h"
++#include "heap_session.h"
++#define malloc_usable_size malloc_size
++static void* usm_system_memalign(size_t align,size_t size){void*p=NULL;return posix_memalign(&p,align,size)?NULL:p;}
++#define memalign usm_system_memalign
++
++typedef struct Chunk Chunk;
++struct Chunk {
++    size_t prev_size;  /* the size of the chunk before this one, valid only while that chunk is free */
++    size_t size;       /* this chunk's size (a multiple of 16) | INUSE | PINUSE */
++    Chunk* fd;         /* free chunks only: the list links overlay the user data */
++    Chunk* bk;
++};
++#define INUSE 1u
++#define PINUSE 2u
++#define FLAGS 15u
++#define CSIZE(c) ((c)->size & ~(size_t)FLAGS)
++#define HDR 16u
++#define MINCHUNK 32u
++#define TO_USER(c) ((void*)((uint8_t*)(c) + HDR))
++#define FROM_USER(p) ((Chunk*)((uint8_t*)(p) - HDR))
++#define NEXT(c) ((Chunk*)((uint8_t*)(c) + CSIZE(c)))
++#define PREV(c) ((Chunk*)((uint8_t*)(c) - (c)->prev_size))
++
++#define NSMALL 64                  /* exact-size bins: 32, 48, ... 32 + 16 * 63 = 1040 */
++#define NLARGE 40                  /* then one bin per power of two */
++#define NBINS (NSMALL + NLARGE)
++
++static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
++static uint8_t* g_base;
++static size_t g_size;
++static Chunk* g_top;               /* the unused tail of the arena, always free (not on a list) */
++static Chunk g_bins[NBINS];        /* list heads (circular) */
++static size_t g_used;              /* bytes in allocated chunks */
++
++static int bin_of(size_t sz) {
++    if (sz < MINCHUNK + 16 * NSMALL) return (int)((sz - MINCHUNK) / 16);
++    int l = 63 - __builtin_clzll((unsigned long long)sz);  /* floor(log2) */
++    int i = NSMALL + (l - 10);  /* sz >= 1056 -> l >= 10 */
++    return i >= NBINS ? NBINS - 1 : i;
++}
++static void list_insert(Chunk* c) {
++    Chunk* h = &g_bins[bin_of(CSIZE(c))];
++    c->fd = h->fd, c->bk = h;
++    h->fd->bk = c, h->fd = c;
++}
++static void list_remove(Chunk* c) { c->bk->fd = c->fd, c->fd->bk = c->bk; }
++/* a free chunk: header size, the next chunk's PINUSE cleared and its prev_size set */
++static void set_free(Chunk* c, size_t sz, unsigned pinuse) {
++    c->size = sz | pinuse;
++    Chunk* n = (Chunk*)((uint8_t*)c + sz);
++    n->prev_size = sz;
++    n->size &= ~(size_t)PINUSE;
++}
++
++int usm_heap_init(size_t want, void** base_out) {
++    pthread_mutex_lock(&g_lock);
++    if (g_base) { if (base_out) *base_out = g_base; pthread_mutex_unlock(&g_lock); return 1; }
++    size_t sz = want;
++    void* m = MAP_FAILED;
++    while (sz >= (64u << 20)) {
++        m = mmap(NULL, sz, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
++        if (m != MAP_FAILED) break;
++        sz = (sz / 4) * 3 & ~(size_t)0xfffff;  /* try three quarters of that */
++    }
++    if (m == MAP_FAILED) { pthread_mutex_unlock(&g_lock); return 0; }
++    g_base = m, g_size = sz & ~(size_t)15;
++    for (int i = 0; i < NBINS; i++) g_bins[i].fd = g_bins[i].bk = &g_bins[i];
++    /* the arena is one big free "top"; a sentinel in-use word after it would stop coalescing, so top is never
++       listed and the end is tracked by size */
++    g_top = (Chunk*)g_base;
++    g_top->prev_size = 0;
++    g_top->size = (g_size - HDR) | PINUSE;  /* leave 16 bytes so NEXT(top) is a valid address: the sentinel */
++    Chunk* sent = NEXT(g_top);
++    sent->size = INUSE | PINUSE;
++    sent->prev_size = 0;
++    if (base_out) *base_out = g_base;
++    pthread_mutex_unlock(&g_lock);
++    return 1;
++}
++
++int usm_heap_contains(const void* p) {
++    return g_base && (const uint8_t*)p >= g_base && (const uint8_t*)p < g_base + g_size;
++}
++size_t usm_heap_size(void) { return g_size; }
++size_t usm_heap_used(void) { return g_used; }
++size_t usm_heap_top_free(void) { return g_top ? CSIZE(g_top) : 0; }
++
++static size_t need_of(size_t n) {
++    size_t sz = (n + 8 + 15) & ~(size_t)15;
++    return sz < MINCHUNK ? MINCHUNK : sz;
++}
++
++/* c is a chunk taken off its list (or carved from top), PINUSE bit already right: give back the tail if it is big
++   enough to be a chunk, mark in use */
++static void take(Chunk* c, size_t need) {
++    size_t sz = CSIZE(c);
++    unsigned pin = (unsigned)(c->size & PINUSE);
++    if (sz - need >= MINCHUNK) {
++        Chunk* r = (Chunk*)((uint8_t*)c + need);
++        c->size = need | INUSE | pin;
++        size_t rsz = sz - need;
++        r->size = rsz | PINUSE;                 /* its predecessor, c, is in use */
++        Chunk* n = (Chunk*)((uint8_t*)r + rsz);
++        n->prev_size = rsz;
++        n->size &= ~(size_t)PINUSE;
++        list_insert(r);
++    } else {
++        c->size = sz | INUSE | pin;
++        Chunk* n = (Chunk*)((uint8_t*)c + sz);
++        n->size |= PINUSE;
++    }
++    g_used += CSIZE(c);
++}
++
++static void free_locked(void* p);
++
++static void* alloc_locked(size_t n) {
++    if (n > g_size) return NULL;
++    size_t need = need_of(n);
++    for (int b = bin_of(need); b < NBINS; b++) {
++        Chunk* h = &g_bins[b];
++        Chunk* best = NULL;
++        for (Chunk* c = h->fd; c != h; c = c->fd) {
++            size_t s = CSIZE(c);
++            if (s < need) continue;
++            if (!best || s < CSIZE(best)) best = c;
++            if (s == need || b < NSMALL) break;  /* exact bins hold one size: the first fits */
++        }
++        if (best) {
++            list_remove(best);
++            take(best, need);
++            return TO_USER(best);
++        }
++    }
++    /* carve from top; top always keeps at least MINCHUNK bytes */
++    size_t ts = CSIZE(g_top);
++    if (ts >= need + MINCHUNK) {
++        Chunk* c = g_top;
++        unsigned pin = (unsigned)(c->size & PINUSE);
++        c->size = need | INUSE | pin;
++        g_top = (Chunk*)((uint8_t*)c + need);
++        g_top->size = (ts - need) | PINUSE;
++        g_used += need;
++        return TO_USER(c);
++    }
++    return NULL;
++}
++
++/* c is in use: if more than `need` bytes, release the tail as a free chunk (g_used ends up counting only `need`) */
++static void trim_inuse(Chunk* c, size_t need) {
++    size_t total = CSIZE(c);
++    if (total < need + MINCHUNK) return;
++    size_t tail = total - need;
++    c->size = need | (c->size & FLAGS);
++    Chunk* r = (Chunk*)((uint8_t*)c + need);
++    r->size = tail | INUSE | PINUSE;  /* briefly "allocated", so free_locked can release and merge it */
++    free_locked(TO_USER(r));          /* subtracts tail from g_used */
++}
++
++static void free_locked(void* p) {
++    Chunk* c = FROM_USER(p);
++    size_t sz = CSIZE(c);
++    g_used -= sz;
++    unsigned pin = (unsigned)(c->size & PINUSE);
++    if (!pin) {  /* merge backwards */
++        Chunk* pc = PREV(c);
++        list_remove(pc);
++        sz += CSIZE(pc);
++        pin = (unsigned)(pc->size & PINUSE);
++        c = pc;
++    }
++    Chunk* n = (Chunk*)((uint8_t*)c + sz);
++    if (n == g_top) {  /* merge into top */
++        size_t ts = CSIZE(g_top);
++        g_top = c;
++        c->size = (sz + ts) | pin;
++        Chunk* sent = NEXT(c);
++        sent->size &= ~(size_t)PINUSE;
++        sent->prev_size = CSIZE(c);
++        return;
++    }
++    if (!(n->size & INUSE)) {  /* merge forwards */
++        list_remove(n);
++        sz += CSIZE(n);
++    }
++    set_free(c, sz, pin);
++    list_insert(c);
++}
++
++void* usm_malloc(size_t n) {
++    if (!g_base) return malloc(n);  /* before the arena exists (only the early loader runs then) */
++    pthread_mutex_lock(&g_lock);
++    void* p = alloc_locked(n ? n : 1);
++    pthread_mutex_unlock(&g_lock);
++    return p;
++}
++
++void* usm_calloc(size_t n, size_t m) {
++    size_t t;
++    if (__builtin_mul_overflow(n, m, &t)) return NULL;
++    void* p = usm_malloc(t);
++    if (p) memset(p, 0, t);  /* the arena is fresh zero pages, but freed chunks are dirty: always clear */
++    return p;
++}
++
++void usm_free(void* p) {
++    if (!p) return;
++    if (!usm_heap_contains(p)) { free(p); return; }
++    pthread_mutex_lock(&g_lock);
++    free_locked(p);
++    pthread_mutex_unlock(&g_lock);
++}
++
++size_t usm_usable_size(void* p) {
++    if (!p) return 0;
++    if (!usm_heap_contains(p)) return malloc_usable_size(p);
++    return CSIZE(FROM_USER(p)) - 8;
++}
++
++void* usm_realloc(void* p, size_t n) {
++    if (!p) return usm_malloc(n);
++    if (!usm_heap_contains(p)) {  /* a libc block: move it into the arena */
++        size_t old = malloc_usable_size(p);
++        void* q = usm_malloc(n);
++        if (q) { memcpy(q, p, old < n ? old : n); free(p); }
++        return q;
++    }
++    if (!n) { usm_free(p); return NULL; }
++    if (n > g_size) return NULL;
++    pthread_mutex_lock(&g_lock);
++    Chunk* c = FROM_USER(p);
++    size_t have = CSIZE(c), need = need_of(n);
++    if (need <= have) {  /* shrink in place */
++        trim_inuse(c, need);
++        pthread_mutex_unlock(&g_lock);
++        return p;
++    }
++    Chunk* nx = NEXT(c);
++    if (nx == g_top && CSIZE(g_top) >= (need - have) + MINCHUNK) {  /* grow into top */
++        size_t ts = CSIZE(g_top), add = need - have;
++        g_top = (Chunk*)((uint8_t*)c + need);
++        g_top->size = (ts - add) | PINUSE;
++        c->size = need | (c->size & FLAGS);
++        g_used += add;
++        pthread_mutex_unlock(&g_lock);
++        return p;
++    }
++    if (nx != g_top && !(nx->size & INUSE) && have + CSIZE(nx) >= need) {  /* absorb a free neighbour */
++        size_t total = have + CSIZE(nx);
++        list_remove(nx);
++        g_used += total - have;
++        c->size = total | (c->size & FLAGS);
++        ((Chunk*)((uint8_t*)c + total))->size |= PINUSE;
++        trim_inuse(c, need);
++        pthread_mutex_unlock(&g_lock);
++        return p;
++    }
++    void* q = alloc_locked(n);
++    if (q) {
++        memcpy(q, p, have - 8 < n ? have - 8 : n);
++        free_locked(p);
++    }
++    pthread_mutex_unlock(&g_lock);
++    return q;
++}
++
++void* usm_memalign(size_t align, size_t n) {
++    if (!g_base) return memalign(align, n);
++    if (align <= 16) return usm_malloc(n);
++    if (align & (align - 1)) return NULL;
++    pthread_mutex_lock(&g_lock);
++    if(n>g_size || align>g_size || n>SIZE_MAX-align-MINCHUNK){
++        pthread_mutex_unlock(&g_lock);return NULL;
++    }
++    void* raw = alloc_locked(n + align + MINCHUNK);
++    if (!raw) { pthread_mutex_unlock(&g_lock); return NULL; }
++    Chunk* c = FROM_USER(raw);
++    uintptr_t a = ((uintptr_t)raw + align - 1) & ~(uintptr_t)(align - 1);
++    if (a != (uintptr_t)raw) {
++        size_t lead = a - (uintptr_t)raw;
++        if (lead < MINCHUNK) lead += align;
++        /* the first `lead` bytes become a free chunk, the rest (d) stays allocated; user data of d starts at an
++           aligned address because d's header is 16 bytes before it */
++        size_t total = CSIZE(c);
++        unsigned pin = (unsigned)(c->size & PINUSE);
++        Chunk* d = (Chunk*)((uint8_t*)c + lead);
++        d->size = (total - lead) | INUSE | PINUSE;
++        c->size = lead | INUSE | pin;
++        free_locked(TO_USER(c));  /* releases `lead` and clears d's PINUSE (via set_free) */
++        c = d;
++    }
++    trim_inuse(c, need_of(n));
++    pthread_mutex_unlock(&g_lock);
++    return TO_USER(c);
++}
++
++char* usm_strdup(const char* s) {
++    size_t n = strlen(s) + 1;
++    char* d = usm_malloc(n);
++    if (d) memcpy(d, s, n);
++    return d;
++}
++/* Only the supervisor invokes these after all guest/native owners drain. */
++static bool session_walk_locked(const void *target,size_t minimum,size_t *count,size_t *bytes){
++ if(!g_base||!g_top||g_size<HDR+MINCHUNK)return false;
++ size_t n=0,total=0;bool found=false;uintptr_t top=(uintptr_t)g_top,base=(uintptr_t)g_base;
++ if(top<base||top-base>g_size-HDR-MINCHUNK||CSIZE(g_top)!=g_size-HDR-(top-base)||g_top->size&INUSE)return false;
++ for(uintptr_t at=base;at<top;){
++  Chunk*c=(Chunk*)at;size_t len=CSIZE(c);
++  if(len<MINCHUNK||len>top-at)return false;
++  if(c->size&INUSE){if(total>SIZE_MAX-len)return false;n++;total+=len;if(TO_USER(c)==target&&len-8>=minimum)found=true;}
++  at+=len;
++ }
++ if(total!=g_used)return false;
++ if(count)*count=n;if(bytes)*bytes=total;return !target||found;
++}
++bool usm_heap_session_live(const void*p,size_t minimum){
++ if(!p)return false;pthread_mutex_lock(&g_lock);bool ok=session_walk_locked(p,minimum,NULL,NULL);pthread_mutex_unlock(&g_lock);return ok;
++}
++bool usm_heap_session_release(void*p,size_t minimum){
++ if(!p)return false;pthread_mutex_lock(&g_lock);bool ok=session_walk_locked(p,minimum,NULL,NULL);if(ok)free_locked(p);pthread_mutex_unlock(&g_lock);return ok;
++}
++bool usm_heap_session_count(size_t*live,size_t*bytes){
++ if(!live||!bytes)return false;pthread_mutex_lock(&g_lock);bool ok=session_walk_locked(NULL,0,live,bytes);pthread_mutex_unlock(&g_lock);return ok;
++}
++bool usm_heap_session_unmap_empty(void*base,size_t length){
++ pthread_mutex_lock(&g_lock);size_t live=0,bytes=0;
++ bool ok=base&&base==g_base&&length==g_size&&g_top==(Chunk*)base&&session_walk_locked(NULL,0,&live,&bytes)&&!live&&!bytes;
++ if(ok)for(int i=0;i<NBINS;i++)if(g_bins[i].fd!=&g_bins[i]||g_bins[i].bk!=&g_bins[i]){ok=false;break;}
++ if(ok)ok=munmap(base,length)==0;
++ if(ok){g_base=NULL;g_top=NULL;g_size=g_used=0;}
++ pthread_mutex_unlock(&g_lock);return ok;
++}
++bool usm_heap_session_idle(void){
++ pthread_mutex_lock(&g_lock);bool ok=!g_base&&!g_top&&!g_size&&!g_used;pthread_mutex_unlock(&g_lock);return ok;
++}
++#endif /* __ANDROID__ */
+--- /dev/null
++++ b/r11-overrides/pre/ios-runtime-draft/shims_misc.c
+@@ -0,0 +1,439 @@
++/* The small DLLs: winmm timers, the registry (a text file, see below), COM (only DxDiag, for
++   the DirectX version check), shell folders and Bink (movies: bink.c).
++   D3D9, DirectSound and DirectInput have their own files. */
++#include <stdlib.h>
++
++#include "usm_android.h"
++#include "android_util.h"
++#include "options_menu.h"
++
++#define S(i) ((char*)H(ARG(i)))
++
++/* ---- the registry: values kept in <save>/registry.txt, one per line: path <tab> type <tab> hex bytes. The game
++   keeps its options there (HKCU\Software\...\Settings: Resolution, DetailedShadows, Distance, ...) ---- */
++#include <pthread.h>
++#include <stdio.h>
++#include <strings.h>
++
++typedef struct {
++    char path[200];
++    uint32_t type, size;
++    uint8_t data[260];
++} RegVal;
++static RegVal g_reg[256];
++static int g_nreg = -1;
++static char g_keys[64][200];  /* open keys: handle 0x1000 + i */
++static pthread_mutex_t g_reg_m = PTHREAD_MUTEX_INITIALIZER;
++#define REG_FILE USM_DIR "registry.txt"
++#include "registry_session.h"
++#include "freeroam_session_mode.h"
++static uint64_t registry_generation; /* protected by g_reg_m */
++
++static RegVal* reg_find(const char* path);
++static void reg_defaults(void);
++static int g_reg_dirty;
++static void reg_save(void);
++static void reg_load(void) {
++    if (g_nreg >= 0) return;
++    g_nreg = 0;
++    FILE* f = fopen(REG_FILE, "r");
++    if (!f) f = fopen("romfs:/registry.txt", "r");
++    if (!f) { reg_defaults(); reg_save(); return; }
++    char line[800];
++    while (g_nreg < 256 && fgets(line, sizeof line, f)) {
++        RegVal* v = &g_reg[g_nreg];
++        char* t1 = strchr(line, '\t');
++        char* t2 = t1 ? strchr(t1 + 1, '\t') : NULL;
++        if (!t2 || t1 - line >= (int)sizeof v->path) continue;
++        memcpy(v->path, line, t1 - line), v->path[t1 - line] = 0;
++        v->type = (uint32_t)strtoul(t1 + 1, NULL, 10), v->size = 0;
++        for (char* h = t2 + 1; h[0] && h[1] && h[0] != '\n' && v->size < sizeof v->data; h += 2) {
++            char b[3] = {h[0], h[1], 0};
++            v->data[v->size++] = (uint8_t)strtoul(b, NULL, 16);
++        }
++        g_nreg++;
++    }
++    fclose(f);
++    reg_defaults();
++    if (g_reg_dirty) reg_save();
++}
++/* the defaults for the detail options, as the in-game Options menu writes them */
++static void reg_defaults(void) {
++    static const struct { const char* name; uint32_t type, size; const char* data; } D[] = {
++        {"Resolution", 1, 9, "1280x720"},  /* default 720p internal resolution */
++        {"DetailedShadows", 4, 4, "\0\0\0\0"},
++        {"DistanceClipping", 4, 4, "\1\0\0\0"},
++        {"Distance", 4, 4, "\1\0\0\0"},
++        {"ChromeEffect", 4, 4, "\0\0\0\0"},  /* the "smshiny" reflection pass (0x76f8e0) */
++    };
++    for (unsigned i = 0; i < sizeof D / sizeof *D && g_nreg < 256; i++) {
++        char p[200];
++        snprintf(p, sizeof p, "HKCU\\Software\\Activision\\Ultimate Spider-Man\\Settings\\%s", D[i].name);
++        RegVal* v = reg_find(p);
++        if (v) continue;
++        if (!v) v = &g_reg[g_nreg++];
++        strcpy(v->path, p), v->type = D[i].type, v->size = D[i].size;
++        memcpy(v->data, D[i].data, D[i].size);
++    }
++    /* Upgrade older 960x544 resolution defaults to native 1280x720 */
++    RegVal* r_res = reg_find("HKCU\\Software\\Activision\\Ultimate Spider-Man\\Settings\\Resolution");
++    if (r_res && strcmp((char*)r_res->data, "960x544") == 0) {
++        strcpy((char*)r_res->data, "1280x720");
++        r_res->size = 9;
++        g_reg_dirty = 1;
++    }
++    /* The owner's installed text decides which language can safely boot. The
++       registry can outlive an old language pack or a previous launcher choice. */
++    {
++        static const char* path="HKCU\\Software\\Activision\\Ultimate Spider-Man\\Settings\\Language";
++        RegVal*v=reg_find(path);int n=0,requested=0;
++        if(v&&v->type==4&&v->size==4){uint32_t val;memcpy(&val,v->data,4);if(val<=4)n=(int)val;requested=(int)val;}
++        FILE*lf=fopen(USM_DIR "language.txt","r");if(lf){int val;if(fscanf(lf,"%d",&val)==1){requested=val;n=val>=0&&val<=4?val:0;}fclose(lf);}
++        if(n){char raw[96],file[96];snprintf(raw,sizeof raw,"Data/usm_lt%c.usm","efgsi"[n]);map_path(raw,file,sizeof file);
++            FILE*check=fopen(file,"rb");if(!check){vlog("language: missing installed text; using English\n");n=0;}else fclose(check);}
++        extern char g_lang_letter;g_lang_letter="efgsi"[n];
++        if(!v&&g_nreg<256){v=&g_reg[g_nreg++];strcpy(v->path,path);}
++        if(v){v->type=4;v->size=4;memset(v->data,0,4);v->data[0]=(uint8_t)n;if(requested!=n)g_reg_dirty=1;}
++    }
++    /* <save>/resolution.txt ("1280x720"): the 3D resolution, over whatever the Options menu saved (read at start) */
++    FILE* rf = fopen(USM_DIR "resolution.txt", "r");
++    if (!rf) rf = fopen("romfs:/resolution.txt", "r");
++    unsigned rw, rh;
++    if (rf) {
++        if (fscanf(rf, "%ux%u", &rw, &rh) == 2 && rw >= 160 && rw <= 1920 && rh >= 90 && rh <= 1080) {
++            static const char* path = "HKCU\\Software\\Activision\\Ultimate Spider-Man\\Settings\\Resolution";
++            RegVal* v = reg_find(path);
++            if (!v && g_nreg < 256) v = &g_reg[g_nreg++], strcpy(v->path, path);
++            if (v) {
++                v->type = 1, v->size = (uint32_t)snprintf((char*)v->data, sizeof v->data, "%ux%u", rw, rh) + 1;
++                extern uint32_t g_mode_extra[2];
++                g_mode_extra[0] = rw, g_mode_extra[1] = rh;
++                vlog("resolution.txt: %ux%u\n", rw, rh);
++            }
++        } else vlog("resolution.txt: want e.g. 1280x720 (160x90 to 1920x1080)\n");
++        fclose(rf);
++    }
++    /* the game's own far clip: Settings\Distance D ends its fog at 100 + 19 D (D 1: 119 m), anything past that is not drawn. A
++       longer distance.txt gets a D reaching past it, so our fog hides the edge; 0 (no fog) turns the clip off */
++    /* The draw distance chosen in the launcher / options menu (settings.ini) sets the game's own clip too. Before, only
++       distance.txt did, so any View distance above 120 m left the game's clip at 119 m: the world was cut off there,
++       short of where the fog starts, with bare edges and missing geometry. "Far city fog" Off = no clip. */
++    float view = options_startup_view_distance();
++    FILE* df = fopen(USM_DIR "distance.txt", "r");
++    if (df) {
++        if (fscanf(df, "%f", &view) != 1) view = 120;
++        fclose(df);
++    }
++    if (getenv("VPC_FAR")) view = (float)atof(getenv("VPC_FAR"));  /* vpc tests */
++    RegVal* clip = reg_find("HKCU\\Software\\Activision\\Ultimate Spider-Man\\Settings\\DistanceClipping");
++    RegVal* dist = reg_find("HKCU\\Software\\Activision\\Ultimate Spider-Man\\Settings\\Distance");
++    if (clip) clip->data[0] = view > 0;
++    {  /* the game's own detail toggles, from the Options menu (settings.ini); absent = whatever the registry holds */
++        extern int options_startup_flag(const char*);
++        RegVal* sh = reg_find("HKCU\\Software\\Activision\\Ultimate Spider-Man\\Settings\\DetailedShadows");
++        RegVal* ch = reg_find("HKCU\\Software\\Activision\\Ultimate Spider-Man\\Settings\\ChromeEffect");
++        int a = options_startup_flag("shadows"), b = options_startup_flag("chrome");
++        if (sh && a >= 0) sh->data[0] = (uint8_t)a;
++        if (ch && b >= 0) ch->data[0] = (uint8_t)b;
++    }
++    if (dist) dist->data[0] = view > 120 ? (uint8_t)((view * 1.25f - 100) / 19 + 1) : 1;
++    /* pad bindings (the 3rd slot of each action, code | 3 << 16) for the actions USM.exe leaves without one, so the
++       the gamepad drives all actions:
++       Button 1 (0x15): Jump
++       Button 2 (0x16): StickToWalls / Web Action
++       Button 3 (0x17): Punch
++       Button 4 (0x18): Kick
++       Button 5 (0x19): BlackButton (Web Zip, L / ZL)
++       Button 6 (0x1a): ThrowWeb (Web Swing, R / ZR)
++       Button 8 (0x1c): Pause (Plus)
++       Button 9 (0x1d): BackButton (Map, StickL click)
++       Button 10 (0x1e): CameraCenter (StickR click)
++       Camera axes: right stick on Z = codes 5/6, Rz = 11/12 */
++    static const struct { const char* name; uint8_t code; } P[] = {
++        {"ThrowWeb3", 0x1a},
++        {"BlackButton3", 0x19},
++        {"CameraUp3", 0x0c},
++        {"CameraDown3", 0x0b},
++        {"CameraLeft3", 0x06},
++        {"CameraRight3", 0x05},
++        {"CameraCenter3", 0x1e},
++        {"BackButton3", 0x1d},
++        {"Pause3", 0x1c},
++    };
++    for (unsigned i = 0; i < sizeof P / sizeof *P; i++) {
++#ifdef USM_DEBUG
++        if (getenv("VPC_NO_PAD_DEFAULTS")) break;  /* the game table (main.c) must be enough */
++#endif
++        char p[200];
++        snprintf(p, sizeof p, "HKCU\\Software\\Activision\\Ultimate Spider-Man\\Controls\\Player1\\%s", P[i].name);
++        RegVal* v = reg_find(p);
++        /* Upgrade older defaults if needed */
++        if (v && strcmp(P[i].name, "CameraCenter3") == 0 && v->data[0] == 0x1d) {
++            v->data[0] = 0x1e;
++            g_reg_dirty = 1;
++        }
++        if (v && strcmp(P[i].name, "BackButton3") == 0 && (v->data[0] == 0xff || v->data[2] != 3)) {
++            v->data[0] = 0x1d; v->data[1] = 0; v->data[2] = 3; v->data[3] = 0;
++            g_reg_dirty = 1;
++        }
++        if (v && strcmp(P[i].name, "Pause3") == 0 && (v->data[0] == 0xff || v->data[2] != 3)) {
++            v->data[0] = 0x1c; v->data[1] = 0; v->data[2] = 3; v->data[3] = 0;
++            g_reg_dirty = 1;
++        }
++        if (v && !(v->size == 4 && v->data[0] == 0xff && v->data[1] == 0xff)) continue;
++        if (!v) {
++            if (g_nreg >= 256) break;
++            v = &g_reg[g_nreg++];
++            strcpy(v->path, p);
++        }
++        v->type = 4, v->size = 4;
++        v->data[0] = P[i].code, v->data[1] = 0, v->data[2] = 3, v->data[3] = 0;
++        g_reg_dirty = 1;
++    }
++}
++/* Keep the last complete options file across termination or disk-full errors.
++   Same-directory rename is atomic. Never remove the old file first. */
++static int config_commit(FILE*f,const char*tmp,const char*dst){
++    int ok=!ferror(f);
++    if(fflush(f)!=0)ok=0;
++    if(ok){int rc;do{rc=fsync(fileno(f));}while(rc<0&&errno==EINTR);if(rc<0)ok=0;}
++    if(fclose(f)!=0)ok=0;
++    if(ok&&rename(tmp,dst)==0)return 1;
++    remove(tmp);return 0;
++}
++static void reg_save(void) {
++    FILE* f=fopen(REG_FILE ".tmp","w");
++    if(!f){vlog("registry: cannot create temporary save\n");g_reg_dirty=1;return;}
++    for (int i = 0; i < g_nreg; i++) {
++        fprintf(f, "%s\t%u\t", g_reg[i].path, g_reg[i].type);
++        for (uint32_t k = 0; k < g_reg[i].size; k++) fprintf(f, "%02x", g_reg[i].data[k]);
++        fputc('\n', f);
++    }
++    if(!config_commit(f,REG_FILE ".tmp",REG_FILE)){vlog("registry: save failed; prior file kept\n");g_reg_dirty=1;return;}
++    g_reg_dirty=0;
++    fsdevCommitDevice("save");
++}
++/* Free Roam uses a fresh save root; registry state is restored on returning
++   to the original title. Do not copy campaign profile/save files to sandbox. */
++static RegVal r8_free_reg[256];static char r8_free_keys[64][200];
++static int r8_free_nreg,r8_free_dirty,r8_free_saved;
++bool usm_free_registry_enter(void){pthread_mutex_lock(&g_reg_m);
++    if(r8_free_saved){pthread_mutex_unlock(&g_reg_m);return false;}
++    if(g_nreg<0)reg_load();
++    if(registry_generation&&g_reg_dirty){reg_save();if(g_reg_dirty){pthread_mutex_unlock(&g_reg_m);return false;}}
++    memcpy(r8_free_reg,g_reg,sizeof g_reg);memcpy(r8_free_keys,g_keys,sizeof g_keys);
++    r8_free_nreg=g_nreg;r8_free_dirty=g_reg_dirty;r8_free_saved=1;g_reg_dirty=0;
++    pthread_mutex_unlock(&g_reg_m);return true;}
++bool usm_free_registry_restore_checked(void){pthread_mutex_lock(&g_reg_m);
++    if(r8_free_saved){
++       if(g_reg_dirty){reg_save();if(g_reg_dirty){pthread_mutex_unlock(&g_reg_m);return false;}} /* still isolated path */
++       memcpy(g_reg,r8_free_reg,sizeof g_reg);memcpy(g_keys,r8_free_keys,sizeof g_keys);
++       g_nreg=r8_free_nreg;g_reg_dirty=r8_free_dirty;r8_free_saved=0;}
++    pthread_mutex_unlock(&g_reg_m);return true;}
++/* Keep the existing one-shot path; the V2 supervisor must call the
++ * checked transaction before clearing its isolated root. */
++void usm_free_registry_restore(void){pthread_mutex_lock(&g_reg_m);
++    if(r8_free_saved){if(g_reg_dirty)reg_save();
++       memcpy(g_reg,r8_free_reg,sizeof g_reg);memcpy(g_keys,r8_free_keys,sizeof g_keys);
++       g_nreg=r8_free_nreg;g_reg_dirty=r8_free_dirty;r8_free_saved=0;}
++    pthread_mutex_unlock(&g_reg_m);}
++bool usm_registry_session_prepare(uint64_t generation){
++ pthread_mutex_lock(&g_reg_m);bool ok=generation&&!registry_generation&&!r8_free_saved&&!g_reg_dirty;
++ if(ok)registry_generation=generation;pthread_mutex_unlock(&g_reg_m);return ok;
++}
++bool usm_registry_session_flush(uint64_t generation){
++ pthread_mutex_lock(&g_reg_m);bool ok=generation&&registry_generation==generation;
++ if(ok&&g_reg_dirty){reg_save();ok=!g_reg_dirty;}pthread_mutex_unlock(&g_reg_m);return ok;
++}
++bool usm_registry_session_retire(uint64_t generation){
++ pthread_mutex_lock(&g_reg_m);bool ok=generation==registry_generation&&generation&&!r8_free_saved&&!usm_free_mode_active();
++ if(ok&&g_reg_dirty){reg_save();ok=!g_reg_dirty;}
++ if(ok){memset(g_reg,0,sizeof g_reg);memset(g_keys,0,sizeof g_keys);memset(r8_free_reg,0,sizeof r8_free_reg);memset(r8_free_keys,0,sizeof r8_free_keys);g_nreg=-1;r8_free_nreg=r8_free_dirty=0;registry_generation=0;}
++ pthread_mutex_unlock(&g_reg_m);return ok;
++}
++/* the full path of key h plus sub ("" for none) */
++static int reg_path(uint32_t h, uint32_t sub, char* out) {
++    const char* base = h == 0x80000000u ? "HKCR" : h == 0x80000001u ? "HKCU" : h == 0x80000002u ? "HKLM"
++                     : h - 0x1000u < 64 && g_keys[h - 0x1000u][0] ? g_keys[h - 0x1000u] : NULL;
++    if (!base) return 0;
++    snprintf(out, 200, "%s%s%s", base, sub && *(char*)H(sub) ? "\\" : "", sub ? (char*)H(sub) : "");
++    return 1;
++}
++static RegVal* reg_find(const char* path) {
++    for (int i = 0; i < g_nreg; i++)
++        if (!strcasecmp(g_reg[i].path, path)) return &g_reg[i];
++    return NULL;
++}
++/* open (create = 0: only a key some value lives under) or create key h\sub into *out */
++static uint32_t reg_open(uint32_t h, uint32_t sub, uint32_t out, int create) {
++    char p[200];
++    pthread_mutex_lock(&g_reg_m);
++    reg_load();
++    uint32_t r = 2;  /* ERROR_FILE_NOT_FOUND */
++    if (reg_path(h, sub, p)) {
++        size_t n = strlen(p);
++        int found = create;
++        for (int i = 0; i < g_nreg && !found; i++) found = !strncasecmp(g_reg[i].path, p, n) && g_reg[i].path[n] == '\\';
++        for (int i = 0; found && i < 64; i++)
++            if (!g_keys[i][0]) { strcpy(g_keys[i], p), ST32(out, 0x1000u + i), r = 0; break; }
++    }
++    pthread_mutex_unlock(&g_reg_m);
++    return r;
++}
++static void RegOpenKeyA_(Ctx* c) { c->eax = reg_open(ARG(0), ARG(1), ARG(2), 0); }     /* (key, sub, out) */
++static void RegOpenKeyExA_(Ctx* c) { c->eax = reg_open(ARG(0), ARG(1), ARG(4), 0); }   /* (key, sub, opts, sam, out) */
++static void RegCreateKeyA_(Ctx* c) { c->eax = reg_open(ARG(0), ARG(1), ARG(2), 1); }
++static void RegCreateKeyExA_(Ctx* c) {  /* (key, sub, res, class, opts, sam, sa, out, disposition) */
++    c->eax = reg_open(ARG(0), ARG(1), ARG(7), 1);
++    if (!c->eax && ARG(8)) ST32(ARG(8), 2);  /* REG_OPENED_EXISTING_KEY */
++}
++static void RegCloseKey_(Ctx* c) {
++    pthread_mutex_lock(&g_reg_m);
++    if(ARG(0)-0x1000u<64)g_keys[ARG(0)-0x1000u][0]=0;
++    pthread_mutex_unlock(&g_reg_m);
++    c->eax=0;
++}
++static void RegQueryValueExA_(Ctx* c) {  /* (key, name, res, type*, data*, size*) */
++    char p[200];
++    pthread_mutex_lock(&g_reg_m);
++    RegVal* v = reg_path(ARG(0), ARG(1), p) ? reg_find(p) : NULL;
++    uint32_t r = 2;
++    if (v) {
++        uint32_t cap = ARG(5) ? LD32(ARG(5)) : 0;
++        if (ARG(3)) ST32(ARG(3), v->type);
++        r = ARG(4) && cap < v->size ? 234 : 0;  /* ERROR_MORE_DATA */
++        if (ARG(4) && !r) memcpy(H(ARG(4)), v->data, v->size);
++        /* a string stored without its 0 (older registry.txt) still reads as one: the options menu compares two reads
++           of Resolution in different buffers and took the garbage after it for a change ("RESTART" prompt) */
++        if (ARG(4) && !r && v->type == 1 && v->size && v->data[v->size - 1] && cap > v->size) ST8(ARG(4) + v->size, 0);
++        if (ARG(5)) ST32(ARG(5), v->size);
++        if (strstr(p, "Controls\\Player1\\") && p[strlen(p) - 1] == '3' && v->size == 4)  /* the pad bindings read */
++            vlog("registry read: %s = %02x%02x%02x%02x\n", strstr(p, "Player1"), v->data[0], v->data[1], v->data[2], v->data[3]);
++    }
++    pthread_mutex_unlock(&g_reg_m);
++    c->eax = r;
++}
++/* the game sets values in bursts (66 leaving Options): one file write per frame, on Present, and on quit (f_4c2a80) */
++void reg_flush(void) {
++    pthread_mutex_lock(&g_reg_m);
++    if(g_reg_dirty)reg_save();
++    pthread_mutex_unlock(&g_reg_m);
++}
++static void RegSetValueExA_(Ctx* c) {  /* (key, name, res, type, data, size) */
++    char p[200];
++    pthread_mutex_lock(&g_reg_m);
++    reg_load();
++    uint32_t r = 2;
++    if (reg_path(ARG(0), ARG(1), p)) {
++        RegVal* v = reg_find(p);
++        if (!v && g_nreg < 256) v = &g_reg[g_nreg++], strcpy(v->path, p);
++        if (v) {
++            v->type = ARG(3), v->size = ARG(5) < sizeof v->data ? ARG(5) : sizeof v->data;
++            memcpy(v->data, H(ARG(4)), v->size);
++            g_reg_dirty = 1;
++            /* the in-game Options choose a resolution too: resolution.txt, which wins at start, follows it */
++            unsigned rw, rh;
++            if (strstr(p, "Settings\\Resolution") && sscanf((const char*)v->data, "%ux%u", &rw, &rh) == 2 && rw >= 160 && rw <= 1920 && rh >= 90 && rh <= 1080) {
++                FILE* rf = fopen(USM_DIR "resolution.txt", "w");
++                if (rf) fprintf(rf, "%ux%u", rw, rh), fclose(rf);
++            }
++            vlog("registry: %s = type %u, %u bytes\n", p, v->type, v->size);
++            r = 0;
++        }
++    }
++    pthread_mutex_unlock(&g_reg_m);
++    c->eax = r;
++}
++
++static void timeGetTime_(Ctx* c) { c->eax = (uint32_t)(armTicksToNs(armGetSystemTick()) / 1000000ull); }
++static void Zero_(Ctx* c) { c->eax = 0; }
++static void NotFound_(Ctx* c) { c->eax = 2; }                 /* ERROR_FILE_NOT_FOUND */
++static void SHGetFolderPathA_(Ctx* c) { strcpy(S(4), GAME_CWD "\\save"); c->eax = 0; }
++static void SysStringLen_(Ctx* c) { c->eax = ARG(0) ? LD32(ARG(0) - 4) / 2 : 0; }  /* BSTR: byte length before the text */
++static void VariantInit_(Ctx* c) { memset(H(ARG(0)), 0, 16); c->eax = 0; }
++static void VariantClear_(Ctx* c) { ST16(ARG(0), 0); c->eax = 0; }
++
++/* DxDiag, which the game asks for the DirectX version (FUN_0081c2a0; anything but 9.0c and it quits with
++   "DirectX 9.0c not found"). One object serves as provider, root and child container: Initialize and
++   GetRootContainer/GetChildContainer hand it back, GetProp answers the three version properties. */
++static uint32_t g_dxdiag;
++static int wide_is(uint32_t w, const char* s) {
++    for (; *s; s++, w += 2)
++        if (LD16(w) != (uint8_t)*s) return 0;
++    return LD16(w) == 0;
++}
++static void dx_Self(Ctx* c) { ST32(ARG(1), g_dxdiag); c->eax = 0; }  /* GetRootContainer(pp) */
++static void dx_Child(Ctx* c) { ST32(ARG(2), g_dxdiag); c->eax = 0; }  /* GetChildContainer(name, pp) */
++static void dx_GetProp(Ctx* c) {                                     /* GetProp(name, VARIANT*) */
++    uint32_t name = ARG(1), v = ARG(2);
++    memset(H(v), 0, 16);
++    if (wide_is(name, "dwDirectXVersionMajor")) ST16(v, 19), ST32(v + 8, 9);       /* VT_UI4 */
++    else if (wide_is(name, "dwDirectXVersionMinor")) ST16(v, 19), ST32(v + 8, 0);
++    else if (wide_is(name, "szDirectXVersionLetter")) {
++        uint8_t* b = guest_alloc(16);                                              /* BSTR "c" */
++        b[0] = 2, b[4] = 'c';
++        ST16(v, 8), ST32(v + 8, G(b + 4));                                         /* VT_BSTR */
++    } else { c->eax = 0x80004005u; return; }
++    c->eax = 0;
++}
++static void dx_Ok(Ctx* c) { c->eax = 0; }
++static void CoCreateInstance_(Ctx* c) {  /* (clsid, outer, ctx, iid, ppv) */
++    if (LD32(ARG(0)) != 0xa65b8071u) { ST32(ARG(4), 0); c->eax = 0x80040154u; return; }  /* only CLSID_DxDiagProvider */
++    if (!g_dxdiag) {
++        /* IUnknown(3), then container methods up to GetProp at slot 8; provider Initialize/GetRootContainer at 3/4 */
++        uint32_t* vt = guest_alloc(9 * 4);
++        vt[0] = shim_new("IDxDiag::QueryInterface", dx_Ok, 12);
++        vt[1] = shim_new("IDxDiag::AddRef", dx_Ok, 4);
++        vt[2] = shim_new("IDxDiag::Release", dx_Ok, 4);
++        vt[3] = shim_new("IDxDiag::Initialize/GetNumberOfChildContainers", dx_Ok, 8);
++        vt[4] = shim_new("IDxDiag::GetRootContainer/EnumChildContainerNames", dx_Self, 8);
++        vt[5] = shim_new("IDxDiag::GetChildContainer", dx_Child, 12);
++        vt[6] = shim_new("IDxDiag::GetNumberOfProps", dx_Ok, 8);
++        vt[7] = shim_new("IDxDiag::EnumPropNames", dx_Ok, 16);
++        vt[8] = shim_new("IDxDiag::GetProp", dx_GetProp, 12);
++        g_dxdiag = G(guest_alloc(16));
++        ST32(g_dxdiag, G(vt));
++    }
++    ST32(ARG(4), g_dxdiag);
++    c->eax = 0;
++}
++
++/* msvcp71 (thiscall: `this` in ecx, arguments popped by the callee). std::string has MSVC 7.1's layout, because the
++   game's inline code reads it: allocator (4), buffer/pointer union (16) at 4, size at 20, capacity at 24; the text
++   is inline while the capacity is under 16. */
++static void str_set(uint32_t s, const char* t) {
++    uint32_t n = (uint32_t)strlen(t);
++    if (n < 16) memcpy(H(s + 4), t, n + 1), ST32(s + 24, 15);
++    else { char* p = malloc(n + 1); memcpy(p, t, n + 1); ST32(s + 4, GA(p)), ST32(s + 24, n); }
++    ST32(s + 20, n);
++}
++static const char* str_text(uint32_t s) { return LD32(s + 24) < 16 ? (const char*)H(s + 4) : (const char*)H(LD32(s + 4)); }
++static void string_ctor_cstr(Ctx* c) { str_set(c->ecx, S(0)); c->eax = c->ecx; }
++static void string_ctor_copy(Ctx* c) { str_set(c->ecx, str_text(ARG(0))); c->eax = c->ecx; }
++static void string_dtor(Ctx* c) { if (LD32(c->ecx + 24) >= 16) free(H(LD32(c->ecx + 4))); ST32(c->ecx + 24, 15), ST32(c->ecx + 20, 0); }
++static void ThisRet(Ctx* c) { c->eax = c->ecx; }       /* ofstream: a debug log the Vita doesn't keep */
++static void ostream_put(Ctx* c) { c->eax = ARG(0); }   /* operator<<(ostream&, const char*) returns the stream */
++static void Nomemory(Ctx* c) { vlog("std::_Nomemory\n"); rc_trap(c, 0, "out of memory in the C++ library"); }
++
++
++const ShimDef shims_misc[] = {
++    {"??0?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@QAE@PBD@Z", string_ctor_cstr},
++    {"??0?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@QAE@ABV01@@Z", string_ctor_copy},
++    {"??1?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@QAE@XZ", string_dtor},
++    {"??0?$basic_ofstream@DU?$char_traits@D@std@@@std@@QAE@PBDHH@Z", ThisRet},
++    {"??0?$basic_ofstream@DU?$char_traits@D@std@@@std@@QAE@XZ", ThisRet},
++    {"?open@?$basic_ofstream@DU?$char_traits@D@std@@@std@@QAEXPBDHH@Z", Zero_},
++    {"?close@?$basic_ofstream@DU?$char_traits@D@std@@@std@@QAEXXZ", Zero_},
++    {"??_D?$basic_ofstream@DU?$char_traits@D@std@@@std@@QAEXXZ", Zero_},
++    {"??$?6U?$char_traits@D@std@@@std@@YAAAV?$basic_ostream@DU?$char_traits@D@std@@@0@AAV10@PBD@Z", ostream_put},
++    {"?_Nomemory@std@@YAXXZ", Nomemory},
++    {"timeKillEvent", Zero_},
++    {"timeGetTime", timeGetTime_}, {"timeBeginPeriod", Zero_}, {"timeEndPeriod", Zero_},
++    {"RegOpenKeyA", RegOpenKeyA_}, {"RegOpenKeyExA", RegOpenKeyExA_}, {"RegQueryValueExA", RegQueryValueExA_}, {"RegCloseKey", RegCloseKey_},
++    {"RegCreateKeyA", RegCreateKeyA_}, {"RegCreateKeyExA", RegCreateKeyExA_}, {"RegSetValueExA", RegSetValueExA_},
++    {"CoInitialize", Zero_}, {"CoInitializeEx", Zero_}, {"CoUninitialize", Zero_}, {"CoCreateInstance", CoCreateInstance_},
++    {"VariantInit", VariantInit_}, {"VariantClear", VariantClear_}, {"SysStringLen", SysStringLen_}, {"SysFreeString", Zero_},
++    {"SHGetFolderPathA", SHGetFolderPathA_},
++    {"DebugSetMute", Zero_},  /* d3d9.dll and d3d9d.dll, through GetProcAddress */
++    {NULL, NULL},
++};
 --- a/r11-overrides/pre/ios-runtime-draft/shims_user32.c
 +++ b/r11-overrides/pre/ios-runtime-draft/shims_user32.c
 @@ -8,6 +8,8 @@
@@ -1698,6 +2612,614 @@
 + memset(g_aud_mem,0,sizeof g_aud_mem);pthread_mutex_unlock(&g_mix);
 + atomic_store(&mixer_generation,0);return true;
 +}
+--- /dev/null
++++ b/r11-overrides/pre/ios-runtime-draft/texmod.c
+@@ -0,0 +1,605 @@
++/* Texmod-compatible texture replacement. See texmod.h.
++   Hash:  CRC32 (poly 0xEDB88320, init 0xFFFFFFFF, NO final xor) of bits_per_pixel * w * h / 8 bytes from the start of level 0,
++          pitch ignored: what Texmod/uMod compute, so the 0xHASH names in existing packs match.
++   .tpf:  the file XORed with 0x3FA43FA4 (dwords; the last len%4 bytes with 0xA4), holding a ZIP whose entries are ZipCrypto
++          encrypted with a fixed 42-byte password; texmod.def lists "0xHASH|file" lines. A plain .zip with a texmod.def is the same
++          without the XOR and the password. */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <ctype.h>
++#include <strings.h>
++#include <stdarg.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <dirent.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <sys/types.h>
++#include "texmod.h"
++#include "hd_sign_budget.h"
++
++#define STB_IMAGE_IMPLEMENTATION
++#define STBI_NO_STDIO
++#define STBI_NO_GIF
++#define STBI_NO_PSD
++#define STBI_NO_PIC
++#define STBI_NO_PNM
++#define STBI_NO_HDR
++#define STBI_NO_TGA
++#define STBI_MAX_DIMENSIONS 8192
++#include "stb_image.h"
++
++#ifdef TM_HOST
++#define tlog printf
++#else
++extern void vlog(const char* fmt, ...);
++#define tlog vlog
++#endif
++
++/* ---- hash ---- */
++static uint32_t g_crc[8][256];
++static void crc_init(void) {
++    if (g_crc[0][1]) return;
++    for (uint32_t i = 0; i < 256; i++) {
++        uint32_t c = i;
++        for (int k = 0; k < 8; k++) c = (c >> 1) ^ ((c & 1) ? 0xEDB88320u : 0);
++        g_crc[0][i] = c;
++    }
++    for (uint32_t i = 0; i < 256; i++)
++        for (int t = 1; t < 8; t++) g_crc[t][i] = (g_crc[t - 1][i] >> 8) ^ g_crc[0][g_crc[t - 1][i] & 0xff];
++}
++static uint32_t crc_raw(uint32_t crc, const uint8_t* p, size_t n) {  /* slicing-by-8; no init/final xor here */
++    while (n && ((uintptr_t)p & 3)) crc = (crc >> 8) ^ g_crc[0][(crc ^ *p++) & 0xff], n--;
++    while (n >= 8) {
++        uint32_t a, b;
++        memcpy(&a, p, 4), memcpy(&b, p + 4, 4);
++        a ^= crc;
++        crc = g_crc[7][a & 0xff] ^ g_crc[6][(a >> 8) & 0xff] ^ g_crc[5][(a >> 16) & 0xff] ^ g_crc[4][a >> 24] ^
++              g_crc[3][b & 0xff] ^ g_crc[2][(b >> 8) & 0xff] ^ g_crc[1][(b >> 16) & 0xff] ^ g_crc[0][b >> 24];
++        p += 8, n -= 8;
++    }
++    while (n--) crc = (crc >> 8) ^ g_crc[0][(crc ^ *p++) & 0xff];
++    return crc;
++}
++
++/* Texmod's GetBitsFromFormat (uMod_TextureFunction.h) */
++static uint32_t bits_of(uint32_t f) {
++    switch (f) {
++    case 118: return 1;                                                               /* A1 */
++    case 27: case 28: case 40: case 41: case 50: case 52: case 85: case 0x7fffffffu: return 8;
++    case 70: case 73: case 61: case 60:  case 23: case 24: case 25: case 26: case 29: case 30: case 81:
++    case 111: case 51: case 80: case 101: case 0x47424752u: case 0x42475247u: case 0x59565955u: case 0x32595559u: return 16;
++    case 62: case 63: case 64: case 67: case 21: case 22: case 31: case 32: case 33: case 34: case 35: case 71: case 75:
++    case 77: case 79: case 82: case 83: case 84: case 102: case 112: case 114: return 32;
++    case 20: return 24;
++    case 36: case 110: case 113: case 115: return 64;
++    case 116: return 128;
++    case 0x32545844u: case 0x33545844u: case 0x34545844u: case 0x35545844u: return 8;  /* DXT2-5 */
++    default: return 4;                                                                  /* DXT1 and unknown compressed */
++    }
++}
++uint32_t texmod_hash(const void* bits, uint32_t fmt, uint32_t w, uint32_t h, uint32_t avail) {
++    crc_init();
++    uint64_t n = (uint64_t)bits_of(fmt) * w * h / 8;
++    if (n > avail) n = avail;
++    return crc_raw(0xffffffffu, (const uint8_t*)bits, (size_t)n);
++}
++
++/* ---- the index ---- */
++typedef struct {
++    uint8_t* map;
++    size_t len;
++    int xored, crypt;
++    char name[128];
++} Pack;
++typedef struct {
++    uint32_t hash, order;
++    int pack;                  /* -1: a loose file */
++    char* path;                /* loose */
++    uint32_t lho, csize, usize, crc;
++    uint16_t method, flags;
++    uint8_t is_dds, world;
++#ifdef USM_UPDATE_ENABLED
++    const uint8_t* signed_dds;size_t signed_n;
++#endif
++} Entry;
++
++#ifdef USM_UPDATE_ENABLED
++#include "update_store.h"
++#endif
++static Pack* g_pack;
++static int g_npack, g_cappack;
++static Entry* g_ent;
++static int g_nent, g_capent;
++static int g_ready, g_dump;
++static char g_dir[512], g_dumpdir[560];
++
++static const uint8_t TPF_PW[42] = {0x73, 0x2A, 0x63, 0x7D, 0x5F, 0x0A, 0xA6, 0xBD, 0x7D, 0x65, 0x7E, 0x67, 0x61, 0x2A, 0x7F, 0x7F, 0x74, 0x61, 0x67, 0x5B, 0x60,
++                                    0x70, 0x45, 0x74, 0x5C, 0x22, 0x74, 0x5D, 0x6E, 0x6A, 0x73, 0x41, 0x77, 0x6E, 0x46, 0x47, 0x77, 0x49, 0x0C, 0x4B, 0x46, 0x6F};
++
++static int ends_with(const char* s, const char* e) {
++    size_t a = strlen(s), b = strlen(e);
++    return a >= b && !strcasecmp(s + a - b, e);
++}
++static uint16_t rd16(const uint8_t* p) { return (uint16_t)(p[0] | p[1] << 8); }
++static uint32_t rd32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
++
++/* copy n bytes at absolute offset off of the pack, undoing the TPF XOR */
++static void pk_read(const Pack* p, size_t off, size_t n, uint8_t* dst) {
++    memcpy(dst, p->map + off, n);
++    if (!p->xored) return;
++    size_t whole = p->len & ~(size_t)3;
++    for (size_t i = 0; i < n; i++) {
++        size_t a = off + i;
++        dst[i] ^= a < whole ? ((a & 1) ? 0x3F : 0xA4) : 0xA4;
++    }
++}
++static void add_entry(Entry e) {
++    if (g_nent == g_capent) g_ent = realloc(g_ent, (g_capent = g_capent ? g_capent * 2 : 1024) * sizeof *g_ent);
++    e.order = (uint32_t)g_nent;
++    g_ent[g_nent++] = e;
++}
++static int cmp_ent(const void* a, const void* b) {
++    const Entry *x = a, *y = b;
++    if (x->hash != y->hash) return x->hash < y->hash ? -1 : 1;
++    return x->order < y->order ? -1 : x->order > y->order;
++}
++
++typedef struct { char* name; uint32_t lho, csize, usize, crc; uint16_t method, flags; } ZEnt;
++
++/* read the zip's central directory (the pack's bytes already readable through pk_read) */
++static int zip_dir(const Pack* p, ZEnt** out, int* nout) {
++    if (p->len < 22) return -1;
++    size_t scan = p->len < 22 + 65535 ? p->len : 22 + 65535, eocd = 0;
++    uint8_t* tail = malloc(scan);
++    pk_read(p, p->len - scan, scan, tail);
++    int found = 0;
++    for (size_t i = scan - 22 + 1; i-- > 0;)
++        if (rd32(tail + i) == 0x06054b50u) { eocd = p->len - scan + i; found = 1; break; }
++    if (!found) { free(tail); return -1; }
++    const uint8_t* e = tail + (eocd - (p->len - scan));
++    uint32_t n = rd16(e + 10), cdsize = rd32(e + 12), cdoff = rd32(e + 16);
++    free(tail);
++    if ((uint64_t)cdoff + cdsize > p->len) return -1;
++    uint8_t* cd = malloc(cdsize ? cdsize : 1);
++    pk_read(p, cdoff, cdsize, cd);
++    ZEnt* z = calloc(n ? n : 1, sizeof *z);
++    uint32_t pos = 0, k = 0;
++    while (k < n && pos + 46 <= cdsize && rd32(cd + pos) == 0x02014b50u) {
++        uint16_t nl = rd16(cd + pos + 28), el = rd16(cd + pos + 30), cl = rd16(cd + pos + 32);
++        if (pos + 46 + nl > cdsize) break;
++        z[k].flags = rd16(cd + pos + 8), z[k].method = rd16(cd + pos + 10), z[k].crc = rd32(cd + pos + 16);
++        z[k].csize = rd32(cd + pos + 20), z[k].usize = rd32(cd + pos + 24), z[k].lho = rd32(cd + pos + 42);
++        z[k].name = malloc(nl + 1);
++        memcpy(z[k].name, cd + pos + 46, nl), z[k].name[nl] = 0;
++        for (char* c = z[k].name; *c; c++) if (*c == '\\') *c = '/';
++        pos += 46 + nl + el + cl, k++;
++    }
++    free(cd);
++    *out = z, *nout = (int)k;
++    return 0;
++}
++
++/* ZipCrypto */
++typedef struct { uint32_t k[3]; } ZKeys;
++static void zk_upd(ZKeys* z, uint8_t c) {
++    z->k[0] = (z->k[0] >> 8) ^ g_crc[0][(z->k[0] ^ c) & 0xff];
++    z->k[1] = (z->k[1] + (z->k[0] & 0xff)) * 134775813u + 1;
++    z->k[2] = (z->k[2] >> 8) ^ g_crc[0][(z->k[2] ^ (z->k[1] >> 24)) & 0xff];
++}
++static void zk_init(ZKeys* z, const uint8_t* pw, size_t n) {
++    z->k[0] = 305419896u, z->k[1] = 591751049u, z->k[2] = 878082192u;
++    for (size_t i = 0; i < n; i++) zk_upd(z, pw[i]);
++}
++static void zk_decrypt(ZKeys* z, uint8_t* d, size_t n) {
++    for (size_t i = 0; i < n; i++) {
++        uint32_t t = z->k[2] | 2;
++        d[i] ^= (uint8_t)((t * (t ^ 1)) >> 8);
++        zk_upd(z, d[i]);
++    }
++}
++
++extern int stbi_zlib_decode_noheader_buffer(char* obuffer, int olen, const char* ibuffer, int ilen);
++
++/* the (decrypted, inflated) bytes of a zip entry; caller frees */
++static uint8_t* zip_extract(const Pack* p, const Entry* e, size_t* outn) {
++    uint8_t lh[30];
++    if ((uint64_t)e->lho + 30 > p->len) return NULL;
++    pk_read(p, e->lho, 30, lh);
++    if (rd32(lh) != 0x04034b50u) return NULL;
++    uint64_t off = (uint64_t)e->lho + 30 + rd16(lh + 26) + rd16(lh + 28);
++    uint64_t csize = e->csize;
++    if (off + csize > p->len) return NULL;
++    uint8_t* c = malloc(csize ? csize : 1);
++    pk_read(p, (size_t)off, (size_t)csize, c);
++    uint8_t* body = c;
++    size_t bn = (size_t)csize;
++    if (e->flags & 1) {
++        if (!p->crypt || bn < 12) { free(c); return NULL; }
++        ZKeys z;
++        zk_init(&z, TPF_PW, sizeof TPF_PW);
++        zk_decrypt(&z, c, bn);
++        body += 12, bn -= 12;
++    }
++    uint8_t* out = NULL;
++    if (e->method == 0) {
++        out = malloc(bn ? bn : 1);
++        memcpy(out, body, bn);
++        *outn = bn;
++    } else if (e->method == 8) {
++        out = malloc(e->usize ? e->usize : 1);
++        int n = stbi_zlib_decode_noheader_buffer((char*)out, (int)e->usize, (const char*)body, (int)bn);
++        if (n < 0 || (uint32_t)n != e->usize) { free(out), out = NULL; }
++        else *outn = (size_t)n;
++    }
++    free(c);
++    if (out && e->usize && (e->flags & 1 || 1)) {  /* integrity: also catches a wrong password */
++        uint32_t crc = ~crc_raw(0xffffffffu, out, *outn);
++        if (crc != e->crc) { free(out), out = NULL; }
++    }
++    return out;
++}
++
++static int open_pack(const char* path, const char* name) {
++    int fd = open(path, O_RDONLY);
++    if (fd < 0) return -1;
++    struct stat st;
++    if (fstat(fd, &st) || st.st_size < 22) { close(fd); return -1; }
++    void* m = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
++    close(fd);
++    if (m == MAP_FAILED) return -1;
++    if (g_npack == g_cappack) g_pack = realloc(g_pack, (g_cappack = g_cappack ? g_cappack * 2 : 8) * sizeof *g_pack);
++    Pack* p = &g_pack[g_npack];
++    memset(p, 0, sizeof *p);
++    p->map = m, p->len = (size_t)st.st_size;
++    p->xored = p->crypt = ends_with(name, ".tpf");
++    snprintf(p->name, sizeof p->name, "%s", name);
++    ZEnt* z = NULL;
++    int nz = 0;
++    if (zip_dir(p, &z, &nz)) { munmap(m, p->len); tlog("texmod: %s: not a readable pack\n", name); return -1; }
++    int pi = g_npack++, def = -1;
++    for (int i = 0; i < nz; i++) if (!strcasecmp(z[i].name, "texmod.def")) def = i;
++    int added = 0;
++    if (def >= 0) {
++        Entry d = {.pack = pi, .lho = z[def].lho, .csize = z[def].csize, .usize = z[def].usize, .crc = z[def].crc, .method = z[def].method, .flags = z[def].flags};
++        size_t n = 0;
++        uint8_t* txt = zip_extract(p, &d, &n);
++        if (!txt) tlog("texmod: %s: texmod.def unreadable\n", name);
++        else {
++            char* s = malloc(n + 1);
++            memcpy(s, txt, n), s[n] = 0, free(txt);
++            for (char* line = strtok(s, "\n"); line; line = strtok(NULL, "\n")) {
++                char* bar = strchr(line, '|');
++                if (!bar) continue;
++                *bar = 0;
++                char* end;
++                unsigned long h = strtoul(line, &end, 16);
++                if (end == line) continue;
++                char* f = bar + 1;
++                size_t fl = strlen(f);
++                while (fl && (f[fl - 1] == '\r' || f[fl - 1] == ' ')) f[--fl] = 0;
++                while (*f == '/' || *f == '\\' || (f[0] == '.' && (f[1] == '/' || f[1] == '\\'))) f += (*f == '.') ? 2 : 1;
++                char fn[256];
++                snprintf(fn, sizeof fn, "%s", f);
++                for (char* c = fn; *c; c++) if (*c == '\\') *c = '/';
++                for (int i = 0; i < nz; i++)
++                    if (!strcasecmp(z[i].name, fn)) {
++                        Entry e = {.hash = (uint32_t)h, .pack = pi, .lho = z[i].lho, .csize = z[i].csize, .usize = z[i].usize, .crc = z[i].crc,
++                                   .method = z[i].method, .flags = z[i].flags, .is_dds = (uint8_t)ends_with(fn, ".dds")};
++                        add_entry(e), added++;
++                        break;
++                    }
++            }
++            free(s);
++        }
++    }
++    for (int i = 0; i < nz; i++) free(z[i].name);
++    free(z);
++    tlog("texmod: %s: %d texture(s)\n", name, added);
++    return 0;
++}
++
++/* a loose file named *_0xHASH.ext (what the dump writes) */
++static int hash_from_name(const char* base, uint32_t* h) {
++    const char* dot = strrchr(base, '.');
++    size_t n = dot ? (size_t)(dot - base) : strlen(base);
++    size_t i = n;
++    while (i > 0 && isxdigit((unsigned char)base[i - 1])) i--;
++    size_t digits = n - i;
++    if (!digits || digits > 8 || i < 2 || (base[i - 1] != 'x' && base[i - 1] != 'X') || base[i - 2] != '0') return 0;
++    *h = (uint32_t)strtoul(base + i, NULL, 16);
++    return 1;
++}
++static int cmp_str(const void* a, const void* b) { return strcasecmp(*(char* const*)a, *(char* const*)b); }
++static void scan_dir(const char* dir, int depth, int packs) {
++    DIR* d = opendir(dir);
++    if (!d) return;
++    char** names = NULL;
++    int n = 0, cap = 0;
++    for (struct dirent* e; (e = readdir(d));) {
++        if (e->d_name[0] == '.') continue;
++        if (n == cap) names = realloc(names, (cap = cap ? cap * 2 : 64) * sizeof *names);
++        names[n++] = strdup(e->d_name);
++    }
++    closedir(d);
++    qsort(names, n, sizeof *names, cmp_str);
++    for (int i = 0; i < n; i++) {
++        char path[1024];
++        snprintf(path, sizeof path, "%s%s", dir, names[i]);
++        struct stat st;
++        if (stat(path, &st)) { free(names[i]); continue; }
++        if (S_ISDIR(st.st_mode)) {
++            if (depth < 3 && strcasecmp(names[i], "dump")) {
++                strcat(path, "/");
++                scan_dir(path, depth + 1, packs);
++            }
++        } else if (packs && (ends_with(names[i], ".tpf") || ends_with(names[i], ".zip"))) {
++            open_pack(path, names[i]);
++        } else if (!packs) {
++            uint32_t h;
++            int dds = ends_with(names[i], ".dds");
++            if ((dds || ends_with(names[i], ".png") || ends_with(names[i], ".jpg") || ends_with(names[i], ".jpeg") || ends_with(names[i], ".bmp")) &&
++                hash_from_name(names[i], &h)) {
++                Entry e = {.hash = h, .pack = -1, .path = strdup(path), .is_dds = (uint8_t)dds};
++                add_entry(e);
++            }
++        }
++        free(names[i]);
++    }
++    free(names);
++}
++
++static void texmod_init_internal(const char* dir,const char* skin,const char* world,const char* dump_flag) {
++    if (g_ready) return;
++    g_ready = 1;
++    crc_init();
++    snprintf(g_dir, sizeof g_dir, "%s", dir ? dir : "");
++    snprintf(g_dumpdir, sizeof g_dumpdir, "%sdump/", dir);
++    if(dir){scan_dir(g_dir,0,1);scan_dir(g_dir,0,0);}
++    if(skin){scan_dir(skin,0,1);scan_dir(skin,0,0);}
++    if(world){
++        const int base=g_nent;
++        scan_dir(world,0,1);  /* only packed data from private bundled world-hd/ */
++        int keep=base;
++        for(int i=base;i<g_nent;i++){
++            Entry e=g_ent[i];const USMHDSign*d=usm_hd_sign_descriptor(e.hash);
++            int duplicate=0;for(int j=0;j<keep;j++)if(g_ent[j].hash==e.hash){duplicate=1;break;}
++            /* Never override original/restored/comic pack entries, never admit unknown hashes,
++               no loose files, and verify exact uncompressed DDS size before allocation. */
++            if(!d||duplicate||e.pack<0||!e.is_dds||e.usize!=d->bytes+128){free(e.path);continue;}
++            e.world=1;g_ent[keep++]=e;
++        }
++        g_nent=keep;
++        tlog("texmod: admitted %d bounded HD sign(s)\n",keep-base);
++    }
++#ifdef USM_UPDATE_ENABLED
++    const USMUpdateView *updates=usm_update_selected();
++    if(updates)for(unsigned j=0;j<updates->count;j++){
++        const USMUpdateItem*u=&updates->item[j];Entry e={.hash=u->hash,.pack=-2,.is_dds=1,.signed_dds=u->dds,.signed_n=u->length};add_entry(e);
++    }
++#endif
++    qsort(g_ent, g_nent, sizeof *g_ent, cmp_ent);
++    int w = 0;
++    for (int i = 0; i < g_nent; i++)  /* same hash: the last added wins */
++        if (i + 1 < g_nent && g_ent[i + 1].hash == g_ent[i].hash) free(g_ent[i].path);
++        else g_ent[w++] = g_ent[i];
++    g_nent = w;
++    if (dump_flag && access(dump_flag, F_OK) == 0) {
++        g_dump = 1;
++        mkdir(g_dir, 0777), mkdir(g_dumpdir, 0777);
++    }
++    tlog("texmod: %d replacement texture(s) from %d pack(s)%s\n", g_nent, g_npack, g_dump ? ", dumping new textures" : "");
++}
++void texmod_init(const char* dir,const char* dump_flag){texmod_init_internal(dir,NULL,NULL,dump_flag);}
++void texmod_init_roots(const char* common,const char* skin){texmod_init_internal(common,skin,NULL,NULL);}
++void texmod_init_roots3(const char* common,const char* skin,const char* world){texmod_init_internal(common,skin,world,NULL);}
++uint32_t texmod_world_bytes(int idx){
++    if(idx<0||idx>=g_nent||!g_ent[idx].world)return 0;
++    const USMHDSign*d=usm_hd_sign_descriptor(g_ent[idx].hash);return d?d->bytes:0;
++}
++int texmod_active(void) { return g_nent > 0 || g_dump; }
++int texmod_dumping(void) { return g_dump; }
++int texmod_find(uint32_t hash) {
++    int lo = 0, hi = g_nent - 1;
++    while (lo <= hi) {
++        int m = (lo + hi) / 2;
++        if (g_ent[m].hash == hash) return m;
++        if (g_ent[m].hash < hash) lo = m + 1; else hi = m - 1;
++    }
++    return -1;
++}
++
++/* ---- decoding ---- */
++static size_t lvl_bytes(int kind, uint32_t w, uint32_t h) {
++    if (kind == TM_RGBA8) return (size_t)w * h * 4;
++    uint32_t bw = (w + 3) / 4, bh = (h + 3) / 4;
++    return (size_t)(bw ? bw : 1) * (bh ? bh : 1) * (kind == TM_DXT1 ? 8 : 16);
++}
++static uint32_t lv(uint32_t v, uint32_t l) { v >>= l; return v ? v : 1; }
++
++static TmTex* from_dds(uint8_t* f, size_t n) {  /* takes f (frees it unless it becomes the block) */
++    if (n < 128 || memcmp(f, "DDS ", 4) || rd32(f + 4) != 124) { free(f); return NULL; }
++    uint32_t flags = rd32(f + 8), h = rd32(f + 12), w = rd32(f + 16), mips = rd32(f + 28);
++    uint32_t pff = rd32(f + 80), fcc = rd32(f + 84), bpp = rd32(f + 88);
++    uint32_t rm = rd32(f + 92), gm = rd32(f + 96), bm = rd32(f + 100), am = rd32(f + 104);
++    size_t off = 128;
++    int kind = 0;
++    if (!(flags & 0x20000) || !mips) mips = 1;
++    if (mips > 16) mips = 16;
++    if (!w || !h || w > 8192 || h > 8192) { free(f); return NULL; }
++    if (pff & 4) {
++        if (fcc == 0x31545844u) kind = TM_DXT1;
++        else if (fcc == 0x32545844u || fcc == 0x33545844u) kind = TM_DXT3;
++        else if (fcc == 0x34545844u || fcc == 0x35545844u) kind = TM_DXT5;
++        else if (fcc == 0x30315844u && n >= 148) {  /* DX10 header */
++            uint32_t dxgi = rd32(f + 128);
++            off = 148;
++            if (dxgi == 71 || dxgi == 72) kind = TM_DXT1;
++            else if (dxgi == 74 || dxgi == 75) kind = TM_DXT3;
++            else if (dxgi == 77 || dxgi == 78) kind = TM_DXT5;
++            else if (dxgi == 28 || dxgi == 29) { kind = TM_RGBA8, bpp = 32, rm = 0xff, gm = 0xff00, bm = 0xff0000, am = 0xff000000u, pff |= 0x41; }
++            else if (dxgi == 87 || dxgi == 91) { kind = TM_RGBA8, bpp = 32, rm = 0xff0000, gm = 0xff00, bm = 0xff, am = 0xff000000u, pff |= 0x41; }
++        }
++    } else if ((pff & 0x40) && (bpp == 32 || bpp == 24)) kind = TM_RGBA8;
++    if (!kind) { tlog("texmod: unsupported DDS format\n"); free(f); return NULL; }
++    TmTex* t = calloc(1, sizeof *t);
++    t->kind = kind, t->w = w, t->h = h;
++    size_t pos = off;
++    if (kind != TM_RGBA8) {
++        for (uint32_t l = 0; l < mips; l++) {
++            size_t sz = lvl_bytes(kind, lv(w, l), lv(h, l));
++            if (pos + sz > n) break;
++            t->size[l] = (uint32_t)sz, t->data[l] = f + pos, pos += sz, t->levels++;
++        }
++        if (!t->levels) { free(t), free(f); return NULL; }
++        t->block = f;
++        return t;
++    }
++    /* uncompressed: to RGBA8 by the masks (8-bit channels) */
++    uint32_t bytes = bpp / 8, sh[4];
++    const uint32_t masks[4] = {rm, gm, bm, (pff & 1) ? am : 0};
++    for (int c = 0; c < 4; c++) {
++        sh[c] = 99;
++        for (uint32_t s = 0; s < 32; s += 8) if (masks[c] == (0xffu << s)) sh[c] = s;
++        if (masks[c] && sh[c] == 99) { tlog("texmod: DDS channel masks not 8-bit\n"); free(t), free(f); return NULL; }
++    }
++    size_t total = 0;
++    uint32_t cnt = 0;
++    for (uint32_t l = 0; l < mips; l++) {
++        size_t src = (size_t)lv(w, l) * lv(h, l) * bytes;
++        if (pos + src > n) break;
++        pos += src, total += (size_t)lv(w, l) * lv(h, l) * 4, cnt++;
++    }
++    if (!cnt) { free(t), free(f); return NULL; }
++    /* Exact little-endian RGBA8: the validated allocation is the backing block.
++       Keep the decoder path for every other DDS format. */
++    if (bytes == 4 && (pff & 1) && rm == 0xffu && gm == 0xff00u &&
++        bm == 0xff0000u && am == 0xff000000u) {
++        size_t srcpos = off;
++        for (uint32_t l = 0; l < cnt; l++) {
++            size_t sz = (size_t)lv(w, l) * lv(h, l) * 4;
++            t->data[l] = f + srcpos;
++            t->size[l] = (uint32_t)sz;
++            srcpos += sz;
++        }
++        t->levels = cnt;
++        t->block = f;
++        return t;
++    }
++    uint8_t* blk = malloc(total);
++    size_t dp = 0;
++    pos = off;
++    for (uint32_t l = 0; l < cnt; l++) {
++        size_t px = (size_t)lv(w, l) * lv(h, l);
++        t->data[l] = blk + dp, t->size[l] = (uint32_t)(px * 4);
++        for (size_t i = 0; i < px; i++, pos += bytes) {
++            uint32_t v = f[pos] | (bytes > 1 ? f[pos + 1] << 8 : 0) | (bytes > 2 ? f[pos + 2] << 16 : 0) | (bytes > 3 ? (uint32_t)f[pos + 3] << 24 : 0);
++            uint8_t* o = blk + dp + i * 4;
++            for (int c = 0; c < 4; c++) o[c] = sh[c] == 99 ? (c == 3 ? 255 : 0) : (uint8_t)(v >> sh[c]);
++        }
++        dp += px * 4;
++    }
++    t->levels = cnt, t->block = blk;
++    free(f);
++    return t;
++}
++static TmTex* from_image(uint8_t* f, size_t n) {
++    int w, h, ch;
++    uint8_t* px = stbi_load_from_memory(f, (int)n, &w, &h, &ch, 4);
++    free(f);
++    if (!px) { tlog("texmod: image decode failed: %s\n", stbi_failure_reason()); return NULL; }
++    TmTex* t = calloc(1, sizeof *t);
++    t->kind = TM_RGBA8, t->w = (uint32_t)w, t->h = (uint32_t)h, t->levels = 1;
++    t->size[0] = (uint32_t)((size_t)w * h * 4), t->data[0] = px, t->block = px;
++    return t;
++}
++TmTex* texmod_load(int idx) {
++    if (idx < 0 || idx >= g_nent) return NULL;
++    const Entry* e = &g_ent[idx];
++    uint8_t* buf = NULL;
++    size_t n = 0;
++#ifdef USM_UPDATE_ENABLED
++    if(e->pack==-2){n=e->signed_n;buf=malloc(n);if(!buf)return NULL;memcpy(buf,e->signed_dds,n);}else
++#endif
++    if (e->pack < 0) {
++        FILE* fp = fopen(e->path, "rb");
++        if (!fp) return NULL;
++        fseek(fp, 0, SEEK_END);
++        long sz = ftell(fp);
++        fseek(fp, 0, SEEK_SET);
++        if (sz > 0) { buf = malloc((size_t)sz); n = fread(buf, 1, (size_t)sz, fp); }
++        fclose(fp);
++        if (!buf || !n) { free(buf); return NULL; }
++    } else {
++        buf = zip_extract(&g_pack[e->pack], e, &n);
++        if (!buf) { tlog("texmod: %s: entry for 0x%08X unreadable\n", g_pack[e->pack].name, e->hash); return NULL; }
++    }
++    TmTex*t=(e->is_dds || (n > 4 && !memcmp(buf, "DDS ", 4))) ? from_dds(buf, n) : from_image(buf, n);
++    if(e->world&&t){
++        const USMHDSign*d=usm_hd_sign_descriptor(e->hash);uint64_t total=0;
++        for(uint32_t l=0;l<t->levels;l++)total+=t->size[l];
++        if(!d||t->kind!=TM_RGBA8||t->w!=d->w||t->h!=d->h||t->levels!=d->levels||total!=d->bytes){texmod_free(t);return NULL;}
++    }
++    return t;
++}
++void texmod_free(TmTex* t) {
++    if (!t) return;
++    if (t->block) {
++        /* stb allocations are malloc'd, as are ours */
++        free(t->block);
++    }
++    free(t);
++}
++
++/* ---- dump: new textures as <dir>dump/USM_0xHASH.dds (level 0), for editing and putting back in texmod/ ---- */
++static void wr32(uint8_t* p, uint32_t v) { p[0] = (uint8_t)v, p[1] = (uint8_t)(v >> 8), p[2] = (uint8_t)(v >> 16), p[3] = (uint8_t)(v >> 24); }
++void texmod_dump(uint32_t hash, uint32_t fmt, uint32_t w, uint32_t h, const void* bits, uint32_t avail) {
++    if (!g_dump) return;
++    char path[700];
++    snprintf(path, sizeof path, "%sUSM_0x%08X.dds", g_dumpdir, hash);
++    if (access(path, F_OK) == 0) return;
++    uint8_t hd[128] = {0};
++    memcpy(hd, "DDS ", 4);
++    wr32(hd + 4, 124), wr32(hd + 12, h), wr32(hd + 16, w), wr32(hd + 76, 32), wr32(hd + 108, 0x1000);
++    size_t sz;
++    switch (fmt) {
++    case 0x31545844u: case 0x33545844u: case 0x35545844u: case 0x32545844u: case 0x34545844u:
++        sz = (size_t)((w + 3) / 4) * ((h + 3) / 4) * (fmt == 0x31545844u ? 8 : 16);
++        wr32(hd + 8, 0x81007), wr32(hd + 20, (uint32_t)sz), wr32(hd + 80, 4), wr32(hd + 84, fmt);
++        break;
++    case 21: case 22:
++        sz = (size_t)w * h * 4;
++        wr32(hd + 8, 0x81007), wr32(hd + 20, w * 4), wr32(hd + 80, fmt == 21 ? 0x41 : 0x40), wr32(hd + 88, 32);
++        wr32(hd + 92, 0xff0000), wr32(hd + 96, 0xff00), wr32(hd + 100, 0xff), wr32(hd + 104, fmt == 21 ? 0xff000000u : 0);
++        break;
++    case 23:
++        sz = (size_t)w * h * 2;
++        wr32(hd + 8, 0x81007), wr32(hd + 20, w * 2), wr32(hd + 80, 0x40), wr32(hd + 88, 16);
++        wr32(hd + 92, 0xf800), wr32(hd + 96, 0x7e0), wr32(hd + 100, 0x1f);
++        break;
++    default: return;  /* other formats: not dumped */
++    }
++    if (sz > avail) return;
++    FILE* fp = fopen(path, "wb");
++    if (!fp) return;
++    fwrite(hd, 1, 128, fp), fwrite(bits, 1, sz, fp), fclose(fp);
++}
++
++/* Texture catalog mappings and metadata are scoped to one guest lifetime.
++ * Do not reset the ready flag until every mapping has actually been closed. */
++#include "texture_session.h"
++bool usm_texture_session_retire(void){
++ if(g_npack<0||g_nent<0||g_npack>g_cappack||g_nent>g_capent||(g_npack&&!g_pack)||(g_nent&&!g_ent))return false;
++ for(int i=0;i<g_npack;i++)if(!g_pack[i].map||!g_pack[i].len)return false;
++ int packs=g_npack,entries=g_nent;
++ for(int i=0;i<g_npack;i++){
++  Pack*p=&g_pack[i];if(munmap(p->map,p->len))return false;
++  p->map=NULL;p->len=0;
++ }
++ for(int j=0;j<g_nent;j++)free(g_ent[j].path);
++ free(g_ent);g_ent=NULL;g_nent=g_capent=0;
++ free(g_pack);g_pack=NULL;g_npack=g_cappack=0;
++ g_ready=0;g_dump=0;g_dir[0]=g_dumpdir[0]=0;
++ tlog("texmod: retired %d texture entries and %d mappings\n",entries,packs);return true;
++}
 --- a/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
 +++ b/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
 @@ -22,6 +22,8 @@
@@ -1741,7 +3263,17 @@
   * are unchanged; no allocation or state is moved through this contract. */
 --- a/simulator-smoke/compile_r11_device.sh
 +++ b/simulator-smoke/compile_r11_device.sh
-@@ -85,6 +85,17 @@
+@@ -70,6 +70,9 @@
+ xcrun --sdk macosx clang -std=c11 -O1 -fsanitize=undefined -Iport-input -Isimulator-smoke/online-prep/duo-integration simulator-smoke/test_native_marker_projection.c -lm -o simulator-smoke/out/sonar-markers-test
+ simulator-smoke/out/sonar-markers-test
+ python3 simulator-smoke/test_sonar_draw.py
++python3 simulator-smoke/test_registry_session.py
++xcrun --sdk macosx clang -std=c11 -D_DARWIN_C_SOURCE -DUSM_IOS=1 -O1 -fsanitize=undefined -pthread -I ios-runtime-draft -I port-runtime/integration ios-runtime-draft/android_heap.c simulator-smoke/test_heap_session.c -o simulator-smoke/out/heap-session-test
++simulator-smoke/out/heap-session-test
+ xcrun --sdk macosx clang -std=c11 -O1 -fsanitize=undefined -pthread -Iport-input -Isimulator-smoke/online-prep/native-wire -Iport-runtime/wardrobe -Isimulator-smoke/online-prep/duo-integration -Ir11-overrides/post/simulator-smoke/online-prep/duo-integration simulator-smoke/test_sonar_native_adapter.c -lm -o simulator-smoke/out/sonar-adapter-test
+ simulator-smoke/out/sonar-adapter-test
+ xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-runtime/integration simulator-smoke/test_renderer_host.c -o simulator-smoke/out/renderer-host-test
+@@ -85,6 +88,17 @@
  for lifecycle in normal prestart failure sync-end; do
   simulator-smoke/out/engine-lifecycle-test "$lifecycle"
  done
@@ -1759,7 +3291,7 @@
  for test in camera_owner_stall swing_input_assist relative_camera swing_touch test_pad_swing mobile_hold_traversal pad_edge_delivery webzip_slide test_pause_resume tutorial_latch gesture_hint city_hud_placement native_menu_pointer native_owner_transition context_hold_escape solo_title_fence traversal_camera_gate boost_latch_test; do
   xcrun --sdk macosx clang -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -I port-input -I ios-runtime-draft "port-input/tests/$test.c" port-input/pad.c -pthread -lm -o "simulator-smoke/out/$test-test"
   "simulator-smoke/out/$test-test"
-@@ -120,7 +131,7 @@
+@@ -120,7 +134,7 @@
    local mixer_flags=(); if [[ "$f" == sound ]]; then mixer_flags=(-ffp-contract=off); fi
    if xcrun --sdk "$sdkname" clang "${flags[@]}" "${mixer_flags[@]+${mixer_flags[@]}}" -include ios-runtime-draft/android_compat.h -c "$p" -o "$out/$f.o" > "$out/$f.log" 2>&1; then echo "OK $name $f"; ((ok+=1)); else echo "FAIL $name $f"; head -25 "$out/$f.log"; ((failed+=1)); fi
   done
@@ -1864,6 +3396,95 @@
 + assert(usm_exit_drain(&r,invoke,&p));assert(p.expected==0);assert(usm_exit_registry_complete(&r));assert(!usm_exit_register(&r,23));assert(!usm_exit_drain(&r,invoke,&p));pthread_mutex_destroy(&r.mutex);
 + }
 + puts("PASS 6 independent registry lifetimes, 1482+1 callbacks each, LIFO/reentrant, duplicate drain rejected; fixture only");return 0;}
+--- /dev/null
++++ b/simulator-smoke/test_heap_session.c
+@@ -0,0 +1,31 @@
++#include "android_heap.h"
++#include "heap_session.h"
++#include <assert.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++void* usm_malloc(size_t);
++void* usm_memalign(size_t,size_t);
++int main(void){
++ assert(usm_heap_session_idle());
++ for(unsigned e=1;e<=6;e++){
++  void*base=NULL;size_t live=0,bytes=0;
++  assert(usm_heap_init(64u<<20,&base)&&base&&!usm_heap_session_idle());
++  size_t len=usm_heap_size();assert(usm_heap_session_count(&live,&bytes)&&!live&&!bytes);
++  void*a=usm_malloc(77),*b=usm_memalign(4096,123),*c=usm_malloc(100000);assert(a&&b&&c&&((uintptr_t)b&4095)==0);
++  memset(a,0x55,77);memset(b,0x33,123);memset(c,0x22,100000);
++  assert(usm_heap_session_count(&live,&bytes)&&live==3&&bytes==usm_heap_used());
++  assert(usm_heap_session_live(a,77)&&usm_heap_session_live(b,123)&&usm_heap_session_live(c,100000));
++  assert(!usm_heap_session_release((char*)a+16,1)&&!usm_heap_session_release(a,1000));
++  void*foreign=malloc(42);assert(foreign&&!usm_heap_session_release(foreign,1));free(foreign);
++  assert(!usm_heap_session_unmap_empty(base,len));
++  assert(usm_heap_session_release(b,123)&&!usm_heap_session_live(b,1));
++  assert(usm_heap_session_release(a,77)&&!usm_heap_session_release(a,1));
++  assert(usm_heap_session_count(&live,&bytes)&&live==1&&bytes==usm_heap_used());
++  assert(usm_heap_session_release(c,100000)&&usm_heap_session_count(&live,&bytes)&&!live&&!bytes);
++  assert(!usm_heap_session_unmap_empty(base,len-4096)&&usm_heap_session_unmap_empty(base,len));
++  assert(usm_heap_session_idle()&&!usm_heap_session_live(c,1)&&!usm_heap_session_unmap_empty(base,len));
++ }
++ puts("6 exact guest arena lifetimes: live/interior/foreign/double-free rejection, owner counts, empty coalescing and unmap PASS");return 0;
++}
+--- /dev/null
++++ b/simulator-smoke/test_registry_session.py
+@@ -0,0 +1,52 @@
++"""Exercise the exact atomic registry writer and new lifecycle against isolated synthetic files."""
++from pathlib import Path
++import subprocess,tempfile,os
++ROOT=Path(__file__).resolve().parents[1]
++s=(ROOT/'r11-overrides/pre/ios-runtime-draft/shims_misc.c').read_text()
++a=s.index('static int config_commit(');b=s.index('/* the full path of key',a)
++code=s[a:b]
++fixture=r'''
++#define _POSIX_C_SOURCE 200809L
++#include <assert.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <pthread.h>
++#include <unistd.h>
++#include <errno.h>
++#include <sys/stat.h>
++#include <stdarg.h>
++typedef struct {char path[200];uint32_t type,size;uint8_t data[260];} RegVal;
++static RegVal g_reg[256];static char g_keys[64][200];static int g_nreg=-1,g_reg_dirty;
++static pthread_mutex_t g_reg_m=PTHREAD_MUTEX_INITIALIZER;
++static uint64_t registry_generation;
++#define REG_FILE "registry.txt"
++static bool isolated;static bool sync_fail;
++static bool usm_free_mode_active(void){return isolated;}
++static void reg_load(void){g_nreg=0;}
++static void vlog(const char*s,...){(void)s;}
++static void fsdevCommitDevice(const char*s){(void)s;}
++static int checked_sync(int fd){if(sync_fail){errno=EIO;return -1;}return fsync(fd);}
++#define fsync checked_sync
++'''
++main=r'''
++static void update(unsigned n){g_nreg=1;strcpy(g_reg[0].path,"saved");g_reg[0].type=4;g_reg[0].size=1;g_reg[0].data[0]=n;g_reg_dirty=1;}
++static void expect(const char*s){char b[128]={0};FILE*f=fopen(REG_FILE,"r");assert(f);assert(fgets(b,sizeof b,f));assert(!strcmp(b,s));fclose(f);}
++int main(int argc,char**argv){assert(argc==2);assert(chdir(argv[1])==0);assert(mkdir("campaign",0700)==0&&mkdir("isolated",0700)==0);
++ for(uint64_t e=1;e<=6;e++){
++  assert(chdir("campaign")==0);assert(usm_registry_session_prepare(e));assert(!usm_registry_session_prepare(e));
++  update((unsigned)e);assert(usm_registry_session_flush(e));char campaign[128],sandbox[128];snprintf(campaign,sizeof campaign,"saved\t4\t%02x\n",(unsigned)e);snprintf(sandbox,sizeof sandbox,"saved\t4\t%02x\n",(unsigned)e+20);expect(campaign);
++  assert(usm_free_registry_enter());assert(chdir("../isolated")==0);isolated=true;update((unsigned)e+20);assert(usm_registry_session_flush(e));expect(sandbox);
++  update((unsigned)e+40);sync_fail=true;assert(!usm_registry_session_flush(e));assert(!usm_free_registry_restore_checked());assert(r8_free_saved&&g_reg_dirty&&g_reg[0].data[0]==e+40);expect(sandbox);assert(!usm_registry_session_retire(e));assert(access("registry.txt.tmp",F_OK)!=0);
++  sync_fail=false;assert(usm_registry_session_flush(e));assert(usm_free_registry_restore_checked());assert(!r8_free_saved&&g_reg[0].data[0]==e);assert(!usm_registry_session_retire(e));isolated=false;assert(chdir("../campaign")==0);expect(campaign);
++  assert(!usm_registry_session_flush(e+1));assert(usm_registry_session_retire(e));assert(g_nreg==-1&&!registry_generation&&!g_reg[0].path[0]);assert(chdir("..")==0);
++ }
++ puts("6 registry sessions: durable isolated flush, failed fsync preserves prior bytes and dirty snapshot, restore before root clear, stale token rejection PASS");return 0;
++}
++'''
++with tempfile.TemporaryDirectory(prefix='usm-reg-session-') as td:
++ p=Path(td);c=p/'fixture.c';exe=p/'fixture';c.write_text(fixture+code+main)
++ subprocess.run([os.environ.get('CC','cc'),'-std=c11','-O1','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-fsanitize=undefined','-pthread',str(c),'-o',str(exe)],check=True)
++ subprocess.run([exe,td],check=True)
 --- a/simulator-smoke/test_render_startup_failures.py
 +++ b/simulator-smoke/test_render_startup_failures.py
 @@ -21,6 +21,12 @@
