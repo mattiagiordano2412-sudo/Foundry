@@ -1,0 +1,11 @@
+--- a/port-runtime/wardrobe/venom_pursuit_native.h
++++ b/port-runtime/wardrobe/venom_pursuit_native.h
+@@ -4,7 +4,7 @@
+  * district 0 for this global table. Only VMG_HOT_PURSUIT's original single
+  * record is eligible. No network identifiers, guessed district, synthetic
+  * actor or guest write can originate here. */
+-#include "original_catalog.h"
++#include "../../simulator-smoke/online-prep/duo-integration/original_catalog.h"
+ #define USM_PURSUIT_GROUP "vmg_hot_pursuit"
+ #define USM_PURSUIT_LABEL "vmg_hot_pursuit_00"
+ typedef struct {
