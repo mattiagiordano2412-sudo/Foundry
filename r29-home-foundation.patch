@@ -504,6 +504,18 @@
 +bool usm_crt_owner_forget(void *p,size_t bytes);
 +bool usm_crt_owner_close(uint64_t generation,bool all_borrows_closed,size_t actual,USMAllocCheck check,USMAllocRelease release,void*context);
 +#endif
+--- /dev/null
++++ b/port-runtime/integration/window_session.h
+@@ -0,0 +1,9 @@
++#ifndef USM_WINDOW_SESSION_H
++#define USM_WINDOW_SESSION_H
++#include <stdbool.h>
++#include <stdint.h>
++/* Prepare before guest creation, retire only after guest message producers
++ * have joined and the original window has actually received destruction. */
++bool usm_window_session_prepare(uint64_t generation);
++bool usm_window_session_retire(uint64_t generation);
++#endif
 --- a/port-runtime/ios/USMGLSurface.h
 +++ b/port-runtime/ios/USMGLSurface.h
 @@ -11,6 +11,7 @@
@@ -516,6 +528,17 @@
  bool usm_ios_gl_drawable_size(int *w,int *h);
 --- a/r11-overrides/manifest.json
 +++ b/r11-overrides/manifest.json
+@@ -98,8 +98,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/shims_user32.c",
+-    "sha256": "cbc678e3e372d590198794835613de1b7502711578ed1e15e15e65d4d1428515",
+-    "bytes": 10714
++    "sha256": "6d14d0afb01ddcdeb4b7c45769fd0c20e2080a96ae8a7a0d9375600b64deca77",
++    "bytes": 13840
+   },
+   {
+     "phase": "pre",
 @@ -146,8 +146,8 @@
    {
      "phase": "pre",
@@ -544,7 +567,7 @@
      "path": "simulator-smoke/online-prep/duo-integration/draw.c",
 -    "sha256": "b7861f03bbaf3a46c189612a4aae9d97b440720cdb9911e5e40157f1b513f16a",
 -    "bytes": 206900
-+    "sha256": "b80d7302e215566cbacd238eb809f7b2d171bd5144ebc18e5768ca5216bca3c3",
++    "sha256": "48255ce51a12d349c0ecb652d17e327576598ce851c30458e0c6258aa7c2f1fa",
 +    "bytes": 212468
    },
    {
@@ -708,11 +731,17 @@
  #include <android/native_window.h>
  #include <unistd.h>
  #include <time.h>
-@@ -263,15 +266,15 @@
-     }
+@@ -75,6 +78,7 @@
+     return armTicksToNs(armGetSystemTick()) / 1000ull;
  }
  
 +static int context_initialized;
+ static EGLDisplay s_display = EGL_NO_DISPLAY;
+ static EGLContext s_context = EGL_NO_CONTEXT;
+ static EGLSurface s_surface = EGL_NO_SURFACE;
+@@ -264,14 +268,13 @@
+ }
+ 
  static void init_(uint32_t bw, uint32_t bh) {
 -    static int done;
      g_bw = bw ? bw : W, g_bh = bh ? bh : HGT;
@@ -1042,6 +1071,124 @@
 + g_render_started=0;g_recorder=0;atomic_store(&g_jobs,0);atomic_store(&g_presents,0);atomic_store(&g_in_flush,0);atomic_store(&g_rcmd,-1);
 + atomic_store(&render_session_generation,0);return true;
 +}
+--- a/r11-overrides/pre/ios-runtime-draft/shims_user32.c
++++ b/r11-overrides/pre/ios-runtime-draft/shims_user32.c
+@@ -8,6 +8,8 @@
+ #include "pad.h"
+ #include "profile_keyboard.h"
+ #include "wardrobe_bridge.h"
++#include "window_session.h"
++#include <pthread.h>
+ #include <time.h>
+ static uint64_t wd_input_now(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*1000000000ull+t.tv_nsec;}
+ 
+@@ -17,12 +19,31 @@
+ #define SCREEN_H USM_NATIVE_CLIENT_H
+ 
+ static uint32_t g_wndproc;
+-static void RegisterClassExA_(Ctx* c) { g_wndproc = LD32(ARG(0) + 8); c->eax = 0xc000; }  /* WNDCLASSEX.lpfnWndProc */
+-static void RegisterClassA_(Ctx* c) { g_wndproc = LD32(ARG(0) + 4); c->eax = 0xc000; }
++static bool legacy_activation_sent;
++static struct {uint64_t generation;uint32_t quit_code;pthread_t owner;bool owner_valid,activation_sent,destroying,destroyed,quit_pending;} native_window;
++bool usm_window_session_prepare(uint64_t generation){
++ if(!generation||native_window.generation||g_wndproc)return false;
++ memset(&native_window,0,sizeof native_window);native_window.generation=generation;return true;
++}
++static bool native_window_owner(void){return native_window.owner_valid&&pthread_equal(native_window.owner,pthread_self());}
++static void record_window_owner(void){if(native_window.generation&&!native_window.owner_valid){native_window.owner=pthread_self();native_window.owner_valid=true;}}
++bool usm_window_session_retire(uint64_t generation){
++ if(!generation||generation!=native_window.generation||g_wndproc||native_window.destroying||!native_window.destroyed)return false;
++ memset(&native_window,0,sizeof native_window);return true;
++}
++static bool native_quit_peek(uint32_t out,bool remove){
++ if(!native_window.generation||!native_window_owner()||!native_window.quit_pending||!out)return false;
++ uint32_t message[7]={0,0x12u,native_window.quit_code,0,0,0,0};memcpy(H(out),message,sizeof message);
++ if(remove)native_window.quit_pending=false;return true;
++}
++static void DestroyWindow_(Ctx* c);
++static void RegisterClassExA_(Ctx* c) { record_window_owner();g_wndproc = LD32(ARG(0) + 8); c->eax = 0xc000; }  /* WNDCLASSEX.lpfnWndProc */
++static void RegisterClassA_(Ctx* c) { record_window_owner();g_wndproc = LD32(ARG(0) + 4); c->eax = 0xc000; }
+ static void CreateWindowExA_(Ctx* c) { vlog("CreateWindowEx \"%s\"\n", ARG(2) ? S(2) : ""); c->eax = HWND_MAIN; }
+ static void DefWindowProcA_(Ctx* c) {
+     uint32_t msg = ARG(1);
+     if (msg == 0x0010) { /* WM_CLOSE */
++        if(native_window.generation){DestroyWindow_(c);return;}
+         vlog("DefWindowProcA(WM_CLOSE): exiting cleanly\n");
+         void reg_flush(void);
+         reg_flush();
+@@ -34,6 +55,12 @@
+ static void SendMessageA_(Ctx* c) {
+     uint32_t msg = ARG(1);
+     if (msg == 0x0010 || msg == 0x0002 || msg == 0x0012) { /* WM_CLOSE, WM_DESTROY, WM_QUIT */
++        if(native_window.generation){
++            if(msg==0x0010){DestroyWindow_(c);return;}
++            /* Other window messages cannot assert normal termination. */
++            if(native_window.destroying&&native_window_owner()){c->eax=0;return;}
++            fatal("Invalid guest window shutdown sequence.");return;
++        }
+         vlog("SendMessageA(msg=%04x): exiting cleanly\n", msg);
+         void reg_flush(void);
+         reg_flush();
+@@ -45,6 +72,7 @@
+ /* Standard Win32 x86 MSG: hwnd, message, wParam, lParam, time, POINT{x,y}. */
+ static void PeekMessageA_(Ctx* c) {
+     uint32_t out=ARG(0); USMNativeMsg m;
++    if(native_quit_peek(out,(ARG(4)&1u)!=0)){c->eax=1;return;}
+     extern void usm_free_title_tick(void);extern void usm_free_title_event(unsigned,int32_t,int32_t);usm_free_title_tick();extern void usm_free_profile_tick(void);usm_free_profile_tick();
+     extern void usm_profile_native_focus_tick(void);usm_profile_native_focus_tick();
+ #if defined(USM_DUO_EXPERIMENTAL) && USM_DUO_EXPERIMENTAL
+@@ -100,7 +128,7 @@
+     uint32_t a[4]={HWND_MAIN,msg,LD32(p+8),LD32(p+12)};
+     c->eax=guest_call(g_wndproc,4,a);
+ }
+-static void GetMessageA_(Ctx* c) { svcSleepThread(1000 * 1000ull); c->eax = 1; memset(H(ARG(0)), 0, 28); }
++static void GetMessageA_(Ctx* c) { if(native_quit_peek(ARG(0),true)){c->eax=0;return;}svcSleepThread(1000 * 1000ull); c->eax = 1; memset(H(ARG(0)), 0, 28); }
+ static void GetSystemMetrics_(Ctx* c) { c->eax = ARG(0) == 0 ? SCREEN_W : ARG(0) == 1 ? SCREEN_H : 0; }
+ static void GetClientRect_(Ctx* c) { uint32_t r[4] = {0, 0, SCREEN_W, SCREEN_H}; memcpy(H(ARG(1)), r, 16); c->eax = 1; }
+ static void GetWindowRect_(Ctx* c) { GetClientRect_(c); }
+@@ -114,9 +142,10 @@
+ /* Showing the window activates the app, as on Windows: the game's main loop waits until its window procedure has
+    seen WM_ACTIVATEAPP(TRUE) (flag 0x965bf9, which starts at 0). */
+ static void ShowWindow_(Ctx* c) {
+-    static int sent;
+-    if (!sent && g_wndproc) {
+-        sent = 1;
++    bool*sent=native_window.generation?&native_window.activation_sent:&legacy_activation_sent;
++    if (!*sent && g_wndproc) {
++        if(native_window.generation&&!native_window_owner()){fatal("Window activation on wrong owner.");return;}
++        *sent = true;
+         static const uint32_t msgs[][2] = {{0x1c, 1}, {0x06, 1}, {0x07, 0}};  /* ACTIVATEAPP, ACTIVATE(WA_ACTIVE), SETFOCUS */
+         for (unsigned i = 0; i < 3; i++) {
+             uint32_t a[4] = {HWND_MAIN, msgs[i][0], msgs[i][1], 0};
+@@ -167,6 +196,17 @@
+ }
+ static void Hwnd_(Ctx* c) { c->eax = HWND_MAIN; }
+ static void DestroyWindow_(Ctx* c) {
++    if(native_window.generation){
++        if(!native_window_owner()||ARG(0)!=HWND_MAIN){c->eax=0;return;}
++        if(native_window.destroyed||native_window.destroying){c->eax=0;return;}
++        /* Original game quit must have been requested; never manufacture
++         * native success by skipping the game's destruction messages. */
++        if(!rc_guest||!LD8(0x95c178)||!g_wndproc){fatal("Native game window shutdown was not confirmed.");return;}
++        native_window.destroying=true;uint32_t proc=g_wndproc;uint32_t args[4]={HWND_MAIN,0x0002,0,0};
++        guest_call(proc,4,args);args[1]=0x0082;guest_call(proc,4,args);
++        g_wndproc=0;native_window.destroying=false;native_window.destroyed=true;
++        void reg_flush(void);reg_flush();c->eax=1;return;
++    }
+     vlog("DestroyWindow called: exiting cleanly\n");
+     void reg_flush(void);
+     reg_flush();
+@@ -174,6 +214,10 @@
+     svcExitProcess();
+ }
+ static void PostQuitMessage_(Ctx* c) {
++    if(native_window.generation){
++        if(!native_window_owner()||(!native_window.destroying&&!native_window.destroyed)){fatal("Unexpected guest quit message.");return;}
++        native_window.quit_code=ARG(0);native_window.quit_pending=true;c->eax=0;return;
++    }
+     vlog("PostQuitMessage(%d) called: exiting cleanly\n", (int)ARG(0));
+     void reg_flush(void);
+     reg_flush();
 --- a/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
 +++ b/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
 @@ -22,6 +22,8 @@
@@ -1208,6 +1355,66 @@
 + assert(usm_exit_drain(&r,invoke,&p));assert(p.expected==0);assert(usm_exit_registry_complete(&r));assert(!usm_exit_register(&r,23));assert(!usm_exit_drain(&r,invoke,&p));pthread_mutex_destroy(&r.mutex);
 + }
 + puts("PASS 6 independent registry lifetimes, 1482+1 callbacks each, LIFO/reentrant, duplicate drain rejected; fixture only");return 0;}
+--- a/simulator-smoke/test_render_startup_failures.py
++++ b/simulator-smoke/test_render_startup_failures.py
+@@ -21,6 +21,12 @@
+ #include <setjmp.h>
+ #include <assert.h>
+ #include <errno.h>
++#ifdef TEST_SESSION
++#include <stdatomic.h>
++static _Atomic uint64_t render_session_generation;
++static bool session_watch_started;
++static pthread_t session_watch;
++#endif
+ typedef struct {int initialized;} USMSem;
+ static int scenario, sem_calls, sem_destroyed, attr_live, stack_set, attr_destroyed,
+  render_creates, watchdog_creates, watchdog_detaches, pushed, g_render_started;
+@@ -78,7 +84,16 @@
+ test=r'''
+ int main(void){
+     const int cases[]={3,4,0,1,2,5,6};
++#ifdef TEST_SESSION
++    for(unsigned epoch=0;epoch<=1;epoch++){
++    atomic_store(&render_session_generation,epoch);
++#else
++    const unsigned epoch=0;
++#endif
+     for(unsigned i=0;i<sizeof cases/sizeof cases[0];++i){
++#ifdef TEST_SESSION
++        session_watch_started=false;
++#endif
+         scenario=cases[i];
+         sem_calls=sem_destroyed=attr_live=stack_set=attr_destroyed=render_creates=watchdog_creates=watchdog_detaches=pushed=g_render_started=0;
+         g_sem_job.initialized=g_sem_done.initialized=0;
+@@ -98,9 +113,18 @@
+         assert(!attr_live&&attr_destroyed==(scenario==0||scenario==4||scenario==5||scenario==6));
+         assert(render_creates==(scenario==0||scenario==5||scenario==6));
+         assert(watchdog_creates==(scenario==0||scenario==6));
+-        assert(watchdog_detaches==(scenario==0));
++        assert(watchdog_detaches==(scenario==0&&!epoch));
++#ifdef TEST_SESSION
++        assert(session_watch_started==(scenario==0&&epoch));
++        if(session_watch_started)assert(pthread_equal(session_watch,pthread_self()));
++#endif
+     }
++#ifdef TEST_SESSION
++    }
++    puts("render startup: 14 injected scenarios PASS, V1 detached and V2 joined watchdog ownership");
++#else
+     puts("render startup: 7 injected scenarios PASS (including second frame init and optional watchdog)");
++#endif
+ }
+ '''
+ with tempfile.TemporaryDirectory() as td:
+@@ -111,6 +135,6 @@
+         work=s[start:s.index('/* The log, for frame spikes',start)]
+         source=d/'worker.c';exe=d/'worker'
+         source.write_text(mock+work+test)
+-        subprocess.run([cc,'-std=c11','-Wall','-Wextra','-Werror','-fsanitize=undefined','-pthread',str(source),'-o',str(exe)],check=True)
++        subprocess.run([cc]+(['-DTEST_SESSION'] if '/post/' in path else [])+['-std=c11','-Wall','-Wextra','-Werror','-fsanitize=undefined','-pthread',str(source),'-o',str(exe)],check=True)
+         subprocess.run([str(exe)],check=True)
+         print(path)
 --- /dev/null
 +++ b/simulator-smoke/test_session_alloc_domain.c
 @@ -0,0 +1,15 @@

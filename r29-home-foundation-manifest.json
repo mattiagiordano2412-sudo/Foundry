@@ -84,6 +84,12 @@
     "bytes": 598
   },
   {
+    "path": "port-runtime/integration/window_session.h",
+    "before": null,
+    "after": "4076ff58473f004494482245620bf69f7a603d9726e0542e52862056627dc02d",
+    "bytes": 366
+  },
+  {
     "path": "port-runtime/ios/USMGLSurface.h",
     "before": "27376d00502d6d3c095d3b9cef9ec274d64fdcd9f6c70edcf5bdf9cdf4a27b32",
     "after": "f38b3ccd991594ed2439a000576321da0f1cd62fa2aa6d0ac9184e77e7644263",
@@ -92,7 +98,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "656d7743db4baf647501c49f055e4de28d261cecb3b87751a1a280ceb4f6574f",
-    "after": "d03112a4aaf0a2dd42520ad2fba6507efb2ad1c905a38059306337ac120aa4a7",
+    "after": "209b341cf2f807c98be34f2ec3aca008514dfd7e3303526dd35a14598bc4443b",
     "bytes": 10224
   },
   {
@@ -104,8 +110,14 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
     "before": "b7861f03bbaf3a46c189612a4aae9d97b440720cdb9911e5e40157f1b513f16a",
-    "after": "b80d7302e215566cbacd238eb809f7b2d171bd5144ebc18e5768ca5216bca3c3",
+    "after": "48255ce51a12d349c0ecb652d17e327576598ce851c30458e0c6258aa7c2f1fa",
     "bytes": 212468
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/shims_user32.c",
+    "before": "cbc678e3e372d590198794835613de1b7502711578ed1e15e15e65d4d1428515",
+    "after": "6d14d0afb01ddcdeb4b7c45769fd0c20e2080a96ae8a7a0d9375600b64deca77",
+    "bytes": 13840
   },
   {
     "path": "r11-overrides/pre/port-runtime/ios/USMGLSurface.m",
@@ -160,6 +172,12 @@
     "before": null,
     "after": "e91bc91fc7e63171fef54db56a7ea6328fea919a1d262a6d0265fcd6f79ed34a",
     "bytes": 958
+  },
+  {
+    "path": "simulator-smoke/test_render_startup_failures.py",
+    "before": "9056e1323b837f78ee20ef1245cfbf3d8c51f03b0a1d3a3b11ce952034b151a7",
+    "after": "87d11a828e97d219076d89210f3fd3ffc72803d8d89b7a19578bfca22a700867",
+    "bytes": 5481
   },
   {
     "path": "simulator-smoke/test_session_alloc_domain.c",
