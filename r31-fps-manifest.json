@@ -1,0 +1,38 @@
+[
+  {
+    "path": "port-runtime/integration/quality_profile.h",
+    "before": "577ebb5625ced154d82fe0da1bf15b823d6e95df0c26aefa9e0ef586c4969c93",
+    "after": "fb15663f8142094e8efb3b5e007ab31fd4e25309b564d58a215782de5a3069c4",
+    "bytes": 2288
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/options_menu.c",
+    "before": "5682de04766227ce3c680cc0e451cf071c718cbfcc812395c01f41d5f4b47380",
+    "after": "a9deaddabede7cb74f84a190e489906c36405ffe98337c4a80070f7a1742e459",
+    "bytes": 53789
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
+    "before": "75a981996b9753e155146c125f4148d613a63616ced685031ac034966c206b80",
+    "after": "c08dd96903c47c531baea8d97a9b40ae4c41aa47c71b05fd294a68154becdd4d",
+    "bytes": 90974
+  },
+  {
+    "path": "port-runtime/integration/quality_stability.py",
+    "before": "edc56fc3378c97213e6058fb9d770be4f04f55b785df41890ced2b57a4361721",
+    "after": "13f1055f6c14312b15a636c8349014f1987ebc7e5b49eeb6a1df2b9b4b425119",
+    "bytes": 5788
+  },
+  {
+    "path": "simulator-smoke/test_mobile_graphics.py",
+    "before": "1f4c7be89297651878b0dd911f27b80d46189df75c1d6e8c279558e185d19956",
+    "after": "f0ef2f7bfb5d3b827f7ff8bdee28a8d94683951703623c64efade5ada66fe469",
+    "bytes": 5580
+  },
+  {
+    "path": "simulator-smoke/test_quality.c",
+    "before": "d71b459c9183b40e978e5b5b854416878d57bdf55696c5f0c93d0432053a4894",
+    "after": "db643109facb24b87d93cf364cba9587b4c987249f2b3543aed9b164131b0bb6",
+    "bytes": 2214
+  }
+]

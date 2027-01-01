@@ -1,0 +1,62 @@
+[
+  {
+    "path": "port-input/pad.h",
+    "before": "ea91d70367c88a3e288bb7daa81545afd701b1c7bf28cbd45bce3e5cf921d21f",
+    "after": "9412b56ff4433a61916f83c8e70f3b39e80ef17bd6042d1c43aad4b43a9b86be",
+    "bytes": 4463
+  },
+  {
+    "path": "port-input/tests/traversal_camera_gate.c",
+    "before": "87c5ffdaab3379c1d2a6b3cfa2981f0ea4edc40d089c377a5e0bf28619f84c67",
+    "after": "a7b89a0da36d315e0983d5316bdf3239e8d67e6dedfe18f56b0218d502ef27e7",
+    "bytes": 11188
+  },
+  {
+    "path": "port-runtime/integration/cinematic_camera.py",
+    "before": "83b233b694b97b39372324e5395a5f3f498839731c7a45bfbf70c7453f875022",
+    "after": "09cb5afd039c766d19429f0ac13f8c6649827446f995338e135c8f17c0fdb5d4",
+    "bytes": 23207
+  },
+  {
+    "path": "port-runtime/integration/framing_math.h",
+    "before": "7ee296a775eabbccbe2d1130c2c22d24f31e8fc1dc727442c6d3347cf63c6eb8",
+    "after": "b37d18ab0ee7f9cc78e63199706b569d89a0421230675752d0d5d0887d39aa3c",
+    "bytes": 5127
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/widescreen.c",
+    "before": "bbd8bf7f22cd7cb03a4ea0c205c4d39b66ca3d2a2b63a87f0219af4bfc0ab063",
+    "after": "6b32babe22f57ef036e4aabef29fa00fb8a7cad7fc6626bdfd75d729cbb23461",
+    "bytes": 22926
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.c",
+    "before": "6f9c631d21cf1f5a686395ff5707c5507fa2816358126aeb427d4220cb3f2a8e",
+    "after": "161b13094c01084ca1dd77a6a25730615e9634acdf9b6a0d95607f1db477254a",
+    "bytes": 41109
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.h",
+    "before": "de5a1356c19d0cb7b4bc65d4bf03579e8cbbc046463a6a05c3fca206808f4246",
+    "after": "86236b72b513b8ce25bd7ec9ddb3a8ef1a0d7148b1b92cc1c49ab6de2ddf08d3",
+    "bytes": 6423
+  },
+  {
+    "path": "r11-overrides/pre/port-input/relative_drag.inc",
+    "before": "0acef2d23243c9b74b6232d49de4894583e4cdc350186979e2bfcd016493f5e0",
+    "after": "c2a16dcf0ef7304a4b6ef2ab47bc877ece90b0c67acb60cf655e487aaf0a906c",
+    "bytes": 8314
+  },
+  {
+    "path": "simulator-smoke/camera_projection_fixture/pad.h",
+    "before": "7c8367d1d7e7d52bf0ed7b07bba872c2c7011b715066eda35ae7fb9b99666b50",
+    "after": "3c34098f196bbe7dbf03616201f1337c51058193f68d9c80e5ff863d80917fd6",
+    "bytes": 375
+  },
+  {
+    "path": "simulator-smoke/camera_projection_fixture/test.c",
+    "before": "2a4ee290c283a6faa93ef2cd3c68e096aa4ea79cee45cf52ad237dcdb803071b",
+    "after": "175d4b922c2010ae1c76e1b9715d5a6a7fe32605007ee9d49dde229c9803efc2",
+    "bytes": 9087
+  }
+]

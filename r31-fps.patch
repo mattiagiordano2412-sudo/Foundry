@@ -1,0 +1,126 @@
+--- a/port-runtime/integration/quality_profile.h
++++ b/port-runtime/integration/quality_profile.h
+@@ -19,9 +19,11 @@
+  if(w<160||h<90||w>1920||h>1080||(uint64_t)w*h>usm_quality_pixels(quality))return false;
+  *out=(USMQualitySize){w,h};return true;
+ }
++/* Factory default: native 60, while retaining every saved user preference. */
++enum {USM_FPS_DEFAULT=3};
+ /* Do not repurpose legacy numeric settings: 2 was the erroneous 40/FG mode.
+  * Internal menu positions 2,3 hold explicit 60 Interp/Native, but external
+- * saved IDs remain 3,4. Unknown IDs preserve default 30. */
++ * saved IDs remain 3,4. Legacy 40/FG and invalid IDs retain safe 30. */
+ static inline int usm_fps_pref_load(int stored){
+  switch(stored){case 0:return 0;case 1:return 1;case 3:return 2;case 4:return 3;default:return 1;}
+ }
+--- a/r11-overrides/pre/ios-runtime-draft/options_menu.c
++++ b/r11-overrides/pre/ios-runtime-draft/options_menu.c
+@@ -133,7 +133,7 @@
+ };
+ 
+ static MenuRow s_perf_rows[] = {
+-    {"Frame rate cap", 1, 4, {"20 FPS", "30 FPS", "60 Interp.", "60 Native"}, "30 recommended. Both 60 modes experimental."},
++    {"Frame rate cap", USM_FPS_DEFAULT, 4, {"20 FPS", "30 FPS", "60 Interp.", "60 Native"}, "60 Native default. 30 FPS saves battery."},
+     {"Legacy frame generation", 0, 1, {"Off"}, "Old +10 mode removed; it displayed frames out of order."},
+     {"Display sync (VSync)", 1, 2, {"Off", "On"}, "Synchronize frame presentation"},
+     {"FPS Counter", 0, 2, {"Hidden", "Visible"}, "On-screen frame rate overlay"},
+@@ -385,7 +385,7 @@
+     s_controls_rows[FREE_FRAMING_ROW].cur = 1; /* User-requested modest closer Free Roam; Original remains selectable. */
+     atomic_store(&free_framing_choice,1);
+ 
+-    s_perf_rows[0].cur = 1; /* stock 30 Hz until native 60 validated */
++    s_perf_rows[0].cur = USM_FPS_DEFAULT; /* 60 FPS Native */
+     s_perf_rows[1].cur = 0; /* Frame Gen Off */
+     s_perf_rows[2].cur = 1; /* On (Double buffer) */
+     s_perf_rows[3].cur = 0; /* Hidden */
+@@ -503,7 +503,7 @@
+ extern void usm_log_options_ready(void);
+ static void apply_gpu_tier_defaults(void) {
+     // User chooses any performance tradeoff explicitly. Original assets remain full detail.
+-    vlog("iOS baseline defaults: full detail, stock 30 Hz; native 60 opt-in until validated.\n");
++    vlog("iOS baseline defaults: full detail, native 60 Hz.\n");
+ }
+ 
+ void options_menu_init(void) {
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
+@@ -137,7 +137,7 @@
+ };
+ 
+ static MenuRow s_perf_rows[] = {
+-    {"Frame rate cap", 1, 4, {"20 FPS", "30 FPS", "60 Interp.", "60 Native"}, "30 recommended. Both 60 modes experimental."},
++    {"Frame rate cap", USM_FPS_DEFAULT, 4, {"20 FPS", "30 FPS", "60 Interp.", "60 Native"}, "60 Native default. 30 FPS saves battery."},
+     {"Legacy frame generation", 0, 1, {"Off"}, "Old +10 mode removed; it displayed frames out of order."},
+     {"Display sync (VSync)", 1, 2, {"Off", "On"}, "Synchronize frame presentation"},
+     {"FPS Counter", 0, 2, {"Hidden", "Visible"}, "On-screen frame rate overlay"},
+@@ -418,7 +418,7 @@
+     s_controls_rows[FREE_FRAMING_ROW].cur = 1; /* User-requested modest closer Free Roam; Original remains selectable. */
+     atomic_store(&free_framing_choice,1);
+ 
+-    s_perf_rows[0].cur = 1; /* stock 30 Hz until native 60 validated */
++    s_perf_rows[0].cur = USM_FPS_DEFAULT; /* 60 FPS Native */
+     s_perf_rows[1].cur = 0; /* Frame Gen Off */
+     s_perf_rows[2].cur = 1; /* On (Double buffer) */
+     s_perf_rows[3].cur = 0; /* Hidden */
+@@ -536,7 +536,7 @@
+ extern void usm_log_options_ready(void);
+ static void apply_gpu_tier_defaults(void) {
+     // User chooses any performance tradeoff explicitly. Original assets remain full detail.
+-    vlog("iOS baseline defaults: full detail, stock 30 Hz; native 60 opt-in until validated.\n");
++    vlog("iOS baseline defaults: full detail, native 60 Hz.\n");
+ }
+ 
+ void options_menu_init(void) {
+--- a/port-runtime/integration/quality_stability.py
++++ b/port-runtime/integration/quality_stability.py
+@@ -17,7 +17,7 @@
+  s=one(s,'if (v >= 0 && v < s_graphics_rows[5].num_opts) s_graphics_rows[5].cur = v;',
+          'if(v>=0&&v<=3)s_graphics_rows[5].cur=v==3?1:v;')
+  s=one(s,'{"Frame rate cap", 1, 5, {"20 FPS", "30 FPS", "40 FPS", "60 Interp.", "60 Native"}, "Interp: 30 real + 30 blended. Native: 60 real frames."}',
+-         '{"Frame rate cap", 1, 4, {"20 FPS", "30 FPS", "60 Interp.", "60 Native"}, "30 recommended. Both 60 modes experimental."}')
++         '{"Frame rate cap", USM_FPS_DEFAULT, 4, {"20 FPS", "30 FPS", "60 Interp.", "60 Native"}, "60 Native default. 30 FPS saves battery."}')
+  s=one(s,'{"Frame Generation", 0, 2, {"Off", "On (+10 FPS)"}, "Adds 10 intermediate frames to a 30 FPS base."}',
+          '{"Legacy frame generation", 0, 1, {"Off"}, "Old +10 mode removed; it displayed frames out of order."}')
+  a=s.index('int options_get_fps_cap(void) {')
+@@ -33,6 +33,8 @@
+          'if(v>=0&&v<=4)s_perf_rows[0].cur=usm_fps_pref_load(v);')
+  s=one(s,'if (v >= 0 && v < s_perf_rows[1].num_opts) s_perf_rows[1].cur = v;',
+          's_perf_rows[1].cur=0; /* Legacy out-of-order generation disabled. */')
++ s=one(s,'s_perf_rows[0].cur = 1; /* stock 30 Hz until native 60 validated */','s_perf_rows[0].cur = USM_FPS_DEFAULT; /* 60 FPS Native */')
++ s=one(s,'iOS baseline defaults: full detail, stock 30 Hz; native 60 opt-in until validated.','iOS baseline defaults: full detail, native 60 Hz.')
+  return s
+ 
+ def gl(s):
+--- a/simulator-smoke/test_mobile_graphics.py
++++ b/simulator-smoke/test_mobile_graphics.py
+@@ -40,6 +40,8 @@
+ int main(void){
+  reset_defaults();
+  assert(sizeof(s_graphics_rows)/sizeof(*s_graphics_rows)==13);
++ assert(s_perf_rows[0].cur==USM_FPS_DEFAULT&&usm_fps_mode_native(s_perf_rows[0].cur)&&usm_fps_mode_cap(s_perf_rows[0].cur)==60&&!usm_fps_mode_interp(s_perf_rows[0].cur));
++ load_settings();assert(s_perf_rows[0].cur==USM_FPS_DEFAULT); /* no existing file */
+  assert(s_graphics_rows[9].cur==0&&s_graphics_rows[10].cur==USM_QUALITY_DEFAULT&&s_graphics_rows[11].cur==1&&s_graphics_rows[12].cur==0);
+  assert(options_startup_mobile_value("mobile_resolution")==USM_QUALITY_DEFAULT&&options_startup_mobile_value("visual_preset")==1&&options_startup_mobile_value("color_grade")==0);
+  assert(options_startup_mobile_value("badkey")==-1&&options_startup_mobile_value(NULL)==-1);
+@@ -63,9 +65,10 @@
+ 
+  FILE *old=fopen(USM_DIR "settings.ini","a");assert(old);fputs("\nfps_cap=2\nframe_gen=1\n",old);assert(!fclose(old));
+  reset_defaults();load_settings();assert(s_perf_rows[0].cur==1&&s_perf_rows[1].cur==0);
++ s_perf_rows[0].cur=1;assert(save_settings());reset_defaults();assert(s_perf_rows[0].cur==USM_FPS_DEFAULT);load_settings();assert(s_perf_rows[0].cur==1); /* preserve explicit 30 FPS */
+  s_perf_rows[0].cur=2;assert(save_settings());reset_defaults();load_settings();assert(s_perf_rows[0].cur==2);
+  s_perf_rows[0].cur=3;assert(save_settings());reset_defaults();load_settings();assert(s_perf_rows[0].cur==3);
+- reset_defaults();assert(save_settings());assert(options_startup_mobile_value("visual_preset")==1&&options_startup_mobile_value("color_grade")==0);assert(options_get_color_grade()==1); /* explicitly saved/restart */
++ reset_defaults();assert(s_perf_rows[0].cur==USM_FPS_DEFAULT&&save_settings());load_settings();assert(s_perf_rows[0].cur==USM_FPS_DEFAULT);assert(options_startup_mobile_value("visual_preset")==1&&options_startup_mobile_value("color_grade")==0);assert(options_get_color_grade()==1); /* explicitly saved/restart */
+  printf("Appended rows, defaults, %u malformed lines rejected, settings atomic roundtrip, last valid duplicate, reset, cached saved grade PASS\n",n);return 0;
+ }
+ '''
+--- a/simulator-smoke/test_quality.c
++++ b/simulator-smoke/test_quality.c
+@@ -36,6 +36,7 @@
+   CHECK(usm_fps_mode_cap(x)==(i==0?20:i<=2?30:60));
+  }
+  CHECK(usm_fps_pref_load(999)==1&&usm_fps_pref_save(999)==1);
++ CHECK(USM_FPS_DEFAULT==3&&usm_fps_mode_native(USM_FPS_DEFAULT)&&!usm_fps_mode_interp(USM_FPS_DEFAULT)&&usm_fps_mode_cap(USM_FPS_DEFAULT)==60&&usm_fps_pref_save(USM_FPS_DEFAULT)==4);
+  for(int mask=0;mask<8;mask++)for(unsigned ready=0;ready<4;ready++){
+   bool m=mask&1,w=mask&2,p=mask&4;
+   CHECK(usm_interp_can_present(m,w,p,33333,ready)==(mask==7&&ready>=2));

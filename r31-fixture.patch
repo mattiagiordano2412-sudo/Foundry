@@ -1,0 +1,24 @@
+--- a/simulator-smoke/shell_fixture.m
++++ b/simulator-smoke/shell_fixture.m
+@@ -407,13 +407,19 @@
+   tap(overlay,CGPointMake(CGRectGetMidX(kickBox),CGRectGetMidY(kickBox)));
+   BOOL crimeKick=!CGRectIsEmpty(kickBox)&&guestFrame().buttons==(PADBIT(0)|PADBIT(2));
+   endTouch(overlay,crimeHeld);BOOL crimeReleased=!guestFrame().buttons;
+-  crimeObserved=NO;BOOL crimeCleared=overlay.visibleActionCount==5;
++  /* The synthetic engine publishes no per-frame motion while PNG capture
++     encodes the screenshot. Real gameplay refreshes this observation each
++     frame; explicitly refresh the unchanged ground state so the crime-clear
++     assertion cannot be confounded by the 250ms stale-hero fallback. */
++  BOOL crimeMotionWasFresh=usm_pad_spider_known();
++  usm_pad_observe_swing(0);
++  crimeObserved=NO;BOOL crimeCleared=usm_pad_spider_known()&&!usm_pad_actual_combat()&&overlay.visibleActionCount==5;
+   crimeObserved=YES;loading=YES;BOOL crimeLoading=overlay.visibleActionCount==0;loading=NO;
+   modal=YES;BOOL crimeModal=overlay.visibleActionCount==0;modal=NO;
+   direct=YES;usm_pad_context_scene(true,false);BOOL crimeMenu=overlay.visibleActionCount==0;direct=NO;usm_pad_context_scene(false,false);
+   usm_pad_observe_swing(0);usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.375f);BOOL crimeEscape=overlay.visibleActionCount==2;
+   BOOL crimeControls=crimeIdle&&crimeReveal&&crimeHeldStable&&crimePunch&&crimeKick&&crimeReleased&&crimeCleared&&crimeLoading&&crimeModal&&crimeMenu&&crimeEscape&&crimeScreenshot;
+-  NSDictionary *crimePhases=@{@"idle":@(crimeIdle),@"revealed_before_attacker":@(crimeReveal),@"held_input_unchanged":@(crimeHeldStable),@"punch":@(crimePunch),@"kick":@(crimeKick),@"released":@(crimeReleased),@"cleared":@(crimeCleared),@"loading":@(crimeLoading),@"modal":@(crimeModal),@"menu":@(crimeMenu),@"escape":@(crimeEscape),@"screenshot":@(crimeScreenshot)};
++  NSDictionary *crimePhases=@{@"idle":@(crimeIdle),@"revealed_before_attacker":@(crimeReveal),@"held_input_unchanged":@(crimeHeldStable),@"punch":@(crimePunch),@"kick":@(crimeKick),@"released":@(crimeReleased),@"cleared":@(crimeCleared),@"motion_fresh_before_clear":@(crimeMotionWasFresh),@"loading":@(crimeLoading),@"modal":@(crimeModal),@"menu":@(crimeMenu),@"escape":@(crimeEscape),@"screenshot":@(crimeScreenshot)};
+   fixtureControlSelected=NO;resetWorld(overlay);
+ 
+   /* Real UIKit map element and native pad pulse; prove modal/loader precedence. */

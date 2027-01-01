@@ -1,0 +1,8 @@
+[
+  {
+    "path": "simulator-smoke/shell_fixture.m",
+    "before": "52640e9a990de6c6b53b57c9eab7f3a1726ecffb7f933ad7d0fff908fe44f13c",
+    "after": "869ea9aa2431cb94cd35e5653c761613636efe4bce3d50ddf47e6610a91ce4b1",
+    "bytes": 53296
+  }
+]
