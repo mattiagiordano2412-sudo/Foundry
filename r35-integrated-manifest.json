@@ -74,7 +74,7 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "6e24d91983bde878e983b5fb5871cd91f8c050b2a780fa5874f129b713549d75",
-    "after": "a872311b4f6434705c156d9f9d5bb15730f5c654b3f06997e5c8fe29aee32802",
+    "after": "7c52a1931d837f2898b3ef411a5ba9405fd4acfe1683f975e40b667d124595cf",
     "bytes": 12311
   },
   {
@@ -86,8 +86,8 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
     "before": "666b66dfe93601e4db7a674e2a5cfb0707c0c52a83830880979014f8b833e908",
-    "after": "f47dd52d5995578137a8686a3742c774abc8f6b87e88fb801d8507de68e65ad2",
-    "bytes": 197315
+    "after": "642e397042ea37f4ed79ac50414fbab07f2ffafc82f501ef42bfbbb71cae3be1",
+    "bytes": 198414
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c",
@@ -106,6 +106,12 @@
     "before": "0b8fdf4df45b3214f7cad2685ebc2220ee4afdd0a270fe82253842fd04442e6b",
     "after": "529f7902ad239cd62099fc96f6336b95891634a56a562efc276155c2b832b490",
     "bytes": 10025
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/r11_hud_geometry.h",
+    "before": "c1b9d00cdf4f46d53d5b40beb42ffa724f209c5bae32c8dd5e3cf70a71b8a73a",
+    "after": "60e78a4235955bec13b8e9a8343f500dc7e98059cc5c8d298b68a14e163220ea",
+    "bytes": 3298
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/widescreen.c",
@@ -166,6 +172,12 @@
     "before": "edaa877e1d377bab9d1926a55ac3869fa563df0fb67a2ab6ce0ad018c0c96166",
     "after": "9fbbe7bc567832c5a867dd33a6da6a036d8bbe95e3eb59a625343f58ad259f25",
     "bytes": 2221
+  },
+  {
+    "path": "simulator-smoke/test_loading_title_geometry.c",
+    "before": "64ec98eb803d4038680ff8a66d06100e8c46071f3f596d890be3de43fbd5c992",
+    "after": "cc1bc092ab990dc1ca5271b43c9a4d9f4e91b1893676dc917c4c027af85b4b70",
+    "bytes": 2985
   },
   {
     "path": "simulator-smoke/test_native_foreground_failures.py",

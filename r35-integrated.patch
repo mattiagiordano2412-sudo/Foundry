@@ -350,6 +350,17 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
    },
    {
      "phase": "pre",
+@@ -116,8 +116,8 @@
+   {
+     "phase": "pre",
+     "path": "ios-runtime-draft/r11_hud_geometry.h",
+-    "sha256": "c1b9d00cdf4f46d53d5b40beb42ffa724f209c5bae32c8dd5e3cf70a71b8a73a",
+-    "bytes": 2258
++    "sha256": "60e78a4235955bec13b8e9a8343f500dc7e98059cc5c8d298b68a14e163220ea",
++    "bytes": 3298
+   },
+   {
+     "phase": "pre",
 @@ -146,8 +146,8 @@
    {
      "phase": "pre",
@@ -386,8 +397,8 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "666b66dfe93601e4db7a674e2a5cfb0707c0c52a83830880979014f8b833e908",
 -    "bytes": 196481
-+    "sha256": "f47dd52d5995578137a8686a3742c774abc8f6b87e88fb801d8507de68e65ad2",
-+    "bytes": 197315
++    "sha256": "642e397042ea37f4ed79ac50414fbab07f2ffafc82f501ef42bfbbb71cae3be1",
++    "bytes": 198414
    },
    {
      "phase": "post",
@@ -467,8 +478,12 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMA
 diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
-@@ -1546,6 +1546,9 @@
+@@ -1544,8 +1544,13 @@
+ }
+ 
  #include "combat_engagement.h"
++#include "hud_placement.h"
++static uint64_t radar_busy_at; /* owner thread, native timer or pursuit presentation */
  static USMEngagementSampler radar_engagement_sampler;
  static bool radar_cue_read(void*opaque,uint32_t addr,void*out,uint32_t n){(void)opaque;if(!title_mem(addr,n))return false;memcpy(out,H(addr),n);return true;}
 +static bool sonar_world_allowed(void){
@@ -477,7 +492,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
  void f_641990(Ctx* c) {  /* DrawRadar(this = widget), thiscall */
      uint32_t w = c->ecx;
      Hud h;
-@@ -1553,7 +1556,7 @@
+@@ -1553,7 +1558,7 @@
      uint32_t anim = LD32(w + 0x3A0);
      if (!LD8(w + 0x3A8) && !(anim && LD8(anim + 0x2D))) {
  #if defined(USM_SONAR_NATIVE_RADAR)
@@ -486,7 +501,28 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
  #endif
        fo_641990(c); return;
      }
-@@ -1577,12 +1580,14 @@
+@@ -1569,7 +1574,19 @@
+          +14/+18 are center (512,380), NOT a packed vertex array. The radar's
+          exact callsite also translates its own viewport and compass quads. */
+       float cx=LDF32(panel+0x14),cy=LDF32(panel+0x18);
+-      if(isfinite(cx)&&isfinite(cy)&&cx>400.f&&cx<640.f&&cy>300.f&&cy<460.f){g_radar_yoff=UnY(&h,usm_r11_radar_center(usm_layout_radar_center()))-cy;}
++      if(isfinite(cx)&&isfinite(cy)&&cx>400.f&&cx<640.f&&cy>300.f&&cy<460.f){
++       g_radar_yoff=UnY(&h,usm_r11_radar_center(usm_layout_radar_center()))-cy;
++       /* Only the exact original radar geometry can use the corner path.
++          Respect native mission/pursuit timers, real safe area and touch keys. */
++#if defined(USM_SONAR_NATIVE_RADAR)
++       uint64_t now=usm_now_ns();uint32_t rs=0,ri=0;USMHUDGeometry g={0};USMR35RadarCorner corner;
++       bool busy=radar_busy_at&&now>=radar_busy_at&&now-radar_busy_at<500000000ull;
++       if(sonar_world_allowed()&&usm_free_mode_active()&&!busy&&!usm_original_race_active_key(&rs,&ri)&&fabsf(cx-512.f)<.1f&&fabsf(cy-380.f)<.1f&&usm_pad_hud_geometry_snapshot(&g)&&g.kind==1&&g.count<=USM_HUD_KEYS&&usm_r35_radar_corner(h.sx,h.sy,(g.safe.x+g.safe.w)*.5f,g.safe.y/1.5f,usm_layout_radar_center(),&corner)){
++        USMHUDRect box={2.f*corner.l,1.5f*corner.t,2.f*(corner.r-corner.l),1.5f*(corner.b-corner.t)};
++        if(hud_rect_clear(&g,box)){off=corner.dx;g_radar_yoff=corner.dy;}
++       }
++#endif
++      }
+ #ifdef USM_HOST
+       static unsigned count;if(count++<8)vlog("[R9RADAR] anchor=%.2f %.2f yoff=%.2f\n",(double)cx,(double)cy,(double)g_radar_yoff);
+ #endif
+@@ -1577,12 +1594,14 @@
      
  #if defined(USM_SONAR_NATIVE_RADAR)
      memset(&sonar_capture,0,sizeof sonar_capture);
@@ -503,7 +539,23 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
      sonar_capture_active=false;
  #endif
      crime_radar_scope=crime_radar_view_valid=false;g_radar_yoff=previous;
-@@ -2703,6 +2708,15 @@
+@@ -1600,6 +1619,7 @@
+     if (!w || !HUD_BB(h) || !LD32(w + 0x04)) { fo_615b90(c); return; }
+     uint32_t anim = LD32(w + 0x20);
+     if (!LD8(w + 0x2A) && !(anim && LD8(anim + 0x2D))) { fo_615b90(c); return; }
++    radar_busy_at=usm_now_ns();
+     float x = LDF32(w + 0x2C);  /* the timer's configured horizontal anchor */
+     WITH_OFFSET(fo_615b90, edge_offset(&h, x, x));
+ }
+@@ -1611,6 +1631,7 @@
+     if (!w || !HUD_BB(h) || !LD8(w)) { fo_628350(c); return; }
+     uint32_t panel = LD32(w + 0x08);
+     if (!panel) { fo_628350(c); return; }
++    radar_busy_at=usm_now_ns();
+     WITH_OFFSET(fo_628350, panel_edge_offset(&h, panel));
+ }
+ 
+@@ -2703,6 +2724,15 @@
   else if(panel_mini_mask==pair)panel_punchkick_seen=now;
  }
  bool usm_panel_recent_punchkick(void){uint64_t t=panel_punchkick_seen,n=usm_now_ns();return t&&n>=t&&n-t<=650000000ull;}
@@ -519,7 +571,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
  void f_77afe0(Ctx*c){
  #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
   wd_hub_quad(c); /* exact original unlock_menu visible panel; no fabricated menu */
-@@ -2716,8 +2730,8 @@
+@@ -2716,8 +2746,8 @@
      black arrow and white tail-call arrow. Exact meter owner and child
      membership only; hide nothing before UIKit proves a live replacement. */
   if(title_mem(c->esp,20)&&LD32(c->esp)==0x6160ccu&&hp_name_prefix(c->esi,"FT_")){
@@ -530,6 +582,15 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
     bool child=false;for(unsigned i=0x8;i<=0x44;i+=4)if(LD32(meter+i)==c->esi)child=true;
     if(child){usm_pad_escape_original_panel(meter,LDF32(meter+0x50),LDF32(meter+0x60),LDF32(meter+0x64));
      if(usm_pad_escape_replace(meter)){c->target=LD32(c->esp);c->esp+=4;return;}}
+@@ -3163,7 +3193,7 @@
+  if(!usm_registry_session_flush(generation)||!usm_free_registry_restore_checked()){usm_free_file_transition_end();return false;}
+  usm_mode_session_discard();usm_free_menu_reset(&r8_free_menu);usm_free_file_transition_end();
+  if(usm_free_mode_active())return false;
+- crime_clear();sonar_world_clear();usm_sonar_cancel();
++ radar_busy_at=0;crime_clear();sonar_world_clear();usm_sonar_cancel();
+  pthread_mutex_lock(&crime_lock);crime_completion=(UOCCState){0};crime_complete_visual=false;crime_attempt=0;
+  crime_at=crime_clip_at=crime_radar_at=race_at=0;crime_mesh=crime_palette=crime_bones=race_script=race_instance=0;crime_pending_instance=0;crime_pending_at=0;
+  pthread_mutex_unlock(&crime_lock);atomic_store(&crime_scope_free,false);
 diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
@@ -600,6 +661,28 @@ diff --git a/r11-overrides/pre/ios-runtime-draft/fps60.c b/r11-overrides/pre/ios
      usm_pad_guest_frame();
      int slot=usm_pad_context_mode()==USM_TOUCH_WORLD?usm_hero_observe():-1;
      static int last_slot=-2;
+diff --git a/r11-overrides/pre/ios-runtime-draft/r11_hud_geometry.h b/r11-overrides/pre/ios-runtime-draft/r11_hud_geometry.h
+--- a/r11-overrides/pre/ios-runtime-draft/r11_hud_geometry.h
++++ b/r11-overrides/pre/ios-runtime-draft/r11_hud_geometry.h
+@@ -34,4 +34,18 @@
+  if(!isfinite(old)||old<90.f||old>100.f)old=92.f;
+  return 205.f+old-92.f;
+ }
++/* R35: exact measured native radar viewport x458..567/y336..425,
++ * frame art extends roughly six units beyond it. Keep the original size,
++ * bring the whole widget into the actual safe top-right corner in quiet
++ * Free Roam; the established mid-right position is retained for mission HUD. */
++typedef struct {float dx,dy,l,t,r,b;} USMR35RadarCorner;
++static inline bool usm_r35_radar_corner(float hx,float hy,float safeRight,float safeTop,float old,USMR35RadarCorner*out){
++ if(!out||!isfinite(hx)||!isfinite(hy)||!isfinite(safeRight)||!isfinite(safeTop)||hx<.25f||hx>1.f||hy<.25f||hy>1.f||safeRight<440.f||safeRight>640.f||safeTop<0.f||safeTop>120.f)return false;
++ if(!isfinite(old)||old<90.f||old>100.f)old=92.f;
++ float right=safeRight-12.f,top=safeTop+12.f+(old-90.f);
++ float dx=320.f+(right-320.f)/hx-573.f,dy=240.f+(top-240.f)/hy-330.f;
++ float l=320.f+(452.f+dx-320.f)*hx,b=240.f+(431.f+dy-240.f)*hy;
++ if(!isfinite(dx)||!isfinite(dy)||l<350.f||b>safeTop+135.f)return false;
++ *out=(USMR35RadarCorner){dx,dy,l,top,right,b};return true;
++}
+ #endif
 diff --git a/r11-overrides/pre/ios-runtime-draft/widescreen.c b/r11-overrides/pre/ios-runtime-draft/widescreen.c
 --- a/r11-overrides/pre/ios-runtime-draft/widescreen.c
 +++ b/r11-overrides/pre/ios-runtime-draft/widescreen.c
@@ -1041,6 +1124,25 @@ diff --git a/simulator-smoke/test_engine_lifecycle_v2.c b/simulator-smoke/test_e
 + assert(f.starts==6);uint64_t e=usm_session_start_v2(&s,"/game","/save",640,360);assert(e==7);assert(usm_session_running_v2(&s,e));assert(usm_session_closing_v2(&s,e,true,"native exit"));assert(!usm_session_closed_v2(&s,e,"owner still live"));assert(f.observed==USM_SESSION_BLOCKED);assert(!usm_session_start_v2(&s,"/game","/save",640,360));pthread_mutex_destroy(&s.lock);pthread_mutex_destroy(&s.activity_lock);
   puts("PASS 6 coordinator fixture sessions, stale generation and incomplete cleanup rejected; renderer drain foreground protected");return 0;
  }
+diff --git a/simulator-smoke/test_loading_title_geometry.c b/simulator-smoke/test_loading_title_geometry.c
+--- a/simulator-smoke/test_loading_title_geometry.c
++++ b/simulator-smoke/test_loading_title_geometry.c
+@@ -32,6 +32,15 @@
+  }
+  USMR19Loading r;assert(!usm_r19_loading_layout(NAN,1,0,0,0,&r));
+  assert(!usm_r19_loading_layout(1,1,0,-1,0,&r));
++ /* Exact native radar bounds; safe inset remains intact on notched screens. */
++ USMR35RadarCorner radar;
++ for(float hx=.5f;hx<=1.f;hx+=.125f) for(float right=540.f;right<=640.f;right+=20.f){
++  assert(usm_r35_radar_corner(hx,1.f,right,0.f,92.f,&radar));
++  assert(fabsf(radar.r-(right-12.f))<.001f&&fabsf(radar.t-14.f)<.001f);
++  assert(fabsf((radar.r-radar.l)-121.f*hx)<.001f&&radar.b<=135.f);
++  assert(fabsf(320.f+(573.f+radar.dx-320.f)*hx-radar.r)<.001f);
++ }
++ assert(!usm_r35_radar_corner(NAN,1.f,640.f,0.f,92.f,&radar));
+  WDState s={0};wd_title_visible(&s,true,1000000000);
+  assert(fabsf(wd_angle(&s,2000000000)-.471238898f)<.00001f);
+  assert(wd_showcase_blend(0)==0&&wd_showcase_blend(6300000000ull)==1&&wd_showcase_blend(9000000000ull)==0);
 diff --git a/simulator-smoke/test_native_foreground_failures.py b/simulator-smoke/test_native_foreground_failures.py
 new file mode 100644
 --- /dev/null
