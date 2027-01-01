@@ -1,0 +1,239 @@
+diff --git a/port-input/tests/traversal_camera_gate.c b/port-input/tests/traversal_camera_gate.c
+--- a/port-input/tests/traversal_camera_gate.c
++++ b/port-input/tests/traversal_camera_gate.c
+@@ -1,4 +1,5 @@
+ #include "pad.h"
++#include "physical_gamepad.h"
+ #include <assert.h>
+ #include <stdio.h>
+ #include <time.h>
+@@ -22,8 +23,13 @@
+  assert(usm_pad_camera_begin_traversal(1,t+NS(5))&&usm_pad_traversal_camera_owned(1));usm_pad_camera_delta(1,7,0,t+NS(6));assert(frame(t+NS(6)).rx>0&&usm_orbit_hold_live());
+  /* Actual native state loss invalidates cached/queued same-thumb look now,
+     but does not recenter a gaze already delivered before release. */
+- usm_pad_observe_swing(0);assert(!usm_pad_guest_snapshot_ex(t+NS(7),true,true).rx&&usm_orbit_hold_live()&&!usm_pad_traversal_camera_owned(1));
+- usm_pad_observe_swing(1);assert(!usm_pad_traversal_camera_owned(1)&&usm_pad_traversal_camera_allowed(1,t+NS(8)));assert(usm_pad_camera_begin_traversal(1,t+NS(8))&&usm_pad_traversal_camera_owned(1));usm_pad_camera_delta(1,0,8,t+NS(9));meter();
++ usm_pad_observe_swing(0);assert(!usm_pad_guest_snapshot_ex(t+NS(7),true,true).rx&&usm_orbit_hold_live()&&usm_pad_traversal_camera_owned(1));
++ assert(usm_pad_traversal_camera_allowed(1,t+NS(7)));
++ usm_pad_camera_delta(1,0,0,t+NS(7)); // UIKit confirms new anchor
++ usm_pad_camera_delta(1,0,8,t+NS(8));assert(frame(t+NS(8)).ry>0);
++ usm_pad_observe_swing(1);assert(usm_pad_traversal_camera_owned(1)&&usm_pad_traversal_camera_allowed(1,t+NS(8)));
++ usm_pad_camera_delta(1,0,0,t+NS(8)); // observed reattachment
++ usm_pad_camera_delta(1,0,8,t+NS(9));meter();
+  assert(!usm_pad_guest_snapshot_ex(t+NS(9),true,true).ry&&!usm_pad_traversal_camera_allowed(1,t+NS(9)));
+  assert(usm_pad_snapshot().buttons&R); /* genuine raw R2 preserved */
+  /* Native escape does not cancel a dedicated look finger. */
+@@ -66,8 +72,22 @@
+   usm_pad_camera_delta(31,0,8,t+interval+1);
+   usm_pad_observe_swing(transient?-1:0);
+   USMPad zero=usm_pad_guest_snapshot_ex(t+interval+2,true,true);
+-  assert(!zero.rx&&!zero.ry&&usm_orbit_hold_live()&&!usm_pad_traversal_camera_owned(31));
+-  usm_pad_observe_swing(1);assert(usm_pad_camera_begin_traversal(31,t+interval+3));
++  assert(!zero.rx&&!zero.ry&&usm_orbit_hold_live());
++  assert(usm_pad_traversal_camera_owned(31)==!transient);
++  if(!transient){
++   assert(usm_pad_traversal_camera_allowed(31,t+interval+3));
++   usm_pad_camera_delta(31,0,0,t+interval+3);
++   usm_pad_camera_delta(31,0,8,t+interval+4);assert(frame(t+interval+4).ry>0);
++   usm_pad_observe_swing(0); // repeated non-swing telemetry may not eat look
++   usm_pad_camera_delta(31,8,0,t+interval+5);assert(frame(t+interval+5).rx>0);
++  }
++  usm_pad_observe_swing(1);
++  if(transient)assert(usm_pad_camera_begin_traversal(31,t+interval+6));
++  else{
++   assert(usm_pad_traversal_camera_owned(31));
++   // UI missed the detach+reattach: first stale sample must be dropped.
++   usm_pad_camera_delta(31,45,0,t+interval+6);
++  }
+   assert(!frame(t+2*interval).rx&&!frame(t+2*interval).ry);
+   usm_pad_camera_delta(31,0,8,t+2*interval+1);assert(frame(t+2*interval+1).ry>0);
+   usm_pad_button(90,USM_CENTER,true);assert(!usm_orbit_hold_live());
+@@ -87,5 +107,24 @@
+   if(mode==0)usm_pad_context_scene(true,false);else if(mode==1)usm_pad_context_movie(true);else if(mode==2)usm_pad_menu_set_open(true);else usm_pad_reset();
+   assert(!frame(t+NS(2)).rx&&!usm_pad_traversal_camera_allowed(5,t+NS(3))&&!usm_orbit_hold_live());
+  }
++ /* Dedicated free-strip and physical right-stick look never depend on
++    Spider rope telemetry or HUD hero slot: ground/run, ordinary air,
++    actual swing, release, Venom and post-pause all retain look authority. */
++ for(unsigned slot=0;slot<=4;slot+=4)for(int st=-1;st<=1;st++){
++  reset(st);t=now();usm_pad_hero_slot(slot);usm_pad_stick(55,0,.8f,.2f);
++  assert(usm_pad_camera_claim(56,false));
++  usm_pad_camera_delta(56,8,3,t+NS(1));USMPad look=frame(t+NS(1));
++  assert(look.lx>0&&look.rx>0&&look.ry>0&&usm_orbit_hold_live());
++  usm_pad_camera_end(56,true);usm_pad_release(55);
++  usm_pad_gamepad_disconnect();
++  usm_pad_gamepad_apply((USMGCState){.rx=.8f,.ry=-.5f},true);look=frame(t+NS(2));
++  assert(look.rx>0&&look.ry<0&&usm_orbit_hold_live());
++  usm_pad_menu_set_open(true);look=frame(t+NS(3));assert(!look.rx&&!look.ry);
++  usm_pad_menu_set_open(false);
++  usm_pad_gamepad_apply((USMGCState){0},true);
++  usm_pad_gamepad_apply((USMGCState){.rx=.8f,.ry=-.5f},true);look=frame(t+NS(4));
++  assert(look.rx>0&&look.ry<0);usm_pad_gamepad_disconnect();
++  assert(usm_pad_camera_claim(57,false));usm_pad_camera_delta(57,9,0,t+NS(5));assert(frame(t+NS(5)).rx>0);usm_pad_camera_end(57,true);
++ }
+  puts("Traversal camera: exact actual same R2 owner, attach/detach, foreign owner, escape, stale frame, dedicated look and release PASS");return 0;
+ }
+diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/port-input/USMTouchView.m
+--- a/r11-overrides/pre/port-input/USMTouchView.m
++++ b/r11-overrides/pre/port-input/USMTouchView.m
+@@ -245,7 +245,11 @@
+    if(!actual||epoch){v.slideZipInside=v.slideZipLit=NO;v.slideBoostInside=v.slideBoostLit=NO;}
+    if(v.role!=RoleButton||(v.action!=USM_SWING&&(v.action!=USM_JUMP||!mc_active().hold_swing)))continue;
+    if(cameraFromSwing&&cameraOwner==v.ident){
+-    usm_input_ui_v1()->camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;
++    if(!epoch&&usm_input_ui_r11_v1()->traversal_camera_owned(v.ident)&&usm_input_ui_r11_v1()->traversal_camera_allowed(v.ident,now)){
++     /* Native retained an already-delivered exact R2 camera owner.
++        Acknowledge this fresh physical anchor, not a movement sample. */
++     usm_input_ui_v1()->camera_delta(v.ident,0,0,now);
++    }else{usm_input_ui_v1()->camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
+    }
+    v.anchor=[touch locationInView:self];
+   }
+@@ -455,11 +459,11 @@
+    /* An actual R2 held by this same traversal contact is required, not
+       a different finger/controller or an unpromoted combined Jump. */
+    uint64_t lookNow=touchNow();
+-   if(traversalTouch&&(!actualSwing||meterTag||!usm_input_ui_r11_v1()->traversal_camera_allowed(v.ident,lookNow))){
++   if(traversalTouch&&(meterTag||!usm_input_ui_r11_v1()->traversal_camera_allowed(v.ident,lookNow))){
+     if(cameraOwner==v.ident){usm_input_ui_v1()->camera_end(v.ident,false);cameraOwner=0;cameraFromSwing=NO;cameraLastMove=0;}
+     v.anchor=p;continue;
+    }
+-   if(traversalTouch&&actualSwing&&contextMode==USM_TOUCH_WORLD&&!menuShown){
++   if(traversalTouch&&contextMode==USM_TOUCH_WORLD&&!menuShown){
+     BOOL owns=cameraOwner==v.ident,busy=cameraOwner&&!owns;float dx=0,dy=0;
+     if(owns&&!usm_input_ui_r11_v1()->traversal_camera_owned(v.ident)){
+      /* A native detach/reattach can occur between two UIKit timer ticks.
+diff --git a/r11-overrides/pre/port-input/pad.c b/r11-overrides/pre/port-input/pad.c
+--- a/r11-overrides/pre/port-input/pad.c
++++ b/r11-overrides/pre/port-input/pad.c
+@@ -480,9 +480,18 @@
+ int usm_pad_hero_slot_get(void){pthread_mutex_lock(&lock);int s=hero_slot;pthread_mutex_unlock(&lock);return s;}
+ void usm_pad_observe_swing(int state){
+  pthread_mutex_lock(&lock);
+- if(drag.traversal&&state!=1)clear_traversal_camera_locked();
+- if(touch_mode==USM_TOUCH_WORLD&&!menu_open&&(state==0||state==1)){swing_state=state;swing_seen=clock_ns();}
+- else{swing_state=-1;swing_seen=0;
++ int prior=swing_state;
++ bool known=touch_mode==USM_TOUCH_WORLD&&!menu_open&&(state==0||state==1);
++ uint64_t stamp=clock_ns();
++ if(known){
++  swing_state=state;swing_seen=stamp;
++  if(drag.traversal){
++   bool continuing=drag.owner&&drag.applied&&traversal_look_live_locked(drag.owner,stamp);
++   if(state!=1&&!continuing)clear_traversal_camera_locked();
++   else if(prior!=state&&continuing)reanchor_traversal_locked();
++  }
++ }
++ else{if(drag.traversal)clear_traversal_camera_locked();swing_state=-1;swing_seen=0;
+   for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].jump_since){
+    uint64_t owner=contacts[i].owner;contacts[i].active&=~BIT(USM_SWING);contacts[i].jump_since=0;contacts[i].jump_promoted=false;
+    unsigned n=0;for(unsigned j=0;j<edge_count[USM_SWING];j++)if(edges[USM_SWING][j].owner!=owner)edges[USM_SWING][n++]=edges[USM_SWING][j];edge_count[USM_SWING]=n;
+diff --git a/r11-overrides/pre/port-input/relative_drag.inc b/r11-overrides/pre/port-input/relative_drag.inc
+--- a/r11-overrides/pre/port-input/relative_drag.inc
++++ b/r11-overrides/pre/port-input/relative_drag.inc
+@@ -15,7 +15,7 @@
+  uint64_t owner,stamp,last_sample,sample_stamp,first_stamp;
+  float dx,dy;
+  int32_t x,y;
+- bool sampled,traversal,engaged,applied,prior_orbit;
++ bool sampled,traversal,engaged,applied,prior_orbit,reanchor_pending;
+ } drag;
+ static void clear_camera_locked(void){memset(&drag,0,sizeof drag);}
+ /* Cancelling a dedicated camera contact rolls back only its uncommitted
+@@ -23,16 +23,27 @@
+ static void clear_dedicated_camera_locked(void){
+  bool prior=drag.prior_orbit;clear_camera_locked();orbit_hold=prior;
+ }
+-/* Same-thumb look belongs only to a currently held native R2 contact.
+- * Actual Spider swing telemetry, not a held visual button or a different
+- * physical controller, authorizes this optional relative camera path. */
++/* A new same-thumb look still starts only on actual Spider swing and
++ * the exact active R2 owner. But after the guest has received that user's
++ * deliberate look, a fresh known non-swing sample may not steal the thumb.
++ * No acquisition before first attachment and no stale/unknown/QTE owner. */
+ static bool traversal_look_state_locked(uint64_t now){
+  return touch_mode==USM_TOUCH_WORLD&&!menu_open&&swing_state==1&&usm_motion_fresh(now,swing_seen)&&!ft_live_locked();
+ }
+ static bool traversal_look_live_locked(uint64_t owner,uint64_t now){
+- if(!owner||!traversal_look_state_locked(now))return false;
++ bool continuing=drag.traversal&&drag.applied&&drag.owner==owner&&swing_state==0&&
++  touch_mode==USM_TOUCH_WORLD&&!menu_open&&usm_motion_fresh(now,swing_seen)&&!ft_live_locked();
++ if(!owner||(!traversal_look_state_locked(now)&&!continuing))return false;
+  for(unsigned i=0;i<MAX_CONTACTS;i++)if(contacts[i].owner==owner)return (contacts[i].active&BIT(USM_SWING))!=0;
+  return false;
++}
++/* The owner survives the known detach/attach, but every pending/cached
++ * movement sample from the preceding state is discarded. Drop the next
++ * location delta (or consume an explicit zero from UIKit's fresh anchor)
++ * so two transitions missed by the UI timer cannot replay stale motion. */
++static void reanchor_traversal_locked(void){
++ drag.dx=drag.dy=0;drag.x=drag.y=0;drag.stamp=drag.first_stamp=drag.last_sample=drag.sample_stamp=0;
++ drag.sampled=false;drag.reanchor_pending=true;
+ }
+ static void clear_traversal_camera_locked(void){
+  /* Once a deliberate look reached the guest camera, losing R2 or the
+@@ -85,6 +96,7 @@
+  pthread_mutex_lock(&lock);
+  if(drag.owner==owner&&touch_mode==USM_TOUCH_WORLD&&!menu_open){
+   if(drag.traversal&&!traversal_look_live_locked(owner,now)){clear_traversal_camera_locked();pthread_mutex_unlock(&lock);return;}
++  if(drag.reanchor_pending){drag.reanchor_pending=false;pthread_mutex_unlock(&lock);return;}
+   if(drag.stamp&&(now<drag.stamp||now-drag.stamp>LOOK_MAX_AGE_NS)){
+    drag.dx=drag.dy=0;drag.first_stamp=0;
+   }
+diff --git a/simulator-smoke/shell_fixture.m b/simulator-smoke/shell_fixture.m
+--- a/simulator-smoke/shell_fixture.m
++++ b/simulator-smoke/shell_fixture.m
+@@ -544,14 +544,18 @@
+   moveTouch(overlay,swingFinger,staleLook);USMPad stale=guestFrame();BOOL staleOK=!CGPointEqualToPoint(staleLook,actualLook)&&stale.buttons==PADBIT(7)&&!stale.rx&&!stale.ry;
+   CGPoint freshLook=fixtureLookPoint(safe,staleLook,[overlay nativeBoostBox],zipKey);moveTouch(overlay,swingFinger,freshLook);USMPad fresh=guestFrame();
+   BOOL freshOK=!CGPointEqualToPoint(freshLook,staleLook)&&(fresh.rx||fresh.ry)&&fresh.buttons==PADBIT(7);
+-  usm_pad_observe_swing(0);(void)overlay.visibleActionCount;USMPad detached=guestFrame();BOOL detachOK=detached.buttons==PADBIT(7)&&!detached.rx&&!detached.ry;endTouch(overlay,swingFinger);
++  usm_pad_observe_swing(0);(void)overlay.visibleActionCount;USMPad detached=guestFrame();BOOL detachOK=detached.buttons==PADBIT(7)&&!detached.rx&&!detached.ry;
++  CGPoint continuedLook=fixtureLookPoint(safe,freshLook,CGRectZero,zipKey);
++  moveTouch(overlay,swingFinger,continuedLook);USMPad continued=guestFrame();
++  BOOL continuedOK=!CGPointEqualToPoint(continuedLook,freshLook)&&(continued.rx||continued.ry)&&continued.buttons==PADBIT(7);
++  endTouch(overlay,swingFinger);
+   fixtureControlSelected=NO;resetWorld(overlay);usm_pad_observe_swing(1);usm_pad_button(900,USM_SWING,true);(void)guestFrame();(void)overlay.visibleActionCount;
+   CGRect jumpKey=fixtureActionBox(safe,USM_UI_LIVE_SPIDER|USM_UI_LIVE_SWING,USM_JUMP);zipKey=fixtureActionBox(safe,USM_UI_LIVE_SPIDER|USM_UI_LIVE_SWING,USM_UI_WEBZIP);
+   CGPoint jumpCenter=CGPointMake(CGRectGetMidX(jumpKey),CGRectGetMidY(jumpKey));USMFixtureTouch *jumpFinger=beginTouch(overlay,jumpCenter);
+   CGPoint foreignLook=fixtureLookPoint(safe,jumpCenter,[overlay nativeBoostBox],zipKey);moveTouch(overlay,jumpFinger,foreignLook);USMPad foreign=guestFrame();
+   BOOL foreignOK=!CGRectIsEmpty(jumpKey)&&!CGPointEqualToPoint(foreignLook,jumpCenter)&&!foreign.rx&&!foreign.ry&&(foreign.buttons&PADBIT(7));
+-  BOOL traversalCamera=swingGeometry&&preOK&&appearedOK&&microOK&&liveOK&&staleOK&&freshOK&&detachOK&&foreignOK;
+-  NSDictionary *traversalPhases=@{@"geometry":@(swingGeometry),@"pre_attach":@(preOK),@"future_boost_geometry":@(appearedOK),@"micro_reanchor":@(microOK),@"live_same_owner":@(liveOK),@"stale_detach":@(staleOK),@"fresh_reacquire":@(freshOK),@"detached":@(detachOK),@"foreign_r2":@(foreignOK),
++  BOOL traversalCamera=swingGeometry&&preOK&&appearedOK&&microOK&&liveOK&&staleOK&&freshOK&&detachOK&&continuedOK&&foreignOK;
++  NSDictionary *traversalPhases=@{@"geometry":@(swingGeometry),@"pre_attach":@(preOK),@"future_boost_geometry":@(appearedOK),@"micro_reanchor":@(microOK),@"live_same_owner":@(liveOK),@"stale_detach":@(staleOK),@"fresh_reacquire":@(freshOK),@"detached":@(detachOK),@"continued_after_detach":@(continuedOK),@"foreign_r2":@(foreignOK),
+     @"pre_bits":@(preAttach.buttons),@"micro_bits":@(micro.buttons),@"live_bits":@(liveLook.buttons),@"live_rx":@(liveLook.rx),@"live_ry":@(liveLook.ry),@"stale_rx":@(stale.rx),@"stale_ry":@(stale.ry),@"fresh_rx":@(fresh.rx),@"fresh_ry":@(fresh.ry),@"foreign_rx":@(foreign.rx),@"foreign_ry":@(foreign.ry)};
+   endTouch(overlay,jumpFinger);usm_pad_cancel(900);resetWorld(overlay);
+   resetWorld(overlay);usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.375f);BOOL escape=overlay.visibleActionCount==2;
+--- a/r11-overrides/manifest.json
++++ b/r11-overrides/manifest.json
+@@ -32,14 +32,14 @@
+   {
+     "phase": "pre",
+     "path": "port-input/relative_drag.inc",
+-    "sha256": "70a1ea42255188ee7d2faaa133d24dc40511be66f00f88574e559d3622575b01",
+-    "bytes": 7393
++    "sha256": "0acef2d23243c9b74b6232d49de4894583e4cdc350186979e2bfcd016493f5e0",
++    "bytes": 8266
+   },
+   {
+     "phase": "pre",
+     "path": "port-input/pad.c",
+-    "sha256": "efb18d5e522a6d6e69767c25533539058fe5ad64b2365731c83430ad35ad28e3",
+-    "bytes": 39213
++    "sha256": "6f9c631d21cf1f5a686395ff5707c5507fa2816358126aeb427d4220cb3f2a8e",
++    "bytes": 39515
+   },
+   {
+     "phase": "pre",
+@@ -50,8 +50,8 @@
+   {
+     "phase": "pre",
+     "path": "port-input/USMTouchView.m",
+-    "sha256": "041394f9f89a3a5aed728e87d2b3ac99a07ee58dd10399ff4b18422556b26a4e",
+-    "bytes": 53337
++    "sha256": "cbcebf0937c38931bc74c359bac622cf2e4e524baeae2260851a66638ad79b62",
++    "bytes": 53648
+   },
+   {
+     "phase": "pre",

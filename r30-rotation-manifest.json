@@ -1,0 +1,38 @@
+[
+  {
+    "path": "port-input/tests/traversal_camera_gate.c",
+    "before": "16eed813cf4419bcae4d738e764f2fe315d8b1f3102d88799920b3b6a4b06b75",
+    "after": "87c5ffdaab3379c1d2a6b3cfa2981f0ea4edc40d089c377a5e0bf28619f84c67",
+    "bytes": 9736
+  },
+  {
+    "path": "r11-overrides/pre/port-input/USMTouchView.m",
+    "before": "041394f9f89a3a5aed728e87d2b3ac99a07ee58dd10399ff4b18422556b26a4e",
+    "after": "cbcebf0937c38931bc74c359bac622cf2e4e524baeae2260851a66638ad79b62",
+    "bytes": 53648
+  },
+  {
+    "path": "r11-overrides/pre/port-input/pad.c",
+    "before": "efb18d5e522a6d6e69767c25533539058fe5ad64b2365731c83430ad35ad28e3",
+    "after": "6f9c631d21cf1f5a686395ff5707c5507fa2816358126aeb427d4220cb3f2a8e",
+    "bytes": 39515
+  },
+  {
+    "path": "r11-overrides/pre/port-input/relative_drag.inc",
+    "before": "70a1ea42255188ee7d2faaa133d24dc40511be66f00f88574e559d3622575b01",
+    "after": "0acef2d23243c9b74b6232d49de4894583e4cdc350186979e2bfcd016493f5e0",
+    "bytes": 8266
+  },
+  {
+    "path": "simulator-smoke/shell_fixture.m",
+    "before": "82c18d59aad1d313e794b36dc1a9ceda9a7c730c813314dd0aa1516ef7318864",
+    "after": "52640e9a990de6c6b53b57c9eab7f3a1726ecffb7f933ad7d0fff908fe44f13c",
+    "bytes": 52816
+  },
+  {
+    "path": "r11-overrides/manifest.json",
+    "before": "64751a77297664d8aaeb03f99d7eb9b5f15393feadda77c696548d3b2bd80748",
+    "after": "46305306b344dbfc028ff3ace01f716f61a19485f359699d9fb5c62402c126bb",
+    "bytes": 12310
+  }
+]
