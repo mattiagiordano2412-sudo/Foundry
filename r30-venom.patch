@@ -1,0 +1,218 @@
+--- /dev/null
++++ b/port-runtime/wardrobe/venom_pursuit_native.h
+@@ -0,0 +1,64 @@
++#pragma once
++/* Native CITY_ARENA global event, separate from the eight streamed district
++ * catalog entries. Original f_5d1ea0 installs manager+0x14; f_5e13d0 accepts
++ * district 0 for this global table. Only VMG_HOT_PURSUIT's original single
++ * record is eligible. No network identifiers, guessed district, synthetic
++ * actor or guest write can originate here. */
++#include "original_catalog.h"
++#define USM_PURSUIT_GROUP "vmg_hot_pursuit"
++#define USM_PURSUIT_LABEL "vmg_hot_pursuit_00"
++typedef struct {
++ uint32_t manager,global,group,record,group_name,label_name;
++} USMVenomPursuitProof;
++static inline bool usm_venom_pursuit_match(const USMVenomPursuitProof*a,const USMVenomPursuitProof*b){
++ return a&&b&&a->manager==b->manager&&a->global==b->global&&a->group==b->group&&a->record==b->record&&a->group_name==b->group_name&&a->label_name==b->label_name;
++}
++static inline bool usm_venom_pursuit_once(USMOriginalRead r,void*c,USMVenomPursuitProof*out){
++ if(!out)return false;
++ USMVenomPursuitProof v={0};uint32_t groups;uint16_t count;
++ if(!uo_u32(r,c,USM_ORIGINAL_MANAGER_SLOT,0,&v.manager)||!uo_u32(r,c,v.manager,0x14,&v.global)||
++    !uo_u32(r,c,v.global,0x38,&groups)||!uo_u16(r,c,v.global,0x3c,&count)||!count||count>USM_ORIGINAL_MAX_GROUPS)return false;
++ unsigned hits=0;
++ for(unsigned i=0;i<count;i++){
++  uint32_t g,name;char text[USM_ORIGINAL_NAME_CAP];
++  if(!uo_add(groups,i*0x34u,0x34,&g)||!uo_u32(r,c,g,0x18,&name)||!uo_name_at(r,c,name,text))return false;
++  if(!uo_name_equal(text,USM_PURSUIT_GROUP))continue;
++  uint16_t nr;uint32_t flags,marker,record_flags,label,nn;char lt[USM_ORIGINAL_NAME_CAP];
++  if(++hits!=1||!uo_u16(r,c,g,0xc,&nr)||nr!=1u||!uo_u32(r,c,g,0x28,&flags)||flags!=0x80005000u||
++     !uo_u32(r,c,g,8,&v.record)||!uo_u32(r,c,v.record,0,&marker)||marker!=0x31415926u||
++     !uo_u32(r,c,v.record,0x54,&record_flags)||record_flags!=0x18u||
++     !uo_u32(r,c,v.record,0x40,&nn)||nn!=0u||
++     !uo_u32(r,c,v.record,0x18,&label)||!uo_name_at(r,c,label,lt)||!uo_name_equal(lt,USM_PURSUIT_LABEL))return false;
++  v.group=g;v.group_name=name;v.label_name=label;
++ }
++ if(hits!=1)return false;
++ *out=v;return true;
++}
++static inline bool usm_venom_pursuit_catalog(USMOriginalRead r,void*c,USMVenomPursuitProof*out){
++ if(!out)return false;
++ memset(out,0,sizeof *out);USMVenomPursuitProof a,b;
++ if(!usm_venom_pursuit_once(r,c,&a)||!usm_venom_pursuit_once(r,c,&b)||!usm_venom_pursuit_match(&a,&b))return false;
++ *out=a;return true;
++}
++/* f_5ddd80 reads actual owner hero +8c controller +420; native type2 selects
++ * bit14 (Venom) in group flags. This is separate from preview and HUD art. */
++static inline bool usm_venom_pursuit_actor(USMOriginalRead r,void*c,uint32_t world,uint32_t hero){
++ uint32_t native_world,h,n,vt,controller,type;
++ return world&&hero&&uo_u32(r,c,0x95c770u,0,&native_world)&&native_world==world&&
++  uo_u32(r,c,world,0x230u,&h)&&h==hero&&uo_u32(r,c,world,0x238u,&n)&&n==1u&&
++  uo_u32(r,c,hero,0,&vt)&&vt==0x8846d0u&&uo_u32(r,c,hero,0x8cu,&controller)&&
++  uo_u32(r,c,controller,0x420u,&type)&&type==2u;
++}
++static inline bool usm_venom_pursuit_idle(USMOriginalRead r,void*c,const USMVenomPursuitProof*p){
++ USMOriginalStage st;uint32_t m;uint8_t ending,blocked;
++ return p&&usm_original_stage_observe(r,c,&st)&&!st.active&&!st.busy&&!st.queued&&
++  uo_u32(r,c,USM_ORIGINAL_MANAGER_SLOT,0,&m)&&m==p->manager&&
++  uo_bytes(r,c,m,0x50,&ending,1)&&!ending&&uo_bytes(r,c,m,0xcc,&blocked,1)&&!blocked;
++}
++static inline bool usm_venom_pursuit_queued(USMOriginalRead r,void*c,const USMVenomPursuitProof*p){
++ USMOriginalStage st;uint32_t m;char label[USM_ORIGINAL_NAME_CAP];
++ return p&&usm_original_stage_observe(r,c,&st)&&!st.active&&!st.busy&&st.queued&&
++  st.pending.district==0u&&st.pending.index==0u&&uo_name_equal(st.pending.group,USM_PURSUIT_GROUP)&&
++  uo_u32(r,c,USM_ORIGINAL_MANAGER_SLOT,0,&m)&&m==p->manager&&
++  uo_name_at(r,c,m+0xa8u,label)&&uo_name_equal(label,USM_PURSUIT_LABEL);
++}
+--- a/port-runtime/wardrobe/wardrobe_free_entry.inc
++++ b/port-runtime/wardrobe/wardrobe_free_entry.inc
+@@ -4,10 +4,13 @@
+ #include "stock_event_probe.h"
+ #include "wardrobe_bridge.h"
+ #include "rebel_native_asset.h"
++#include "venom_pursuit_native.h"
++/* Reset on every genuine isolated title entry, never by campaign/room. */
++static struct {uint64_t ready_at,next_at;unsigned attempts;bool accepted,active;} wd_pursuit;
+ static struct {WDStockScope seen;uint64_t domain,armed_at,seen_at,dispatched_at,candidate_at;uint32_t candidate_hero,dispatch_hero;int requested,actual;unsigned stage;bool swap_seen,swap_return;} wd_entry;
+ /* stage: 1 waiting, 2 original script queued, 3 verified, 4 failed. */
+ static uint64_t wd_entry_domain(void){const char*p=usm_free_prepared_path();if(!p)return 0;uint64_t h=UINT64_C(1469598103934665603);for(unsigned i=0;i<512;i++){unsigned char ch=(unsigned char)p[i];if(!ch)return h;h^=ch;h*=UINT64_C(1099511628211);}return 0;}
+-static void wd_entry_arm(void){unsigned r=usm_wardrobe_free_stock_choice();uint64_t dom=wd_entry_domain(),now=usm_now_ns();if(!dom||!now||r>WD_FREE_PREF_MAX||!usm_free_mode_active()||duo_role())return;pthread_mutex_lock(&wd_stock_lock);{/* usm_free_profile_arm invokes once per actual newly entered session, even with same path. */usm_rebel_native_disarm();memset(&wd_entry,0,sizeof wd_entry);wd_entry.domain=dom;wd_entry.requested=r;wd_entry.actual=-1;wd_entry.stage=1;wd_entry.armed_at=now;usm_wardrobe_native_invalidate(WD_MODE_FREE);usm_wardrobe_free_result(0,now);vlog("[FREE WARDROBE] title stock preference armed row=%u in isolated solo session\n",r);}pthread_mutex_unlock(&wd_stock_lock);}
++static void wd_entry_arm(void){unsigned r=usm_wardrobe_free_stock_choice();uint64_t dom=wd_entry_domain(),now=usm_now_ns();if(!dom||!now||r>WD_FREE_PREF_MAX||!usm_free_mode_active()||duo_role())return;pthread_mutex_lock(&wd_stock_lock);{/* usm_free_profile_arm invokes once per actual newly entered session, even with same path. */usm_rebel_native_disarm();memset(&wd_entry,0,sizeof wd_entry);memset(&wd_pursuit,0,sizeof wd_pursuit);wd_entry.domain=dom;wd_entry.requested=r;wd_entry.actual=-1;wd_entry.stage=1;wd_entry.armed_at=now;usm_wardrobe_native_invalidate(WD_MODE_FREE);usm_wardrobe_free_result(0,now);vlog("[FREE WARDROBE] title stock preference armed row=%u in isolated solo session\n",r);}pthread_mutex_unlock(&wd_stock_lock);}
+ static bool wd_entry_same(const WDStockScope*s){return wd_stock_live_scope(s)&&s->domain==wd_entry.domain&&s->mode==1;}
+ static bool wd_entry_read(void*unused,uint32_t a,void*out,size_t n){(void)unused;if(!title_mem(a,n))return false;memcpy(out,H(a),n);return true;}
+ static bool wd_entry_idle(void){USMStockMissionSnapshot snap;if(!usm_stock_mission_snapshot(wd_entry_read,NULL,&snap)||snap.active||snap.busy||!title_mem(snap.manager_token,0x81)||LD8(snap.manager_token+0x80))return false;return true;}
+@@ -111,3 +114,61 @@
+  a[0]=args_stock[row];uint32_t argok=guest_call(0x64e610u,1,a);a[0]=0;uint32_t commit=guest_call(0x64e740u,1,a);if(!(argok&255u)||!(commit&255u)){wd_entry_fail(now,"native script argument/commit");return true;}
+  vlog("[FREE WARDROBE] exact native set_hero_costume(str) queued row=%u; waiting for actual world swap and local mesh\n",row);return true;
+ }
++
++/* After the existing exact stock Venom swap and local mesh/HUD proof, ask
++ * the ordinary global mission scheduler to load its authored Hot Pursuit
++ * activity. The original script owns the pursuit meter, feeding/subduing
++ * signals, police/Sable encounters, cleanup, score and escalation. No
++ * police actor creation, script frame, profile or campaign field is written
++ * here. The original single global record has no world-position flag. */
++static bool wd_venom_pursuit_tick(Ctx*c){
++ if(!c||!usm_free_mode_active()||duo_role()||pthread_mutex_trylock(&wd_stock_lock))return false;
++ uint64_t now=usm_now_ns();WDStockScope s=wd_stock_scope(c);
++ if(wd_entry.stage!=3||wd_entry.requested!=WD_VENOM_PREF_ROW||wd_entry.actual!=WD_VENOM_PREF_ROW||
++    !wd_entry_same(&s)||!wd_stock_scope_match(&s,&wd_entry.seen)||s.hero!=wd_entry.seen.hero||
++    wd_current.costume!=WD_VENOM||!wd_current.free_mode||wd_current.world!=s.world||wd_current.hero!=s.hero||
++    !wd_stock_fresh(now,wd_current.at,180000000ull)||!usm_venom_pursuit_actor(wd_entry_read,NULL,s.world,s.hero)){
++  pthread_mutex_unlock(&wd_stock_lock);return false;
++ }
++ /* Observe only the actual authored active script, even if a real pursuit
++  * is already running. A different original active event is never ended
++  * or replaced. Native activity lifecycle owns any eventual recurrence. */
++ USMOriginalStage st;uint32_t type=0,script_at=0;char script[USM_ORIGINAL_NAME_CAP];
++ if(!usm_original_stage_observe(wd_entry_read,NULL,&st)){pthread_mutex_unlock(&wd_stock_lock);return false;}
++ if(st.active){
++  bool active=uo_u32(wd_entry_read,NULL,st.active_local,0xa8u,&type)&&type==16u&&
++   uo_u32(wd_entry_read,NULL,st.active_local,8u,&script_at)&&uo_name_at(wd_entry_read,NULL,script_at,script)&&uo_name_equal(script,USM_PURSUIT_GROUP);
++  if(active&&!wd_pursuit.active){wd_pursuit.active=true;wd_pursuit.accepted=true;vlog("[VENOM PURSUIT] native Hot Pursuit active, original script type 16\n");}
++  pthread_mutex_unlock(&wd_stock_lock);return false;
++ }
++ if(wd_pursuit.accepted||wd_pursuit.active||wd_pursuit.attempts>=2||st.busy||st.queued||now<wd_pursuit.next_at||!wd_entry_world()){
++  pthread_mutex_unlock(&wd_stock_lock);return false;
++ }
++ USMPad p=usm_pad_snapshot();if(p.buttons||abs(p.lx)>200||abs(p.ly)>200||abs(p.rx)>200||abs(p.ry)>200){
++  pthread_mutex_unlock(&wd_stock_lock);return false;
++ }
++ if(!wd_pursuit.ready_at){wd_pursuit.ready_at=now;pthread_mutex_unlock(&wd_stock_lock);return false;}
++ if(now<wd_pursuit.ready_at||now-wd_pursuit.ready_at<1000000000ull){pthread_mutex_unlock(&wd_stock_lock);return false;}
++ /* Bounded scans of the exact native global table, never the multiplayer
++  * district catalog. A failed read is not permission to guess a record. */
++ wd_pursuit.next_at=now+1000000000ull;
++ USMVenomPursuitProof a,b;
++ if(!usm_venom_pursuit_catalog(wd_entry_read,NULL,&a)||!usm_venom_pursuit_idle(wd_entry_read,NULL,&a)||
++    !usm_venom_pursuit_catalog(wd_entry_read,NULL,&b)||!usm_venom_pursuit_match(&a,&b)||
++    !usm_venom_pursuit_actor(wd_entry_read,NULL,s.world,s.hero)||!usm_venom_pursuit_idle(wd_entry_read,NULL,&a)){
++  pthread_mutex_unlock(&wd_stock_lock);return false;
++ }
++ wd_pursuit.attempts++;wd_pursuit.next_at=now+3000000000ull;
++ pthread_mutex_unlock(&wd_stock_lock);
++ /* 5c5a00 is the original mission scheduler queue used by its own script
++  * API and existing native activity selection. District 0 is the actual
++  * global-table selector in 5e13d0; the exact authored group has one row. */
++ uint32_t args[4]={0u,a.group_name,0u,a.label_name},ecx=c->ecx,esp=c->esp;
++ c->ecx=a.manager;guest_call(0x5c5a00u,4,args);c->ecx=ecx;c->esp=esp;
++ bool queued=usm_venom_pursuit_queued(wd_entry_read,NULL,&a);
++ pthread_mutex_lock(&wd_stock_lock);
++ if(queued)wd_pursuit.accepted=true;
++ pthread_mutex_unlock(&wd_stock_lock);
++ vlog("[VENOM PURSUIT] exact original global native queue %s\n",queued?"verified":"not verified");
++ return true;
++}
+--- a/port-runtime/wardrobe/wardrobe_stock_native.inc
++++ b/port-runtime/wardrobe/wardrobe_stock_native.inc
+@@ -102,10 +102,13 @@
+  * save slot or costume IDs. Re-run the six original read-only getter calls
+  * before dispatching its real vtable confirmation, with no mutex held across
+  * guest calls (AOT callbacks may run during them). */
++#ifdef WD_FREE_ENTRY_OBSERVER
++static bool wd_venom_pursuit_tick(Ctx*c);
++#endif
+ bool usm_wd_stock_tick(Ctx*c){
+  if(!c)return false;
+ #ifdef WD_FREE_ENTRY_OBSERVER
+- if(wd_entry_tick(c))return true;
++ if(wd_entry_tick(c)||wd_venom_pursuit_tick(c))return true;
+ #endif
+  uint64_t now=usm_now_ns();unsigned action=0,row=0,mask=0;uint32_t menu=0;
+  pthread_mutex_lock(&wd_stock_lock);if(!wd_stock_pending.action){pthread_mutex_unlock(&wd_stock_lock);return false;}WDStockScope s=wd_stock_scope(c);
+--- /dev/null
++++ b/simulator-smoke/test_venom_pursuit_native.c
+@@ -0,0 +1,40 @@
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++#include "venom_pursuit_native.h"
++#define M 0x100u
++#define CATALOG 0x300u
++#define G 0x400u
++#define REC 0x600u
++#define GN 0x800u
++#define LN 0x840u
++#define WORLD 0x1000u
++#define HERO 0x1300u
++#define CTRL 0x1500u
++typedef struct{unsigned char data[0x1b00];unsigned reads;bool torn;} Mem;
++static void w32(Mem*m,uint32_t a,uint32_t v){memcpy(m->data+a,&v,4);}
++static void w16(Mem*m,uint32_t a,uint16_t v){memcpy(m->data+a,&v,2);}
++static bool read_at(void*ctx,uint32_t a,void*out,size_t n){
++ Mem*m=ctx;
++ if(a==USM_ORIGINAL_MANAGER_SLOT&&n==4){uint32_t z=M;memcpy(out,&z,4);return true;}
++ if(a==0x95c770u&&n==4){uint32_t z=WORLD;memcpy(out,&z,4);return true;}
++ if(a>sizeof m->data||n>sizeof m->data-a)return false;
++ if(m->torn&&a==G+0x28u&&++m->reads>1){uint32_t z=0;memcpy(out,&z,n);return true;}
++ memcpy(out,m->data+a,n);return true;
++}
++static Mem fixture(void){Mem m={0};w32(&m,M+0x14,CATALOG);w32(&m,CATALOG+0x38,G);w16(&m,CATALOG+0x3c,1);w32(&m,G+8,REC);w16(&m,G+0xc,1);w32(&m,G+0x18,GN);w32(&m,G+0x28,0x80005000u);w32(&m,REC,0x31415926u);w32(&m,REC+0x18,LN);w32(&m,REC+0x54,0x18);memcpy(m.data+GN,USM_PURSUIT_GROUP,sizeof USM_PURSUIT_GROUP);memcpy(m.data+LN,USM_PURSUIT_LABEL,sizeof USM_PURSUIT_LABEL);w32(&m,WORLD+0x230,HERO);w32(&m,WORLD+0x238,1);w32(&m,HERO,0x8846d0u);w32(&m,HERO+0x8c,CTRL);w32(&m,CTRL+0x420,2);return m;}
++int main(void){
++ Mem m=fixture();USMVenomPursuitProof p;
++ assert(usm_venom_pursuit_catalog(read_at,&m,&p)&&p.manager==M&&p.global==CATALOG&&p.record==REC&&p.group_name==GN&&p.label_name==LN);
++ assert(usm_venom_pursuit_actor(read_at,&m,WORLD,HERO));assert(usm_venom_pursuit_idle(read_at,&m,&p));assert(!usm_venom_pursuit_queued(read_at,&m,&p));
++ m.data[M+0x80]=1;memcpy(m.data+M+0x88,USM_PURSUIT_GROUP,sizeof USM_PURSUIT_GROUP);memcpy(m.data+M+0xa8,USM_PURSUIT_LABEL,sizeof USM_PURSUIT_LABEL);
++ assert(!usm_venom_pursuit_idle(read_at,&m,&p));assert(usm_venom_pursuit_queued(read_at,&m,&p));
++ w32(&m,M+0x84,162);assert(!usm_venom_pursuit_queued(read_at,&m,&p));w32(&m,M+0x84,0);w32(&m,M+0xc8,1);assert(!usm_venom_pursuit_queued(read_at,&m,&p));
++ m=fixture();m.data[M+0xcc]=1;assert(!usm_venom_pursuit_idle(read_at,&m,&p));m=fixture();w32(&m,M+0x40,0x888);assert(!usm_venom_pursuit_idle(read_at,&m,&p));
++ m=fixture();w32(&m,CTRL+0x420,1);assert(!usm_venom_pursuit_actor(read_at,&m,WORLD,HERO));w32(&m,CTRL+0x420,3);assert(!usm_venom_pursuit_actor(read_at,&m,WORLD,HERO));
++ m=fixture();w32(&m,G+0x28,0x80009000u);assert(!usm_venom_pursuit_catalog(read_at,&m,&p));
++ m=fixture();w32(&m,REC+0x54,9);assert(!usm_venom_pursuit_catalog(read_at,&m,&p));m=fixture();w32(&m,REC+0x40,1);assert(!usm_venom_pursuit_catalog(read_at,&m,&p));
++ m=fixture();w16(&m,G+0xc,2);assert(!usm_venom_pursuit_catalog(read_at,&m,&p));m=fixture();w16(&m,CATALOG+0x3c,2);memcpy(m.data+G+0x34,m.data+G,0x34);assert(!usm_venom_pursuit_catalog(read_at,&m,&p));
++ m=fixture();m.data[LN+2]='x';assert(!usm_venom_pursuit_catalog(read_at,&m,&p));m=fixture();m.torn=true;assert(!usm_venom_pursuit_catalog(read_at,&m,&p));
++ puts("Venom pursuit exact global proof, native owner actor type, idle/queue postcondition and malformed/duplicate/torn rejection passed");return 0;
++}
+
+--- a/simulator-smoke/shell_fixture.m
++++ b/simulator-smoke/shell_fixture.m
+@@ -285,7 +285,7 @@
+  USMTouchView*t=(USMTouchView*)find(vc.view,USMTouchView.class);UIView*gl=find(vc.view,USMGLView.class);UIButton*play=findHomePlay(vc.view);
+  const USMEngineSessionV2*api=usm_engine_session_v2();uint64_t generation=0;USMSessionState state=api?api->state(&generation):USM_SESSION_BLOCKED;
+  if(state==USM_IN_GAME&&generation==fixtureHomeCycles+1&&!t.hidden&&!gl.hidden){
+-   if(generation==6){writeResult(@{@"five_home_restarts":@(fixtureHomeOK&&fixtureHomeCycles==5),@"sessions":@(generation),@"engine_starts":@(atomic_load(&fixtureStartCalls)),@"preflight_once":@(atomic_load(&updaterPrepareCalls)==1&&updaterAttachCalls==1),@"scope":@"Actual UIKit Home flow, synthetic native engine only"});return;}
++   if(generation==6){writeResult(@{@"five_home_restarts":((fixtureHomeOK&&fixtureHomeCycles==5)?@YES:@NO),@"sessions":@(generation),@"engine_starts":@(atomic_load(&fixtureStartCalls)),@"preflight_once":((atomic_load(&updaterPrepareCalls)==1&&updaterAttachCalls==1)?@YES:@NO),@"scope":@"Actual UIKit Home flow, synthetic native engine only"});return;}
+    v2Proof=true;if(!usm_engine_v2_closing(generation,true,NULL)||!usm_engine_v2_closed(generation,NULL))fixtureHomeOK=NO;
+  }else if(state==USM_HOME&&generation==fixtureHomeCycles+1&&generation>0&&play&&!play.hidden&&t.hidden&&gl.hidden){
+    fixtureHomeOK=fixtureHomeOK&&!UIApplication.sharedApplication.idleTimerDisabled&&atomic_load(&fixtureStartCalls)==generation;
