@@ -682,6 +682,8 @@ jobs:
           /tmp/usm-r34-engagement
           clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_free_entry_visual.c port-runtime/integration/free_profile_auto.c -o /tmp/usm-r34-free-entry
           /tmp/usm-r34-free-entry
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Iport-runtime/integration simulator-smoke/test_menu_transition_policy.c -o /tmp/usm-r34-menu-transition
+          /tmp/usm-r34-menu-transition
           python3 simulator-smoke/test_r21_integration_contract.py
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Compile R21 regression-fix source-only runtime against real Apple SDK

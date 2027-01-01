@@ -26,10 +26,10 @@ diff --git a/port-input/escape_meter.inc b/port-input/escape_meter.inc
 -static void ft_frame_locked(void){if(!ft.read||!ft.draw)ft_clear_locked();else{ft.stamp=clock_ns();ft.read=ft.draw=false;}}
 -static uint64_t ft_live_locked(void){uint64_t now=clock_ns();if(ft.epoch&&(!now||now<ft.stamp||now-ft.stamp>EDGE_AGE_NS))ft_clear_locked();return ft.epoch;}
 -uint64_t usm_pad_escape_target(float *needle){pthread_mutex_lock(&lock);uint64_t tag=ft_live_locked();if(needle)*needle=ft.needle;pthread_mutex_unlock(&lock);return tag;}
-+static void ft_draw(uint32_t meter,float value,float low,float high,bool original_panel){pthread_mutex_lock(&lock);if(meter&&isfinite(value)&&value>=0&&value<=1&&touch_mode==USM_TOUCH_WORLD&&!menu_open){if(ft.meter&&ft.meter!=meter)ft_clear_locked();ft.meter=meter;if(original_panel)ft.panel=true;ft.draw=true;ft.draw_at=clock_ns();ft.needle=value;if(isfinite(low)&&isfinite(high)&&low>=0&&low<high&&high<=1){ft.low=low;ft.high=high;}else{ft.low=.3f;ft.high=.7f;}ft_publish_locked();}else ft_clear_locked();pthread_mutex_unlock(&lock);}
++static void ft_draw(uint32_t meter,float value,float low,float high,bool original_panel){pthread_mutex_lock(&lock);if(meter&&isfinite(value)&&value>=0&&value<=1&&touch_mode==USM_TOUCH_WORLD&&!menu_open){if(ft.meter&&ft.meter!=meter)ft_clear_locked();ft.meter=meter;if(original_panel)ft.panel=true;ft.draw=true;ft.draw_at=clock_ns();ft.needle=value;if(isfinite(low)&&isfinite(high)&&low>=0&&low<high&&high<=1){ft.low=low;ft.high=high;}else{ft.low=0;ft.high=0;} /* Invalid/missing actual threshold: neutral progress track. */ft_publish_locked();}else ft_clear_locked();pthread_mutex_unlock(&lock);}
 +void usm_pad_escape_draw_threshold(uint32_t meter,float value,float low,float high){ft_draw(meter,value,low,high,false);}
 +void usm_pad_escape_original_panel(uint32_t meter,float value,float low,float high){ft_draw(meter,value,low,high,true);}
-+void usm_pad_escape_draw(uint32_t meter,float value){usm_pad_escape_draw_threshold(meter,value,.3f,.7f);}
++void usm_pad_escape_draw(uint32_t meter,float value){usm_pad_escape_draw_threshold(meter,value,0,0);}
 +static void ft_frame_locked(void){
 + if(!ft.read&&!ft.draw){if(++ft.missing>=2)ft_clear_locked();}else ft.missing=0;
 + if(ft.epoch){uint64_t now=clock_ns();if((!ft.panel&&(!ft.read_at||now<ft.read_at||now-ft.read_at>EDGE_AGE_NS))||!ft.draw_at||now<ft.draw_at||now-ft.draw_at>EDGE_AGE_NS)ft_clear_locked();else ft.stamp=now;}
@@ -150,7 +150,7 @@ diff --git a/port-input/tests/test_r34_qte_native.c b/port-input/tests/test_r34_
 new file mode 100644
 --- /dev/null
 +++ b/port-input/tests/test_r34_qte_native.c
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,26 @@
 +#define _POSIX_C_SOURCE 200809L
 +#include "pad.h"
 +#include "qte_touch_target.h"
@@ -169,6 +169,8 @@ new file mode 100644
 + usm_pad_note_gesture_hint_actor(7,103,now());tag=usm_pad_qte_target(now(),&kind);assert(kind==7&&tag);for(int i=0;i<2;i++){assert(usm_pad_qte_begin(5,tag,kind,now()));usm_pad_qte_finish(5,true);assert(frame()==1);assert(!frame());}
 + for(unsigned move=5;move<=6;move++){usm_pad_note_gesture_hint_actor(move,200+move,now());tag=usm_pad_qte_target(now(),&kind);assert(kind==move&&tag&&usm_pad_qte_begin(7,tag,kind,now()));assert(usm_pad_qte_move(7,tag,.8f,-.5f,now()));USMPad p=usm_pad_guest_snapshot(0,true);assert(p.lx>0&&p.ly<0&&!(p.buttons&0xffff));usm_pad_qte_finish(7,true);p=usm_pad_guest_snapshot(0,true);assert(!p.lx&&!p.ly&&!p.buttons);}
 + usm_pad_reset();usm_pad_escape_draw(50,.1f);assert(!usm_pad_escape_target(NULL));/* Actual first modal needs no mini hint. Only exact active native panel path. */usm_pad_escape_original_panel(50,.1f,.3f,.7f);float needle,lo,hi;tag=usm_pad_escape_snapshot(&needle,&lo,&hi);assert(tag&&needle==.1f&&lo==.3f&&hi==.7f);
++ usm_pad_escape_original_panel(50,.15f,0,0);assert(usm_pad_escape_snapshot(&needle,&lo,&hi)==tag&&needle==.15f&&lo==0&&hi==0);
++ usm_pad_escape_original_panel(50,.1f,.3f,.7f);
 + assert(!usm_pad_escape_replace(50));usm_pad_escape_presented(tag);assert(usm_pad_escape_replace(50)&&!usm_pad_escape_replace(51));
 + for(int i=0;i<4;i++){assert(usm_pad_escape_tap(tag));assert(frame()==(64u<<(i%2)));usm_pad_escape_original_panel(50,.2f,.3f,.7f);}
 + usm_pad_context_scene(true,false);assert(!usm_pad_escape_target(NULL)&&!usm_pad_escape_replace(50)&&!frame());
@@ -351,6 +353,27 @@ new file mode 100644
 +    (s->accepted&&((!title&&!profile&&loading)||t<s->accepted||t-s->accepted>UINT64_C(4000000000)))))usm_free_entry_reset(s);
 + return (pending&&title)||s->active;
 +}
+diff --git a/port-runtime/integration/menu_transition_policy.h b/port-runtime/integration/menu_transition_policy.h
+new file mode 100644
+--- /dev/null
++++ b/port-runtime/integration/menu_transition_policy.h
+@@ -0,0 +1,16 @@
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++/* Exact frame-present proof, never a game-start notification. Generation zero
++ * and stale generations cannot authorize removal of a Home cover. */
++static inline uint64_t usm_menu_title_stamp(uint64_t generation,unsigned level){return generation&&generation<=UINT64_MAX/4&&level&&level<=2?(generation<<2)|level:0;}
++static inline unsigned usm_menu_title_level(uint64_t stamp,uint64_t generation){return generation&&(stamp>>2)==generation?(unsigned)(stamp&3u):0;}
++typedef struct{bool covered;uint64_t release;} USMMenuFade;
++static inline float usm_menu_fade(USMMenuFade*s,bool cover,uint64_t now){
++ if(cover){s->covered=true;s->release=0;return 1.f;}if(s->covered){s->covered=false;s->release=now;}
++ if(!s->release||now<s->release)return 0.f;
++ uint64_t elapsed=now-s->release;
++ if(elapsed>=UINT64_C(180000000)){s->release=0;return 0.f;}float x=(float)elapsed/180000000.f;return 1.f-x*x*(3.f-2.f*x);
++}
++/* Avoid pixel-rounding bars on effectively equal aspect ratios only. */
++static inline bool usm_menu_near_full(int sw,int sh,int dw,int dh){if(sw<=0||sh<=0||dw<=0||dh<=0)return false;double a=(double)sw/sh,b=(double)dw/dh,d=a-b;if(d<0)d=-d;return d<=b*.005;}
 diff --git a/port-runtime/integration/pe_stream_loader.h b/port-runtime/integration/pe_stream_loader.h
 new file mode 100644
 --- /dev/null
@@ -682,8 +705,8 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
      "path": "port-input/USMTouchView.m",
 -    "sha256": "2713c8ff71dbcce8f6a64ac000cf39037c3412eae977cf48cf05e3621c0a796c",
 -    "bytes": 53341
-+    "sha256": "aa1a443220684e2d271ac070f39fb63ff4d10679d8c9d9578b63fddfdf46d236",
-+    "bytes": 57859
++    "sha256": "5f2cb08633e2e10cc9eba006f9f4e6b187e92d83f9b3b18e23f4416725c6f085",
++    "bytes": 58355
    },
    {
      "phase": "pre",
@@ -693,8 +716,8 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
      "path": "ios-runtime-draft/prompts.c",
 -    "sha256": "c464946e4b6f0d559754d3f211841728b20625ecb5f2033ff01e3f8be56902c0",
 -    "bytes": 11296
-+    "sha256": "4f35d71c44acd2bfdefe6762ce86f685d8d755db9291cef05c3d32d30df17503",
-+    "bytes": 11734
++    "sha256": "73c19cf2c329214047d0326d899ddbbc820f2715c2de42122850f8b251e4cd2b",
++    "bytes": 12196
    },
    {
      "phase": "pre",
@@ -720,14 +743,33 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
    },
    {
      "phase": "pre",
-@@ -254,8 +254,8 @@
+@@ -146,8 +146,8 @@
+   {
+     "phase": "pre",
+     "path": "port-runtime/ios/USMGLSurface.m",
+-    "sha256": "c49f984bc4959dd30e5beb0c093566332f97e4fd82f2f0f6481bcec83ec6b581",
+-    "bytes": 8698
++    "sha256": "308d41209a2456948d24a9e24714985eb5af39411994bdb53a5f37939297cebb",
++    "bytes": 8823
+   },
+   {
+     "phase": "pre",
+@@ -248,14 +248,14 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/USMApp.m",
+-    "sha256": "01843e4df898c0145dac86fe922758a3645e5c99db4856ec2009fbe82c420381",
+-    "bytes": 22840
++    "sha256": "cc9a136ce388a003b21bfb58c38d7130a0daab3724b806758055d7122a6e4b08",
++    "bytes": 29245
+   },
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/options.c",
 -    "sha256": "869ea5ad5eb323a729e313715fbfbf3a7e070f6bdc8fac8a58d66988ce1adcfe",
 -    "bytes": 92242
-+    "sha256": "3a0d15424aa78d95ae99ff154a0f1b382bc4a228d8ae0668bc0acf34040abbce",
-+    "bytes": 94260
++    "sha256": "c021530bc33aa368c5bb08b130d2414a037421b2926655f7a616ba0de7d13abb",
++    "bytes": 95290
    },
    {
      "phase": "post",
@@ -737,16 +779,16 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
      "path": "simulator-smoke/online-prep/duo-integration/hud.c",
 -    "sha256": "d5f204162a9d4fdec93a77c40ad3dab830bdedc3e2b6fcf2b5658e5beaeb9067",
 -    "bytes": 194676
-+    "sha256": "9396ae5dd49302288b543bbb6ebaf2a145a99132d4496cedf7d23bbd0d4a2b8d",
-+    "bytes": 196159
++    "sha256": "666b66dfe93601e4db7a674e2a5cfb0707c0c52a83830880979014f8b833e908",
++    "bytes": 196481
    },
    {
      "phase": "post",
      "path": "simulator-smoke/online-prep/duo-integration/draw.c",
 -    "sha256": "b9520feb0ad577cf0a2814720a64e750249becc65a838990ab2090a878475c87",
 -    "bytes": 214514
-+    "sha256": "422712d9efe77960788a3245eaba0fab421f9a31c518837fd900c3232fc59e42",
-+    "bytes": 215667
++    "sha256": "1cfdce7b028b2a2675656255c06ade2cad4b9f63a46e8a997382d55ec522617d",
++    "bytes": 216617
    },
    {
      "phase": "pre",
@@ -772,15 +814,156 @@ diff --git a/r11-overrides/manifest.json b/r11-overrides/manifest.json
    },
    {
      "phase": "pre",
+diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m
+@@ -67,6 +67,33 @@
+  surface.contentScaleFactor=native; *outW=w;*outH=h;return YES;
+ }
+ 
++/* Full-bleed, cheap native cover while the EAGL owner actually retires and
++ * reopens. No screenshot/readback, no fake progress or premature title. */
++@interface USMMenuReturnCover : UIView
++@property(nonatomic,strong) UIActivityIndicatorView *spinner;
++@end
++@implementation USMMenuReturnCover
++-(instancetype)initWithFrame:(CGRect)frame {
++ if((self=[super initWithFrame:frame])){
++  self.opaque=YES;self.backgroundColor=[UIColor colorWithRed:.045 green:.030 blue:.039 alpha:1];self.accessibilityIdentifier=@"usm.home.transition";self.isAccessibilityElement=YES;self.accessibilityLabel=@"Ritorno al menu principale";
++  self.spinner=[[UIActivityIndicatorView alloc]initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];self.spinner.color=[UIColor colorWithRed:1 green:.67 blue:.30 alpha:1];self.spinner.translatesAutoresizingMaskIntoConstraints=NO;[self addSubview:self.spinner];
++  [NSLayoutConstraint activateConstraints:@[[self.spinner.trailingAnchor constraintEqualToAnchor:self.safeAreaLayoutGuide.trailingAnchor constant:-30],[self.spinner.bottomAnchor constraintEqualToAnchor:self.safeAreaLayoutGuide.bottomAnchor constant:-34]]];
++ }return self;
++}
++-(void)drawRect:(CGRect)rect {
++ (void)rect;CGRect b=self.bounds;CGFloat w=b.size.width,h=b.size.height;CGContextRef c=UIGraphicsGetCurrentContext();if(!c||w<=0||h<=0)return;
++ [[UIColor colorWithRed:.045 green:.030 blue:.039 alpha:1]setFill];UIRectFill(b);
++ // Restrained comic ink panels: never stretch old title art or sample the old scene.
++ [[UIColor colorWithRed:.105 green:.049 blue:.063 alpha:1]setFill];CGContextMoveToPoint(c,0,h*.66);CGContextAddLineToPoint(c,w*.74,0);CGContextAddLineToPoint(c,w,0);CGContextAddLineToPoint(c,w,h*.18);CGContextAddLineToPoint(c,0,h);CGContextClosePath(c);CGContextFillPath(c);
++ [[UIColor colorWithRed:.39 green:.07 blue:.065 alpha:1]setFill];CGContextMoveToPoint(c,0,h*.73);CGContextAddLineToPoint(c,w*.81,0);CGContextAddLineToPoint(c,w*.83,0);CGContextAddLineToPoint(c,0,h*.76);CGContextClosePath(c);CGContextFillPath(c);
++ UIEdgeInsets safe=self.safeAreaInsets;CGFloat x=MAX(safe.left+26,w*.56),bottom=h-safe.bottom-32;CGFloat width=MAX(60,w-safe.right-68-x);
++ [[UIColor colorWithRed:.65 green:.10 blue:.085 alpha:1]setFill];UIRectFill(CGRectMake(x,bottom-45,width,2));
++ NSDictionary*attrs=@{NSFontAttributeName:[UIFont boldSystemFontOfSize:MIN(22,MAX(14,w/34))],NSForegroundColorAttributeName:[UIColor colorWithRed:1 green:.83 blue:.56 alpha:1]};
++ [@"MENU PRINCIPALE" drawInRect:CGRectMake(x,bottom-78,width,32) withAttributes:attrs];
++ [@"Ritorno al menu…" drawInRect:CGRectMake(x,bottom-33,width,25) withAttributes:@{NSFontAttributeName:[UIFont systemFontOfSize:14 weight:UIFontWeightMedium],NSForegroundColorAttributeName:UIColor.whiteColor}];
++}
++-(void)layoutSubviews {[super layoutSubviews];[self setNeedsDisplay];}
++@end
+ @interface USMController : UIViewController
+ @property(nonatomic,strong) USMGLView *surface;
+ @property(nonatomic,strong) NSTimer *duoTimer;
+@@ -92,6 +119,13 @@
+ @property(nonatomic) BOOL closingSession;
+ @property(nonatomic) uint64_t sessionGeneration;
+ @property(nonatomic,strong) UIButton *homePlay;
++@property(nonatomic,strong) USMMenuReturnCover *homeCover;
++@property(nonatomic,strong) NSTimer *homeReturnTimer;
++@property(nonatomic) BOOL returningHome;
++@property(nonatomic) NSUInteger homeWaitTicks,homeTitleTicks,homePressAttempts;
++-(void)beginHomeCover;
++-(void)finishHomeCover;
++-(void)pollHomeReturn;
+ -(void)startIfReady;
+ -(void)showError:(NSString *)reason;
+ -(void)pause;
+@@ -177,6 +211,7 @@
+  [self.homePlay addTarget:self action:@selector(playFromHome) forControlEvents:UIControlEventTouchUpInside];[self.view addSubview:self.homePlay];
+  [NSLayoutConstraint activateConstraints:@[[self.homePlay.centerXAnchor constraintEqualToAnchor:self.status.centerXAnchor],[self.homePlay.topAnchor constraintEqualToAnchor:self.status.bottomAnchor constant:18],[self.homePlay.widthAnchor constraintEqualToConstant:180],[self.homePlay.heightAnchor constraintEqualToConstant:48]]];
+  [self.status addGestureRecognizer:[[UITapGestureRecognizer alloc]initWithTarget:self action:@selector(copyDiagnostics:)]];
++ self.homeCover=[[USMMenuReturnCover alloc]initWithFrame:self.view.bounds];self.homeCover.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;self.homeCover.hidden=YES;[self.view addSubview:self.homeCover];
+  UILongPressGestureRecognizer *diag=[[UILongPressGestureRecognizer alloc]initWithTarget:self action:@selector(copyDiagnostics:)];diag.numberOfTouchesRequired=3;diag.minimumPressDuration=1.2;diag.cancelsTouchesInView=NO;[self.view addGestureRecognizer:diag];
+  UILayoutGuide *safe=self.view.safeAreaLayoutGuide;
+  [NSLayoutConstraint activateConstraints:@[
+@@ -191,6 +226,7 @@
+ }
+ -(void)showError:(NSString *)reason {
+  self.diagnosticGeneration++;
++ [self.homeReturnTimer invalidate];self.homeReturnTimer=nil;self.returningHome=NO;[self.homeCover.layer removeAllAnimations];self.homeCover.hidden=YES;[self.homeCover.spinner stopAnimating];
+  self.ended=YES;self.starting=NO;self.playing=NO;self.closingSession=NO;self.awaitingHomePlay=NO;self.homePlay.hidden=YES;
+ #ifdef USM_UPDATE_ENABLED
+  if(self.updateTimer)[self.updates syncTitle:NO]; /* Preserve durable runtime-fault rollback. */
+@@ -314,11 +350,38 @@
+  BOOL ok=USMEngineStart(game.fileSystemRepresentation,save.fileSystemRepresentation,rw,rh);
+  if(!ok){[self showError:@"Avvio non riuscito."];return;}
+  if(engineV2)USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond); /* now the V2 generation exists */
+- self.started=YES;self.starting=NO;[self.touch setStartupSuspended:NO];self.touch.hidden=NO;self.playing=YES;[self.physicalController start];[self launchPhase:@"native-thread-created"];
++ self.started=YES;self.starting=NO;self.playing=YES;
++ if(self.returningHome){[self.touch setStartupSuspended:YES];self.touch.hidden=YES;[self.view bringSubviewToFront:self.homeCover];self.homeWaitTicks=self.homeTitleTicks=self.homePressAttempts=0;
++  __weak USMController*weakSelf=self;[self.homeReturnTimer invalidate];self.homeReturnTimer=[NSTimer scheduledTimerWithTimeInterval:.10 repeats:YES block:^(NSTimer*t){USMController*c=weakSelf;if(c)[c pollHomeReturn];else[t invalidate];}];
++ }else{[self.touch setStartupSuspended:NO];self.touch.hidden=NO;[self.physicalController start];}
++ [self launchPhase:@"native-thread-created"];
+ }
+ -(void)pause {self.foregroundAllowed=NO;self.playing=NO;[self.physicalController stop];if(!self.started||self.ended)return;[self.touch resetInput];if(self.closingSession)return;USMEngineSetActive(false,0);usm_ios_gl_set_active(false);}
+--(void)resume {self.foregroundAllowed=YES;if(self.ended||self.closingSession||self.awaitingHomePlay)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;[self.physicalController start];}
++-(void)resume {self.foregroundAllowed=YES;if(self.ended||self.closingSession||self.awaitingHomePlay)return;if(!self.started){[self startIfReady];return;}usm_ios_gl_set_active(true);USMEngineSetActive(true,(float)UIScreen.mainScreen.maximumFramesPerSecond);self.playing=YES;if(!self.returningHome)[self.physicalController start];}
+ -(void)endSession:(NSString*)reason { [self showError:reason]; }
++-(void)beginHomeCover {
++ [self.homeReturnTimer invalidate];self.homeReturnTimer=nil;self.returningHome=YES;self.homeWaitTicks=self.homeTitleTicks=self.homePressAttempts=0;
++ [self.homeCover.layer removeAllAnimations];self.homeCover.alpha=1;self.homeCover.hidden=NO;[self.view bringSubviewToFront:self.homeCover];[self.homeCover.spinner startAnimating];
++}
++-(void)finishHomeCover {
++ [self.homeReturnTimer invalidate];self.homeReturnTimer=nil;uint64_t generation=self.sessionGeneration;
++ __weak USMController*weakSelf=self;[UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled()?0.0:.24 delay:0 options:UIViewAnimationOptionCurveEaseInOut|UIViewAnimationOptionBeginFromCurrentState animations:^{weakSelf.homeCover.alpha=0;} completion:^(BOOL done){
++  (void)done;USMController*c=weakSelf;if(!c||!c.returningHome||c.closingSession||c.ended||c.sessionGeneration!=generation)return;
++  c.returningHome=NO;c.homeCover.hidden=YES;c.homeCover.alpha=1;[c.homeCover.spinner stopAnimating];[c.touch setStartupSuspended:NO];c.touch.hidden=NO;if(c.foregroundAllowed&&c.playing)[c.physicalController start];
++ }];
++}
++-(void)pollHomeReturn {
++ if(!self.returningHome||!self.started||self.closingSession||self.ended||!self.foregroundAllowed||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return;
++ ++self.homeWaitTicks;
++ extern bool usm_press_start_active(void),usm_press_start_request(void);extern unsigned usm_home_title_ready(uint64_t);
++ // Only the genuine native Press Start prompt may be accepted on Home return.
++ if(self.homePressAttempts<3&&self.homeWaitTicks%10==1&&usm_press_start_active()&&usm_press_start_request())++self.homePressAttempts;
++ unsigned title=usm_home_title_ready(self.sessionGeneration);
++ if(title){++self.homeTitleTicks;if(title==2||self.homeTitleTicks>=30){[self finishHomeCover];return;}}else self.homeTitleTicks=0;
++ // A failed optional model or stalled native prompt must never trap the user
++ // under an opaque cover. Release to the real native surface for manual retry.
++ if(self.homeWaitTicks>=250)[self finishHomeCover];
++}
+ -(void)playFromHome {
+  if(!self.awaitingHomePlay||self.closingSession||self.ended||!engineV2)return;
+  if(UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||!self.foregroundAllowed)return;
+@@ -329,14 +392,18 @@
+  if(state==USM_CLOSING_SESSION){
+   self.closingSession=YES;self.playing=NO;[self.physicalController stop];
+   [self.touch setStartupSuspended:YES];[self.touch resetInput];self.touch.hidden=YES;
+-  self.homePlay.hidden=YES;self.status.hidden=NO;self.status.text=@"Ritorno al menu…";
++  [self beginHomeCover];self.homePlay.hidden=YES;self.status.hidden=YES;
+   return; /* Keep EAGL active until the verified native owner finishes. */
+  }
+  if(state==USM_HOME){
+   self.diagnosticGeneration++;self.closingSession=NO;self.started=NO;self.starting=NO;self.playing=NO;self.ended=NO;
+   [self.physicalController stop];[self.touch setStartupSuspended:YES];[self.touch resetInput];self.touch.hidden=YES;
+   usm_ios_gl_set_active(false);self.surface.hidden=YES;
+-  self.status.hidden=NO;self.status.text=@"ULTIMATE SPIDER-MAN";self.awaitingHomePlay=YES;self.homePlay.hidden=NO;
++  self.status.hidden=YES;self.awaitingHomePlay=NO;self.homePlay.hidden=YES;
++  // Verified HOME means the previous session has flushed and released all
++  // owners. Start the same native entry exactly once, never a fake menu.
++  if(!self.returningHome)[self beginHomeCover];
++  __weak USMController*weakSelf=self;dispatch_async(dispatch_get_main_queue(),^{USMController*c=weakSelf;if(c&&c.returningHome&&!c.ended)[c startIfReady];});
+   return;
+  }
+  if(state==USM_SESSION_BLOCKED){[self showError:reason?:@"Chiusura della sessione non riuscita."];return;}
 diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
-@@ -1083,11 +1083,15 @@
+@@ -38,6 +38,10 @@
+ #include "renderer_session.h"
+ #include "ios_egl_session.h"
+ static _Atomic uint64_t render_session_generation;
++#include "menu_transition_policy.h"
++static _Atomic uint64_t home_title_stamp;
++static USMMenuFade free_entry_fade;
++unsigned usm_home_title_ready(uint64_t generation){return usm_menu_title_level(atomic_load(&home_title_stamp),generation);}
+ #include <android/native_window.h>
+ #include <unistd.h>
+ #include <time.h>
+@@ -1083,11 +1087,16 @@
      }
  }
  static uint64_t s_last_real_us;
 -static void present_(bool world_recorded) {
-+static void present_(bool world_recorded,bool free_entry_mask) {
++static void present_(bool world_recorded,bool free_entry_mask,bool title_recorded) {
++    float entry_alpha=usm_menu_fade(&free_entry_fade,free_entry_mask,usm_now_ns());
      render_wait_active();
      egl_sync_window(0);
      extern void gl_warm_step(int budget_us),gl_source_warm_step(int budget_us);
@@ -793,16 +976,16 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
      if (g_fb) glBindFramebuffer(GL_FRAMEBUFFER, g_fb = 0);
      dump_frame();
  
-@@ -1120,7 +1124,7 @@
+@@ -1120,7 +1129,7 @@
      /* FXAA blends glyph edges, and temporal blending of the prior animated
         frontend can create ghosted letters. Never apply world post-effects
         to original menu text. The fixed high-resolution UI needs neither. */
 -    if(ui_resolution_scene()){fg=fxaa=sharp=grade=interp60=0;interp_world=false;prior_interp_world=false;s_frame_textures_ready=0;}
-+    if(free_entry_mask||ui_resolution_scene()){fg=fxaa=sharp=grade=interp60=0;interp_world=false;prior_interp_world=false;s_frame_textures_ready=0;}
++    if(entry_alpha>0.f||ui_resolution_scene()){fg=fxaa=sharp=grade=interp60=0;interp_world=false;prior_interp_world=false;s_frame_textures_ready=0;}
      int need_post_or_fg = (fg > 0 || fxaa > 0 || sharp > 0 || grade || interp60);
      int gen60 = 0;
  
-@@ -1208,8 +1212,10 @@
+@@ -1208,8 +1217,13 @@
      /* Poll input for menu & controller right before rendering overlay */
      input_poll();
  
@@ -810,12 +993,26 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
 -    options_menu_render(MENU_W, MENU_H);
 +    /* Free Roam confirmed title/profile transition: mask only this exact
 +       submitted frame. No simulation/input/save behavior changes. */
-+    extern void options_menu_render_free_transition(void);
-+    if(free_entry_mask)options_menu_render_free_transition();else options_menu_render(MENU_W, MENU_H);
++    extern void options_menu_render_free_transition(float);
++    extern unsigned options_home_title_level(void);
++    if(!free_entry_mask)options_menu_render(MENU_W,MENU_H);
++    unsigned title_level=!free_entry_mask&&title_recorded?options_home_title_level():0;
++    if(entry_alpha>0.f)options_menu_render_free_transition(entry_alpha);
      if (g_main_vao) glBindVertexArray(g_main_vao);
      gc_reset();
  
-@@ -2161,36 +2167,36 @@
+@@ -1225,7 +1239,9 @@
+     if (lock > 1 && !pace_present(lock)) pace();
+     {
+         uint64_t s0 = usm_now_ns();
+-        if (!eglSwapBuffers(s_display, s_surface)) egl_sync_window(1); else ios_perf_swap(false);
++        if (!eglSwapBuffers(s_display, s_surface)){atomic_store(&home_title_stamp,0);egl_sync_window(1);}else{
++            ios_perf_swap(false);atomic_store(&home_title_stamp,usm_menu_title_stamp(atomic_load(&render_session_generation),title_level));
++        }
+         s_blocked_ns += usm_now_ns() - s0;
+     }
+     if (lock) s_prev_fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+@@ -2161,36 +2177,36 @@
      for (const char* s = ps; *s; s++) h = (h ^ (uint8_t)*s) * 1099511628211ull;
      snprintf(out, 128, CACHE_DIR "/p2_%016llx.bin", (unsigned long long)h);  /* p2_: names from before the v9 fog shader (and p1_, before the half-precision ones) are ignored */
  }
@@ -871,7 +1068,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
  }
  static int link_ok(GLuint pr) {
      GLint ok = 0;
-@@ -2200,14 +2206,19 @@
+@@ -2200,14 +2216,19 @@
  /* the file: the driver's binary format (4 bytes), then the binary. A driver update makes an old one fail to link: the
     program is then compiled again and saved anew */
  static GLuint binary_program(const CacheEnt* c) {
@@ -899,7 +1096,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
  }
  /* a cached program for this source, linked already by the warm-up or linked now; 0 = compile it */
  static GLuint cache_take(const char* path) {
-@@ -2217,7 +2228,7 @@
+@@ -2217,7 +2238,7 @@
      for (int i = 0; i < g_ncache; i++)
          if (!strcmp(g_cache[i].name, name)) {
              GLuint pr = g_cache[i].pr ? g_cache[i].pr : binary_program(&g_cache[i]);
@@ -908,7 +1105,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
              return pr;
          }
      return 0;
-@@ -2239,14 +2250,14 @@
+@@ -2239,14 +2260,14 @@
  static uint64_t warm_bin_spent;
  void gl_warm_step(int budget_us) {
      int cursor=0;
@@ -926,7 +1123,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
          if ((int)(now_us() - t0) >= budget_us) break;
      }
      warm_bin_spent += now_us() - t0;
-@@ -2320,7 +2331,7 @@
+@@ -2320,7 +2341,7 @@
   if(!warm_on()||usm_pad_context_mode()==USM_TOUCH_WORLD||now_us()<warm_next)return;
   warm_source_load();warm_source_context();if(g_ncache<0)cache_preload();
   for(int i=0;i<warm_n;i++){WarmSource*w=&warm_src[i];if(w->tried)continue;w->tried=1;
@@ -935,20 +1132,29 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
     uint64_t t=now_us();w->pr=link_sources(w->vs,w->ps);uint64_t elapsed=now_us()-t;
     vlog("gl: source warm-up %s %s %.1f ms\n",name,w->pr?"linked":"deferred",elapsed/1000.0);
     warm_next=now_us()+(elapsed>100000?500000:elapsed>(uint64_t)budget_us?50000:0);return;
-@@ -3057,10 +3068,10 @@
+@@ -2915,7 +2936,7 @@
+  if(!generation||g_render_started||atomic_load(&render_session_generation))return false;
+  atomic_store(&session_drain_phase,0);atomic_store(&session_stop_watch,0);atomic_store(&session_stop_render,0);
+  session_watch_started=false;session_egl_closed=false;session_completed=0;
+- atomic_store(&render_session_generation,generation);return true;
++ atomic_store(&home_title_stamp,0);free_entry_fade=(USMMenuFade){0};atomic_store(&render_session_generation,generation);return true;
+ }
+ static D3DState g_sent;  /* what the render thread's copy holds, as of the last command recorded */
+ static uint32_t g_rl_frame;  /* frames presented (early cull, below) */
+@@ -3057,10 +3078,10 @@
              break;
          case C_FREE: free_(*(Res**)q); break;
          case C_PRESENT: {
 -            uint32_t payload[6]={0,0,0,0,USM_SKY_UNKNOWN,0};if(h->size>=16)memcpy(payload,q,16);if(h->size>=24)memcpy(payload,q,24);
-+            uint32_t payload[7]={0,0,0,0,USM_SKY_UNKNOWN,0,0};if(h->size>=16)memcpy(payload,q,16);if(h->size>=24)memcpy(payload,q,24);if(h->size>=28)memcpy(payload,q,28);
++            uint32_t payload[8]={0,0,0,0,USM_SKY_UNKNOWN,0,0,0};if(h->size>=16)memcpy(payload,q,16);if(h->size>=24)memcpy(payload,q,24);if(h->size>=28)memcpy(payload,q,28);if(h->size>=32)memcpy(payload,q,32);
              usm_wardrobe_pause_frame_scope(payload[5]);
              usm_wardrobe_frame_scope(payload[3]); /* 0 not title, 1 prewarm, 2 logo hidden */
 -            present_(payload[0]==1);
-+            present_(payload[0]==1,payload[6]==1);
++            present_(payload[0]==1,payload[6]==1,payload[7]==1);
              r_world_fog=payload[1]==1;r_world_back=payload[2];r_sky_time=payload[4];break;
          }
          }
-@@ -3375,12 +3386,14 @@
+@@ -3375,12 +3396,14 @@
         && !usm_loading_active() && !usm_mini_hint_active()
         && !usm_direct_menu_active() && !usm_tutorial_pointer_active()
         && !usm_pad_escape_target(NULL);
@@ -961,11 +1167,11 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
         the render thread or an inferred fog hue. Preserve ordered frame state. */
      bool grade_context=g_world_fog&&!nonworld&&!g_cutscene&&ctx==USM_TOUCH_WORLD&&!usm_pad_menu_is_open()&&!usm_direct_menu_active()&&!usm_tutorial_pointer_active();
 -    present_cmd[4]=usm_sky_recorded(grade_context,rc_guest?LD32(0x91e000u):USM_SKY_UNKNOWN);present_cmd[5]=usm_wardrobe_pause_frame_take();
-+    present_cmd[4]=usm_sky_recorded(grade_context,rc_guest?LD32(0x91e000u):USM_SKY_UNKNOWN);present_cmd[5]=usm_wardrobe_pause_frame_take();present_cmd[6]=free_entry_mask?1u:0u;present_cmd[7]=0;
++    present_cmd[4]=usm_sky_recorded(grade_context,rc_guest?LD32(0x91e000u):USM_SKY_UNKNOWN);present_cmd[5]=usm_wardrobe_pause_frame_take();present_cmd[6]=free_entry_mask?1u:0u;extern bool usm_home_title_recorded(void);present_cmd[7]=present_cmd[3]&&usm_home_title_recorded()?1u:0u;
      flush();
      g_presents++;
  }
-@@ -3902,7 +3915,6 @@
+@@ -3902,7 +3925,6 @@
   if(!generation||generation!=atomic_load(&render_session_generation)||atomic_load(&session_drain_phase)!=2||g_job||session_completed!=atomic_load(&g_jobs))return false;
   if(g_render_started&&!session_egl_closed)return false;
   if(g_report){FILE*f=g_report;g_report=NULL;if(fclose(f))return false;}
@@ -973,6 +1179,13 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw
   free(g_cache);g_cache=NULL;g_ncache=-1;
   for(int i=0;i<warm_n;i++){free(warm_src[i].vs);free(warm_src[i].ps);warm_src[i]=(WarmSource){0};}
   warm_context=EGL_NO_CONTEXT;warm_next=0;warm_n=-1;warm_bin_done=warm_bin_linked=warm_bin_failed=0;warm_bin_spent=0;
+@@ -3922,5 +3944,5 @@
+  fog_state=(USMWorldFogState){true,0,0};g_world_fog=r_world_fog=1;atomic_store(&g_world_back,0);r_world_back=0;r_sky_time=USM_SKY_UNKNOWN;g_world_draws=0;g_map_load=g_map_seen=0;duo_pending=0;
+  s_base_w=s_base_h=0;native_ui_hold=0;native_menu_size_failed=false;s_last_real_us=0;
+  g_render_started=0;g_recorder=0;atomic_store(&g_jobs,0);atomic_store(&g_presents,0);atomic_store(&g_in_flush,0);atomic_store(&g_rcmd,-1);
+- atomic_store(&render_session_generation,0);return true;
++ atomic_store(&home_title_stamp,0);free_entry_fade=(USMMenuFade){0};atomic_store(&render_session_generation,0);return true;
+ }
 diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
@@ -1021,16 +1234,18 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
  }
  static void r8_qte_visible_text(Ctx*c,uint32_t sp){
   uint64_t now=usm_now_ns();uint32_t a=r8_qte_visible_actor;
-@@ -2671,7 +2675,7 @@
+@@ -2671,7 +2675,9 @@
   uint32_t mask=usm_prompt_rendered_actions(p);if(!mask)mask=usm_touch_tutorial_quoted_mask(body);
   usm_pad_note_visible_prompt(mask,now); /* exact visible mini body, replace prior carried hint */
   unsigned kind=usm_qte_visible_line(&r8_qte_visible_run,body);
 - if(kind){usm_pad_note_gesture_hint(kind,now);if(kind!=r8_qte_reported){r8_qte_reported=kind;vlog("[R8QTE] exact visible mini gesture=%u\n",kind);}}
-+ if(kind){extern unsigned usm_prompt_rendered_gesture(uint32_t);if(kind==2&&usm_prompt_rendered_gesture(p)==4)kind=4;usm_pad_note_gesture_hint_actor(kind,a,now);if(kind!=r8_qte_reported){r8_qte_reported=kind;vlog("[R8QTE] exact visible mini gesture=%u\n",kind);}}
++ extern unsigned usm_prompt_rendered_gesture(uint32_t);unsigned rawKind=usm_prompt_rendered_gesture(p);
++ if(!kind&&rawKind==1)kind=1; /* exact original raw rapid-QTE copy now uses the authored target instruction */
++ if(kind){if(kind==2&&rawKind==4)kind=4;usm_pad_note_gesture_hint_actor(kind,a,now);if(kind!=r8_qte_reported){r8_qte_reported=kind;vlog("[R8QTE] exact visible mini gesture=%u\n",kind);}}
  }
  
  /* Actual mini hint draw, independent of geometry reflow measurement. */
-@@ -2706,11 +2710,16 @@
+@@ -2706,11 +2712,16 @@
   r8_qte_visible_quad(c);
   if(title_mem(c->esp,20)&&LD32(c->esp)==0x6160ccu){if(title_panel_name(c->esi,"loading_bkg")||r8_pre_main_panel(c->esi,LD32(c->esp+16))||r8_early_background(c->esi,LD32(c->esp+16)))r8_loading_backdrop_mark();else if(title_panel_name(c->esi,"mm_loading_bar_gauge")&&!usm_press_start_active())r8_loading_mark();}
   if(title_mem(c->esp,8)&&LD32(c->esp)==0x594e58u){c->target=LD32(c->esp);c->esp+=4;return;}
@@ -1051,12 +1266,15 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
   }
  
   uint32_t q=title_mem(c->esp,8)?LD32(c->esp+4):0,save[16];bool changed=false;
-@@ -3016,6 +3025,12 @@
+@@ -3016,6 +3027,15 @@
     in a newly armed sandbox, with unchanged selected glyph and exact original
     name bytes. Feed verified original OK rectangle as a real native tap. */
  static FreeProfileAuto free_profile;
 +/* This observes the actual submitted frame, before the recorder hands it to
 + * the render thread. A lagged renderer cannot expose a transient profile. */
++bool usm_home_title_recorded(void){
++ return !usm_free_mode_active()&&duo_page()==TITLE_MAIN&&title_native_context().fresh&&title_stable(usm_title_actor)&&!usm_wardrobe_input_owns();
++}
 +bool usm_free_entry_frame_mask(bool world){
 + bool pending=usm_free_title_pending_visual();if(!pending&&!free_entry_visual.active)return false;
 + return usm_free_entry_mask(&free_entry_visual,usm_now_ns(),pending,usm_free_mode_active(),usm_android_paused(),title_native_context().current,profile_recent(),usm_loading_active(),world);
@@ -1064,7 +1282,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
  #define FREE_PROFILE_OWNER UINT64_C(0x4652454550524f46)
  void usm_free_profile_arm(void){if(usm_free_mode_active()){free_profile_arm(&free_profile,usm_now_ns());
  #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
-@@ -3030,7 +3045,7 @@
+@@ -3030,7 +3050,7 @@
   pthread_mutex_lock(&profile_key_lock);bool key_idle=profile_keys.count==0;pthread_mutex_unlock(&profile_key_lock);
   USMNativeMsg pending;bool idle=key_idle&&!usm_pad_native_pointer_peek(&pending,0,0,0,false);
   FreeProfileAction action=free_profile_tick(&free_profile,now,active,stable,actor,sel,bytes,idle);
@@ -1073,7 +1291,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
   bool ok=false;uint32_t ms=(uint32_t)(now/1000000ull);
   if(action==AUTO_POINTER_CANCEL){
     usm_pad_native_pointer_finish(FREE_PROFILE_OWNER,.5f,374.f/480.f,false,ms);
-@@ -3044,6 +3059,8 @@
+@@ -3044,6 +3064,8 @@
     }
   }
   free_profile_action_result(&free_profile,action,ok,now);
@@ -1082,7 +1300,7 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
  }
  /* Title row Options enters native 5a6d70. This exact manager lives on original
     guest stack and is published in 965de0; normal exit clears both flag and ptr.
-@@ -3168,7 +3185,7 @@
+@@ -3168,7 +3190,7 @@
   r8_mini_actor=0;r8_mini_fit=(R8Mini){0};atomic_store(&r8_mini_seen,0);atomic_store(&r8_mini_left_milli,0);
   r8_qte_visible_actor=0;r8_qte_visible_seen=0;panel_mini_actor=panel_mini_mask=0;panel_mini_epoch=panel_punchkick_seen=0;
   pthread_mutex_lock(&profile_key_lock);profile_native_invalidate_locked();profile_clear_locked();profile_actor=0;atomic_store(&profile_seen,0);pthread_mutex_unlock(&profile_key_lock);
@@ -1094,18 +1312,20 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.
 diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
 --- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
 +++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/options.c
-@@ -1106,6 +1106,29 @@
+@@ -1106,7 +1106,42 @@
   }
   flush_verts(0);
  }
 +/* Final composite replaces native intermediate title/profile only during a
 + * confirmed solo entry. Full drawable coverage is guaranteed even if the
 + * optional font cannot be initialized; native loading art returns normally. */
-+void options_menu_render_free_transition(void){
++static unsigned home_title_level; /* render-owner only, reset per composited frame */
++unsigned options_home_title_level(void){return home_title_level;}
++void options_menu_render_free_transition(float alpha){
++    if(alpha<=0.f)return;
 +    GLfloat prior[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,prior);
 +    glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);
-+    glClearColor(.035f,.022f,.027f,1.f);glClear(GL_COLOR_BUFFER_BIT);
-+    glClearColor(prior[0],prior[1],prior[2],prior[3]);
++    if(alpha>=1.f){glClearColor(.045f,.030f,.039f,1.f);glClear(GL_COLOR_BUFFER_BIT);glClearColor(prior[0],prior[1],prior[2],prior[3]);}
 +    init_gui_gl();if(!s_prog||!s_font_tex)return;
 +    glBindVertexArray(s_vao);glBindBuffer(GL_ARRAY_BUFFER,s_vbo);
 +    glEnableVertexAttribArray(0);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,sizeof(MenuVert),(void*)offsetof(MenuVert,x));
@@ -1116,14 +1336,35 @@ diff --git a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/opti
 +    glUseProgram(s_prog);glUniform2f(s_u_res,1280.f,720.f);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,s_font_tex);glUniform1i(s_u_tex,0);
 +    /* Indeterminate status, never a fabricated percentage/progress bar. */
 +    extern char g_lang_letter;const char *label=g_lang_letter=='i'||g_lang_letter=='I'?"CARICAMENTO":g_lang_letter=='f'||g_lang_letter=='F'?"CHARGEMENT":g_lang_letter=='g'||g_lang_letter=='G'?"LADEN":g_lang_letter=='s'||g_lang_letter=='S'?"CARGANDO":"LOADING";
-+    draw_rect(912.f,623.f,286.f,3.f,.68f,.12f,.09f,1.f);flush_verts(0);
-+    draw_text_box(912.f,564.f,286.f,55.f,3.2f,"FREE ROAM",0,1,.80f,.48f,1);
-+    draw_text_box(912.f,638.f,286.f,42.f,2.25f,label,0,1,.94f,.84f,1);flush_verts(1);
++    /* Ink-dark full-bleed base and the real original speedline texture.
++       Layer opacity is animated only after native intermediary frames end. */
++    draw_rect(0,0,1280,720,.045f,.030f,.039f,alpha);flush_verts(0);
++    init_menu_art();(void)draw_menu_art(1,0,0,1280,720,.12f*alpha);
++    draw_rect(850,505,430,215,.025f,.019f,.028f,.88f*alpha);
++    draw_rect(886,558,304,4,.65f,.095f,.085f,alpha);flush_verts(0);
++    draw_text_box(886,500,304,55,3.3f,"FREE ROAM",0,1,.80f,.48f,alpha);
++    draw_text_box(886,575,304,48,2.35f,label,0,1,.94f,.84f,alpha);flush_verts(1);
++    /* Indeterminate pulse: no percentage or implied completion. */
++    float phase=(float)(wd_now_ns()%UINT64_C(1200000000))/1200000000.f;
++    float pulse=1.f-fabsf(2.f*phase-1.f);draw_rect(886,632,304,5,.25f,.19f,.20f,.75f*alpha);
++    draw_rect(886+232*pulse,632,72,5,1.f,.66f,.27f,alpha);flush_verts(0);
 +    cleanup_gui_gl_state();
 +}
  void options_menu_render(uint32_t screen_w,uint32_t screen_h){
++    home_title_level=0;
      const unsigned wd_scope=usm_wardrobe_frame_flags();const uint64_t wd_now=wd_now_ns();
      const bool show_pc_back=wd_scope!=2&&!g_open&&usm_pc_options_visual_active();
+     extern bool usm_title_visual_visible(void);
+@@ -1270,7 +1305,8 @@
+         }
+         flush_verts(1);
+         usm_free_title_art_ready(true);
+-        if(wd){if(!wd_native_draw(&wardrobe,&wardrobe_layout,wd_now,vp))wd_native_loading();}
++        if(wd_scope&&page==TITLE_MAIN&&complete)home_title_level=1; /* original logo suppressed, original labels drawn */
++        if(wd){if(!wd_native_draw(&wardrobe,&wardrobe_layout,wd_now,vp))wd_native_loading();else if(home_title_level)home_title_level=2;}
+         else if(wd_scope){wd_native_loading();usm_wardrobe_presented(false,wd_now);}
+         else usm_wardrobe_presented(false,wd_now);
+         cleanup_gui_gl_state();return;
 diff --git a/r11-overrides/pre/ios-runtime-draft/android_platform.c b/r11-overrides/pre/ios-runtime-draft/android_platform.c
 --- a/r11-overrides/pre/ios-runtime-draft/android_platform.c
 +++ b/r11-overrides/pre/ios-runtime-draft/android_platform.c
@@ -1368,10 +1609,26 @@ diff --git a/r11-overrides/pre/ios-runtime-draft/prompts.c b/r11-overrides/pre/i
  static uint32_t resume;
  static unsigned mobile_prompt_count;
  static struct { uint32_t copy, mask, gesture; } mobile_prompt_masks[2048];
-@@ -120,7 +120,9 @@
+@@ -113,14 +113,23 @@
+ static pthread_mutex_t mobile_prompt_lock=PTHREAD_MUTEX_INITIALIZER;
+ static uint32_t mobile_prompt_pointer(uint32_t text) {
+     if(!text)return text;
+-    char rewritten[1024];if(!usm_touch_prompt_rewrite_policy((const char*)H(text),rewritten,sizeof rewritten,mc_active().hold_swing))return text;
++    const USMQTEText* q=usm_qte_lookup((const char*)H(text));
++    char rewritten[1024];
++    /* The original first modal escape described two controller triggers.
++       Use only an already-catalogued exact raw rapid-QTE message, in its
++       original locale, so it actually teaches the new dedicated tap target. */
++    if(q&&q->gesture==1&&q->rewrite){
++      const char*label=q->hash==0x2118abd8u?"TAP THE TARGET RAPIDLY TO ESCAPE!":q->rewrite;
++      size_t n=strlen(label);if(n>=sizeof rewritten)return text;memcpy(rewritten,label,n+1);
++    }else if(!usm_touch_prompt_rewrite_policy((const char*)H(text),rewritten,sizeof rewritten,mc_active().hold_swing))return text;
+     pthread_mutex_lock(&mobile_prompt_lock);
+     for(unsigned i=0;i<mobile_prompt_count;i++)if(mobile_prompt_cache[i].source==text&&!strcmp((const char*)H(mobile_prompt_cache[i].copy),rewritten)){uint32_t result=mobile_prompt_cache[i].copy;pthread_mutex_unlock(&mobile_prompt_lock);return result;}
+     if(mobile_prompt_count==1024){pthread_mutex_unlock(&mobile_prompt_lock);return text;} /* never overwrite retained game string pointers */
      unsigned id=mobile_prompt_count++;mobile_prompt_cache[id].source=text;
      mobile_prompt_cache[id].mask=usm_touch_prompt_mask_policy((const char*)H(text),mc_active().hold_swing);
-     const USMQTEText* q=usm_qte_lookup((const char*)H(text));
+-    const USMQTEText* q=usm_qte_lookup((const char*)H(text));
 -    mobile_prompt_cache[id].gesture=q?q->gesture:0;
 +    const USMTutorialSemantic*semantic=tp_lookup((const char*)H(text));
 +    mobile_prompt_cache[id].gesture=q?q->gesture:(semantic&&semantic->kind==TP_SWING?4:0);
@@ -1379,7 +1636,7 @@ diff --git a/r11-overrides/pre/ios-runtime-draft/prompts.c b/r11-overrides/pre/i
      mobile_prompt_cache[id].copy=G(guest_alloc(strlen(rewritten)+1));
      memcpy(H(mobile_prompt_cache[id].copy),rewritten,strlen(rewritten)+1);uint32_t result=mobile_prompt_cache[id].copy;
      if(mobile_prompt_cache[id].mask||mobile_prompt_cache[id].gesture){unsigned h=mobile_prompt_bucket(result);while(mobile_prompt_masks[h].copy)h=(h+1)&2047u;mobile_prompt_masks[h].copy=result;mobile_prompt_masks[h].mask=mobile_prompt_cache[id].mask;mobile_prompt_masks[h].gesture=mobile_prompt_cache[id].gesture;}
-@@ -136,12 +138,14 @@
+@@ -136,12 +145,14 @@
      pthread_mutex_unlock(&mobile_prompt_lock);
      return mask;
  }
@@ -1741,11 +1998,11 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
 +static NSString *qteLabel(unsigned gesture){
 + /* Device language letters are the original lower-case PC locale IDs. */
 + switch(g_lang_letter){
-+ case 'i':return gesture==1?@"TOCCA":gesture==5?@"SCORRI":gesture==6?@"MUOVI+COLP.":gesture==7?@"2 TOCCHI":@"TIENI";
-+ case 'f':return gesture==1?@"TOUCHE":gesture==5?@"GLISSE":gesture==6?@"GLISSE+FRAPPE":gesture==7?@"2 TOUCHES":@"MAINTIENS";
-+ case 'g':return gesture==1?@"TIPPE":gesture==5?@"WISCHE":gesture==6?@"WISCH+ANGRIFF":gesture==7?@"2 TIPPS":@"HALTEN";
-+ case 's':return gesture==1?@"TOCA":gesture==5?@"DESLIZA":gesture==6?@"MUEVE+GOLPE":gesture==7?@"2 TOQUES":@"MANTÉN";
-+ default:return gesture==1?@"TAP":gesture==5?@"SWIPE":gesture==6?@"DRAG+ATTACK":gesture==7?@"2 TAPS":@"HOLD";
++ case 'i':return gesture==2?@"TIENI JUMP":gesture==3?@"TIENI ZIP":gesture==4?@"TIENI SWING":gesture==1?@"TOCCA":gesture==5?@"SCORRI":gesture==6?@"MUOVI+COLP.":gesture==7?@"2 TOCCHI":@"TIENI";
++ case 'f':return gesture==2?@"TIENS JUMP":gesture==3?@"TIENS ZIP":gesture==4?@"TIENS SWING":gesture==1?@"TOUCHE":gesture==5?@"GLISSE":gesture==6?@"GLISSE+FRAPPE":gesture==7?@"2 TOUCHES":@"MAINTIENS";
++ case 'g':return gesture==2?@"HALTE JUMP":gesture==3?@"HALTE ZIP":gesture==4?@"HALTE SWING":gesture==1?@"TIPPE":gesture==5?@"WISCHE":gesture==6?@"WISCH+ANGRIFF":gesture==7?@"2 TIPPS":@"HALTEN";
++ case 's':return gesture==2?@"MANTÉN JUMP":gesture==3?@"MANTÉN ZIP":gesture==4?@"MANTÉN SWING":gesture==1?@"TOCA":gesture==5?@"DESLIZA":gesture==6?@"MUEVE+GOLPE":gesture==7?@"2 TOQUES":@"MANTÉN";
++ default:return gesture==2?@"HOLD JUMP":gesture==3?@"HOLD ZIP":gesture==4?@"HOLD SWING":gesture==1?@"TAP":gesture==5?@"SWIPE":gesture==6?@"DRAG+ATTACK":gesture==7?@"2 TAPS":@"HOLD";
 + }
 +}
 +static void qteRevealBegin(CGContextRef ctx,uint64_t time){
@@ -1772,7 +2029,7 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
 +  CGFloat r=CGRectGetWidth(meterBox)*.5-6;
 +  UIBezierPath *plate=[UIBezierPath bezierPathWithOvalInRect:meterBox];[[UIColor colorWithWhite:.025 alpha:.87]setFill];[plate fill];
 +  UIBezierPath *track=[UIBezierPath bezierPathWithArcCenter:center radius:r startAngle:-M_PI_2 endAngle:3*M_PI_2 clockwise:YES];[[UIColor colorWithWhite:.35 alpha:1]setStroke];track.lineWidth=7;[track stroke];
-+  UIBezierPath *zone=[UIBezierPath bezierPathWithArcCenter:center radius:r startAngle:-M_PI_2+2*M_PI*meterLow endAngle:-M_PI_2+2*M_PI*meterHigh clockwise:YES];[[UIColor colorWithRed:.25 green:.86 blue:.38 alpha:1]setStroke];zone.lineWidth=7;[zone stroke];
++  if(isfinite(meterLow)&&isfinite(meterHigh)&&meterLow>=0&&meterLow<meterHigh&&meterHigh<=1){UIBezierPath *zone=[UIBezierPath bezierPathWithArcCenter:center radius:r startAngle:-M_PI_2+2*M_PI*meterLow endAngle:-M_PI_2+2*M_PI*meterHigh clockwise:YES];[[UIColor colorWithRed:.25 green:.86 blue:.38 alpha:1]setStroke];zone.lineWidth=7;[zone stroke];}
 +  CGFloat theta=-M_PI_2+2*M_PI*MAX(0,MIN(1,needle));CGPoint tip=CGPointMake(center.x+r*cos(theta),center.y+r*sin(theta));
 +  UIBezierPath *dot=[UIBezierPath bezierPathWithOvalInRect:CGRectMake(tip.x-5,tip.y-5,10,10)];[[UIColor colorWithRed:1 green:.79 blue:.17 alpha:1]setFill];[dot fill];
    uint64_t now=touchNow();CGFloat phase=(lastTap&&now>=lastTap)?MIN(1.,(now-lastTap)/210000000.):1.;
@@ -1801,7 +2058,7 @@ diff --git a/r11-overrides/pre/port-input/USMTouchView.m b/r11-overrides/pre/por
 +  if(held>0&&cueKind!=5&&cueKind!=6&&cueKind!=7){UIBezierPath *arc=[UIBezierPath bezierPathWithArcCenter:center radius:r startAngle:-M_PI_2 endAngle:-M_PI_2+held*2*M_PI clockwise:YES];[[UIColor colorWithRed:1 green:.78 blue:.16 alpha:1]setStroke];arc.lineWidth=5;[arc stroke];}
 +  CGFloat size=CGRectGetWidth(cueBox)*.50;[self drawQTEArt:cueKind==7?1:(cueKind==5||cueKind==6?3:0) inRect:CGRectMake(center.x-size*.5,center.y-size*.5-8,size,size) alpha:1];
 +  NSString *label=qteLabel(cueKind);
-+  NSDictionary *style=@{NSFontAttributeName:[UIFont boldSystemFontOfSize:cueKind==6?9:11],NSForegroundColorAttributeName:UIColor.whiteColor};CGSize z=[label sizeWithAttributes:style];[label drawAtPoint:CGPointMake(center.x-z.width/2,center.y+r*.45) withAttributes:style];CGContextRestoreGState(ctx);
++  NSDictionary *style=@{NSFontAttributeName:[UIFont boldSystemFontOfSize:(cueKind>=2&&cueKind<=4)||cueKind==6?9:11],NSForegroundColorAttributeName:UIColor.whiteColor};CGSize z=[label sizeWithAttributes:style];[label drawAtPoint:CGPointMake(center.x-z.width/2,center.y+r*.45) withAttributes:style];CGContextRestoreGState(ctx);
 + }
   [self drawGestureCue];
   if(mapUI||!usm_input_ui_v1()->stick_allowed(contextMode,0)||(contextMode==USM_TOUCH_NATIVE_MENU&&directUI&&!toolsOpen))return;
@@ -1971,6 +2228,25 @@ diff --git a/r11-overrides/pre/port-input/pad.h b/r11-overrides/pre/port-input/p
  uint64_t usm_pad_escape_target(float *needle);
  bool usm_pad_escape_tap(uint64_t tag);
  void usm_pad_camera_begin(uint64_t owner);
+diff --git a/r11-overrides/pre/port-runtime/ios/USMGLSurface.m b/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
+--- a/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
++++ b/r11-overrides/pre/port-runtime/ios/USMGLSurface.m
+@@ -1,5 +1,6 @@
+ #import "USMGLSurface.h"
+ #include "renderer_host.h"
++#include "menu_transition_policy.h"
+ #import <QuartzCore/CAEAGLLayer.h>
+ #import <OpenGLES/EAGL.h>
+ #import <OpenGLES/ES3/gl.h>
+@@ -69,7 +70,7 @@
+  // Preserve renderer GL bindings before sync_drawable can reallocate the display target.
+  GLint draw=0,read=0,rb=0;glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);glGetIntegerv(GL_RENDERBUFFER_BINDING,&rb);GLuint oldFBO=drawableFBO,oldRB=drawableColor;bool ready=sync_drawable()&&drawable_is_active();if(oldFBO&&oldFBO!=drawableFBO){if((GLuint)draw==oldFBO)draw=(GLint)sceneFBO;if((GLuint)read==oldFBO)read=(GLint)sceneFBO;}if(oldRB&&oldRB!=drawableColor&&(GLuint)rb==oldRB)rb=0;if(!ready){glBindFramebuffer(GL_DRAW_FRAMEBUFFER,(GLuint)draw);glBindFramebuffer(GL_READ_FRAMEBUFFER,(GLuint)read);glBindRenderbuffer(GL_RENDERBUFFER,(GLuint)rb);return false;}GLboolean scissor=glIsEnabled(GL_SCISSOR_TEST);GLboolean color[4];GLfloat clear[4];glGetBooleanv(GL_COLOR_WRITEMASK,color);glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
+  glDisable(GL_SCISSOR_TEST);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,drawableFBO);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+- glBindFramebuffer(GL_READ_FRAMEBUFFER,sceneFBO);double scale=fmin((double)drawableW/sceneW,(double)drawableH/sceneH);GLint w=(GLint)lround(sceneW*scale),h=(GLint)lround(sceneH*scale),x=(drawableW-w)/2,y=(drawableH-h)/2;
++ glBindFramebuffer(GL_READ_FRAMEBUFFER,sceneFBO);double scale=fmin((double)drawableW/sceneW,(double)drawableH/sceneH);GLint w=(GLint)lround(sceneW*scale),h=(GLint)lround(sceneH*scale);if(usm_menu_near_full(sceneW,sceneH,drawableW,drawableH)){w=drawableW;h=drawableH;}GLint x=(drawableW-w)/2,y=(drawableH-h)/2;
+  glBlitFramebuffer(0,0,sceneW,sceneH,x,y,x+w,y+h,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+  glBindRenderbuffer(GL_RENDERBUFFER,drawableColor);bool ok=drawable_is_active()&&[ctx presentRenderbuffer:GL_RENDERBUFFER];
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER,(GLuint)draw);glBindFramebuffer(GL_READ_FRAMEBUFFER,(GLuint)read);glBindRenderbuffer(GL_RENDERBUFFER,(GLuint)rb);glClearColor(clear[0],clear[1],clear[2],clear[3]);glColorMask(color[0],color[1],color[2],color[3]);if(scissor)glEnable(GL_SCISSOR_TEST);
 diff --git a/simulator-smoke/camera_projection_fixture/test.c b/simulator-smoke/camera_projection_fixture/test.c
 --- a/simulator-smoke/camera_projection_fixture/test.c
 +++ b/simulator-smoke/camera_projection_fixture/test.c
@@ -2042,17 +2318,88 @@ diff --git a/simulator-smoke/shell_fixture.m b/simulator-smoke/shell_fixture.m
  -(BOOL)insideEscape:(CGPoint)p;
  @end
  static NSSet<UITouch*>*touchSet(USMFixtureTouch*t){return [NSSet setWithObject:(UITouch*)(id)t];}
-@@ -441,7 +442,9 @@
+@@ -183,10 +184,14 @@
+ void usm_ios_game_set_active(bool a,float refresh){(void)refresh;active=a;}
+ /* Explicit synthetic native provider: the real UIKit controller and actual
+  * Home button are under test, never the translated game or physical iPhone. */
+-static uint64_t v2Generation;static bool v2Proof;
++static uint64_t v2Generation,fixturePresentedTitleGeneration;static bool v2Proof;
++unsigned usm_home_title_ready(uint64_t generation){return generation&&fixturePresentedTitleGeneration==generation?2u:0u;}
+ static bool v2Begin(void*unused,uint64_t generation,const char*g,const char*s,uint32_t w,uint32_t h){
+  (void)unused;v2Generation=generation;v2Proof=false;
+  if(!usm_ios_game_start(g,s,(int)w,(int)h))return false;
++ fixturePresentedTitleGeneration=0;
++ // Synthetic delayed frame proof, not a production delay and never a real game title.
++ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,350*NSEC_PER_MSEC),dispatch_get_main_queue(),^{if(v2Generation==generation)fixturePresentedTitleGeneration=generation;});
+  return usm_engine_v2_running(generation);
+ }
+ static bool v2Ready(void*unused,uint64_t generation){(void)unused;return v2Proof&&generation==v2Generation;}
+@@ -275,23 +280,22 @@
+ @interface UIViewController (ShellFixtureLifecycle)
+ -(void)copyDiagnostics:(UIGestureRecognizer*)gesture;
+ @end
+-static UIButton*findHomePlay(UIView*v){
+- if([v isKindOfClass:UIButton.class]&&[[(UIButton*)v titleForState:UIControlStateNormal] isEqualToString:@"GIOCA"])return (UIButton*)v;
+- for(UIView*c in v.subviews){UIButton*b=findHomePlay(c);if(b)return b;}return nil;
++static UIView*findHomeCover(UIView*v){
++ if([v.accessibilityIdentifier isEqualToString:@"usm.home.transition"])return v;
++ for(UIView*c in v.subviews){UIView*r=findHomeCover(c);if(r)return r;}return nil;
+ }
+-static unsigned fixtureHomeCycles;static BOOL fixtureHomeOK=YES;
++static unsigned fixtureHomeCycles;static BOOL fixtureHomeOK=YES;static uint64_t fixtureCoveredGeneration;
+ static void inspectV2Shell(uint64_t deadline){
+  UIViewController*vc=[UIApplication.sharedApplication.delegate window].rootViewController;
+- USMTouchView*t=(USMTouchView*)find(vc.view,USMTouchView.class);UIView*gl=find(vc.view,USMGLView.class);UIButton*play=findHomePlay(vc.view);
++ USMTouchView*t=(USMTouchView*)find(vc.view,USMTouchView.class);UIView*gl=find(vc.view,USMGLView.class);UIView*cover=findHomeCover(vc.view);
+  const USMEngineSessionV2*api=usm_engine_session_v2();uint64_t generation=0;USMSessionState state=api?api->state(&generation):USM_SESSION_BLOCKED;
+- if(state==USM_IN_GAME&&generation==fixtureHomeCycles+1&&!t.hidden&&!gl.hidden){
+-   if(generation==6){writeResult(@{@"five_home_restarts":((fixtureHomeOK&&fixtureHomeCycles==5)?@YES:@NO),@"sessions":@(generation),@"engine_starts":@(atomic_load(&fixtureStartCalls)),@"preflight_once":((atomic_load(&updaterPrepareCalls)==1&&updaterAttachCalls==1)?@YES:@NO),@"scope":@"Actual UIKit Home flow, synthetic native engine only"});return;}
+-   v2Proof=true;if(!usm_engine_v2_closing(generation,true,NULL)||!usm_engine_v2_closed(generation,NULL))fixtureHomeOK=NO;
+- }else if(state==USM_HOME&&generation==fixtureHomeCycles+1&&generation>0&&play&&!play.hidden&&t.hidden&&gl.hidden){
+-   fixtureHomeOK=fixtureHomeOK&&!UIApplication.sharedApplication.idleTimerDisabled&&atomic_load(&fixtureStartCalls)==generation;
+-   fixtureHomeCycles++;[play sendActionsForControlEvents:UIControlEventTouchUpInside];
++ if(generation>1&&state==USM_IN_GAME&&cover&&!cover.hidden&&t.hidden&&!gl.hidden){fixtureCoveredGeneration=generation;}
++ if(state==USM_IN_GAME&&generation==fixtureHomeCycles+1&&!t.hidden&&!gl.hidden&&cover&&cover.hidden){
++   if(generation>1)fixtureHomeOK=fixtureHomeOK&&fixtureCoveredGeneration==generation&&fixturePresentedTitleGeneration==generation&&atomic_load(&fixtureStartCalls)==generation;
++   if(generation==6){writeResult(@{@"five_home_restarts":((fixtureHomeOK&&fixtureHomeCycles==5)?@YES:@NO),@"sessions":@(generation),@"engine_starts":@(atomic_load(&fixtureStartCalls)),@"preflight_once":((atomic_load(&updaterPrepareCalls)==1&&updaterAttachCalls==1)?@YES:@NO),@"covered_until_title":@(fixtureCoveredGeneration==generation),@"scope":@"Actual UIKit automatic Home flow and cover, synthetic native engine/frame proof only"});return;}
++   v2Proof=true;fixtureHomeCycles++;if(!usm_engine_v2_closing(generation,true,NULL)||!usm_engine_v2_closed(generation,NULL))fixtureHomeOK=NO;
+  }
+- if(fixtureNow()>=deadline||!fixtureHomeOK||state==USM_SESSION_BLOCKED){writeResult(@{@"five_home_restarts":@NO,@"sessions":@(generation),@"cycles":@(fixtureHomeCycles),@"state":@(state),@"scope":@"Actual UIKit Home flow, synthetic native engine only"});return;}
++ if(fixtureNow()>=deadline||!fixtureHomeOK||state==USM_SESSION_BLOCKED){writeResult(@{@"five_home_restarts":@NO,@"sessions":@(generation),@"cycles":@(fixtureHomeCycles),@"state":@(state),@"covered_generation":@(fixtureCoveredGeneration),@"scope":@"Actual UIKit automatic Home flow, synthetic native engine only"});return;}
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{inspectV2Shell(deadline);});
+ }
+ @interface TestObserver : NSObject
+@@ -441,14 +445,16 @@
    resetWorld(overlay);usm_pad_observe_motion(5);(void)overlay.visibleActionCount;
    USMFixtureTouch *dragR33=beginTouch(overlay,jumpPointR33);moveTouch(overlay,dragR33,CGPointMake(jumpPointR33.x-25,jumpPointR33.y));endTouch(overlay,dragR33);BOOL dragNoJumpR33=!guestFrame().buttons;
    resetWorld(overlay);usm_pad_observe_motion(5);usm_pad_note_gesture_hint(2,fixtureNow());(void)overlay.visibleActionCount;
 -  USMFixtureTouch *qteJumpR33=beginTouch(overlay,jumpPointR33);BOOL qteHeldR33=guestFrame().buttons==PADBIT(1)&&guestFrame().buttons==PADBIT(1);endTouch(overlay,qteJumpR33);qteHeldR33=qteHeldR33&&!guestFrame().buttons;
 +  CGRect qteBoxR34=[overlay qteCueBox];CGPoint qtePointR34=CGPointMake(CGRectGetMidX(qteBoxR34),CGRectGetMidY(qteBoxR34));
-+  snapshots=captureOverlay(overlay,@"first-story-qte.png")&&snapshots;
++  BOOL snapshots=captureOverlay(overlay,@"first-story-qte.png");
 +  USMFixtureTouch *qteJumpR33=beginTouch(overlay,qtePointR34);BOOL qteHeldR33=!CGRectIsEmpty(qteBoxR34)&&guestFrame().buttons==PADBIT(1)&&guestFrame().buttons==PADBIT(1);endTouch(overlay,qteJumpR33);qteHeldR33=qteHeldR33&&!guestFrame().buttons;
    BOOL holdVsDoubleJump=qteHeldR33&&firstJumpR33&&secondDeferredR33&&secondJumpR33&&noAirJumpR33&&holdSwingR33&&holdReleaseR33&&dragNoJumpR33;
    NSDictionary *jumpPhasesR33=@{@"first_ground_tap":@(firstJumpR33),@"second_deferred_until_release":@(secondDeferredR33),@"second_airborne_tap":@(secondJumpR33),@"hold_no_air_jump":@(noAirJumpR33),@"hold_native_swing_only":@(holdSwingR33),@"hold_release_no_jump":@(holdReleaseR33),@"drag_no_jump":@(dragNoJumpR33),@"verified_qte_native_held_jump":@(qteHeldR33)};
    resetWorld(overlay);
+ 
+   /* Real UIKit map element and native pad pulse; prove modal/loader precedence. */
+   resetWorld(overlay);mapSeen=YES;usm_pad_context_scene(true,false);
+-  BOOL mapOK=overlay.visibleActionCount==0&&overlay.accessibilityElements.count==1;BOOL snapshots=captureOverlay(overlay,@"map-overlay.png");
++  BOOL mapOK=overlay.visibleActionCount==0&&overlay.accessibilityElements.count==1;snapshots=captureOverlay(overlay,@"map-overlay.png")&&snapshots;
+   UIAccessibilityElement *closeMap=(UIAccessibilityElement*)overlay.accessibilityElements.firstObject;
+   mapOK=mapOK&&[closeMap.accessibilityLabel isEqualToString:@"Close map"]&&CGRectContainsRect(safe,closeMap.accessibilityFrameInContainerSpace)&&[closeMap accessibilityActivate];
+   mapOK=mapOK&&guestFrame().buttons==PADBIT(4)&&!guestFrame().buttons;
+@@ -588,9 +594,9 @@
+   NSDictionary *traversalPhases=@{@"geometry":@(swingGeometry),@"pre_attach":@(preOK),@"future_boost_geometry":@(appearedOK),@"micro_reanchor":@(microOK),@"live_same_owner":@(liveOK),@"stale_detach":@(staleOK),@"fresh_reacquire":@(freshOK),@"detached":@(detachOK),@"continued_after_detach":@(continuedOK),@"foreign_r2":@(foreignOK),
+     @"pre_bits":@(preAttach.buttons),@"micro_bits":@(micro.buttons),@"live_bits":@(liveLook.buttons),@"live_rx":@(liveLook.rx),@"live_ry":@(liveLook.ry),@"stale_rx":@(stale.rx),@"stale_ry":@(stale.ry),@"fresh_rx":@(fresh.rx),@"fresh_ry":@(fresh.ry),@"foreign_rx":@(foreign.rx),@"foreign_ry":@(foreign.ry)};
+   endTouch(overlay,jumpFinger);usm_pad_cancel(900);resetWorld(overlay);
+-  resetWorld(overlay);usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.375f);BOOL escape=overlay.visibleActionCount==2;
++  resetWorld(overlay);usm_pad_escape_original_panel(31,.375f,.3f,.6f);BOOL escape=overlay.visibleActionCount==2;
+   CGRect esc=[overlay escapeBox];CGPoint ep=CGPointMake(CGRectGetMidX(esc),CGRectGetMidY(esc));escape=escape&&!CGRectIsEmpty(esc)&&CGRectContainsRect(safe,esc)&&[overlay insideEscape:ep];
+-  if(!CGRectIsEmpty(esc))tap(overlay,ep);escape=escape&&((usm_pad_guest_snapshot(0,true).buttons&(PADBIT(6)|PADBIT(7)))==PADBIT(6));usm_pad_escape_reader(77,0);usm_pad_escape_draw(31,.375f);(void)overlay.visibleActionCount;snapshots=captureOverlay(overlay,@"escape-overlay.png")&&snapshots;
++  if(!CGRectIsEmpty(esc))tap(overlay,ep);escape=escape&&((usm_pad_guest_snapshot(0,true).buttons&(PADBIT(6)|PADBIT(7)))==PADBIT(6));usm_pad_escape_original_panel(31,.375f,.3f,.6f);(void)overlay.visibleActionCount;snapshots=captureOverlay(overlay,@"escape-overlay.png")&&snapshots;
+   resetWorld(overlay);
+   snapshots=captureOverlay(overlay,@"touch-controls.png")&&snapshots;
+   id physical=[vc valueForKey:@"physicalController"];
 diff --git a/simulator-smoke/shell_test.sh b/simulator-smoke/shell_test.sh
 --- a/simulator-smoke/shell_test.sh
 +++ b/simulator-smoke/shell_test.sh
@@ -2124,6 +2471,21 @@ new file mode 100644
 + usm_free_entry_arm(&s,3*T);assert(!STEP(s,19*T,false,true,false,false,true,false,false));
 + usm_free_entry_arm(&s,3*T);usm_free_entry_accept(&s,4*T);assert(!STEP(s,9*T,false,true,false,false,true,false,false));
 + puts("Free Roam presentation: confirmed title, original default-name native automation, native loading/world release, Story isolation, custom profile and cancellation/timeouts PASS");
++}
+diff --git a/simulator-smoke/test_menu_transition_policy.c b/simulator-smoke/test_menu_transition_policy.c
+new file mode 100644
+--- /dev/null
++++ b/simulator-smoke/test_menu_transition_policy.c
+@@ -0,0 +1,10 @@
++#include "menu_transition_policy.h"
++#include <assert.h>
++#include <stdio.h>
++int main(void){
++ for(uint64_t e=1;e<=6;e++){assert(!usm_menu_title_level(usm_menu_title_stamp(e-1,2),e));assert(usm_menu_title_level(usm_menu_title_stamp(e,1),e)==1);assert(usm_menu_title_level(usm_menu_title_stamp(e,2),e)==2);assert(!usm_menu_title_stamp(e,0));}
++ assert(!usm_menu_title_stamp(0,2));assert(!usm_menu_title_stamp(UINT64_MAX,2));assert(!usm_menu_title_stamp(1,3));
++ USMMenuFade f={0};assert(usm_menu_fade(&f,false,1)==0);assert(usm_menu_fade(&f,true,100)==1);assert(usm_menu_fade(&f,true,200)==1);assert(usm_menu_fade(&f,false,300)==1);assert(usm_menu_fade(&f,false,90000300)==.5f);assert(usm_menu_fade(&f,false,180000300)==0);assert(usm_menu_fade(&f,true,190000300)==1);assert(usm_menu_fade(&f,false,190000400)==1);assert(usm_menu_fade(&f,true,190000500)==1);
++ assert(usm_menu_near_full(1278,720,1280,720));assert(usm_menu_near_full(1920,1080,2532,1170)==false);assert(!usm_menu_near_full(0,1,1,1));
++ puts("Menu transition: generation proof, six isolated epochs, opaque intermediary frames and smooth release, no rounding bars on matched drawable PASS");
 +}
 diff --git a/simulator-smoke/test_pe_stream_loader.c b/simulator-smoke/test_pe_stream_loader.c
 new file mode 100644
