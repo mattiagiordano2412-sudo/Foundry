@@ -20,14 +20,38 @@
   {
     "path": "port-runtime/integration/adapt.py",
     "before": "5e712e66cc4d790faadee482e033f19054744a513fe642c767c46b42b54b67e5",
-    "after": "247d3081306d6d9910f6c105bc4202d20885f2922cbe66c019c350c6acfb0344",
-    "bytes": 43538
+    "after": "51801bbd331782466f01f98295045e403bd2115f63bf7dac184ce5c6254051cc",
+    "bytes": 53689
+  },
+  {
+    "path": "port-runtime/integration/com_session.h",
+    "before": null,
+    "after": "2cd9cf2569a179ff6afd66770b75730a0673467d76d306795c78ac0db9eefa76",
+    "bytes": 445
+  },
+  {
+    "path": "port-runtime/integration/context_session.h",
+    "before": null,
+    "after": "9df416cea6f27da74ec1feb9d7f90110fe7d9c6057ba6ecf1903b3ff96fb77d4",
+    "bytes": 414
   },
   {
     "path": "port-runtime/integration/core_session.h",
     "before": null,
     "after": "4979a507d93c29b8e751250de23716f2e3dc206848d0b2110bd039b67b1c8048",
     "bytes": 415
+  },
+  {
+    "path": "port-runtime/integration/crt_session.h",
+    "before": null,
+    "after": "42c89605a5e6a4994ae1a62bec6a572acef4be58fa2b058f9d65900548df9b57",
+    "bytes": 347
+  },
+  {
+    "path": "port-runtime/integration/device_session.h",
+    "before": null,
+    "after": "5b743bfcbbb09c3f2e21a454c86f2e4e5489cb0074e1784ab152f94c94d2ff61",
+    "bytes": 295
   },
   {
     "path": "port-runtime/integration/engine_lifecycle_v2.c",
@@ -56,14 +80,20 @@
   {
     "path": "port-runtime/integration/exit_registry.c",
     "before": null,
-    "after": "86896b9c7d77e78bfe2c63999a5292439399ba7e78e1ca7ddec1d53f8929ff81",
-    "bytes": 1660
+    "after": "ac5775b6766f415ba2e987eb99c43f230e74717dd425902e4fa1c011a43af020",
+    "bytes": 2071
   },
   {
     "path": "port-runtime/integration/exit_registry.h",
     "before": null,
-    "after": "4f84b4cacb5d551c5423efb20e1d1cfa073b2b12840038e24e8abf443f91520a",
-    "bytes": 908
+    "after": "8de8ee692490c63772b18b7f96194c45ba1f34df8263a920b4bc3758d24ad4e5",
+    "bytes": 1034
+  },
+  {
+    "path": "port-runtime/integration/game_allocator_session.h",
+    "before": null,
+    "after": "be69ecb69df4bc36bda2d59f52d05adb980af34a9697abfecd85fa4f36d859c4",
+    "bytes": 372
   },
   {
     "path": "port-runtime/integration/heap_session.h",
@@ -72,16 +102,46 @@
     "bytes": 517
   },
   {
+    "path": "port-runtime/integration/hud_session.h",
+    "before": null,
+    "after": "d78a89441dfd9665e2e015ec60de14aebf61438c555d960d758b14924a5b16ad",
+    "bytes": 302
+  },
+  {
+    "path": "port-runtime/integration/io_session.h",
+    "before": null,
+    "after": "0eeed3fa2d4d702b59f4825f3bda0c6fced4899a090d84b73cbe8d90792695de",
+    "bytes": 607
+  },
+  {
     "path": "port-runtime/integration/ios_egl_session.h",
     "before": null,
     "after": "be761af984f184da430f8df4783c8d3b581ea1314af692182447c476ebb4fcc2",
     "bytes": 282
   },
   {
+    "path": "port-runtime/integration/media_session.h",
+    "before": null,
+    "after": "e5710b5873fd0cddf00cd1d43f9c122454f145f62c0c596d80e2d58f25100016",
+    "bytes": 306
+  },
+  {
     "path": "port-runtime/integration/mixer_session.h",
     "before": null,
     "after": "aa75fbbcdcbee8cee6ecb2d184283d5986eb03c37a1163ca93cd104fedc93149",
     "bytes": 329
+  },
+  {
+    "path": "port-runtime/integration/mode_vars_runtime_release.c",
+    "before": "2ebe04e09d1e879f25f0fc5a3167b3e3dbee66d888f04b5c6d2fa7b3e5802ce9",
+    "after": "579b94bdf3f97819535d1b276d9087d01b2a53c7cffbd3b8564a07da498626c8",
+    "bytes": 1233
+  },
+  {
+    "path": "port-runtime/integration/network_session.h",
+    "before": null,
+    "after": "2cc82868dd4c16aba5293d29f5c40590764a13d48852dd06b3504ecdd7e8dd1c",
+    "bytes": 333
   },
   {
     "path": "port-runtime/integration/r9-update/core_startup.c",
@@ -138,6 +198,12 @@
     "bytes": 205
   },
   {
+    "path": "port-runtime/integration/visual_session.h",
+    "before": null,
+    "after": "3f44fe60b74ca544f390d2f36ea53bace4f6e051558fd03f03599a315442ca89",
+    "bytes": 271
+  },
+  {
     "path": "port-runtime/integration/window_session.h",
     "before": null,
     "after": "4076ff58473f004494482245620bf69f7a603d9726e0542e52862056627dc02d",
@@ -152,8 +218,8 @@
   {
     "path": "r11-overrides/manifest.json",
     "before": "656d7743db4baf647501c49f055e4de28d261cecb3b87751a1a280ceb4f6574f",
-    "after": "40df6473737ca9b3c2fae4462337916cccec66f3abe092a5018b7e7663c1339c",
-    "bytes": 10921
+    "after": "cc2f29db0849ff70a9c966fb448e6275f4379430784f0d0763163cd38543b7da",
+    "bytes": 12310
   },
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/USMApp.m",
@@ -164,8 +230,14 @@
   {
     "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
     "before": "b7861f03bbaf3a46c189612a4aae9d97b440720cdb9911e5e40157f1b513f16a",
-    "after": "321fc73588bcf688f8b222b75b0b298db28e05712575de21ddcc2704edf2569d",
-    "bytes": 212522
+    "after": "4bc51759bee40f91bf50a9503b842ccfed115c8a4f96b72341b0393cc5f71325",
+    "bytes": 212984
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
+    "before": "9430d90fe45977c93029fb8e065963dee66ccdd49e2cc87ae4ea72cda52dd3ef",
+    "after": "434a6b8cf2faa87cdaefb1ead905386abc6531502dd203e7274befebcbdfd46b",
+    "bytes": 194231
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/android_heap.c",
@@ -174,10 +246,70 @@
     "bytes": 13955
   },
   {
+    "path": "r11-overrides/pre/ios-runtime-draft/android_platform.c",
+    "before": null,
+    "after": "e12fc39add27b2c4c89f31fd750610eddb6f29ae861bfd8090366c0dd09600db",
+    "bytes": 27753
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/bink.c",
+    "before": null,
+    "after": "4ddba907a737900746f26da4587d6b9845a669b2363566439541d06fd4f7ab54",
+    "bytes": 27290
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/com.c",
+    "before": null,
+    "after": "82584d3b93248336b161c208d0b4d8825d82b57a9518938a35dd82332686d1d7",
+    "bytes": 4660
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/d3d9_null.c",
+    "before": "2086ba9d9cd713793047936a41af633bb99597ee00fdc78f4fe1ff7cc0ec628c",
+    "after": "349835311dd81130bad20190f91f1c8aa49f9dd1ea5a61c020a14d4cb6a177e4",
+    "bytes": 66328
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/input.c",
+    "before": null,
+    "after": "7ed15577cf666a741f6bff94a91b18b4fb43eed225d065f256656e3ca664e307",
+    "bytes": 20491
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/native.c",
+    "before": null,
+    "after": "62c82f6cfc65e5f57b4e2bfaa95b52b1bee7607f1c7827c65515bff2e3e778fb",
+    "bytes": 33849
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/options_menu.c",
+    "before": "0877f28c05379c624c3904a40145339219eb58be25a696409d87fed287cb61bd",
+    "after": "5682de04766227ce3c680cc0e451cf071c718cbfcc812395c01f41d5f4b47380",
+    "bytes": 53821
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/prompts.c",
+    "before": "fb30d341db12a8730aeaee5c6d48231e64752c046f65007950b37948032eed16",
+    "after": "c464946e4b6f0d559754d3f211841728b20625ecb5f2033ff01e3f8be56902c0",
+    "bytes": 11296
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/shims.c",
+    "before": null,
+    "after": "909643b722c43795adecfe88a4822d83656bf64c1821b936350fbe122a83afdd",
+    "bytes": 5349
+  },
+  {
+    "path": "r11-overrides/pre/ios-runtime-draft/shims_kernel32.c",
+    "before": null,
+    "after": "0e7de7c9515c1bca42dcdf8b4ef950a022aa2cfe72e672509f01bd12f1523dc8",
+    "bytes": 60673
+  },
+  {
     "path": "r11-overrides/pre/ios-runtime-draft/shims_misc.c",
     "before": null,
-    "after": "947e0acb1465f0c538d143e8845828e1f93ffcd1ea977c9bf1b37438a778e609",
-    "bytes": 23832
+    "after": "72d52d216163bf444650a2364435e8d7a7c7166da10fc62c470938533ac59de5",
+    "bytes": 24713
   },
   {
     "path": "r11-overrides/pre/ios-runtime-draft/shims_user32.c",
@@ -198,6 +330,12 @@
     "bytes": 26353
   },
   {
+    "path": "r11-overrides/pre/ios-runtime-draft/widescreen.c",
+    "before": null,
+    "after": "2d870bdb884410ca7b3003a15c6f3ff86d8f5759ae5de844a572e9f190e4a8a9",
+    "bytes": 19809
+  },
+  {
     "path": "r11-overrides/pre/port-runtime/ios/USMGLSurface.m",
     "before": "f4a724698078758552aa07763816a3964c7f478727bba83ed0bf96a3dcbb3880",
     "after": "c49f984bc4959dd30e5beb0c093566332f97e4fd82f2f0f6481bcec83ec6b581",
@@ -206,8 +344,8 @@
   {
     "path": "simulator-smoke/compile_r11_device.sh",
     "before": "dd34c9396aa5aadc110bb5ec8d7e9e30079eeabe2919bdea59b131c1e3a08037",
-    "after": "facf2b27cc37b8033a3777dd41bbbbdfe6d662cc814df0f6811acfea09111f96",
-    "bytes": 20501
+    "after": "0131025517226fd3c8066dd82cfb0a89822dc59a32ac4156c2f1e18c3847526a",
+    "bytes": 20534
   },
   {
     "path": "simulator-smoke/compile_r5_runtime.sh",
@@ -226,6 +364,12 @@
     "before": "157edbf71288d9891ac95e8753d0651297a06423ec7d1f9809e0a9b4ae8375ce",
     "after": "a4f57aa19e848fb5a50365a47bb267bd5571f57e68ef1c0e53e650ae4232fc9e",
     "bytes": 6297
+  },
+  {
+    "path": "simulator-smoke/online-prep/duo-integration/live.c",
+    "before": "c4df3b321a54ecde297732c129f00720c0cb3aad0d30159b4491c56e081bd0de",
+    "after": "be003e64113f5ad545e1595808fb7ab022893a64de7037b068640210ff788dd6",
+    "bytes": 27628
   },
   {
     "path": "simulator-smoke/shell_test.sh",
@@ -248,8 +392,8 @@
   {
     "path": "simulator-smoke/test_exit_registry.c",
     "before": null,
-    "after": "e91bc91fc7e63171fef54db56a7ea6328fea919a1d262a6d0265fcd6f79ed34a",
-    "bytes": 958
+    "after": "5f1de9b7bc6b5e39cca23810d138a7454dd8637173801ef30f73c54ab7190df6",
+    "bytes": 1039
   },
   {
     "path": "simulator-smoke/test_heap_session.c",
