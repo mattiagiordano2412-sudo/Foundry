@@ -1,0 +1,14 @@
+[
+  {
+    "path": "port-runtime/wardrobe/ham_draw_patch.h",
+    "before": "37dc2afb49099401c17226099af1b94cd6cd29cf265f9f9b5ecbef71c2f6e215",
+    "after": "8a60101fbdf9fee731325aed8bb47e5c27dc3221cd8a5ad712bd017dc7c065cc",
+    "bytes": 4963
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
+    "before": "979ccd388555f1ea68b44692115a668d7b1a29526c2c4c1c7a3830f86259cdcd",
+    "after": "b9520feb0ad577cf0a2814720a64e750249becc65a838990ab2090a878475c87",
+    "bytes": 214514
+  }
+]

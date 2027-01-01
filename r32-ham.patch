@@ -1,0 +1,249 @@
+--- a/port-runtime/wardrobe/custom_native_catalog.inc
++++ b/port-runtime/wardrobe/custom_native_catalog.inc
+@@ -5,5 +5,5 @@
+  {USM_STEALTH_PREF_ROW,1372160u,{10,10,10},7108u,"STEALTH_NATIVE.PCPACK",{0xbe,0xd5,0x26,0x01,0x98,0xe2,0x70,0x3b,0x69,0x72,0x10,0x44,0xb7,0xe9,0xf4,0x76,0xab,0x50,0x34,0x3e,0xd7,0xc9,0xfa,0xdf,0xbe,0x38,0xa6,0xc8,0xc1,0x19,0x7c,0x55}},
+  {USM_FUTURE_PREF_ROW,1372160u,{10,10,10},7108u,"FUTURE_NATIVE.PCPACK",{0x4c,0x55,0x25,0xea,0xd0,0xc9,0x39,0x88,0xb9,0xb0,0xbd,0xb4,0x5a,0xc1,0xbd,0x0a,0xd4,0xaa,0x3f,0x1e,0x38,0xa3,0x51,0xcf,0x01,0x4a,0x48,0x4e,0xc3,0xdf,0x60,0x38}},
+  {USM_SUPERIOR_PREF_ROW,1372160u,{10,10,10},7108u,"SUPERIOR_NATIVE.PCPACK",{0x90,0x71,0x23,0x3d,0x99,0x29,0x4d,0x93,0x38,0xd6,0xc9,0x84,0xa9,0xd3,0xe0,0x41,0xef,0xba,0x11,0xa6,0x5b,0x32,0x62,0xe7,0xbf,0xde,0x9f,0x34,0x29,0x8c,0xfb,0x44}},
+- {USM_HAM_PREF_ROW,1372160u,{7,7,7},10472u,"HAM_NATIVE.PCPACK",{0xd2,0x21,0x55,0xb5,0xd2,0xcd,0xdc,0xc7,0x73,0xad,0xea,0x6f,0x4a,0x7e,0x03,0x2d,0x11,0xd2,0xdb,0x87,0x3f,0xf6,0xb7,0x08,0x47,0x59,0x89,0x74,0xc1,0x81,0x85,0xf2}}
++ {USM_HAM_PREF_ROW,1372160u,{7,7,7},10472u,"HAM_NATIVE.PCPACK",{0xd6,0x87,0xff,0xfb,0xa6,0x65,0x28,0x2e,0x6e,0x0c,0xc8,0x32,0x83,0x45,0x80,0x69,0x34,0x5f,0xb2,0x7d,0x3e,0x81,0xb4,0xd0,0x2f,0x2d,0x27,0x2c,0xf4,0x7c,0xa0,0xb2}}
+ };
+--- a/port-runtime/wardrobe/ham_draw_patch.h
++++ b/port-runtime/wardrobe/ham_draw_patch.h
+@@ -43,3 +43,43 @@
+  }
+  return true;
+ }
++
++/* Original renderer issues a color and reverse-cull outline pass for each
++ * section, with a special additional eye pass. The native vertex constants
++ * are not uploaded independently for every pass. Match exact native actor
++ * frame, section geometry and current stock constants, not "next draw". */
++enum {USM_HAM_SECTION_COUNT=7,USM_HAM_VERTEX_BYTES=64,USM_HAM_INDEX_SAMPLE=12};
++typedef struct {
++ unsigned triangles,vertices;
++ uint8_t vertex_sample[3][USM_HAM_VERTEX_BYTES],index_sample[3][USM_HAM_INDEX_SAMPLE];
++ USMHamDrawPatch pose;
++} USMHamDrawSection;
++typedef struct {uint64_t at;uint32_t mesh,palette;USMHamDrawSection section[USM_HAM_SECTION_COUNT];} USMHamDrawFrame;
++static inline bool usm_ham_inverse_root(const float a[16],float o[16]){
++ if(!a||!o)return false;
++ for(unsigned i=0;i<16;i++)if(i%4!=3&&(!isfinite(a[i])||fabsf(a[i])>1000000.f))return false;
++ float d=a[0]*(a[5]*a[10]-a[6]*a[9])-a[1]*(a[4]*a[10]-a[6]*a[8])+a[2]*(a[4]*a[9]-a[5]*a[8]);
++ if(!isfinite(d)||fabsf(d)<.01f||fabsf(d)>100.f)return false;
++ memset(o,0,64);o[0]=(a[5]*a[10]-a[6]*a[9])/d;o[1]=(a[2]*a[9]-a[1]*a[10])/d;o[2]=(a[1]*a[6]-a[2]*a[5])/d;
++ o[4]=(a[6]*a[8]-a[4]*a[10])/d;o[5]=(a[0]*a[10]-a[2]*a[8])/d;o[6]=(a[2]*a[4]-a[0]*a[6])/d;
++ o[8]=(a[4]*a[9]-a[5]*a[8])/d;o[9]=(a[1]*a[8]-a[0]*a[9])/d;o[10]=(a[0]*a[5]-a[1]*a[4])/d;o[15]=1;
++ for(unsigned j=0;j<3;j++)for(unsigned k=0;k<3;k++)o[12+j]-=a[12+k]*o[k*4+j];
++ for(unsigned i=0;i<16;i++)if(!isfinite(o[i]))return false;return true;
++}
++static inline bool usm_ham_geometry_samples(USMHamDrawSection*s,const uint8_t*v,const uint8_t*i){
++ if(!s||!v||!i||s->vertices<3||s->vertices>1900||s->triangles<2||s->triangles>10472)return false;
++ unsigned vb=s->vertices*64u,ib=s->triangles*6u;
++ const unsigned vo[3]={0,(s->vertices/2u)*64u,vb-64u},io[3]={0,((s->triangles-2u)/2u)*6u,ib-12u};
++ for(unsigned k=0;k<3;k++){memcpy(s->vertex_sample[k],v+vo[k],64);memcpy(s->index_sample[k],i+io[k],12);}
++ return true;
++}
++static inline bool usm_ham_geometry_matches(const USMHamDrawSection*s,unsigned triangles,unsigned vertices,const uint8_t*v,const uint8_t*i){
++ if(!s||s->triangles!=triangles||s->vertices!=vertices||!v||!i||vertices<3||vertices>1900||triangles<2||triangles>10472)return false;
++ unsigned vb=vertices*64u,ib=triangles*6u;
++ const unsigned vo[3]={0,(vertices/2u)*64u,vb-64u},io[3]={0,((triangles-2u)/2u)*6u,ib-12u};
++ for(unsigned k=0;k<3;k++)if(memcmp(s->vertex_sample[k],v+vo[k],64)||memcmp(s->index_sample[k],i+io[k],12))return false;
++ return true;
++}
++static inline bool usm_ham_frame_fresh(const USMHamDrawFrame*f,uint64_t now){
++ return f&&f->mesh&&f->palette&&f->at&&now>=f->at&&now-f->at<=175000000ull;
++}
+--- /dev/null
++++ b/port-runtime/wardrobe/test_ham_frame.c
+@@ -0,0 +1,16 @@
++#include "ham_draw_patch.h"
++#include <assert.h>
++#include <stdio.h>
++int main(void){
++ float root[16]={0,0,-1,0,0,1,0,0,1,0,0,0,1200,5,-900,1},inv[16],prod[16]={0};
++ assert(usm_ham_inverse_root(root,inv));for(unsigned i=0;i<4;i++)for(unsigned j=0;j<4;j++)for(unsigned k=0;k<4;k++)prod[i*4+j]+=root[i*4+k]*inv[k*4+j];
++ for(unsigned i=0;i<16;i++)assert(fabsf(prod[i]-(i%5==0?1.f:0.f))<.001f);
++ root[0]=root[2]=0;assert(!usm_ham_inverse_root(root,inv));
++ USMHamDrawFrame f={.at=1000,.mesh=1,.palette=2};assert(usm_ham_frame_fresh(&f,1001));assert(!usm_ham_frame_fresh(&f,999));assert(!usm_ham_frame_fresh(&f,175001001));
++ USMHamDrawSection*s=&f.section[0];s->triangles=2;s->vertices=3;uint8_t v[192],ix[12];for(unsigned j=0;j<sizeof v;j++)v[j]=(uint8_t)j;for(unsigned j=0;j<sizeof ix;j++)ix[j]=(uint8_t)j;
++ assert(usm_ham_geometry_samples(s,v,ix));assert(usm_ham_geometry_matches(s,2,3,v,ix));assert(usm_ham_geometry_matches(s,2,3,v,ix));assert(usm_ham_geometry_matches(s,2,3,v,ix));
++ v[64]^=1;assert(!usm_ham_geometry_matches(s,2,3,v,ix));v[64]^=1;ix[11]^=1;assert(!usm_ham_geometry_matches(s,2,3,v,ix));ix[11]^=1;assert(!usm_ham_geometry_matches(s,3,3,v,ix));
++ float stock[66][16]={{0}},target[66][16]={{0}},bank[96][4]={{0}};for(unsigned k=0;k<66;k++)stock[k][0]=stock[k][5]=stock[k][10]=stock[k][15]=target[k][0]=target[k][5]=target[k][10]=target[k][15]=1;target[5][12]=.4f;uint16_t ids[1]={5};
++ assert(usm_ham_build_patch(&s->pose,11,1,ids,stock,target));memcpy(bank[11],s->pose.expected,3*16);assert(usm_ham_match_patch(&s->pose,bank));assert(usm_ham_match_patch(&s->pose,bank));assert(usm_ham_match_patch(&s->pose,bank));bank[11][0]+=.1f;assert(!usm_ham_match_patch(&s->pose,bank));
++ puts("Ham actor-frame inverse, exact geometry, multiple native passes and stale/mismatch rejection PASS");return 0;
++}
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
+@@ -389,21 +389,33 @@
+ void duo_next(int tag){duo_pending=tag;}
+ static _Atomic bool crime_pending;
+ void usm_original_crime_next(void){atomic_store(&crime_pending,true);}
+-/* Patch the recorder's own submitted vertex constants for precisely one
+- * verified Ham section. The guest state and every other draw stay intact. */
++/* Original native actor-frame proof, scoped to this recorder and
++ * generation. Every matching color, outline and eye draw gets the same
++ * verified replacement and a separate FIFO restore; unrelated draws do
++ * not share the patch even if the native stock matrix happens to match. */
+ #include "ham_draw_patch.h"
+-static _Thread_local USMHamDrawPatch ham_pending_patch;
+-static _Thread_local bool ham_pending_valid;
+-void usm_ham_patch_next(const USMHamDrawPatch*p){
+- ham_pending_valid=false;
+- if(!p||!p->count||p->count%3u||!usm_ham_section_bounds(p->first,p->count/3u))return;
+- ham_pending_patch=*p;ham_pending_valid=true;
+-}
+-static bool ham_take_patch(USMHamDrawPatch*p,const float bank[USM_HAM_MAX_VC][4]){
+- if(!ham_pending_valid)return false;
+- ham_pending_valid=false;
+- if(!usm_ham_match_patch(&ham_pending_patch,bank))return false;
+- *p=ham_pending_patch;return true;
++static _Thread_local USMHamDrawFrame ham_draw_frame;
++static _Thread_local uint64_t ham_draw_generation;
++void usm_ham_patch_frame(const USMHamDrawFrame*f){
++ ham_draw_frame.at=0;
++ if(!f||!usm_ham_frame_fresh(f,usm_now_ns()))return;
++ ham_draw_frame=*f;ham_draw_generation=atomic_load(&render_session_generation);
++}
++static bool ham_take_patch(USMHamDrawPatch*p,uint32_t prim,uint32_t n,const uint8_t*up,const void*idx,int idx32,int32_t base,uint32_t minv,uint32_t numv){
++ if(!ham_draw_frame.at||ham_draw_generation!=atomic_load(&render_session_generation)||!usm_ham_frame_fresh(&ham_draw_frame,usm_now_ns())){ham_draw_frame.at=0;return false;}
++ if(prim!=4u||up||!idx||idx32||base||minv||numv<3u||numv>1900u||n<2u||n>10472u||
++    !g_main->vb[0]||!g_main->ib||g_main->vbstride[0]!=64u||!g_main->vs||!g_main->decl)return false;
++ const float(*bank)[4]=(const float(*)[4])g_main->vsc;
++ if(fabsf(bank[90][0]-3.f)>.0001f||fabsf(bank[90][1]-11.f)>.0001f)return false;
++ Res*vb=res(g_main->vb[0]),*ib=res(g_main->ib);uint32_t off=g_main->vboff[0],vbytes=numv*64u,ibytes=n*6u;
++ if(!vb||!ib||!vb->bits[0]||!ib->bits[0]||off>vb->size||vbytes>vb->size-off)return false;
++ uintptr_t ix=(uintptr_t)idx,ib0=(uintptr_t)ib->bits[0];if(ix<ib0||ix-ib0>ib->size||ibytes>ib->size-(ix-ib0))return false;
++ const uint8_t*v=(const uint8_t*)vb->bits[0]+off;
++ for(unsigned j=0;j<USM_HAM_SECTION_COUNT;j++){
++  const USMHamDrawSection*s=&ham_draw_frame.section[j];
++  if(usm_ham_geometry_matches(s,n,numv,v,idx)&&usm_ham_match_patch(&s->pose,bank)){*p=s->pose;return true;}
++ }
++ return false;
+ }
+ 
+ 
+@@ -3747,9 +3759,9 @@
+              uint32_t minv, uint32_t numv) {
+     GLenum mode;
+     int count = count_of(prim, n, &mode);
+-    if (!count) {ham_pending_valid=false;return;}
++    if (!count) return;
+     USMHamDrawPatch ham_draw;
+-    bool ham_override=ham_take_patch(&ham_draw,(const float (*)[4])g_main->vsc);
++    bool ham_override=ham_take_patch(&ham_draw,prim,n,up,idx,idx32,base,minv,numv);
+     /* "record" in the report: every 8th draw is timed and counts 8 times (two clock syscalls per draw cost the worker) */
+     static uint32_t timed;
+     uint64_t t = ++timed & 7 ? 0 : now_us(), t0 = t;
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c
+@@ -1090,49 +1090,45 @@
+ #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
+ #include "ham_draw_patch.h"
+ #include "ham_native_pose.h"
+-extern void usm_ham_patch_next(const USMHamDrawPatch*);
++extern void usm_ham_patch_frame(const USMHamDrawFrame*);
+ static _Thread_local struct {
+- uint64_t at;uint32_t mesh,palette;
+- float stock[66][16],retargeted[66][16];bool valid;
++ uint32_t mesh,palette,hero;float retargeted[66][16];bool valid;
+ } ham_pose_cache;
+-/* Same existing local-player draw and original section constant call.
+- * Read original matrices only; emit a separate recorder-local patch after
+- * original upload, never overwrite guest actor/bone/palette or game state. */
+-static bool wd_ham_prepare_section(Ctx*c,USMHamDrawPatch*out){
+- extern int duo_role(void);
+- if(!c||!out||wd_current_portrait()!=WD_HAM||!wd_current.free_mode||duo_role()||
+-    usm_custom_native_read_row()!=USM_HAM_PREF_ROW||!title_mem(c->esp,16))return false;
+- uint64_t now=usm_now_ns();if(!wd_current.at||now<wd_current.at||now-wd_current.at>175000000ull)return false;
+- uint32_t first=LD32(c->esp+4),node=LD32(c->esp+8),remap=LD32(c->esp+12);
+- if(!title_mem(node,0x98)||!title_mem(remap,16))return false;
+- uint32_t mesh=LD32(node+0x88),params=LD32(node+0x90),n=LD32(remap+8),ids=LD32(remap+0xc);
+- if(mesh!=wd_current.mesh||!title_mem(mesh,0x40)||!title_mem(params,32)||LD32(params)!=0x44||LD32(params+4)!=66||
+-    !usm_ham_section_bounds(first,n)||!title_mem(ids,n*2))return false;
+- uint32_t palette=LD32(params+8),bind=LD32(mesh+0x14),name=LD32(mesh);
+- if(palette!=wd_current.palette||!title_mem(palette,66*64u)||!title_mem(bind,66*64u)||!title_mem(name,32)||
+-    !usm_custom_native_mesh(USM_HAM_PREF_ROW,LD32(name),LD32(mesh+0x10),LD32(mesh+8),LD32(mesh+0x3c)))return false;
+- uint32_t invaddr=LD32(node+0x80);
+- if(!title_mem(invaddr,64)||!title_mem(node,64))return false;
+- uint16_t section[20];for(unsigned i=0;i<n;i++){section[i]=LD16(ids+2*i);if(section[i]>=66)return false;}
+- if(!ham_pose_cache.valid||ham_pose_cache.at!=wd_current.at||ham_pose_cache.mesh!=mesh||ham_pose_cache.palette!=palette){
+-  bool previous=ham_pose_cache.valid&&ham_pose_cache.mesh==mesh&&ham_pose_cache.palette==palette;
+-  ham_pose_cache.valid=false;float root[16],inv[16],check[16];
+-  remote_matrix(node,root);remote_matrix(invaddr,inv);
+-  for(unsigned i=0;i<16;i++)if(!isfinite(root[i])||!isfinite(inv[i]))return false;
+-  remote_mul(root,inv,check);
+-  for(unsigned i=0;i<16;i++)if(i%4!=3&&(!isfinite(check[i])||fabsf(check[i]-(i%5==0?1.f:0.f))>.02f))return false;
+-  for(unsigned k=0;k<66;k++){
+-   float b[16],p[16],tmp[16];remote_matrix(bind+k*64u,b);remote_matrix(palette+k*64u,p);
+-   remote_mul(b,p,tmp);remote_mul(tmp,inv,ham_pose_cache.stock[k]);
+-   float*m=ham_pose_cache.stock[k];m[3]=m[7]=m[11]=0;m[15]=1;
+-   if(!usm_ham_affine_valid(m))return false;
+-  }
+-  if(!usm_ham_native_pose_apply(ham_pose_cache.stock,ham_pose_cache.retargeted)&&!previous){
+-   if(!usm_ham_native_pose_rest(ham_pose_cache.retargeted))return false;
+-  }
+-  ham_pose_cache.at=wd_current.at;ham_pose_cache.mesh=mesh;ham_pose_cache.palette=palette;ham_pose_cache.valid=true;
+- }
+- return usm_ham_build_patch(out,first,n,section,ham_pose_cache.stock,ham_pose_cache.retargeted);
++/* Build every original section from the exact observed local actor. A
++ * normal color draw, a reverse-cull outline and the optimized eye path
++ * can reuse the same native stock palette with no new f_772810 upload.
++ * The recorder verifies native section geometry and the actual GPU bank
++ * separately on every draw; no guest matrix or actor state is changed. */
++static void wd_ham_publish(Ctx*c){
++ extern int duo_role(void);usm_ham_patch_frame(NULL);
++ if(!c||wd_current_portrait()!=WD_HAM||!wd_current.free_mode||duo_role()||
++    usm_custom_native_read_row()!=USM_HAM_PREF_ROW||!title_mem(c->esp,20))return;
++ uint32_t mesh=wd_current.mesh,palette=wd_current.palette,root=LD32(c->esp+8);if(!title_mem(mesh,0x40))return;
++ uint32_t name=LD32(mesh),bind=LD32(mesh+0x14),list=LD32(mesh+0xc);
++ if(!title_mem(name,32)||!title_mem(root,64)||!title_mem(bind,66*64u)||!title_mem(palette,66*64u)||!title_mem(list,7*8u)||
++    !usm_custom_native_mesh(USM_HAM_PREF_ROW,LD32(name),LD32(mesh+0x10),LD32(mesh+8),LD32(mesh+0x3c)))return;
++ float r[16],inv[16],check[16],stock[66][16];remote_matrix(root,r);
++ if(!usm_ham_inverse_root(r,inv))return;remote_mul(r,inv,check);
++ for(unsigned i=0;i<16;i++)if(i%4!=3&&(!isfinite(check[i])||fabsf(check[i]-(i%5==0?1.f:0.f))>.02f))return;
++ for(unsigned k=0;k<66;k++){
++  float b[16],p[16],tmp[16];remote_matrix(bind+k*64u,b);remote_matrix(palette+k*64u,p);
++  remote_mul(b,p,tmp);remote_mul(tmp,inv,stock[k]);float*m=stock[k];m[3]=m[7]=m[11]=0;m[15]=1;
++  if(!usm_ham_affine_valid(m))return;
++ }
++ bool previous=ham_pose_cache.valid&&ham_pose_cache.mesh==mesh&&ham_pose_cache.palette==palette&&ham_pose_cache.hero==wd_current.hero;
++ if(!usm_ham_native_pose_apply(stock,ham_pose_cache.retargeted)&&!previous&&!usm_ham_native_pose_rest(ham_pose_cache.retargeted))return;
++ ham_pose_cache.valid=true;ham_pose_cache.mesh=mesh;ham_pose_cache.palette=palette;ham_pose_cache.hero=wd_current.hero;
++ USMHamDrawFrame f={.at=wd_current.at,.mesh=mesh,.palette=palette};unsigned tris=0;
++ for(unsigned j=0;j<USM_HAM_SECTION_COUNT;j++){
++  uint32_t sec=LD32(list+j*8+4);if(!title_mem(sec,0x60))return;
++  uint32_t n=LD32(sec+8),ids=LD32(sec+0xc),ni=LD32(sec+0x2c),ip=LD32(sec+0x30),nv=LD32(sec+0x38),vp=LD32(sec+0x3c);
++  if(!usm_ham_section_bounds(11,n)||!title_mem(ids,n*2u)||LD32(sec+0x28)!=4u||ni%3u||ni<6u||ni>31416u||nv<3u||nv>1900u||LD32(sec+0x48)!=64u||LD32(sec+0x40)!=nv*64u||
++     !title_mem(ip,ni*2u)||!title_mem(vp,nv*64u))return;
++  uint16_t remap[20];memcpy(remap,H(ids),n*2u);
++  USMHamDrawSection*z=&f.section[j];z->triangles=ni/3u;z->vertices=nv;tris+=z->triangles;
++  if(!usm_ham_build_patch(&z->pose,11,n,remap,stock,ham_pose_cache.retargeted)||!usm_ham_geometry_samples(z,H(vp),H(ip)))return;
++ }
++ if(tris==10472u)usm_ham_patch_frame(&f);
+ }
+ #endif
+ void __wrap_f_772810(Ctx*c){
+@@ -1161,13 +1157,7 @@
+  bool peer=title_mem(node,0x98)&&title_mem(params,32)&&LD32(params)==0x44&&LD32(params+4)==66&&peer_palette_known(LD32(params+8))&&n&&n<=20&&title_mem(ids,n*2);
+  if(peer)for(unsigned i=0;i<n;i++)if(LD16(ids+2*i)>=66){peer=false;break;}
+  uint32_t pp=peer?LD32(params+8):0;
+-#if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
+- USMHamDrawPatch ham_patch;bool ham_ok=wd_ham_prepare_section(c,&ham_patch);
+-#endif
+  __real_f_772810(c);
+-#if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
+- usm_ham_patch_next(ham_ok?&ham_patch:NULL);
+-#endif
+  if(crime_skin){extern void usm_original_crime_next(void);usm_original_crime_next();}
+  if(peer||match){extern int remote_tag(uint32_t);extern void duo_next(int);duo_next(peer?remote_tag(pp):1);} if(peer){static _Atomic unsigned total;unsigned t=atomic_fetch_add(&total,1)+1;peer_gpu_generation(pp,c->tls[0],t);if(t<=20||t%100==0)vlog("[PEERGPU] consumed=%u palette=%08x section_bones=%u first=%u\n",t,pp,n,first);}
+  if(match&&title_mem(node+0x80,4)&&title_mem(LD32(node+0x80),64)&&title_mem(0x972b20u,n*48)){
+@@ -1282,7 +1272,9 @@
+ static void peer_diag_submit(Ctx*c){
+  original_crime_observe(c);
+ #if defined(USM_R17_WARDROBE_OBSERVER) && USM_R17_WARDROBE_OBSERVER
++ uint64_t ham_previous_at=wd_current.at;
+  wd_current_observe(c); /* exact actual current actor, all stock modes */
++ if(wd_current.at!=ham_previous_at)wd_ham_publish(c);
+  wd_entry_observe(c); /* separate original stock Free Roam entry proof */
+  wd_stock_hero_draw(c); /* read-only actual local actor candidate; no online/render mutation */
+ #endif

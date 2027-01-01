@@ -1,0 +1,32 @@
+[
+  {
+    "path": "port-runtime/wardrobe/custom_native_catalog.inc",
+    "before": "090eff260508dfa4db2df5c4850bcfbd4df107aca76ea95d4015dbf805490044",
+    "after": "6579c137216c1e5dc2cdc9c7038b644ef5dd59b35b07417702dd3edbeeed93f0",
+    "bytes": 1477
+  },
+  {
+    "path": "port-runtime/wardrobe/ham_draw_patch.h",
+    "before": "996f50de4c472faa144b55c903e88171b25220c1591923f4a13d4ec3e0501046",
+    "after": "37dc2afb49099401c17226099af1b94cd6cd29cf265f9f9b5ecbef71c2f6e215",
+    "bytes": 4959
+  },
+  {
+    "path": "port-runtime/wardrobe/test_ham_frame.c",
+    "before": null,
+    "after": "258e64d854add98ac13519f70e3e708b2ee8d1a48807ee2ac4d0823c0931dc4b",
+    "bytes": 1803
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c",
+    "before": "4bc51759bee40f91bf50a9503b842ccfed115c8a4f96b72341b0393cc5f71325",
+    "after": "979ccd388555f1ea68b44692115a668d7b1a29526c2c4c1c7a3830f86259cdcd",
+    "bytes": 214095
+  },
+  {
+    "path": "r11-overrides/post/simulator-smoke/online-prep/duo-integration/hud.c",
+    "before": "434a6b8cf2faa87cdaefb1ead905386abc6531502dd203e7274befebcbdfd46b",
+    "after": "44e38d806f750a87025243cc08b4c553694c81966faf787b999a6b7545dda653",
+    "bytes": 194029
+  }
+]

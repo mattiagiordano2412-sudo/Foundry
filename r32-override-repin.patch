@@ -33,6 +33,25 @@
    },
    {
      "phase": "post",
+@@ -266,14 +266,14 @@
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/hud.c",
+-    "sha256": "434a6b8cf2faa87cdaefb1ead905386abc6531502dd203e7274befebcbdfd46b",
+-    "bytes": 194231
++    "sha256": "44e38d806f750a87025243cc08b4c553694c81966faf787b999a6b7545dda653",
++    "bytes": 194029
+   },
+   {
+     "phase": "post",
+     "path": "simulator-smoke/online-prep/duo-integration/draw.c",
+-    "sha256": "4bc51759bee40f91bf50a9503b842ccfed115c8a4f96b72341b0393cc5f71325",
+-    "bytes": 212984
++    "sha256": "b9520feb0ad577cf0a2814720a64e750249becc65a838990ab2090a878475c87",
++    "bytes": 214514
+   },
+   {
+     "phase": "pre",
 @@ -404,7 +404,7 @@
    {
      "phase": "pre",

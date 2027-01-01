@@ -1,0 +1,41 @@
+--- a/port-runtime/wardrobe/ham_draw_patch.h
++++ b/port-runtime/wardrobe/ham_draw_patch.h
+@@ -24,7 +24,8 @@
+ }
+ static inline bool usm_ham_build_patch(USMHamDrawPatch*out,unsigned first,unsigned n,const uint16_t *ids,
+  const float stock[66][16],const float retargeted[66][16]){
+- if(!out)return false;memset(out,0,sizeof *out);
++ if(!out)return false;
++ memset(out,0,sizeof *out);
+  if(!ids||!stock||!retargeted||!usm_ham_section_bounds(first,n))return false;
+  for(unsigned j=0;j<n;j++){
+   unsigned k=ids[j];if(k>=66||!usm_ham_affine_valid(stock[k])||!usm_ham_affine_valid(retargeted[k]))return false;
+@@ -64,7 +65,8 @@
+  o[4]=(a[6]*a[8]-a[4]*a[10])/d;o[5]=(a[0]*a[10]-a[2]*a[8])/d;o[6]=(a[2]*a[4]-a[0]*a[6])/d;
+  o[8]=(a[4]*a[9]-a[5]*a[8])/d;o[9]=(a[1]*a[8]-a[0]*a[9])/d;o[10]=(a[0]*a[5]-a[1]*a[4])/d;o[15]=1;
+  for(unsigned j=0;j<3;j++)for(unsigned k=0;k<3;k++)o[12+j]-=a[12+k]*o[k*4+j];
+- for(unsigned i=0;i<16;i++)if(!isfinite(o[i]))return false;return true;
++ for(unsigned i=0;i<16;i++)if(!isfinite(o[i]))return false;
++ return true;
+ }
+ static inline bool usm_ham_geometry_samples(USMHamDrawSection*s,const uint8_t*v,const uint8_t*i){
+  if(!s||!v||!i||s->vertices<3||s->vertices>1900||s->triangles<2||s->triangles>10472)return false;
+--- a/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
++++ b/r11-overrides/post/simulator-smoke/online-prep/duo-integration/draw.c
+@@ -402,9 +402,15 @@
+  ham_draw_frame=*f;ham_draw_generation=atomic_load(&render_session_generation);
+ }
+ static bool ham_take_patch(USMHamDrawPatch*p,uint32_t prim,uint32_t n,const uint8_t*up,const void*idx,int idx32,int32_t base,uint32_t minv,uint32_t numv){
+- if(!ham_draw_frame.at||ham_draw_generation!=atomic_load(&render_session_generation)||!usm_ham_frame_fresh(&ham_draw_frame,usm_now_ns())){ham_draw_frame.at=0;return false;}
++ if(!ham_draw_frame.at||ham_draw_generation!=atomic_load(&render_session_generation)){ham_draw_frame.at=0;return false;}
+  if(prim!=4u||up||!idx||idx32||base||minv||numv<3u||numv>1900u||n<2u||n>10472u||
+     !g_main->vb[0]||!g_main->ib||g_main->vbstride[0]!=64u||!g_main->vs||!g_main->decl)return false;
++ /* Reject unrelated world draws by the exact section counts before a clock
++    read. Freshness still gates every possible Ham draw before any match. */
++ bool section_possible=false;
++ for(unsigned j=0;j<USM_HAM_SECTION_COUNT;j++)if(ham_draw_frame.section[j].triangles==n&&ham_draw_frame.section[j].vertices==numv){section_possible=true;break;}
++ if(!section_possible)return false;
++ if(!usm_ham_frame_fresh(&ham_draw_frame,usm_now_ns())){ham_draw_frame.at=0;return false;}
+  const float(*bank)[4]=(const float(*)[4])g_main->vsc;
+  if(fabsf(bank[90][0]-3.f)>.0001f||fabsf(bank[90][1]-11.f)>.0001f)return false;
+  Res*vb=res(g_main->vb[0]),*ib=res(g_main->ib);uint32_t off=g_main->vboff[0],vbytes=numv*64u,ibytes=n*6u;
